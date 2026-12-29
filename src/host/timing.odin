@@ -13,9 +13,14 @@ TIMING_FRAMES :: 120
 @(private = "file")
 MAX_TIMING_ROWS :: 24
 @(private = "file")
-TIMING_WIDTH :: 300
+TIMING_WIDTH :: 400
 @(private = "file")
-TIMING_HEIGHT :: 430
+TIMING_HEIGHT :: 490
+@(private = "file")
+FRAME_GRAPH_HEIGHT :: 48
+@(private = "file")
+FRAME_GOAL :: 1000.0 / 60.0
+FRAME_ROW :: "Time between frames"
 
 Timing_Group :: enum {
   Processor,
@@ -86,6 +91,38 @@ timing_summary :: proc(row: ^Timing_Row) -> (middle, highest: f64) {
   return sorted[len(sorted) / 2], sorted[len(sorted) - 1]
 }
 
+timing_at :: proc(row: ^Timing_Row, age: int) -> (value: f64, found: bool) {
+  count := len(row.values)
+  if age < 0 || age >= count {
+    return 0, false
+  }
+  newest := row.next + count - 1
+  return row.values[(newest - age) % count], true
+}
+
+@(private = "file")
+timing_graph :: proc(ui: ^microui.Context, row: ^Timing_Row, place: microui.Rect, top, goal: f64) {
+  microui.draw_rect(ui, place, {20, 20, 20, 255})
+  wide := place.w / TIMING_FRAMES
+  for age in 0 ..< TIMING_FRAMES {
+    value := timing_at(row, age) or_break
+    high := clamp(i32(value / max(top, 0.001) * f64(place.h) + 0.5), 1, place.h)
+    color :=
+      microui.Color{230, 120, 60, 255} if goal > 0 && value > goal * 1.1 else {110, 180, 150, 255}
+    bar := microui.Rect {
+      place.x + place.w - i32(age + 1) * wide,
+      place.y + place.h - high,
+      wide,
+      high,
+    }
+    microui.draw_rect(ui, bar, color)
+  }
+  if goal > 0 {
+    line := place.y + place.h - i32(goal / top * f64(place.h) + 0.5)
+    microui.draw_rect(ui, {place.x, line, place.w, 1}, {230, 230, 230, 255})
+  }
+}
+
 timing_log :: proc(table: ^Timing_Table) {
   text := strings.builder_make(context.temp_allocator)
   for &row in table.rows {
@@ -115,11 +152,19 @@ timing_window :: proc(table: ^Timing_Table, ui: ^microui.Context) {
     timing_log(table)
   }
   microui.label(ui, "")
+  for &row in table.rows {
+    if row.name == FRAME_ROW {
+      _, highest := timing_summary(&row)
+      microui.layout_row(ui, {-1}, FRAME_GRAPH_HEIGHT)
+      timing_graph(ui, &row, microui.layout_next(ui), max(highest, FRAME_GOAL * 2), FRAME_GOAL)
+    }
+  }
   for group in Timing_Group {
-    microui.layout_row(ui, {130, 65, -1})
+    microui.layout_row(ui, {125, TIMING_FRAMES, 55, -1})
     microui.label(ui, "Processor" if group == .Processor else "Graphics card")
-    microui.label(ui, "median ms")
-    microui.label(ui, "highest ms")
+    microui.label(ui, "")
+    microui.label(ui, "median")
+    microui.label(ui, "highest")
     if group == .Graphics && !gpu.timings_supported() {
       microui.layout_row(ui, {-1})
       microui.label(ui, "No timestamps on this system")
@@ -131,6 +176,7 @@ timing_window :: proc(table: ^Timing_Table, ui: ^microui.Context) {
       }
       middle, highest := timing_summary(&row)
       microui.label(ui, row.name)
+      timing_graph(ui, &row, microui.layout_next(ui), highest, 0)
       microui.label(ui, fmt.tprintf("%.3f", middle))
       microui.label(ui, fmt.tprintf("%.3f", highest))
     }

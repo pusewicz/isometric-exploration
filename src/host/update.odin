@@ -90,7 +90,7 @@ app_update :: proc(
   start := time.tick_now()
   m.api.view_update(m.view, m.game, view_input, &app.settings, &app.frame)
   timing_add_since(&app.tweak.timing, "View", start)
-  timing_add(&app.tweak.timing, .Processor, "Time between frames", seconds * 1000)
+  timing_add(&app.tweak.timing, .Processor, FRAME_ROW, seconds * 1000)
   timing_take_graphics(&app.tweak.timing)
   if app.frame.order != shared.NO_ORDER {
     app.clock.order = app.frame.order
