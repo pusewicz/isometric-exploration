@@ -9,6 +9,18 @@
 - **Depth of the mist:** the drawing is a volume, but the simulation is a flat grid seen from above, and the shader makes the height.
   Is this sufficient, or must the mist also move up and down?
 
+## Interface on a phone
+
+- The interface needs its own work session, mainly for tests on a phone in the browser. Known points:
+  - The touch buttons are a row of the page at the top, and the display of the fight is in the picture. They do not look like one interface.
+  - The picture shows the keys E and T also on a touch screen, where "Reload" and "End turn" are buttons.
+  - A touch has no hover, so the cost of a walk does not show before the tap.
+  - The touch buttons are only in English.
+
+## Balance of the fight
+
+- The bot loses about as many fights as it wins. This is sufficient for a demo. The numbers are at the top of `src/game/fight.odin`, and `rake fights` measures them.
+
 ## Gamepad
 
 - A gamepad cannot walk or shoot, because these orders need a pointer. It can only reload, end the turn, move the camera and use the menus.

@@ -123,3 +123,34 @@ save("wind", wind, 0.7, fade: false)
 fire = around(low_pass(low_pass(noise(5 * RATE), 500), 700), 1).map { |sample| sample * 1.2 }
 130.times { add(fire, RANDOM.rand(0.0..4.0), burst(0.02, RANDOM.rand(0.001..0.004), 9000, 900), RANDOM.rand(0.05..0.8)**2, around: true) }
 save("fire", fire, 0.7, fade: false)
+
+shot = silence(1.9)
+add(shot, 0, burst(0.05, 0.004, 14_000, 1200), 3.0)
+add(shot, 0, burst(0.5, 0.060, 1500, 60), 7.0)
+add(shot, 0, ring(0.4, [[62, 1, 0.09], [94, 0.6, 0.06]]), 1.1)
+[[0.11, 1.5], [0.19, 0.9], [0.31, 0.7], [0.46, 0.4]].each { |at, gain| add(shot, at, burst(1.3, 0.22, 900, 90), gain) }
+save("shot", shot.map { |sample| Math.tanh(sample * 1.4) }, 0.95)
+
+reload = silence(1.6)
+add(reload, 0.20, ring(0.12, [[1900, 0.5, 0.012], [760, 1, 0.02]]), 0.7)
+add(reload, 0.24, burst(0.06, 0.010, 5000, 500), 0.9)
+[0.70, 1.02].each do |at|
+  add(reload, at, burst(0.07, 0.016, 2600, 300), 0.8)
+  add(reload, at + 0.05, ring(0.08, [[1250, 0.6, 0.012], [2300, 0.3, 0.008]]), 0.5)
+end
+add(reload, 1.30, ring(0.2, [[540, 1, 0.03], [1480, 0.7, 0.02], [2750, 0.4, 0.012]]), 1.0)
+add(reload, 1.30, burst(0.05, 0.006, 6000, 400), 1.6)
+save("reload", reload, 0.7)
+
+hit = silence(0.35)
+add(hit, 0, burst(0.20, 0.030, 700, 80), 3.0)
+add(hit, 0, ring(0.15, [[110, 1, 0.03]]), 0.8)
+9.times { add(hit, RANDOM.rand(0.0..0.09), burst(0.03, 0.005, 5000, 1200), RANDOM.rand(0.2..0.6)) }
+save("hit", hit, 0.8)
+
+fall = silence(0.9)
+add(fall, 0, burst(0.30, 0.050, 320, 40), 4.0)
+add(fall, 0.09, burst(0.25, 0.045, 420, 60), 2.0)
+add(fall, 0.05, burst(0.70, 0.160, 3000, 700), 0.35)
+add(fall, 0.16, ring(0.25, [[820, 0.6, 0.03], [1730, 0.4, 0.02]]), 0.25)
+save("fall", fall, 0.8)

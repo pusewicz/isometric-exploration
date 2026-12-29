@@ -22,7 +22,7 @@ MAX_AREAS :: 12
 @(private = "file")
 BORDER_HEXES :: 2
 
-@(private = "file")
+@(private)
 WIND :: [2]f32{-0.42, 0.16}
 @(private = "file")
 GUST_STEPS :: 60 * STEPS_PER_SECOND

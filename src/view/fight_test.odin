@@ -59,7 +59,7 @@ a_fight_fits_the_picture_with_the_pointer_everywhere :: proc(t: ^testing.T) {
           shooter = .Raider if case_index & 4 != 0 else game.PLAYER,
           hit     = true,
           damage  = 10,
-          tick    = rules.tick,
+          tick    = rules.tick - 30,
         }
         for column in 0 ..= 16 {
           for row in 0 ..= 9 {
@@ -195,4 +195,78 @@ the_header_of_the_fight_has_room_for_its_texts :: proc(t: ^testing.T) {
       testing.expectf(t, text_width(texts[id]) <= HEADER_WIDTH, "%v %v", language, id)
     }
   }
+}
+
+@(private = "file")
+shoot_at_raider :: proc(fixture: ^Fixture) {
+  rules := &fixture.rules
+  shots := rules.fight.shots
+  game.state_step(rules, {order = game.order_of(rules.actors[.Raider].hex)})
+  for rules.fight.shots == shots {
+    fixture_update(fixture)
+    game.state_step(rules, {})
+  }
+}
+
+@(private = "file")
+count_sound :: proc(frame: ^shared.Frame, wanted: Sound) -> int {
+  count := 0
+  for sound in frame.sounds {
+    count += int(sound.sound == int(wanted))
+  }
+  return count
+}
+
+@(test)
+a_shot_gives_one_sound_a_flash_and_smoke_that_ends :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  fixture_fight(fixture)
+  fixture_update(fixture)
+  lights := len(fixture.frame.stage.lights)
+  shoot_at_raider(fixture)
+  fixture_update(fixture)
+  testing.expect_value(t, count_sound(&fixture.frame, .Shot), 1)
+  testing.expect_value(t, count_sound(&fixture.frame, .Hit), int(fixture.rules.fight.shot.hit))
+  testing.expect_value(t, len(fixture.frame.stage.lights), lights + 1)
+  puffs :: proc(frame: ^shared.Frame) -> (count: int) {
+    for instance in frame.stage.instances {
+      count += int(instance.id == PUFF_ID)
+    }
+    return count
+  }
+  testing.expect(t, puffs(&fixture.frame) > 0)
+  fixture_update(fixture)
+  testing.expect_value(t, count_sound(&fixture.frame, .Shot), 0)
+  fixture.rules.tick += shared.TICKS_PER_SECOND / 2
+  fixture_update(fixture)
+  testing.expect_value(t, len(fixture.frame.stage.lights), lights)
+  testing.expect(t, puffs(&fixture.frame) > 0)
+  fixture.rules.tick += 3 * shared.TICKS_PER_SECOND
+  fixture_update(fixture)
+  testing.expect_value(t, puffs(&fixture.frame), 0)
+}
+
+@(test)
+a_reload_and_a_fall_give_one_sound_each :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  fixture_fight(fixture)
+  rules := &fixture.rules
+  fixture_update(fixture)
+  rules.actors[game.PLAYER].shells = 0
+  reloads, falls := 0, 0
+  game.state_step(rules, {pressed = {.Reload}})
+  for tick in 0 ..< 4 * shared.TICKS_PER_SECOND {
+    if tick == 2 * shared.TICKS_PER_SECOND {
+      rules.actors[.Raider].activity = .Fall
+      rules.actors[.Raider].units = 0
+    }
+    fixture_update(fixture)
+    reloads += count_sound(&fixture.frame, .Reload)
+    falls += count_sound(&fixture.frame, .Fall)
+    game.state_step(rules, {})
+  }
+  testing.expect_value(t, reloads, 1)
+  testing.expect_value(t, falls, 1)
 }

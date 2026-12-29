@@ -25,6 +25,8 @@ BAR_WIDTH :: 46
 @(private = "file")
 ACTION_ROW :: 13
 @(private = "file")
+RESULT_WAIT :: shared.TICKS_PER_SECOND / 5
+@(private = "file")
 RESULT_TICKS :: 3 * shared.TICKS_PER_SECOND / 2
 @(private = "file")
 FADE_WAIT :: shared.TICKS_PER_SECOND
@@ -110,13 +112,11 @@ fight_draw :: proc(
     return
   }
   buffer: [48]u8
-  if fight.shots > 0 && rules.tick - fight.shot.tick < RESULT_TICKS {
-    target := game.fight_enemy(fight.shot.shooter)
-    text := texts[.Missed]
-    if fight.shot.hit {
-      text = fmt.bprintf(buffer[:], texts[.Damage], fight.shot.damage)
-    }
-    label_draw(frame, areas, head_of(rules, eye, target), text, ACCENT)
+  result_buffer: [16]u8
+  result := result_text(rules, texts, result_buffer[:])
+  target := game.fight_enemy(fight.shot.shooter)
+  if result != "" && (target == game.PLAYER || fight.phase != .Fighting) {
+    label_draw(frame, areas, head_of(rules, eye, target), result, ACCENT)
   }
   if fight.phase != .Fighting {
     return
@@ -134,8 +134,27 @@ fight_draw :: proc(
       text = fmt.bprintf(buffer[:], texts[.Shot_Cost], shot.chance, shot.cost)
     }
   }
+  color := LIGHT
+  aimed := chosen_ok && chosen.kind == .Shoot && chosen.refusal == .None
+  if result != "" && target == .Raider && !aimed {
+    text = result
+    color = ACCENT
+  }
   health := f32(rules.actors[.Raider].health) / game.FULL_HEALTH
-  label_draw(frame, areas, head_of(rules, eye, .Raider), text, LIGHT, health)
+  label_draw(frame, areas, head_of(rules, eye, .Raider), text, color, health)
+}
+
+@(private = "file")
+result_text :: proc(rules: ^game.State, texts: ^[Text]string, buffer: []u8) -> string {
+  shot := &rules.fight.shot
+  since := rules.tick - shot.tick
+  if rules.fight.shots == 0 || since < RESULT_WAIT || since >= RESULT_TICKS {
+    return ""
+  }
+  if !shot.hit {
+    return texts[.Missed]
+  }
+  return fmt.bprintf(buffer, texts[.Damage], shot.damage)
 }
 
 @(private = "file")

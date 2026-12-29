@@ -43,10 +43,44 @@ Sampler2D<float4> fire_texture;
 static const float FLAME_FIRST = 10.0;
 static const float FLAME_SHADES = 10.0;
 
+void flash_surface(inout Surface s, Fragment_Input input, float age, float pattern) {
+  float2 p = input.uv * 2.0 - 1.0;
+  float away = length(p);
+  float spike = noise2(p / max(away, 0.001) * 2.4 + input.params.y * 37.0 + 20.0);
+  float heat = saturate(1.0 - away / (0.30 + 0.75 * spike)) * (1.0 - 0.6 * age);
+  s.alpha = heat > 0.06 + 0.12 * pattern ? 1.0 : 0.0;
+  float shade = saturate(heat * 2.2) * (FLAME_SHADES - 1.0) + pattern;
+  s.albedo = float3((FLAME_FIRST + min(floor(shade), FLAME_SHADES - 1.0)) / 255.0, 0.0, 0.0);
+}
+
+void smoke_surface(inout Surface s, Fragment_Input input, float age, float pattern) {
+  float2 p = input.uv * 2.0 - 1.0;
+  float lump = fbm2(p * 1.5 + input.params.y * 31.0 + 20.0 + float2(0.0, age * 0.8));
+  float edge = 1.0 - length(p) - (lump - 0.35) * 0.9;
+  float density = saturate(edge * 2.8) * saturate((1.0 - age) * 1.7);
+  s.alpha = density > 0.04 + 0.9 * pattern ? 1.0 : 0.0;
+  float3 right = normalize(frame.axis_x.xyz);
+  float3 toward = -normalize(view_direction(input.world));
+  float3 up = normalize(cross(toward, right));
+  float2 round = p + (lump - 0.5) * 0.8;
+  s.normal = normalize(right * round.x - up * round.y + toward * sqrt(max(1.0 - dot(round, round), 0.1)));
+  s.albedo = float3(0.64, 0.62, 0.60);
+  s.shine = 0.0;
+  s.kind = CUTOUT;
+}
+
 void flame_surface(inout Surface s, Fragment_Input input) {
-  float4 fire = fire_texture.SampleLevel(float2(input.uv.x, 1.0 - input.uv.y), 0.0);
   int2 cell = int2(floor(input.clip.xy / frame.grid.z)) + int2(frame.grid.xy);
   float pattern = bayer4(cell);
+  if (input.params.z >= 2.0) {
+    smoke_surface(s, input, input.params.z - 2.0, pattern);
+    return;
+  }
+  if (input.params.z >= 1.0) {
+    flash_surface(s, input, input.params.z - 1.0, pattern);
+    return;
+  }
+  float4 fire = fire_texture.SampleLevel(float2(input.uv.x, 1.0 - input.uv.y), 0.0);
   float heat = fire.r;
   if (fire.g > 0.30) {
     heat = max(heat, 0.45 + 0.4 * fire.g);

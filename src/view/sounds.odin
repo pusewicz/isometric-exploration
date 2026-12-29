@@ -16,6 +16,10 @@ Sound :: enum {
   Bell,
   Wind,
   Fire,
+  Shot,
+  Reload,
+  Hit,
+  Fall,
 }
 
 when ODIN_OS == .JS {
@@ -34,6 +38,10 @@ when ODIN_OS == .JS {
     .Bell       = #load("../../assets/sounds/bell.wav"),
     .Wind       = #load("../../assets/sounds/wind.wav"),
     .Fire       = #load("../../assets/sounds/fire.wav"),
+    .Shot       = #load("../../assets/sounds/shot.wav"),
+    .Reload     = #load("../../assets/sounds/reload.wav"),
+    .Hit        = #load("../../assets/sounds/hit.wav"),
+    .Fall       = #load("../../assets/sounds/fall.wav"),
   }
 }
 
@@ -50,6 +58,10 @@ SPOT_SOUNDS := [game.Spot_Kind]Sound {
 HEARING :: 15
 @(private = "file")
 WIDTH :: 12
+@(private = "file")
+SHOT_LEAST_GAIN :: 0.35
+@(private = "file")
+LANDING_UNITS :: game.FALL_UNITS * 5 / 8
 
 @(private)
 sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
@@ -65,6 +77,7 @@ sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
       shared.frame_sound(frame, int(sound), gain = gain * 0.8, pan = pan)
     }
   }
+  fight_sounds(state, rules, frame)
   for &actor, id in rules.actors {
     half := stride_half(&actor)
     if half >= 0 && half != state.strides[id] {
@@ -73,6 +86,37 @@ sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
       shared.frame_sound(frame, int(step), gain = gain * 0.35, pan = pan)
     }
   }
+}
+
+@(private = "file")
+fight_sounds :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
+  fight := &rules.fight
+  if fight.shots != state.shots {
+    gain, pan := hear(rules, game.hex_place(fight.shot.from))
+    shared.frame_sound(frame, int(Sound.Shot), gain = max(gain, SHOT_LEAST_GAIN), pan = pan)
+    if fight.shot.hit {
+      gain, pan = hear(rules, game.hex_place(fight.shot.target))
+      shared.frame_sound(frame, int(Sound.Hit), gain = gain * 0.7, pan = pan)
+    }
+  }
+  if fight.reloads != state.reloads {
+    gain, pan := hear(rules, game.actor_place(&rules.actors[fight.turn]))
+    shared.frame_sound(frame, int(Sound.Reload), gain = gain * 0.6, pan = pan)
+  }
+  for id in fallen(rules) - state.fallen {
+    gain, pan := hear(rules, game.actor_place(&rules.actors[id]))
+    shared.frame_sound(frame, int(Sound.Fall), gain = gain * 0.8, pan = pan)
+  }
+}
+
+@(private)
+fallen :: proc(rules: ^game.State) -> (ids: bit_set[game.Actor_Id;u8]) {
+  for &actor, id in rules.actors {
+    if actor.activity == .Down || (actor.activity == .Fall && actor.units >= LANDING_UNITS) {
+      ids += {id}
+    }
+  }
+  return ids
 }
 
 @(private = "file")

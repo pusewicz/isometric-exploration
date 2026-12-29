@@ -16,6 +16,9 @@ State :: struct {
   orders:  int,
   uses:    [game.Spot_Kind]int,
   strides: [game.Actor_Id]int,
+  shots:   int,
+  reloads: int,
+  fallen:  bit_set[game.Actor_Id;u8],
   mist:    Mist,
   fire:    Fire,
 }
@@ -59,6 +62,9 @@ remember :: proc(state: ^State, rules: ^game.State) {
   state.changes = rules.changes
   state.orders = rules.orders
   state.uses = rules.uses
+  state.shots = rules.fight.shots
+  state.reloads = rules.fight.reloads
+  state.fallen = fallen(rules)
   for &actor, id in rules.actors {
     state.strides[id] = stride_half(&actor)
   }

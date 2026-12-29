@@ -65,6 +65,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `fight_offer` tells what a click does, its cost, its chance and why it is refused. The orders, the cursor and the display all use it.
 - `src/view/fight.odin` draws the display. Text over the picture goes through `label_draw`, which keeps it away from the interface.
   `src/view/eye.odin` changes a place in the world to the canvas, and the pointer to a hexagon. It needs no scene, so tests can use it.
+- `src/view/shot.odin` draws the flash and the smoke of a shot from the tick of the shot, without a state. They use the mesh `flame`:
+  `custom` selects flash (1) or smoke (2), and its fraction is the age. The flash uses the fire colors, because it is fire.
 - `Frame.actions` tells the browser page which touch buttons to show.
 - `shared.BOT_LIMIT_SECONDS` is long, because the bot can lose a fight many times.
 
