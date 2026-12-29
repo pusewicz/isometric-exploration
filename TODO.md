@@ -26,6 +26,11 @@
 
 - Add a Rake task that compares the pictures of all times of day before and after a change.
 
+## Size
+
+- The fight clips made `models.pack` larger: 63 MB, not 34 MB, and about 25 MB, not 14 MB, after compression. The browser must load it.
+  Each pose has all its triangles. One list of triangles for each clip would save most of this.
+
 ## Speed
 
 - Start with F2 in the game, or `rake speed:gpu`. In the morning, `Finish` takes 1.7 ms, `Occlusion` 1.5 ms and `Light` 1.2 ms of 5.6 ms.

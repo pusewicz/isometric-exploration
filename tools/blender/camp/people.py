@@ -9,6 +9,7 @@ SCALE = 1.19
 THIGH, SHIN, ANKLE = 0.45, 0.45, 0.085
 UPPER, FORE = 0.29, 0.27
 WALK, FIDGET, USE = 24, 24, 14
+SHOOT, RELOAD, HURT, FALL = 12, 16, 6, 12
 CYCLE = 2.0 / SCALE
 STANCE = 0.58
 UP = np.array([0.0, 0.0, 1.0])
@@ -206,6 +207,8 @@ class Pose:
         self.elbows = [vec(-0.5, 0.9, 0), vec(0.5, 0.9, 0)]
         self.swing = 0.0
         self.trail = [vec(0, 0, 0), vec(0, 0, 0)]
+        self.gun = None
+        self.drop = None
 
 
 def walk_pose(index, body):
@@ -254,6 +257,13 @@ def fidget_pose(index, body):
     t = index / FIDGET
     pose = stand_pose(body)
     kind = body["fidget"]
+    if kind == "guard":
+        pose = ready_pose(0, body)
+        look = float(keys([(0, 0), (0.2, -34), (0.42, -34), (0.62, 40), (0.82, 40), (1, 0)], t))
+        pose.head_turn += look
+        pose.chest_turn += look * 0.3
+        pose.pelvis = pose.pelvis + vec(-0.0006 * look, 0, 0)
+        return hold(pose, turn(UP, look * 0.3) @ READY_GRIP, turn(UP, look * 0.3) @ READY_AIM)
     if kind == "hat":
         up = float(keys([(0, 0), (0.22, 1), (0.62, 1), (0.88, 0), (1, 0)], t))
         tug = math.sin(max(0, min(1, (t - 0.28) / 0.3)) * math.tau) * 0.02
@@ -312,6 +322,125 @@ def use_pose(index, body):
     return pose
 
 
+def hold(pose, grip, aim, opened=0.0):
+    aim = unit(aim)
+    pose.gun = (grip, aim, opened)
+    pose.hands = [grip + vec(-0.01, 0.045, -0.02), grip + aim * 0.22 + vec(0.02, 0.03, -0.045)]
+    pose.elbows = [vec(-0.8, 0.5, -0.5), vec(0.5, 0.2, -0.9)]
+    return pose
+
+
+READY_GRIP, READY_AIM = vec(-0.15, -0.21, 1.02), vec(0.42, -0.80, -0.30)
+AIM_GRIP, AIM_AIM = vec(-0.11, -0.27, 1.37), vec(0.02, -1.0, 0.0)
+
+
+def ready_pose(index, body):
+    pose = stand_pose(body)
+    wide = body.get("track", 0.085) + 0.06
+    pose.feet = [(vec(-wide - 0.02, 0.10, ANKLE), 0.0, -24.0), (vec(wide, -0.12, ANKLE), 0.0, 6.0)]
+    pose.pelvis = vec(0.0, 0.0, 0.945)
+    pose.chest_turn = -14
+    pose.chest_lean += 4
+    pose.head_turn = 8
+    return hold(pose, READY_GRIP, READY_AIM)
+
+
+def stalk_pose(index, body):
+    pose = walk_pose(index, body)
+    double = math.cos(2 * math.tau * (index / WALK - 0.1))
+    pose.pelvis = pose.pelvis - vec(0, 0, 0.02)
+    pose.chest_turn = -10 + pose.chest_turn * 0.35
+    pose.chest_lean += 4
+    pose.head_turn = 6
+    return hold(pose, READY_GRIP + vec(pose.pelvis[0] * 0.6, -0.02, 0.012 * double), READY_AIM)
+
+
+def raise_gun(pose, up, kick=0.0):
+    grip = READY_GRIP * (1 - up) + AIM_GRIP * up
+    aim = READY_AIM * (1 - up) + AIM_AIM * up
+    pose.chest_turn = -14 - 20 * up - 5 * kick
+    pose.chest_lean += 3 * up - 13 * kick
+    pose.head_turn = 8 + 12 * up
+    pose.head_nod = 5 * up - 5 * kick
+    pose.pelvis = pose.pelvis + vec(0, -0.02 * up + 0.05 * kick, 0)
+    return hold(pose, grip + vec(0, 0.10, 0.045) * kick, aim + vec(0, 0, 0.36) * kick)
+
+
+def shoot_pose(index, body):
+    up = float(keys([(0, 0.25), (3, 1), (8, 1), (11, 0.1), (12, 0)], index))
+    kick = float(keys([(0, 0), (5, 0), (6, 1), (7, 0.7), (9, 0), (12, 0)], index))
+    return raise_gun(ready_pose(0, body), up, kick)
+
+
+def reload_pose(index, body):
+    pose = ready_pose(0, body)
+    level = float(keys([(0, 0.3), (2, 1), (13, 1), (15, 0.1)], index))
+    opened = float(keys([(0, 0), (1, 0), (3, 1), (12, 1), (13, 0), (15, 0)], index))
+    grip = READY_GRIP * (1 - level) + vec(-0.13, -0.25, 1.12) * level
+    aim = unit(READY_AIM * (1 - level) + vec(0.25, -1.0, 0.10) * level)
+    hold(pose, grip, aim, 46 * opened)
+    fore = grip + aim * 0.20 + vec(0.02, 0.03, -0.07 - 0.07 * opened)
+    pouch, breech = vec(0.20, -0.14, 1.03), grip + aim * 0.06 + vec(0.03, 0.03, 0.07)
+    pose.hands[1] = keys([(0, fore), (3, fore), (5, pouch), (7, breech), (8, breech), (9.5, pouch), (11, breech), (12, fore), (15, fore)], index)
+    pose.head_nod = 15 * level
+    pose.chest_lean += 5 * level
+    return pose
+
+
+def hurt_pose(index, body):
+    pose = ready_pose(0, body)
+    hit = float(keys([(0, 0.7), (1, 1), (5, 0.1), (6, 0)], index))
+    pose.chest_lean -= 20 * hit
+    pose.chest_turn += 26 * hit
+    pose.head_nod = -12 * hit
+    pose.head_turn -= 14 * hit
+    pose.pelvis = pose.pelvis + vec(0.01, 0.075, -0.045) * hit
+    hold(pose, READY_GRIP + vec(-0.05, 0.05, 0.10) * hit, READY_AIM + vec(0.1, 0, 0.45) * hit)
+    pose.hands[1] = pose.hands[1] * (1 - hit) + vec(0.36, -0.16, 1.22) * hit
+    return pose
+
+
+def fall_pose(index, body):
+    t = index / (FALL - 1)
+    way = body["falls"]
+    pose = ready_pose(0, body)
+    hit = float(keys([(0, 0.5), (0.1, 1), (0.4, 0), (1, 0)], t))
+    down = float(keys([(0, 0), (0.2, 0.05), (0.8, 1), (0.9, 0.975), (1, 1)], t))
+    sink = float(keys([(0, 0), (0.4, 1), (0.8, 0.0), (1, 0.0)], t))
+    loose = float(keys([(0, 0), (0.15, 0), (0.7, 1), (1, 1)], t))
+    pose.chest_lean = pose.chest_lean * (1 - down) - 20 * hit + (6 * sink if way > 0 else 12 * sink)
+    pose.chest_turn = pose.chest_turn * (1 - down) + 6 * down
+    pose.head_nod = -10 * hit + (-28 * down if way > 0 else 4 * down)
+    pose.head_turn = 8 * (1 - down) + (34 * down if way > 0 else 24 * down)
+    pose.pelvis = pose.pelvis + vec(0.0, 0.05 * hit, -0.20 * sink)
+    toes = -72 * down if way > 0 else 22 * down
+    pose.feet = [(place * (1 - 0.7 * down * vec(0, 1, 0)) + vec(0, 0.03 * down if way < 0 else 0, 0), toes, yaw - 14 * down * (1 if yaw > 0 else -1) * way) for place, _, yaw in pose.feet]
+    flat = 0.13 if way < 0 else -0.10
+    hold(pose, READY_GRIP * (1 - loose) + vec(-0.50, flat, 1.12) * loose, READY_AIM * (1 - loose) + vec(-0.22, 0, 1.0) * loose)
+    ends = [vec(-0.36, -0.08, 1.62), vec(0.42, -0.08, 1.38)] if way > 0 else [vec(-0.50, 0.08, 1.12), vec(0.52, 0.08, 1.34)]
+    pose.hands = [hand * (1 - loose) + end * loose for hand, end in zip(pose.hands, ends)]
+    pose.elbows = [elbow * (1 - loose) + out * loose for elbow, out in zip(pose.elbows, (vec(-1, 0.1 * way, 0), vec(1, 0.1 * way, 0)))]
+    pose.drop = (84 * way * down, vec(0, 0.60 * way * down, body["lies"] * down))
+    return pose
+
+
+def shotgun(b, grip, aim, opened=0.0):
+    side = unit(np.cross(aim, UP)) if abs(aim[2]) < 0.97 else vec(-1, 0, 0)
+    up = np.cross(side, aim)
+    hinge = grip + aim * 0.075 + up * 0.012
+    ahead = turn(side, -opened) @ aim
+    above = np.cross(side, ahead)
+    b.limb([(grip - aim * 0.015, 0.017, 0.026), (grip - aim * 0.09 - up * 0.022, 0.017, 0.028), (grip - aim * 0.21 - up * 0.045, 0.021, 0.052),
+            (grip - aim * 0.225 - up * 0.047, 0.018, 0.046)], "stock", sides=6, side=side, tile=0.5, tones=[0.9, 1, 1.1, 0.8])
+    b.limb([(grip - aim * 0.03, 0.024, 0.030), (grip + aim * 0.02 + up * 0.008, 0.034, 0.036), (hinge, 0.034, 0.034)], "gun_plate", sides=6, side=side, tile=0.4)
+    for sign in (-1, 1):
+        start = hinge + side * sign * 0.024 + above * 0.012
+        b.limb([(start, 0.025, 0.025), (start + ahead * 0.33, 0.023, 0.023), (start + ahead * 0.335, 0.030, 0.030), (start + ahead * 0.37, 0.030, 0.030)],
+               "gun", sides=6, side=side, tile=0.5, tones=[0.8, 1.1, 1.25, 1.25])
+    b.limb([(hinge + ahead * 0.05 - above * 0.022, 0.030, 0.020), (hinge + ahead * 0.22 - above * 0.022, 0.026, 0.018)], "stock", sides=6, side=side, tile=0.5)
+    b.limb([(hinge + ahead * 0.235 + above * 0.006, 0.056, 0.034), (hinge + ahead * 0.275 + above * 0.006, 0.056, 0.034)], "rope", sides=8, side=side, tile=0.3)
+
+
 def boot(b, ankle, pitch, yaw, name, size=1.0):
     frame = turn(UP, yaw) @ turn(vec(1, 0, 0), -pitch)
     rings = []
@@ -329,7 +458,7 @@ def build(body, table, pose):
     slim, wide = body.get("slim", 1.0), body.get("wide", 1.0)
     hips = turn(UP, pose.pelvis_turn) @ turn(vec(0, 1, 0), pose.pelvis_tilt) @ turn(vec(1, 0, 0), pose.pelvis_lean)
     chest = turn(UP, pose.chest_turn) @ turn(vec(1, 0, 0), pose.chest_lean) @ turn(vec(0, 1, 0), pose.chest_tilt)
-    middle = turn(UP, (pose.chest_turn + pose.pelvis_turn) / 2) @ turn(vec(1, 0, 0), pose.chest_lean / 2)
+    middle = turn(UP, (pose.chest_turn + pose.pelvis_turn) / 2) @ turn(vec(1, 0, 0), (pose.chest_lean + pose.pelvis_lean) / 2)
     waist = pose.pelvis + hips @ vec(0, 0, 0.13)
     breast = waist + middle @ vec(0, 0.012, 0.20)
     neck = breast + chest @ vec(0, 0.01, 0.245)
@@ -393,8 +522,14 @@ def build(body, table, pose):
     if "skirt" in look:
         skirt(b, look, pose, hips, waist, legs, wide * slim)
     face(b, look, skull, head_frame, neck, chest)
+    if pose.gun:
+        shotgun(b, *pose.gun)
     body["dress"](b, look, dict(pose=pose, hips=hips, chest=chest, middle=middle, waist=waist, breast=breast, neck=neck, skull=skull,
                                head=head_frame, legs=legs, slim=slim, wide=wide))
+    if pose.drop:
+        angle, shift = pose.drop
+        frame = turn(vec(1, 0, 0), angle)
+        b.points = [tuple(frame @ np.asarray(point) + shift) for point in b.points]
     return b
 
 
@@ -495,6 +630,8 @@ def dress_drifter(b, look, p):
     b.limb([(pack + chest @ vec(-0.21, 0.0, 0.225), 0.066, 0.066), (pack + chest @ vec(0.21, 0.0, 0.225), 0.066, 0.066)], "blanket", side=chest[:, 1], tile=0.5)
     b.ring(pack + chest @ vec(-0.02, 0.135, 0.02), 0.115, 0.026, "rope", chest @ turn(vec(1, 0, 0), 90))
     b.ring(pack + chest @ vec(0.0, 0.165, 0.01), 0.095, 0.024, "rope", chest @ turn(vec(1, 0, 0), 84))
+    if not p["pose"].gun:
+        shotgun(b, pack + chest @ vec(-0.185, 0.03, -0.12), unit(chest @ vec(-0.10, 0.05, 1)))
     for sign in (-1, 1):
         strap(b, p, "belt", (sign * 0.115, -0.1, 0.17), (sign * 0.125, -0.1, -0.06), lift=0.026)
     tilt = head @ turn(vec(1, 0, 0), 5)
@@ -593,6 +730,51 @@ def dress_keeper(b, look, p):
         b.limb([(drum + axis * z, 0.133, 0.133), (drum + axis * (z + 0.035), 0.133, 0.133)], "belt", sides=12, side=chest[:, 0], tile=0.5)
 
 
+def dress_raider(b, look, p):
+    skull, head, chest, breast, neck = p["skull"], p["head"], p["chest"], p["breast"], p["neck"]
+    k = p["slim"] * p["wide"]
+    rings, tones = [], []
+    for t, wide, deep, z in ((0.0, 0.095, 0.090, 0.262), (0.25, 0.165, 0.118, 0.222), (0.5, 0.248, 0.150, 0.165), (0.8, 0.268, 0.166, 0.075), (1.0, 0.272, 0.176, -0.005)):
+        ring, tone = [], []
+        for s in range(22):
+            a = math.tau * s / 22
+            fold = math.cos(a * 5 + 0.6)
+            torn = 0.045 * math.sin(a * 8 + 1.3) * math.sin(a * 3) if t == 1.0 else 0.0
+            grow = 1 + 0.06 * fold * t
+            ring.append(breast + chest @ vec(math.cos(a) * wide * k * grow, 0.012 + math.sin(a) * deep * grow, z + torn))
+            tone.append((1.15 - 0.30 * t) * (1 + 0.16 * fold * t))
+        rings.append(ring)
+        tones.append(tone)
+    b.loft(rings, "hood", 0.8, caps=(False, False), tones=tones)
+    b.loft([[q * 0.97 + breast * 0.03 for q in reversed(ring)] for ring in rings], "hood", 0.8, caps=(False, False), tones=[[v * 0.5 for v in reversed(t)] for t in tones])
+    rings, tones = [], []
+    for z, w, front, back, tone in ((-0.150, 0.098, 0.060, 0.120, 0.7), (-0.095, 0.100, 0.010, 0.128, 0.85), (-0.02, 0.098, -0.010, 0.130, 0.95), (0.045, 0.098, 0.050, 0.130, 1.0),
+                                    (0.085, 0.092, 0.118, 0.128, 1.15), (0.125, 0.066, 0.080, 0.112, 1.2), (0.150, 0.026, 0.020, 0.072, 1.1)):
+        rings.append([skull + head @ vec(math.cos(a) * w, math.sin(a) * (back if math.sin(a) > 0 else front), z) for a in (math.tau * s / 16 for s in range(16))])
+        tones.append(tone)
+    b.loft(rings, "hood", 0.5, caps=(False, True), tones=tones)
+    b.limb([(skull + head @ vec(0, -0.004, -0.128), 0.050, 0.080), (skull + head @ vec(0, -0.004, -0.075), 0.072, 0.098), (skull + head @ vec(0, -0.002, -0.030), 0.079, 0.101),
+            (skull + head @ vec(0, 0.0, 0.004), 0.077, 0.096)], "wraps", sides=12, side=head[:, 0], tile=0.35, tones=[0.7, 0.95, 1.1, 1.0])
+    b.box(skull + head @ vec(0, -0.090, 0.028), (0.128, 0.034, 0.040), "gun", head, tile=0.5, tone=0.8)
+    for index, (x, z, tilt) in enumerate(((0.205, 0.245, 22), (0.262, 0.185, 48), (0.292, 0.110, 70))):
+        frame = chest @ turn(vec(0, 1, 0), tilt)
+        b.box(breast + chest @ vec(x * k, 0.005, z), (0.105, 0.215 - 0.02 * index, 0.024), "plate", frame, tile=0.6, tone=1.1 - 0.1 * index)
+    strap(b, p, "belt", (-0.15, -0.1, 0.17), (0.13, -0.1, -0.13), 0.028, 0.050)
+    w, d = (0.19 * k + 0.062), (0.131 * p["wide"] + 0.062)
+    for index in range(6):
+        t = 0.16 + index * 0.13
+        x, z = -0.15 + 0.28 * t, 0.17 - 0.30 * t
+        place = breast + chest @ vec(x, -d * math.sqrt(1 - (x / w) ** 2), z)
+        along = chest @ unit(vec(0.35, 0, 1))
+        b.limb([(place - along * 0.028, 0.013, 0.013), (place + along * 0.030, 0.013, 0.013)], "shell", sides=5, side=chest[:, 0], tile=0.4, tones=[1.3, 0.95])
+    belt(b, p, "belt", 0.0, 0.022, 0.05)
+    b.box(p["waist"] + p["hips"] @ vec(0.165 * k, -0.075, -0.055), (0.09, 0.07, 0.11), "belt", p["hips"] @ turn(UP, 35))
+    for knee, ankle, _ in p["legs"]:
+        for low in (0.10, 0.24, 0.38):
+            place = knee + (ankle - knee) * low
+            b.limb([(place, 0.072, 0.080), (place + (ankle - knee) * 0.10, 0.070, 0.078)], "wraps", sides=8, tile=0.35, tones=[1.0, 0.75])
+
+
 MATERIALS = {
     "skin": ("#d09a76", "leather", 0.05),
     "coat": ("#6b5468", "cloth", 0.0),
@@ -614,10 +796,26 @@ MATERIALS = {
     "poncho_edge": ("#2f6f6c", "cloth", 0.0),
     "cap": ("#5c6b52", "cloth", 0.0),
     "tank": ("#8a9a90", "paint", 0.2),
+    "stock": ("#8a5a38", "leather", 0.10),
+    "gun": ("#5a5d62", "stone", 0.55),
+    "gun_plate": ("#a88a52", "stone", 0.45),
+    "hood": ("#454358", "cloth", 0.0),
+    "hide": ("#6e5138", "leather", 0.05),
+    "plate": ("#a5543c", "paint", 0.2),
+    "wraps": ("#a39276", "cloth", 0.0),
+    "shell": ("#c04a34", "leather", 0.2),
+}
+
+ARMED = ("ready", 1, ready_pose), ("stalk", WALK, stalk_pose), ("shoot", SHOOT, shoot_pose), ("reload", RELOAD, reload_pose), ("hurt", HURT, hurt_pose), ("fall", FALL, fall_pose)
+CLIPS = {
+    "drifter": (("walk", WALK, walk_pose), ("fidget", FIDGET, fidget_pose), ("use", USE, use_pose), *ARMED),
+    "tinker": (("walk", WALK, walk_pose), ("fidget", FIDGET, fidget_pose), ("use", USE, use_pose)),
+    "keeper": (("walk", WALK, walk_pose), ("fidget", FIDGET, fidget_pose), ("use", USE, use_pose)),
+    "raider": (("fidget", FIDGET, fidget_pose), *ARMED),
 }
 
 PEOPLE = {
-    "drifter": {"fidget": "hat", "use": "reach", "lean": 5, "dress": dress_drifter,
+    "drifter": {"fidget": "hat", "use": "reach", "lean": 5, "falls": 1, "lies": 0.19, "dress": dress_drifter,
                 "look": {"top": "shirt", "sleeves": "coat", "trousers": "trousers", "boots": "boots", "hands": "skin", "sleeve": 1.12,
                          "skirt": {"hem": 0.36, "gap": 34, "material": "coat"}}},
     "tinker": {"fidget": "stretch", "use": "strike", "lean": 3, "slim": 0.88, "track": 0.07, "heavy": 0.85, "holds": "hammer",
@@ -627,6 +825,9 @@ PEOPLE = {
     "keeper": {"fidget": "watch", "use": "reach", "lean": 7, "wide": 1.10, "track": 0.10, "heavy": 1.35, "arms": 0.22, "dress": dress_keeper,
                "look": {"top": "shirt_dark", "sleeves": "poncho", "trousers": "trousers", "boots": "boots", "hands": "skin",
                         "trousers_width": 1.1, "boot_size": 1.15}},
+    "raider": {"fidget": "guard", "lean": 9, "wide": 1.05, "track": 0.10, "heavy": 1.2, "falls": -1, "lies": 0.15, "dress": dress_raider,
+               "look": {"top": "shirt_dark", "sleeves": "hide", "trousers": "shirt_dark", "boots": "boots", "hands": "wraps", "sleeve": 1.08,
+                        "trousers_width": 1.12, "boot_size": 1.12, "skirt": {"hem": 0.66, "gap": 70, "material": "hide", "folds": 1.3, "flare": 0.03}}},
 }
 
 
@@ -635,7 +836,7 @@ def bake(layers):
     for name, (tone, layer, shine) in MATERIALS.items():
         table[name] = pixel.material(f"person_{name}", tone, kind=pixel.ACTOR, layer=layers[layer], shine=shine, smooth=True)
     for name, body in PEOPLE.items():
-        for clip, count, make in (("walk", WALK, walk_pose), ("fidget", FIDGET, fidget_pose), ("use", USE, use_pose)):
+        for clip, count, make in CLIPS[name]:
             made = bpy.data.objects.new(f"{name}_{clip}", bpy.data.meshes.new("empty"))
             bpy.context.scene.collection.objects.link(made)
 
@@ -643,4 +844,7 @@ def bake(layers):
                 made.data = build(body, table, make(index, body)).data(made.name, table)
 
             pixel.frames(f"{name}_{clip}", made, count, pose)
-        print(f"NOTE {name}: {len(made.data.polygons)} faces, {max(v.co.z for v in made.data.vertices):.2f} units high")
+            if clip == "fall":
+                print(f"NOTE {name} lies between {min(v.co.z for v in made.data.vertices):.2f} and {max(v.co.z for v in made.data.vertices):.2f}")
+            if clip == "fidget":
+                print(f"NOTE {name}: {len(made.data.polygons)} faces, {max(v.co.z for v in made.data.vertices):.2f} units high")

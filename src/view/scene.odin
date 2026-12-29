@@ -18,7 +18,7 @@ ACTOR_NAMES := [game.Actor_Id]string {
   .Drifter = "drifter",
   .Tinker  = "tinker",
   .Keeper  = "keeper",
-  .Raider  = "keeper",
+  .Raider  = "raider",
 }
 
 @(private = "file", rodata)
@@ -27,12 +27,44 @@ CLIP_NAMES := [game.Activity]string {
   .Fidget = "fidget",
   .Walk   = "walk",
   .Use    = "use",
-  .Shoot  = "use",
-  .Reload = "use",
-  .Hurt   = "fidget",
-  .Fall   = "fidget",
-  .Down   = "fidget",
-  .Away   = "fidget",
+  .Shoot  = "shoot",
+  .Reload = "reload",
+  .Hurt   = "hurt",
+  .Fall   = "fall",
+  .Down   = "fall",
+  .Away   = "ready",
+}
+
+@(private = "file")
+Exhibit_Sheet :: struct {
+  mesh:    string,
+  columns: int,
+  stride:  int,
+}
+
+@(private = "file", rodata)
+EXHIBIT_SHEETS := [game.Exhibit]Exhibit_Sheet {
+  .None           = {},
+  .Drifter_Walk   = {"drifter_walk", 8, 3},
+  .Tinker_Walk    = {"tinker_walk", 8, 3},
+  .Keeper_Walk    = {"keeper_walk", 8, 3},
+  .Drifter_Use    = {"drifter_use", 14, 1},
+  .Tinker_Use     = {"tinker_use", 14, 1},
+  .Keeper_Use     = {"keeper_use", 14, 1},
+  .Drifter_Fidget = {"drifter_fidget", 12, 2},
+  .Tinker_Fidget  = {"tinker_fidget", 12, 2},
+  .Keeper_Fidget  = {"keeper_fidget", 12, 2},
+  .Drifter_Stalk  = {"drifter_stalk", 8, 3},
+  .Drifter_Shoot  = {"drifter_shoot", 12, 1},
+  .Drifter_Reload = {"drifter_reload", 16, 1},
+  .Drifter_Hurt   = {"drifter_hurt", 6, 1},
+  .Drifter_Fall   = {"drifter_fall", 12, 1},
+  .Raider_Fidget  = {"raider_fidget", 12, 2},
+  .Raider_Stalk   = {"raider_stalk", 8, 3},
+  .Raider_Shoot   = {"raider_shoot", 12, 1},
+  .Raider_Reload  = {"raider_reload", 16, 1},
+  .Raider_Hurt    = {"raider_hurt", 6, 1},
+  .Raider_Fall    = {"raider_fall", 12, 1},
 }
 
 when ODIN_OS == .JS {
@@ -62,7 +94,10 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, fire: ^Fire, lamps: f32) {
       continue
     }
     place := game.actor_place(&actor)
-    draw_actor(c, id, actor.activity, actor.facing, game.pose_index(&actor), place)
+    buffer: [shared.PACK_NAME]u8
+    armed := id == .Raider || (id == game.PLAYER && rules.fight.phase != .Quiet)
+    mesh := actor_mesh(buffer[:], id, actor.activity, armed)
+    draw_actor(c, id, mesh, actor.facing, game.pose_index(&actor), place)
   }
   player := game.actor_place(&rules.actors[game.PLAYER])
   c.stage.cut = {
@@ -77,21 +112,40 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, fire: ^Fire, lamps: f32) {
   }
 }
 
+@(private)
+actor_mesh :: proc(
+  buffer: []u8,
+  id: game.Actor_Id,
+  activity: game.Activity,
+  armed: bool,
+) -> string {
+  return fmt.bprintf(buffer, "%s_%s", ACTOR_NAMES[id], clip_name(activity, armed))
+}
+
+@(private = "file")
+clip_name :: proc(activity: game.Activity, armed: bool) -> string {
+  if armed && activity == .Stand {
+    return "ready"
+  }
+  if armed && activity == .Walk {
+    return "stalk"
+  }
+  return CLIP_NAMES[activity]
+}
+
 @(private = "file")
 draw_actor :: proc(
   c: ^Context,
   id: game.Actor_Id,
-  activity: game.Activity,
+  mesh: string,
   facing: game.Direction,
   pose: int,
   place: [2]f32,
 ) {
-  buffer: [shared.PACK_NAME]u8
-  name := fmt.bprintf(buffer[:], "%s_%s", ACTOR_NAMES[id], CLIP_NAMES[activity])
   step := game.direction_step(facing)
   draw(
     c,
-    name,
+    mesh,
     {
       at = {place.x, 0, place.y},
       turn = {0, math.atan2(step.x, step.y), 0},
@@ -176,25 +230,15 @@ cursor_place :: proc(c: ^Context, name: string, hex: game.Hex) {
 
 @(private)
 exhibit_draw :: proc(c: ^Context, exhibit: game.Exhibit) {
-  index := int(exhibit) - 1
-  actor := game.Actor_Id(index % game.EXHIBIT_PEOPLE)
-  activity := game.Activity.Walk
-  columns, stride := 8, game.WALK_UNITS / 8
-  if index >= 2 * game.EXHIBIT_PEOPLE {
-    activity = .Fidget
-    columns, stride = 12, 2
-  } else if index >= game.EXHIBIT_PEOPLE {
-    activity = .Use
-    columns, stride = 14, 1
-  }
+  sheet := EXHIBIT_SHEETS[exhibit]
   draw(c, "sheet_floor", {id = GROUND_ID, flags = {.No_Shadow}})
   for direction in game.Direction {
-    for column in 0 ..< columns {
+    for column in 0 ..< sheet.columns {
       place := [2]f32 {
-        (f32(column) - f32(columns - 1) / 2) * CELL.x - 0.4,
+        (f32(column) - f32(sheet.columns - 1) / 2) * CELL.x - 0.4,
         (f32(direction) - 2.5) * CELL.y + 2.4,
       }
-      draw_actor(c, actor, activity, direction, column * stride, place)
+      draw_actor(c, game.PLAYER, sheet.mesh, direction, column * sheet.stride, place)
     }
   }
 }

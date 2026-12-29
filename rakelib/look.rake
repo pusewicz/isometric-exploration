@@ -3,10 +3,9 @@
 LOOK_SOURCE = "src/shared/look.odin"
 RULES_SOURCE = "src/game/state.odin"
 LOOK_DIR = "#{BUILD_DIR}/look".freeze
-SHEET_CLIPS = { "walk" => 8, "use" => 14, "fidget" => 12 }.freeze
+SHEET_CLIPS = { "walk" => 8, "use" => 14, "fidget" => 12, "stalk" => 8, "shoot" => 12, "reload" => 16, "hurt" => 6, "fall" => 12 }.freeze
 SHEET_COLUMN = 72
 SHEET_HEIGHT = 530
-SHEET_PEOPLE = %w[drifter tinker keeper].freeze
 PINNED_SEEDS = File.read(RULES_SOURCE)[/^PINNED_SEEDS :: ([\d_]+)/, 1].delete("_").to_i
 CAMERA_PLACES = File.read(RULES_SOURCE)[/^CAMERA_PLACES :: (\d+)/, 1].to_i
 TURN_POSES = File.read(RULES_SOURCE)[/^TURN_POSES :: (\d+)/, 1].to_i
@@ -77,9 +76,10 @@ namespace :look do
   desc "Save the contact sheets: frames in columns, the six directions in rows (PERSON, CLIP)"
   task sheet: "build:release" do
     mkdir_p LOOK_DIR, verbose: false
-    people = ENV["PERSON"] ? [ENV["PERSON"]] : SHEET_PEOPLE
-    clips = ENV["CLIP"] ? [ENV["CLIP"]] : SHEET_CLIPS.keys
-    people.product(clips).each do |person, clip|
+    exhibits = (look_values("Exhibit", RULES_SOURCE) - ["none"]).map { |name| name.split("_") }
+    exhibits.select! { |person, clip| [person, nil].include?(ENV["PERSON"]) && [clip, nil].include?(ENV["CLIP"]) }
+    abort "No sheet has this PERSON and CLIP" if exhibits.empty?
+    exhibits.each do |person, clip|
       width = SHEET_CLIPS.fetch(clip) * SHEET_COLUMN
       sheet = look_shot("#{LOOK_DIR}/#{person}_#{clip}.png", at: 0.1, width:, height: SHEET_HEIGHT, resolution: "normal", **look_choice, exhibit: "#{person}_#{clip}")
       sh "magick", sheet, "-filter", "point", "-resize", "200%", sheet, verbose: false
@@ -102,7 +102,7 @@ namespace :look do
     shots = look_values("Mood").product((1...CAMERA_PLACES).to_a)
     pictures = shots.map { |mood, place| look_shot("#{LOOK_DIR}/raw_#{mood}_#{place}.png", mood:, place:, palette: "off", off: ["dither"]) }
     pictures += look_values("Mood").map { |mood| look_shot("#{LOOK_DIR}/raw_#{mood}_flight.png", at: 24, mood:, turn: TURN_POSES - 1, palette: "off", off: ["dither"]) }
-    pictures += SHEET_PEOPLE.map { |person| look_shot("#{LOOK_DIR}/raw_#{person}.png", at: 0.1, palette: "off", off: ["dither"], exhibit: "#{person}_walk") }
+    pictures += %w[drifter_walk tinker_walk keeper_walk raider_stalk].map { |exhibit| look_shot("#{LOOK_DIR}/raw_#{exhibit}.png", at: 0.1, palette: "off", off: ["dither"], exhibit:) }
     ruby "--yjit", "tools/palette.rb", *pictures
     sh "odinfmt", "-w", "src/view/palette_colors.odin", verbose: false
   end

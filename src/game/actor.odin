@@ -218,8 +218,10 @@ walk_end :: proc(actor: ^Actor) {
 
 pose_index :: proc(actor: ^Actor) -> int {
   switch actor.activity {
-  case .Stand, .Down, .Away:
+  case .Stand, .Away:
     return 0
+  case .Down:
+    return FALL_UNITS / POSE_UNITS - 1
   case .Walk:
     return actor.stride
   case .Fidget, .Use, .Shoot, .Reload, .Hurt, .Fall:

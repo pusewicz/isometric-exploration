@@ -52,10 +52,18 @@ Exhibit :: enum u8 {
   Drifter_Fidget,
   Tinker_Fidget,
   Keeper_Fidget,
+  Drifter_Stalk,
+  Drifter_Shoot,
+  Drifter_Reload,
+  Drifter_Hurt,
+  Drifter_Fall,
+  Raider_Fidget,
+  Raider_Stalk,
+  Raider_Shoot,
+  Raider_Reload,
+  Raider_Hurt,
+  Raider_Fall,
 }
-
-EXHIBIT_PEOPLE :: 3
-#assert((len(Exhibit) - 1) % EXHIBIT_PEOPLE == 0)
 
 Camera :: struct {
   target:   [2]f32,

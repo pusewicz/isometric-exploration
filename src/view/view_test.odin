@@ -67,3 +67,52 @@ the_number_of_samples_is_always_even :: proc(t: ^testing.T) {
     testing.expect(t, samples <= shared.MAX_SAMPLES)
   }
 }
+
+@(test)
+each_clip_has_a_pose_for_each_step_of_the_rules :: proc(t: ^testing.T) {
+  assets := SCENE_ASSETS
+  pack, opened := shared.pack_open(assets[.Camp].models)
+  testing.expect(t, opened)
+  poses := [game.Activity]int {
+    .Stand  = 1,
+    .Fidget = game.FIDGET_UNITS / game.POSE_UNITS,
+    .Walk   = game.WALK_UNITS,
+    .Use    = game.USE_UNITS / game.POSE_UNITS,
+    .Shoot  = game.SHOOT_UNITS / game.POSE_UNITS,
+    .Reload = game.RELOAD_UNITS / game.POSE_UNITS,
+    .Hurt   = game.HURT_UNITS / game.POSE_UNITS,
+    .Fall   = game.FALL_UNITS / game.POSE_UNITS,
+    .Down   = game.FALL_UNITS / game.POSE_UNITS,
+    .Away   = 1,
+  }
+  PEACEFUL :: bit_set[game.Activity]{.Stand, .Fidget, .Walk, .Use}
+  FIGHTING :: bit_set[game.Activity]{.Stand, .Walk, .Shoot, .Reload, .Hurt, .Fall, .Down}
+  for id in game.Actor_Id {
+    for armed in ([?]bool{false, true}) {
+      if armed ? id not_in game.FIGHTERS : id == .Raider {
+        continue
+      }
+      activities := FIGHTING if armed else PEACEFUL
+      if id == .Raider {
+        activities += {.Fidget}
+      }
+      for activity in activities {
+        buffer: [shared.PACK_NAME]u8
+        name := actor_mesh(buffer[:], id, activity, armed)
+        mesh, found := shared.pack_mesh(&pack, name)
+        if !testing.expectf(t, found, "The pack has no %s", name) {
+          continue
+        }
+        frames := int(pack.meshes[mesh].frames)
+        testing.expectf(
+          t,
+          frames == poses[activity] || (activity == .Stand && !armed),
+          "%s has %d poses, not %d",
+          name,
+          frames,
+          poses[activity],
+        )
+      }
+    }
+  }
+}
