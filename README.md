@@ -46,6 +46,7 @@ Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Bl
 | `tools/blender/camp/people.py` | the three people and their walk, use and idle clips |
 | `tools/blender/camp/tiles.py` | the textures |
 | `tools/sounds.rb` | the sounds |
+| `tools/music.rb` | the notes and the guitar of the music. `rake assets:music` makes it again |
 | `src/view/mist.odin` | the simulation of the morning mist. `MIST` in `world.py` has its areas |
 | `src/view/fire.odin` | the simulation of the flames and sparks |
 | `src/view/look.odin` | light of each time of day, and all look values |
@@ -95,7 +96,7 @@ Nothing goes over the network.
 
 ## Sources and license
 
-`docs/RESEARCH.md` has the facts about the old technique. The place, the figures, the models, the textures and the sounds are original,
+`docs/RESEARCH.md` has the facts about the old technique. The place, the figures, the models, the textures, the sounds and the music are original,
 and scripts in `tools` make them. No file of another game is in this repository.
 
 The license is zlib, in `LICENSE`.

@@ -25,6 +25,7 @@ Sound :: enum {
   Rain_Metal,
   Thunder,
   Thunder_Far,
+  Music,
 }
 
 when ODIN_OS == .JS {
@@ -52,6 +53,7 @@ when ODIN_OS == .JS {
     .Rain_Metal  = #load("../../assets/sounds/rain_metal.wav"),
     .Thunder     = #load("../../assets/sounds/thunder.wav"),
     .Thunder_Far = #load("../../assets/sounds/thunder_far.wav"),
+    .Music       = #load("../../assets/sounds/music.flac"),
   }
 }
 
@@ -77,10 +79,12 @@ LANDING_UNITS :: game.FALL_UNITS * 5 / 8
 
 @(private)
 sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
-  shared.frame_loop(frame, 0, int(Sound.Wind), gain = 0.5 + 0.2 * rules.sky.wind)
+  wind := 0.32 + 0.128 * rules.sky.wind
+  shared.frame_loop(frame, 0, int(Sound.Wind), group = .Effects, gain = wind)
   weather_sounds(state, rules, frame)
   gain, pan := hear(rules, game.hex_place(game.LEVEL_SPOTS[.Brazier].at))
   shared.frame_loop(frame, 1, int(Sound.Fire), group = .Effects, gain = gain * 0.6, pan = pan)
+  shared.frame_loop(frame, 5, int(Sound.Music), gain = 0.6)
   if rules.changes != state.changes || rules.orders != state.orders {
     shared.frame_sound(frame, int(Sound.Click), group = .Interface, gain = 0.25)
   }
