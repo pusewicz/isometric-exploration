@@ -39,6 +39,7 @@ the_rain_follows_the_weather :: proc(t: ^testing.T) {
     rain := &fixture.frame.stage.rain
     testing.expect_value(t, rain.amount, game.WEATHERS[weather].rain)
     testing.expect_value(t, rain.drips > 0, weather >= .Rain)
+    testing.expect_value(t, rain.wetness, fixture.rules.sky.wetness)
   }
   fixture.rules.sky.now = {}
   fixture.rules.sky.wetness = 1

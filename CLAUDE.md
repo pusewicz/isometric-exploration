@@ -78,6 +78,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The rain has no state: `rain.vert.slang` calculates each drop, splash and drip from the time. The pass "Rain" blends them over the lit picture.
 - The rain map is the scene from the direction of the rain, as the shadow map is from the sun. `rain_hit` gives the surface that the rain meets.
   Instances with `Only_Rain` are only in this map, with a negative depth: the open roof of the shop. Rain does not show over such a room.
+- `wet.slang` makes surfaces wet in the light pass: darker, shiny, and a mirror for lamps. The scene pass keeps the height of the ground pattern
+  in the fourth value of the normals. `wet_at` compares it with the wetness, so low parts get wet first and dry last. Puddles can use the same height.
 - A vertex shader can read a texture if its slot is in `vertex` of `gpu.Slots`.
 - `rake flicker` counts falling rain as flicker. Measure with `WEATHER=overcast`.
 - `rake look:weathers PLACE=1` shows all weathers in all times of day. `WEATHER` works in all tasks that take `MOOD`.

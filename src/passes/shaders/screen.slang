@@ -28,6 +28,7 @@ struct Pixel {
   float depth;
   float glow;
   float shine;
+  float height;
   int id;
   int kind;
   bool empty;
@@ -94,7 +95,9 @@ Pixel pixel_at(int2 at) {
   Pixel p;
   p.at = at;
   p.albedo = albedo.rgb;
-  p.normal = normal_texture.SampleLevel(uv, 0.0).xyz;
+  float4 normal = normal_texture.SampleLevel(uv, 0.0);
+  p.normal = normal.xyz;
+  p.height = normal.w;
   p.depth = depth_texture.SampleLevel(uv, 0.0);
   p.empty = p.depth >= FAR_DEPTH * 0.5;
   p.world = world_at(at, p.depth);

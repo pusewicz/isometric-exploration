@@ -52,6 +52,7 @@ Frame_Data :: struct {
   rain:            [4]f32,
   rain_area:       [4]f32,
   rain_counts:     [4]u32,
+  wet:             [4]f32,
   counts:          [4]u32,
   look:            [shared.LOOK_VALUES]f32,
   palette:         [shared.MAX_PALETTE]u32,
@@ -173,6 +174,7 @@ rain_data :: proc(data: ^Frame_Data, rain: ^shared.Rain, center: [3]f32, radius:
   data.rain_projection = map_projection(source, center, radius, RAIN_MAP_SIZE)
   data.rain = {rain.slant.x, rain.slant.y, radius * 2 / RAIN_MAP_SIZE, radius * MAP_DEPTH}
   data.rain_area = {center.x, center.z, RAIN_AREA, rain.drips}
+  data.wet = {rain.wetness, rain.darkness, rain.shine, rain.mirror}
   data.rain_counts = {
     u32(RAIN_DROPS * rain.amount),
     u32(RAIN_SPLASHES * rain.amount),
@@ -183,7 +185,7 @@ rain_data :: proc(data: ^Frame_Data, rain: ^shared.Rain, center: [3]f32, radius:
 
 @(private)
 rain_is_drawn :: proc(rain: ^shared.Rain) -> bool {
-  return rain.amount > 0 || rain.drips > 0
+  return rain.amount > 0 || rain.wetness > 0
 }
 
 @(private)

@@ -32,6 +32,7 @@ Surface surface_read(Fragment_Input input) {
   s.kind = int(input.surface.y + 0.5);
   s.glow = saturate(input.surface.z + input.tint.a - 1.0);
   s.shine = input.color.a;
+  s.height = 0.0;
   s.id = int(input.params.x + 0.5) & 255;
   float3 face = normalize(cross(ddx(input.world), ddy(input.world)));
   face *= dot(face, view_direction(input.world)) > 0.0 ? -1.0 : 1.0;
@@ -72,7 +73,7 @@ Targets fragment_main(Fragment_Input input) {
   }
   Targets output;
   output.albedo = float4(saturate(s.albedo), 1.0);
-  output.normal = float4(s.normal, 0.0);
+  output.normal = float4(s.normal, s.height);
   output.material = float4(float(s.id) / 255.0, s.shine, float(s.kind) / 255.0, s.glow);
   output.depth = dot(input.world - frame.eye.xyz, frame.forward.xyz);
   return output;

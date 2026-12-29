@@ -50,6 +50,7 @@ struct Frame {
   float4 rain;
   float4 rain_area;
   uint4 rain_counts;
+  float4 wet;
   uint4 counts;
   float4 look[4];
   uint4 palette[PALETTE_WORDS];

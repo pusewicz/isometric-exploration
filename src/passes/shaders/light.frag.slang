@@ -1,4 +1,4 @@
-#include "screen.slang"
+#include "wet.slang"
 
 float sun_visibility(Pixel p) {
   if (!has(SHADOWS)) {
@@ -48,7 +48,7 @@ float lamp_visibility(Pixel p, float3 lamp) {
   return 1.0;
 }
 
-float3 lamp_light(Pixel p, float4 position_radius, float4 color_shadow) {
+float3 lamp_light(Pixel p, Wet wet, float4 position_radius, float4 color_shadow, inout float3 mirrored) {
   float3 offset = position_radius.xyz - p.world;
   float distance = length(offset);
   float reach = saturate(1.0 - distance / position_radius.w);
@@ -59,6 +59,9 @@ float3 lamp_light(Pixel p, float4 position_radius, float4 color_shadow) {
   float amount = reach * reach * facing;
   if (amount > 0.004 && color_shadow.w > 0.5 && has(SHADOWS)) {
     amount *= lamp_visibility(p, position_radius.xyz);
+  }
+  if (wet.film > 0.0) {
+    mirrored += color_shadow.rgb * wet_mirror(p, wet, offset / max(distance, 0.001)) * amount / max(facing, 0.05);
   }
   return color_shadow.rgb * amount;
 }
@@ -103,6 +106,9 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
     float edge = worn_edge(p);
     albedo *= edge > 0.0 ? 1.0 + edge * look(8) : 1.0 + edge * 0.45;
   }
+  Wet wet = wet_at(p);
+  albedo = wet_color(albedo, wet.soaked);
+  float shine = max(p.shine, wet.film * 0.7);
   float facing = dot(p.normal, frame.sun.xyz);
   float visible = sun_visibility(p);
   float hidden = occlusion_here(p.at);
@@ -114,13 +120,17 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
   if (p.kind == FIGURE) {
     light += figure_light(p, saturate(facing) * visible);
   }
+  float3 mirrored = 0.0;
   for (int i = 0; i < int(frame.counts.y); i++) {
-    light += lamp_light(p, frame.lights[i].position_radius, frame.lights[i].color_shadow) * lerp(1.0, hidden, 0.7);
+    light += lamp_light(p, wet, frame.lights[i].position_radius, frame.lights[i].color_shadow, mirrored) * lerp(1.0, hidden, 0.7);
   }
   float3 color = albedo * light;
   float3 middle = normalize(frame.sun.xyz - normalize(view_direction(p.world)));
-  float glint = pow(saturate(dot(p.normal, middle)), lerp(24.0, 110.0, p.shine)) * p.shine * 2.0 * visible * step(0.0, facing);
+  float glint = pow(saturate(dot(wet.normal, middle)), lerp(24.0, 110.0, shine)) * shine * 2.0 * visible * step(0.0, facing);
   color += sun_color * glint * look(1) * lerp(float3(1.0), p.albedo, 0.5);
+  if (wet.film > 0.0) {
+    color += mirrored + wet_sky(p, wet, hidden);
+  }
   color = lerp(color, albedo * 2.0, p.glow);
   if (frame.outside.w > 0.0) {
     float far = smoothstep(14.0, 52.0, length(p.world - frame.eye.xyz)) * frame.outside.w;

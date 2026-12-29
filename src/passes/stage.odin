@@ -422,6 +422,10 @@ draw_rain :: proc(
   textures: []sdl.GPUTextureSamplerBinding,
   frame: ^Frame_Data,
 ) {
+  counts := frame.rain_counts
+  if counts.x + counts.y + counts.z == 0 {
+    return
+  }
   target := sdl.GPUColorTargetInfo {
     texture  = pass.targets.lit,
     load_op  = .LOAD,
@@ -432,7 +436,6 @@ draw_rain :: proc(
   render := gpu.BeginRenderPass(commands, &target, 1, nil)
   gpu.BindGraphicsPipeline(render, pass.rain)
   gpu.BindFragmentSamplers(render, 0, raw_data(textures), u32(len(textures)))
-  counts := frame.rain_counts
   gpu.DrawPrimitives(render, (counts.x + counts.y + counts.z) * 6, 1, 0, 0)
   gpu.EndRenderPass(render)
 }

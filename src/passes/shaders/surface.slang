@@ -34,6 +34,7 @@ struct Surface {
   float3 normal;
   float glow;
   float shine;
+  float height;
   int id;
   int kind;
 }

@@ -34,6 +34,7 @@ void ground_surface(inout Surface s, Fragment_Input input) {
   s.albedo = mixed.rgb * (1.0 + broad * 0.16) * input.tint.rgb;
   s.normal = bumped(s.normal, input.world, mixed.a, look(7) * 0.22);
   s.shine = 0.0;
+  s.height = saturate(mixed.a);
   s.kind = GROUND;
 }
 

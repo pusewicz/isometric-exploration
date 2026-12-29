@@ -48,9 +48,13 @@ Clouds :: struct {
 }
 
 Rain :: struct {
-  amount: f32,
-  drips:  f32,
-  slant:  [2]f32,
+  amount:   f32,
+  drips:    f32,
+  slant:    [2]f32,
+  wetness:  f32,
+  darkness: f32,
+  shine:    f32,
+  mirror:   f32,
 }
 
 Turn :: struct {
