@@ -9,6 +9,7 @@ SHEET_HEIGHT = 530
 PINNED_SEEDS = File.read(RULES_SOURCE)[/^PINNED_SEEDS :: ([\d_]+)/, 1].delete("_").to_i
 CAMERA_PLACES = File.read(RULES_SOURCE)[/^CAMERA_PLACES :: (\d+)/, 1].to_i
 TURN_POSES = File.read(RULES_SOURCE)[/^TURN_POSES :: (\d+)/, 1].to_i
+PINNED_FLASH = File.read("src/game/weather.odin")[/^PINNED_STRIKE_SECONDS :: (\d+)/, 1].to_i + 0.05
 FRAME_TIME_LIMIT_MS = 6.0
 
 def look_values(type, source = LOOK_SOURCE)
@@ -111,6 +112,10 @@ namespace :look do
     shots = look_values("Mood").product((1...CAMERA_PLACES).to_a)
     pictures = shots.map { |mood, place| look_shot("#{LOOK_DIR}/raw_#{mood}_#{place}.png", mood:, place:, palette: "off", off: ["dither"]) }
     pictures += look_values("Mood").map { |mood| look_shot("#{LOOK_DIR}/raw_#{mood}_flight.png", at: 24, mood:, turn: TURN_POSES - 1, palette: "off", off: ["dither"]) }
+    skies = (look_values("Weather") - ["clear"]).map { |weather| [weather, 1] } << ["storm", PINNED_FLASH]
+    pictures += look_values("Mood").product(skies, [1, 4]).map do |mood, (weather, at), place|
+      look_shot("#{LOOK_DIR}/raw_#{mood}_#{weather}_#{at}_#{place}.png", at:, mood:, weather:, place:, palette: "off", off: ["dither"])
+    end
     pictures += %w[drifter_walk tinker_walk keeper_walk raider_stalk].map { |exhibit| look_shot("#{LOOK_DIR}/raw_#{exhibit}.png", at: 0.1, palette: "off", off: ["dither"], exhibit:) }
     ruby "--yjit", "tools/palette.rb", *pictures
     sh "odinfmt", "-w", "src/view/palette_colors.odin", verbose: false

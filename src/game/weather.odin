@@ -25,6 +25,7 @@ STRIKE_RAIN :: 0.7
 @(private = "file")
 STRIKE_SECONDS :: [2]int{STRIKE_LEAST_SECONDS, 18}
 STRIKE_LEAST_SECONDS :: 6
+PINNED_STRIKE_SECONDS :: 2
 
 Weather_Values :: struct {
   clouds: f32,
@@ -73,6 +74,9 @@ weather_init :: proc(state: ^State) {
   sky.random.state = state.seed ~ RANDOM_SALT
   sky.change_at = state.tick + stay_ticks(sky, FIRST_SECONDS)
   weather_settle(state)
+  if state.pinned && sky.rain >= STRIKE_RAIN {
+    sky.strike_at = state.tick + PINNED_STRIKE_SECONDS * shared.TICKS_PER_SECOND
+  }
 }
 
 @(private)

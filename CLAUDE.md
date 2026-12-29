@@ -33,7 +33,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The binary takes `-help`. `-data:<folder>` uses other files for settings, save and logs. `-paused` starts in the menu.
 
 - `rake web:build`, `web:serve`, `web:check`, `web:publish`: the browser version. `web:publish` uploads a public page for the current branch.
-  Its host blocks scripts, so the page runs only after an exception for `/dry-fathom/` in Cloudflare. `web:check` compares 15 pictures with the native ones.
+  Its host blocks scripts, so the page runs only after an exception for `/dry-fathom/` in Cloudflare. `web:check` compares 19 pictures with the native ones.
 - `rake look`, `look:places`, `look:sheet`, `look:video`, `look:palette`, `gpu`, `speed:gpu`, `flicker`: see `rakelib/look.rake`. A pinned seed holds the choice. `pin` in `src/game/state.odin` reads the digits in the same order.
 
 ## Skills
@@ -83,7 +83,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - A vertex shader can read a texture if its slot is in `vertex` of `gpu.Slots`.
 - Only the rules decide when lightning strikes (`Sky.strike`). `src/view/lightning.odin` draws it from the tick of the strike: for a moment
   it replaces the sun, so the shadow map gives its shadows. A flash has at most two pulses, and strikes have at least 6 seconds between them:
-  more than three flashes in a second can cause seizures. The thunder comes later when the strike is far, and always before the next strike.
+  more than three flashes in a second can cause seizures. In a pinned storm, the first strike comes after 2 seconds. The thunder comes later when the strike is far, and always before the next strike.
 - The wind and the rain change the fire, the smoke, the mist, the flags and the grass. With clear weather, pictures and sounds are the same as before.
 - `rake flicker` counts falling rain as flicker. Measure with `WEATHER=overcast`.
 - `rake look:weathers PLACE=1` shows all weathers in all times of day. `WEATHER` works in all tasks that take `MOOD`.

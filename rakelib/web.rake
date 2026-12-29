@@ -120,19 +120,21 @@ namespace :web do
     jobs = look_values("Mood").product((1..3).to_a).to_h { |mood, place| ["#{mood}_#{place}", pinned_seed(mood:, place:)] }
     (look_values("Weather") - ["clear"]).each { |weather| jobs[weather] = pinned_seed(weather:) }
     look_values("Resolution").each { |resolution| jobs[resolution] = pinned_seed(resolution:) }
+    jobs.transform_values! { |seed| [seed, WEB_CHECK_TIME] }
+    jobs["lightning"] = [pinned_seed(mood: "night", weather: "storm"), PINNED_FLASH]
     server = TCPServer.new("127.0.0.1", 0)
     Thread.new { loop { Thread.new(server.accept) { |client| web_answer(client) } } }
     output, status = Open3.capture2e("node", "tools/web/check.mjs", library, "http://localhost:#{server.addr[1]}", WEB_CHECK_DIR,
-                                     *jobs.map { |name, seed| "#{name}=>seed=#{seed}&from=#{WEB_CHECK_TIME}" })
+                                     *jobs.map { |name, (seed, from)| "#{name}=>seed=#{seed}&from=#{from}" })
     hashes = output.scan(/^(\w+): tick \d+, hash (\h+), errors 0$/).to_h
     faults = status.success? ? [] : [output.lines.grep(/^  |rror/).first(5).join]
     queue = Queue.new(jobs.to_a)
     differences = {}
     Array.new(WEB_CHECK_WORKERS) do
       Thread.new do
-        while (name, seed = queue.pop(timeout: 0))
+        while (name, (seed, from) = queue.pop(timeout: 0))
           directory = "#{WEB_CHECK_DIR}/native/#{name}"
-          text, = Open3.capture2e(host_binary(:release), "-record:#{directory}", "-seed:#{seed}", "-from:#{WEB_CHECK_TIME}")
+          text, = Open3.capture2e(host_binary(:release), "-record:#{directory}", "-seed:#{seed}", "-from:#{from}")
           faults << "#{name}: the state differs" unless hashes[name] && hashes[name] == text[/hash (\h+)/, 1]
           compared, = Open3.capture2e("magick", "compare", "-metric", "MAE", "#{directory}/picture.png", "#{WEB_CHECK_DIR}/#{name}.png", "null:")
           differences[name] = compared[/\(([\d.e-]+)\)/, 1]&.to_f || 1.0

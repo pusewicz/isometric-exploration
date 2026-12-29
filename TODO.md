@@ -30,7 +30,7 @@
 
 ## Linux pictures
 
-- `rake smoke:linux` stops at `reference:check`: `play` and `menu` are different from the macOS pictures. States and sound are equal.
+- `rake smoke:linux` stops at `reference:check`: all five pictures are different from the macOS pictures (10 to 18 % of the pixels). In `play` and `storm`, the mean color difference is below 0.4 %. States and sound are equal.
   Commit 8c32144, before the mist, has the same fault.
 - The possible cause is the palette, which can make small differences between drivers larger. This is not proven.
 - **Question:** can I test reference pictures with `PALETTE=off`? I recommend this. The alternative is pictures for each system.
@@ -53,7 +53,7 @@
 ## Speed
 
 - A storm adds about 0.2 ms: rain map 0.11 ms, rain 0.07 ms. Wet surfaces add about 0.25 ms to `Light`.
-  The limit is 6.0 ms. A storm takes 5.9 ms by day, 6.4 ms in the morning and 6.5 ms at night, when the lamps have shadows.
+  The limit is 6.0 ms. A storm takes 5.6 ms by day, 6.3 ms at dusk and at night, when the lamps have shadows, and 7.0 ms in the morning.
 - Weather, measured at 2560x1440: the clouds add about 0.1 ms to `Light`, and about 0.1 ms to `Finish` in the morning mist.
   The `Shadow` pass sometimes shows 2.6 ms and not 0.4 ms while other programs use the computer. Measure again before you look for a cause.
 - Start with F2 in the game, or `rake speed:gpu`. In the morning, `Finish` takes 1.7 ms, `Occlusion` 1.5 ms and `Light` 1.2 ms of 5.6 ms.

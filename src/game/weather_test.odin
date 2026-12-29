@@ -79,6 +79,8 @@ a_pinned_seed_has_its_weather_at_once :: proc(t: ^testing.T) {
     state_init(state, PINNED_SEEDS + u64(weather) * before)
     testing.expect_value(t, state.sky.kind, weather)
     testing.expect_value(t, state.sky.now, WEATHERS[weather])
+    run(state, PINNED_STRIKE_SECONDS)
+    testing.expect_value(t, state.sky.strikes, 1 if weather == .Storm else 0)
     run(state, 200)
     testing.expect_value(t, state.sky.kind, weather)
   }
