@@ -1,7 +1,9 @@
-bot state: a982b00123501882
-play state: ab08c2b5c0dc406b
+bot state: 4f95b09b578ac2f3
+play state: ea0a73af0fec0587
 play sound: f0c4c7d4b8745de6a037cd8cea71bb035d7486b31611419c8941068b68ec5971
-menu state: 18ce1f2cf3fceba5
+menu state: 41bf56a813b683bd
 menu sound: 20da5022ba07eeec8ec31b6c433f962c50e0198896457dceb1be0bd7ba0e0b67
-morning state: 6eae27d5ac10daa6
+fight state: 3b51f391cff4e70f
+fight sound: feda43d55339ca61a2b182e3ee6bb81ca145a2f7a94635065a1de88ee01a5f78
+morning state: dffa75e974c579d4
 morning sound: 1450370e56127e4a15de589f253dd6448354faaafa01df4adcf2d368912169e1

@@ -16,6 +16,8 @@
   - The picture shows the keys E and T also on a touch screen, where "Reload" and "End turn" are buttons.
   - A touch has no hover, so the cost of a walk does not show before the tap.
   - The touch buttons are only in English.
+  - The camera follows only the drifter. In a small picture, the raider or the drifter is often outside or at the edge in a fight.
+    The camera could show the middle between them.
 
 ## Balance of the fight
 
