@@ -11,6 +11,21 @@ Mood :: enum u8 {
   Morning,
 }
 
+Weather :: enum u8 {
+  Clear,
+  Overcast,
+  Rain,
+  Storm,
+}
+
+Weather_Choice :: enum u8 {
+  Automatic = 0,
+  Clear     = 1,
+  Overcast  = 2,
+  Rain      = 3,
+  Storm     = 4,
+}
+
 Palette_Choice :: enum u8 {
   Full,
   Small,

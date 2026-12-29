@@ -30,6 +30,7 @@ FLIGHT_POINT_TICKS :: 3 * shared.TICKS_PER_SECOND
 
 Row :: enum u8 {
   Mood,
+  Weather,
   Palette,
   Dither,
   Rate,
@@ -106,6 +107,7 @@ State :: struct {
   uses:            [Spot_Kind]int,
   idle_ticks:      int,
   fight:           Fight,
+  sky:             Sky,
   save:            Save,
   save_revision:   int,
 }
@@ -129,6 +131,7 @@ state_init :: proc(state: ^State, seed: u64) {
     pin(state, seed - PINNED_SEEDS)
   }
   fight_init(state)
+  weather_init(state)
 }
 
 state_step :: proc(state: ^State, input: shared.Input) {
@@ -157,6 +160,7 @@ state_step :: proc(state: ^State, input: shared.Input) {
   if input.turn != {} && !state.turning {
     change(state, .Turn, 1)
   }
+  weather_step(state)
   step_turn(state, input)
   step_camera(state, input)
   ticks := shared.TICKS_PER_SECOND / shared.RATES[state.rate]
@@ -329,6 +333,10 @@ change :: proc(state: ^State, row: Row, step: int) {
     state.mood = wrap(state.mood, step)
     state.save.mood = u32(state.mood)
     state.save_revision += 1
+  case .Weather:
+    weather_choose(state, wrap(state.sky.choice, step))
+    state.save.weather = u32(state.sky.choice)
+    state.save_revision += 1
   case .Palette:
     state.palette = wrap(state.palette, step)
   case .Rate:
@@ -403,6 +411,12 @@ pin :: proc(state: ^State, code: u64) {
     state.turn.tilt = TILT_LOW if index < TURN_DIRECTIONS else 0.35
     state.turn_previous = state.turn
   }
+  weather := shared.Weather(digit(&code, len(shared.Weather)))
+  for held, choice in HELD_WEATHERS {
+    if held == weather {
+      state.sky.choice = choice
+    }
+  }
 }
 
 state_is_valid :: proc(state: ^State) -> bool {
@@ -428,6 +442,12 @@ state_is_valid :: proc(state: ^State) -> bool {
   }
   if state.fight.points < 0 || state.fight.points > ACTION_POINTS {
     return false
+  }
+  sky := &state.sky
+  for value in ([?]f32{sky.clouds, sky.rain, sky.wind, sky.wetness}) {
+    if !(value >= 0 && value <= 1) {
+      return false
+    }
   }
   limited := limit_camera(state.camera.value)
   return !math.is_nan(state.camera.value.x) && limited == state.camera.value

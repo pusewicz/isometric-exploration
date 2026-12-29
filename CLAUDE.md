@@ -70,6 +70,13 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `Frame.actions` tells the browser page which touch buttons to show.
 - `shared.BOT_LIMIT_SECONDS` is long, because the bot can lose a fight many times.
 
+## Weather
+
+- `src/game/weather.odin` owns the weather: clouds, rain, wind and wetness, each from 0 to 1. It has its own `Random`, so it does not change the errands or the fight.
+- Rain waits for the clouds, and the clouds wait for the end of the rain. A pinned seed is clear, or has its weather complete at the start.
+- `src/view/clouds.odin` changes the light. `cloud_light` in `frame.slang` gives the part of the sun at a place.
+- `rake look:weathers PLACE=1` shows all weathers in all times of day. `WEATHER` works in all tasks that take `MOOD`.
+
 ## Look
 
 - One unit is one hexagon: 32 pixels in the Classic mode, 64 in the picture with 720 lines. `src/shared/grid.odin` owns this. A figure has 2.2 units, about 68 Classic pixels.

@@ -7,7 +7,8 @@ SAVE_VERSION :: 1
 SAVE_WORDS :: 32
 
 Save :: struct {
-  mood: u32,
+  mood:    u32,
+  weather: u32,
 }
 
 #assert(size_of(Save) <= SAVE_WORDS * size_of(u64))
@@ -25,6 +26,10 @@ save_read :: proc(state: ^State, version: u32, data: []u8) -> bool {
   state.save = (^Save)(&words)^
   if !state.pinned && state.save.mood < len(shared.Mood) {
     state.mood = shared.Mood(state.save.mood)
+  }
+  if !state.pinned && state.save.weather < len(shared.Weather_Choice) {
+    state.sky.choice = shared.Weather_Choice(state.save.weather)
+    weather_settle(state)
   }
   return true
 }

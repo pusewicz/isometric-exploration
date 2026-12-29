@@ -65,13 +65,14 @@ look_prepare :: proc(c: ^Context, rules: ^game.State) -> (lamps: f32) {
   stage.sun_color = mood.sun_color * sun
   stage.ambient_up = mood.ambient_up * ambient
   stage.ambient_down = mood.ambient_down * ambient
+  shadow := mood.shadow * (1 - 0.65 * clouds_prepare(c, rules))
   samples := FINE_SAMPLES if rules.resolution == .Fine else SAMPLES
   stage.samples =
     2 * int(knob(c, look, "Sample pairs", f32(samples) / 2, 1, shared.MAX_SAMPLES / 2) + 0.5)
   stage.occlusion_radius = knob(c, look, "Occlusion size", 1.1, 0.1, 3)
   stage.occlusion = knob(c, look, "Occlusion power", 1.5, 0, 4)
   stage.look = {
-    0 = knob(c, look, "Shadow depth", mood.shadow, 0, 1),
+    0 = knob(c, look, "Shadow depth", shadow, 0, 1),
     1 = knob(c, look, "Metal shine", 1.0, 0, 2),
     2 = knob(c, look, "Contrast", 1.05, 0.5, 2),
     3 = knob(c, look, "Color", 1.0, 0, 2),

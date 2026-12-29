@@ -106,10 +106,11 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
   float facing = dot(p.normal, frame.sun.xyz);
   float visible = sun_visibility(p);
   float hidden = occlusion_here(p.at);
+  float3 sun_color = frame.sun_color.rgb * cloud_light(p.world);
   float3 light = lerp(frame.ambient_down.rgb, frame.ambient_up.rgb, p.normal.y * 0.5 + 0.5);
   light *= hidden * lerp(1.0 - look(0), 1.0, visible);
   float direct = saturate(facing) * visible * lerp(1.0, hidden, 0.45);
-  light += frame.sun_color.rgb * direct;
+  light += sun_color * direct;
   if (p.kind == FIGURE) {
     light += figure_light(p, saturate(facing) * visible);
   }
@@ -119,7 +120,7 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
   float3 color = albedo * light;
   float3 middle = normalize(frame.sun.xyz - normalize(view_direction(p.world)));
   float glint = pow(saturate(dot(p.normal, middle)), lerp(24.0, 110.0, p.shine)) * p.shine * 2.0 * visible * step(0.0, facing);
-  color += frame.sun_color.rgb * glint * look(1) * lerp(float3(1.0), p.albedo, 0.5);
+  color += sun_color * glint * look(1) * lerp(float3(1.0), p.albedo, 0.5);
   color = lerp(color, albedo * 2.0, p.glow);
   if (frame.outside.w > 0.0) {
     float far = smoothstep(14.0, 52.0, length(p.world - frame.eye.xyz)) * frame.outside.w;

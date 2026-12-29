@@ -53,6 +53,7 @@ Mist mist_along(float3 world, float jitter) {
   }
   float stride = path / float(MIST_STEPS);
   float3 shade = lerp(frame.ambient_down.rgb, frame.ambient_up.rgb, 0.75) * 0.9;
+  float3 sun_color = frame.sun_color.rgb * cloud_light(world);
   float3 middle = 0.0;
   float weight = 0.0;
   for (int i = 0; i < MIST_STEPS; i++) {
@@ -64,7 +65,7 @@ Mist mist_along(float3 world, float jitter) {
     float kept = exp(-density * stride * MIST_THICKNESS);
     float part = mist.through * (1.0 - kept);
     float sun = has(SHADOWS) ? sun_tap(at, float3(0.0)) : 1.0;
-    mist.light += (shade + frame.sun_color.rgb * sun * 0.42) * part;
+    mist.light += (shade + sun_color * sun * 0.42) * part;
     mist.through *= kept;
     middle += at * part;
     weight += part;

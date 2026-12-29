@@ -43,6 +43,7 @@ Frame_Data :: struct {
   cut_size:        [4]f32,
   mist:            [4]f32,
   mist_bounds:     [4]f32,
+  clouds:          [4]f32,
   counts:          [4]u32,
   look:            [shared.LOOK_VALUES]f32,
   palette:         [shared.MAX_PALETTE]u32,
@@ -125,6 +126,8 @@ frame_data :: proc(
   mist_size := [2]f32{f32(shared.MIST_SIZE.x), f32(shared.MIST_SIZE.y)} * shared.MIST_CELL
   data.mist_bounds.xy = -shared.mist_corner() / mist_size
   data.mist_bounds.zw = 1 / mist_size
+  clouds := &stage.clouds
+  data.clouds = {clouds.cover, clouds.light, clouds.drift.x, clouds.drift.y}
   data.counts = {
     transmute(u32)stage.features,
     u32(len(stage.lights)),

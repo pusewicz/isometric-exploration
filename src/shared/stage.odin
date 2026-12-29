@@ -40,6 +40,12 @@ Cut :: struct {
   radius: [2]f32,
 }
 
+Clouds :: struct {
+  cover: f32,
+  light: f32,
+  drift: [2]f32,
+}
+
 Turn :: struct {
   yaw:  f32,
   tilt: f32,
@@ -70,6 +76,7 @@ Stage :: struct {
   occlusion_radius: f32,
   occlusion:        f32,
   cut:              Cut,
+  clouds:           Clouds,
   mist:             Mist,
   fire:             Fire,
   features:         Features,
@@ -107,6 +114,7 @@ stage_clear :: proc(stage: ^Stage) {
   stage.occlusion_radius = 0.6
   stage.occlusion = 0.8
   stage.cut = {}
+  stage.clouds = {}
   stage.mist.amount = 0
   stage.fire.lit = false
   stage.features = {}

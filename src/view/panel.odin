@@ -6,7 +6,7 @@ import "../game"
 import "../shared"
 
 @(private = "file")
-PANEL_ROW :: 10
+PANEL_ROW :: 9
 @(private = "file")
 PANEL_WIDTH :: 190
 @(private = "file")
@@ -15,6 +15,7 @@ HINT_TICKS :: 6 * shared.TICKS_PER_SECOND
 @(private = "file", rodata)
 ROW_TEXTS := [game.Row]Text {
   .Mood        = .Row_Mood,
+  .Weather     = .Row_Weather,
   .Palette     = .Row_Palette,
   .Dither      = .Row_Dither,
   .Rate        = .Row_Rate,
@@ -32,6 +33,15 @@ MOOD_TEXTS := [shared.Mood]Text {
   .Dusk    = .Mood_Dusk,
   .Night   = .Mood_Night,
   .Morning = .Mood_Morning,
+}
+
+@(private = "file", rodata)
+WEATHER_TEXTS := [shared.Weather_Choice]Text {
+  .Automatic = .Weather_Automatic,
+  .Clear     = .Weather_Clear,
+  .Overcast  = .Weather_Overcast,
+  .Rain      = .Weather_Rain,
+  .Storm     = .Weather_Storm,
 }
 
 @(private = "file", rodata)
@@ -111,6 +121,8 @@ row_value :: proc(
   switch row {
   case .Mood:
     return texts[MOOD_TEXTS[rules.mood]]
+  case .Weather:
+    return texts[WEATHER_TEXTS[rules.sky.choice]]
   case .Palette:
     if rules.palette == .Off {
       return texts[.Palette_Off]

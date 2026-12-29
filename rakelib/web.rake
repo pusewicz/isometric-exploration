@@ -118,6 +118,7 @@ namespace :web do
     abort "Playwright is missing. Set PLAYWRIGHT to its index.mjs" unless library
     rm_rf WEB_CHECK_DIR, verbose: false
     jobs = look_values("Mood").product((1..3).to_a).to_h { |mood, place| ["#{mood}_#{place}", pinned_seed(mood:, place:)] }
+    (look_values("Weather") - ["clear"]).each { |weather| jobs[weather] = pinned_seed(weather:) }
     look_values("Resolution").each { |resolution| jobs[resolution] = pinned_seed(resolution:) }
     server = TCPServer.new("127.0.0.1", 0)
     Thread.new { loop { Thread.new(server.accept) { |client| web_answer(client) } } }

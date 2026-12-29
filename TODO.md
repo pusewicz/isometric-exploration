@@ -52,6 +52,8 @@
 
 ## Speed
 
+- Weather, measured at 2560x1440: the clouds add about 0.1 ms to `Light`, and about 0.1 ms to `Finish` in the morning mist.
+  The `Shadow` pass sometimes shows 2.6 ms and not 0.4 ms while other programs use the computer. Measure again before you look for a cause.
 - Start with F2 in the game, or `rake speed:gpu`. In the morning, `Finish` takes 1.7 ms, `Occlusion` 1.5 ms and `Light` 1.2 ms of 5.6 ms.
 - The building of the frame in the morning takes about 330 us, and the limit is 300 us (`rake speed`). The fire is the cause: about 42 us for each step.
   Pressure takes about 18 us of this, movement 14 us and the push 8 us. Four cells at a time with `#simd` was slower than the checkerboard order.

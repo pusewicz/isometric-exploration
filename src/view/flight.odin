@@ -69,7 +69,7 @@ flight_draw :: proc(c: ^Context, rules: ^game.State, fraction: f32) {
   stage.focus = linalg.lerp(center, eye + forward * FLIGHT_FOCUS, blend)
   stage.distance = math.pow(FAR_AWAY, 1 - blend) * math.pow(FLIGHT_FOCUS, blend)
   stage.perspective = blend
-  stage.outside = HAZE[c.mood]
+  stage.outside = clouds_haze(c, HAZE[c.mood])
   stage.haze = blend
 }
 

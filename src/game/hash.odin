@@ -34,8 +34,21 @@ state_hash :: proc(state: ^State) -> u64 {
     add_actor(&hash, &actor)
   }
   add_fight(&hash, &state.fight)
+  add_sky(&hash, &state.sky)
   add(&hash, u64(state.save.mood))
+  add(&hash, u64(state.save.weather))
   return hash
+}
+
+@(private = "file")
+add_sky :: proc(hash: ^u64, sky: ^Sky) {
+  add(hash, u64(sky.choice))
+  add(hash, u64(sky.kind))
+  add(hash, sky.random.state)
+  add(hash, sky.change_at)
+  for value in ([?]f32{sky.clouds, sky.rain, sky.wind, sky.wetness}) {
+    add(hash, u64(transmute(u32)value))
+  }
 }
 
 @(private = "file")

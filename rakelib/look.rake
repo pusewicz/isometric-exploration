@@ -21,18 +21,18 @@ def look_digit(values, name)
   [index, values.size]
 end
 
-def pinned_seed(mood: "day", palette: "full", rate: "rate_10", resolution: "fine", off: [], exhibit: "none", place: 0, turn: 0)
+def pinned_seed(mood: "day", palette: "full", rate: "rate_10", resolution: "fine", off: [], exhibit: "none", place: 0, turn: 0, weather: "clear")
   features = look_values("Feature")
   hidden = off.sum { |name| 1 << look_digit(features, name).first }
   digits = [look_digit(look_values("Mood"), mood), look_digit(look_values("Palette_Choice"), palette),
             look_digit(look_values("Rate_Choice"), rate), look_digit(look_values("Resolution"), resolution),
             [hidden, 1 << features.size], look_digit(look_values("Exhibit", RULES_SOURCE), exhibit), [Integer(place), CAMERA_PLACES],
-            [Integer(turn), TURN_POSES]]
+            [Integer(turn), TURN_POSES], look_digit(look_values("Weather"), weather)]
   PINNED_SEEDS + digits.reverse.reduce(0) { |code, (value, count)| code * count + value }
 end
 
 def look_choice
-  choice = %w[mood palette rate resolution exhibit place turn].select { |name| ENV[name.upcase] }.to_h { |name| [name.to_sym, ENV[name.upcase]] }
+  choice = %w[mood palette rate resolution exhibit place turn weather].select { |name| ENV[name.upcase] }.to_h { |name| [name.to_sym, ENV[name.upcase]] }
   choice[:off] = ENV["OFF"].downcase.split(",") if ENV["OFF"]
   choice
 end
@@ -51,7 +51,7 @@ def look_size
   %w[WIDTH HEIGHT AT].filter_map { |name| [name.downcase.to_sym, ENV[name]] if ENV[name] }.to_h
 end
 
-desc "Save one picture (MOOD, PALETTE, RATE, RESOLUTION, OFF, PLACE 0-7, TURN 0-18, AT, WIDTH, HEIGHT, OUT)"
+desc "Save one picture (MOOD, PALETTE, RATE, RESOLUTION, OFF, PLACE 0-7, TURN 0-18, WEATHER, AT, WIDTH, HEIGHT, OUT)"
 task look: "build:release" do
   mkdir_p LOOK_DIR, verbose: false
   puts look_shot(ENV.fetch("OUT", "#{LOOK_DIR}/look.png"), **look_size, **look_choice)
@@ -64,6 +64,15 @@ namespace :look do
     pictures = (1...CAMERA_PLACES).map { |place| look_shot("#{LOOK_DIR}/place_#{place}.png", **look_size, **look_choice, place:) }
     sh "magick", "montage", *pictures, "-tile", "3x", "-geometry", "640x360+4+4", "-background", "#101014", "#{LOOK_DIR}/places.png", verbose: false
     puts "#{LOOK_DIR}/places.png"
+  end
+
+  desc "Save pictures of all weathers in all times of day and join them (PLACE)"
+  task weathers: "build:release" do
+    mkdir_p LOOK_DIR, verbose: false
+    pairs = look_values("Weather").product(look_values("Mood"))
+    pictures = pairs.map { |weather, mood| look_shot("#{LOOK_DIR}/#{weather}_#{mood}.png", **look_size, **look_choice, weather:, mood:) }
+    sh "magick", "montage", *pictures, "-tile", "#{look_values("Mood").size}x", "-geometry", "640x360+4+4", "-background", "#101014", "#{LOOK_DIR}/weathers.png", verbose: false
+    puts "#{LOOK_DIR}/weathers.png"
   end
 
   desc "Save pictures of the camp from #{TURN_POSES - 3} free camera directions and join them"
@@ -111,6 +120,7 @@ end
 desc "Draw all moods, places and exhibits without a window, with GPU validation"
 task gpu: "build:debug" do
   choices = look_values("Mood").each_with_index.map { |mood, index| { mood:, place: index + 1 } }
+  choices += look_values("Weather").map { |weather| { weather:, mood: "morning", place: 4 } }
   choices += look_values("Resolution").map { |resolution| { resolution: } }
   choices += [{ off: look_values("Feature") }, { palette: "small" }, { exhibit: "keeper_walk" }]
   choices.each do |choice|

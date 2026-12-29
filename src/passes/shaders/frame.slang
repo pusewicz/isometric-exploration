@@ -45,6 +45,7 @@ struct Frame {
   float4 cut_size;
   float4 mist;
   float4 mist_bounds;
+  float4 clouds;
   uint4 counts;
   float4 look[4];
   uint4 palette[PALETTE_WORDS];
@@ -135,6 +136,21 @@ float fbm2(float2 p) {
 
 float fbm3(float3 p) {
   return noise3(p) * 0.55 + noise3(p * 2.03 + 17.1) * 0.3 + noise3(p * 4.01 + 43.7) * 0.15;
+}
+
+static const float CLOUD_SCALE = 0.11;
+
+float cloud_light(float3 world) {
+  float cover = frame.clouds.x;
+  if (cover <= 0.0) {
+    return 1.0;
+  }
+  float2 above = world.xz - frame.sun.xz * (world.y / max(frame.sun.y, 0.1));
+  float thick = fbm2((above - frame.clouds.zw) * CLOUD_SCALE + 80.0);
+  float edge = 0.5 + (0.5 - cover) * 0.6;
+  float shade = smoothstep(edge - 0.09, edge + 0.09, thick) * smoothstep(0.0, 0.25, cover);
+  shade = max(shade, smoothstep(0.75, 1.0, cover));
+  return lerp(1.0, frame.clouds.y, shade);
 }
 
 float bayer4(int2 p) {
