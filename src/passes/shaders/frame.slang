@@ -12,6 +12,7 @@ static const uint DITHER = 1u << 2;
 
 static const int SOLID = 0;
 static const int UNLIT = 3;
+static const int FIGURE = 4;
 static const int GROUND = 8;
 static const int CUTOUT = 9;
 static const int FLAME = 10;

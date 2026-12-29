@@ -94,6 +94,12 @@ float worn_edge(Pixel p) {
   return turn > 0.0 ? smoothstep(0.6, 1.3, turn) : -smoothstep(0.55, 1.3, -turn);
 }
 
+float3 figure_light(Pixel p, float lit) {
+  float toward = saturate(-dot(p.normal, normalize(view_direction(p.world))));
+  float rim = pow(1.0 - toward, 3.0) * saturate(p.normal.y + 0.6);
+  return lerp(luma(frame.ambient_up.rgb), frame.ambient_up.rgb, 0.4) * (1.0 - lit) * (0.45 + 0.55 * toward + 1.6 * rim) * look(9);
+}
+
 [shader("fragment")]
 float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
   Pixel p = pixel_at(int2(position.xy));
@@ -104,7 +110,7 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
   if (p.kind == UNLIT || p.kind == FLAME || p.kind == EMBER) {
     return float4(albedo, 1.0);
   }
-  if (p.kind == SOLID) {
+  if (p.kind == SOLID || p.kind == FIGURE) {
     float edge = worn_edge(p);
     albedo *= edge > 0.0 ? 1.0 + edge * look(8) : 1.0 + edge * 0.45;
   }
@@ -115,6 +121,9 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
   light *= hidden * lerp(1.0 - look(0), 1.0, visible);
   float direct = saturate(facing) * visible * lerp(1.0, hidden, 0.45);
   light += frame.sun_color.rgb * direct;
+  if (p.kind == FIGURE) {
+    light += figure_light(p, saturate(facing) * visible);
+  }
   for (int i = 0; i < int(frame.counts.y); i++) {
     light += lamp_light(p, frame.lights[i].position_radius, frame.lights[i].color_shadow) * lerp(1.0, hidden, 0.7);
   }

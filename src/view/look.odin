@@ -74,6 +74,7 @@ look_prepare :: proc(c: ^Context, rules: ^game.State) -> (lamps: f32) {
     6 = knob(c, look, "Dither power", 0.02, 0, 0.3),
     7 = knob(c, look, "Relief", 1, 0, 4),
     8 = knob(c, look, "Worn edges", 0.6, 0, 2),
+    9 = knob(c, look, "Figure light", 0.85, 0, 3),
   }
   stage.features = rules.features
   stage.resolution = rules.resolution

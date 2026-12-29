@@ -115,8 +115,8 @@ frame_data :: proc(
   if stage.cut.on && .See_Through in stage.features {
     offset := stage.cut.at - eye
     place := [2]f32{linalg.dot(offset, right), -linalg.dot(offset, up)} / grid.unit + native / 2
-    data.cut = {place.x, place.y, linalg.dot(offset, forward), 1}
-    data.cut_size = {stage.cut.radius.x, stage.cut.radius.y, 0, 0}
+    data.cut = {place.x, place.y, linalg.dot(offset.xz, forward.xz), 1}
+    data.cut_size.xy = stage.cut.radius / grid.unit
   }
   data.counts = {
     transmute(u32)stage.features,

@@ -10,16 +10,19 @@ float3 bumped(float3 normal, float3 world, float height, float amount) {
   return normalize(abs(size) * normal - slope * amount + normal * 1e-9);
 }
 
+static const float CUT_ROOM = 0.1;
+
 bool is_cut(Fragment_Input input) {
   if (frame.cut.w < 0.5 || input.params.w < 0.5) {
     return false;
   }
-  if (dot(input.world - frame.eye.xyz, frame.forward.xyz) > frame.cut.z - 0.35) {
+  float before = frame.cut.z - dot(input.world.xz - frame.eye.xz, frame.forward.xz);
+  if (before < CUT_ROOM) {
     return false;
   }
   float2 native = floor(input.clip.xy / frame.grid.z);
   float away = length((native + 0.5 - frame.cut.xy) / frame.cut_size.xy);
-  return bayer4(int2(native) + int2(frame.grid.xy)) >= smoothstep(0.72, 1.0, away);
+  return bayer4(int2(native) + int2(frame.grid.xy)) >= 1.0 - smoothstep(1.0, 0.72, away) * smoothstep(CUT_ROOM, CUT_ROOM * 2.0, before);
 }
 
 Surface surface_read(Fragment_Input input) {

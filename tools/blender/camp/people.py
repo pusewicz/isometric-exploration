@@ -633,7 +633,7 @@ PEOPLE = {
 def bake(layers):
     table = {}
     for name, (tone, layer, shine) in MATERIALS.items():
-        table[name] = pixel.material(f"person_{name}", tone, layer=layers[layer], shine=shine, smooth=True)
+        table[name] = pixel.material(f"person_{name}", tone, kind=pixel.ACTOR, layer=layers[layer], shine=shine, smooth=True)
     for name, body in PEOPLE.items():
         for clip, count, make in (("walk", WALK, walk_pose), ("fidget", FIDGET, fidget_pose), ("use", USE, use_pose)):
             made = bpy.data.objects.new(f"{name}_{clip}", bpy.data.meshes.new("empty"))

@@ -6,7 +6,7 @@ import "core:math"
 import "../game"
 import "../shared"
 
-SEE_THROUGH_RADIUS :: [2]f32{46, 60}
+SEE_THROUGH_RADIUS :: [2]f32{1.45, 1.9}
 CHEST_HEIGHT :: 1.15
 MAX_LAMPS :: 12
 CELL :: [2]f32{2.2, 6.2}

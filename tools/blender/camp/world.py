@@ -27,11 +27,6 @@ blocked = []
 indoor = []
 
 
-def material(name, tone, layer=None, tile=4.0, **options):
-    made = pixel.material(name, tone, layer=layer, **options)
-    mats[name] = (made, tile)
-
-
 def block_circle(x, z, radius):
     blocked.append(lambda px, pz: math.hypot(px - x, pz - z) < radius + ACTOR_ROOM)
 
@@ -741,7 +736,7 @@ def make_bench():
 def make_ribs():
     for i in range(7):
         x, z = -18.5 + i * 2.55, -14.2 - i * 0.95
-        height = 5.8 - abs(i - 2.6) * 0.75
+        height = 5.6 - abs(i - 2.6) * 0.75
         for side in (-1, 1):
             if (i, side) in ((1, 1), (5, 1), (6, -1)):
                 continue
