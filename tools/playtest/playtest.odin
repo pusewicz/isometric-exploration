@@ -13,13 +13,13 @@ HASH_PRIME :: 0x100000001b3
 
 Options :: struct {
   seeds:   int `usage:"Play this number of seeds. The default is 100."`,
-  seconds: int `usage:"Stop a game after this time. The default is 300."`,
+  seconds: int `usage:"Stop a game after this time. The default is 900."`,
 }
 
 main :: proc() {
   options := Options {
     seeds   = 100,
-    seconds = 300,
+    seconds = shared.BOT_LIMIT_SECONDS,
   }
   flags.parse_or_exit(&options, os.args)
   api := module.module_api()

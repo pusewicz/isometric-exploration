@@ -13,6 +13,11 @@ task playtest: :generated do
   sh build_tool("playtest"), "-seeds:#{ENV.fetch("SEEDS", "100")}"
 end
 
+desc "Let the bot play SEEDS seeds (default 500), and print the length, the losses and the hits of the fights"
+task fights: :generated do
+  sh build_tool("fights"), "-seeds:#{ENV.fetch("SEEDS", "500")}"
+end
+
 desc "Measure the rules with the bot and the building of the frame, and warn above the limits in game.rb"
 task speed: :generated do
   output, status = Open3.capture2(build_tool("speed"))

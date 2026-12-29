@@ -13,6 +13,7 @@ ERRANDS := [Actor_Id]bit_set[Spot_Kind;u8] {
   .Drifter = {},
   .Tinker  = {.Bench, .Brazier, .Lamp},
   .Keeper  = {.Pump, .Bell, .Brazier},
+  .Raider  = {},
 }
 
 fidget_step :: proc(state: ^State) {

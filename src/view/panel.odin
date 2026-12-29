@@ -23,6 +23,7 @@ ROW_TEXTS := [game.Row]Text {
   .Occlusion   = .Row_Occlusion,
   .See_Through = .Row_See_Through,
   .Turn        = .Row_Turn,
+  .Raider      = .Row_Raider,
 }
 
 @(private = "file", rodata)
@@ -117,6 +118,8 @@ row_value :: proc(
     return texts[.On if game.row_feature(row) in rules.features else .Off]
   case .Turn:
     return texts[.On if rules.turning else .Off]
+  case .Raider:
+    return texts[.On if rules.fight.on else .Off]
   }
   return ""
 }

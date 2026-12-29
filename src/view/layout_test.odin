@@ -23,8 +23,6 @@ SCENES := [?]Scene{{"start", proc(fixture: ^Fixture) {}}, {"open panel", proc(fi
     }}}
 
 @(private = "file")
-BOT_LIMIT_TICKS :: 300 * shared.TICKS_PER_SECOND
-@(private = "file")
 OUTPUTS :: [?][2]int {
   shared.CANVAS_SMALLEST,
   {1000, 700},
@@ -285,7 +283,7 @@ each_tick_of_a_bot_game_fits_the_picture :: proc(t: ^testing.T) {
       check.fixture = fixture
       check.layout = layout
       rules := &fixture.rules
-      for !game.bot_finished(rules) && rules.tick < BOT_LIMIT_TICKS {
+      for !game.bot_finished(rules) && rules.tick < shared.BOT_LIMIT_TICKS {
         game.state_step(rules, game.bot_input(rules))
         if !check_frame(&check, fraction = f32(rules.tick % 4) / 4) {
           return

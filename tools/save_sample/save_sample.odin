@@ -9,8 +9,6 @@ import "../../src/module"
 import "../../src/shared"
 import "engine:storage"
 
-TICK_LIMIT :: 300 * shared.TICKS_PER_SECOND
-
 Options :: struct {
   directory: string `args:"pos=0,required" usage:"The folder of the samples."`,
   check:     bool `usage:"Only fail if the newest save version has no sample."`,
@@ -43,7 +41,7 @@ sample_store :: proc(api: shared.Api, directory, path: string) -> bool {
   game, error := mem.alloc(api.game.size, api.game.align)
   assert(error == nil)
   api.game_init(game, 7)
-  for _ in 0 ..< TICK_LIMIT {
+  for _ in 0 ..< shared.BOT_LIMIT_TICKS {
     if api.game_status(game).save_revision > 0 {
       break
     }

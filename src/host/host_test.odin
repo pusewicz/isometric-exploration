@@ -112,9 +112,6 @@ no value`
 }
 
 @(private = "file")
-BOT_LIMIT_TICKS :: 300 * shared.TICKS_PER_SECOND
-
-@(private = "file")
 saved_bytes :: proc(m: ^Module) -> string {
   bytes := make([]u8, m.api.save.size, context.temp_allocator)
   m.api.game_save(m.game, bytes)
@@ -132,7 +129,7 @@ the_save_survives_a_restart :: proc(t: ^testing.T) {
   first: Module
   testing.expect(t, module_init(&first, 7))
   defer module_destroy(&first)
-  for _ in 0 ..< BOT_LIMIT_TICKS {
+  for _ in 0 ..< shared.BOT_LIMIT_TICKS {
     if first.api.game_status(first.game).bot_finished {
       break
     }

@@ -68,6 +68,7 @@ path_find :: proc(state: ^State, from, goal: Hex, walker: Actor_Id, path: ^Path)
 is_occupied :: proc(state: ^State, hex: Hex, except: Actor_Id) -> bool {
   for &actor, id in state.actors {
     if id != except &&
+       actor.activity not_in OUT_OF_PLAY &&
        (actor.hex == hex || (actor.activity == .Walk && actor_next(&actor) == hex)) {
       return true
     }
@@ -93,4 +94,36 @@ path_goal :: proc(state: ^State, from, wanted: Hex, walker: Actor_Id) -> (goal: 
     }
   }
   return goal, ok
+}
+
+NOT_REACHED :: max(u8)
+
+Reach :: [COLUMNS * ROWS]u8
+
+reach_find :: proc(state: ^State, id: Actor_Id, limit: int, reach: ^Reach) {
+  for &steps in reach {
+    steps = NOT_REACHED
+  }
+  start := hex_index(state.actors[id].hex)
+  queue: [COLUMNS * ROWS]u16
+  queue[0] = u16(start)
+  reach[start] = 0
+  count := 1
+  for index := 0; index < count; index += 1 {
+    steps := reach[queue[index]]
+    if int(steps) >= limit {
+      return
+    }
+    for direction in Direction {
+      next := hex_next(hex_at(int(queue[index])), direction)
+      if !level_is_open(next) ||
+         reach[hex_index(next)] != NOT_REACHED ||
+         is_occupied(state, next, id) {
+        continue
+      }
+      reach[hex_index(next)] = steps + 1
+      queue[count] = u16(hex_index(next))
+      count += 1
+    }
+  }
 }

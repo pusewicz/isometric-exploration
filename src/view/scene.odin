@@ -18,6 +18,7 @@ ACTOR_NAMES := [game.Actor_Id]string {
   .Drifter = "drifter",
   .Tinker  = "tinker",
   .Keeper  = "keeper",
+  .Raider  = "keeper",
 }
 
 @(private = "file", rodata)
@@ -26,6 +27,12 @@ CLIP_NAMES := [game.Activity]string {
   .Fidget = "fidget",
   .Walk   = "walk",
   .Use    = "use",
+  .Shoot  = "use",
+  .Reload = "use",
+  .Hurt   = "fidget",
+  .Fall   = "fidget",
+  .Down   = "fidget",
+  .Away   = "fidget",
 }
 
 when ODIN_OS == .JS {
@@ -51,6 +58,9 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, fire: ^Fire, lamps: f32) {
     draw_nodes(c, "roof", {.Cut}, id = ROOF_ID)
   }
   for &actor, id in rules.actors {
+    if actor.activity == .Away {
+      continue
+    }
     place := game.actor_place(&actor)
     draw_actor(c, id, actor.activity, actor.facing, game.pose_index(&actor), place)
   }
@@ -167,13 +177,13 @@ cursor_place :: proc(c: ^Context, name: string, hex: game.Hex) {
 @(private)
 exhibit_draw :: proc(c: ^Context, exhibit: game.Exhibit) {
   index := int(exhibit) - 1
-  actor := game.Actor_Id(index % len(game.Actor_Id))
+  actor := game.Actor_Id(index % game.EXHIBIT_PEOPLE)
   activity := game.Activity.Walk
   columns, stride := 8, game.WALK_UNITS / 8
-  if index >= 2 * len(game.Actor_Id) {
+  if index >= 2 * game.EXHIBIT_PEOPLE {
     activity = .Fidget
     columns, stride = 12, 2
-  } else if index >= len(game.Actor_Id) {
+  } else if index >= game.EXHIBIT_PEOPLE {
     activity = .Use
     columns, stride = 14, 1
   }

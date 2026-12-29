@@ -12,6 +12,8 @@ Action :: enum u8 {
   Center,
   Mood,
   Turn,
+  Reload,
+  End_Turn,
 }
 
 Actions :: bit_set[Action;u32]

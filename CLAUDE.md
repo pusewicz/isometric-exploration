@@ -54,6 +54,16 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   Use `f32` for `sin`, `cos` and `tan` in the rules: the `f64` versions differ between ARM and x86 also with this define.
 - Only `src/engine/audio` knows miniaudio. Game and view send requests with the types of `src/shared`.
 
+## Fight
+
+- `src/game/fight.odin` has all numbers and rules of the fight. `src/game/sight.odin` tells what a person can see.
+- In `LEVEL_CELLS`, `#` is closed and tall: it stops a shot. `x` is closed and low: a shot goes over it, and it gives cover to a person next to it.
+  In `world.py`, a block with `low=True` makes `x`.
+- The fight has its own `Random`, so the errands of the camp do not change it. A pinned seed has no raider.
+- The bot and the raider use `fight_decide`. The bot changes its tactic after each loss.
+- After a change of its numbers, run `rake fights`: it prints the length, the losses and the hits.
+- `shared.BOT_LIMIT_SECONDS` is long, because the bot can lose a fight many times.
+
 ## Look
 
 - One unit is one hexagon: 32 pixels in the Classic mode, 64 in the picture with 720 lines. `src/shared/grid.odin` owns this. A figure has 2.2 units, about 68 Classic pixels.

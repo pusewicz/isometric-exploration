@@ -43,6 +43,8 @@ Item :: enum {
   Center,
   Mood,
   Turn,
+  Reload,
+  End_Turn,
   Reset_Controls,
   Back,
 }
@@ -79,6 +81,8 @@ ITEM_TEXTS := [Item]Text {
   .Center         = .Action_Center,
   .Mood           = .Action_Mood,
   .Turn           = .Action_Turn,
+  .Reload         = .Action_Reload,
+  .End_Turn       = .Action_End_Turn,
   .Reset_Controls = .Reset_Controls,
   .Back           = .Back,
 }
@@ -206,7 +210,7 @@ use_item :: proc(
     count := len(shared.Language)
     next := int(settings.language) + (step if step != 0 else 1) + count
     settings.language = shared.Language(next % count)
-  case .Up ..= .Turn:
+  case .Up ..= .End_Turn:
     menu.waiting = confirmed
   case .Reset_Controls:
     if confirmed {
@@ -271,7 +275,7 @@ draw_value :: proc(
     draw_right(frame, texts[.On if settings.full_screen else .Off], right, color)
   case .Language:
     draw_right(frame, texts[.Language_Name], right, color)
-  case .Up ..= .Turn:
+  case .Up ..= .End_Turn:
     if waiting {
       draw_right(frame, texts[.Press_New], right, color)
     } else {

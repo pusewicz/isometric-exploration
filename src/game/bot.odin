@@ -54,12 +54,18 @@ show_camera :: proc(state: ^State, input: ^shared.Input) {
 
 @(private = "file")
 tour_input :: proc(state: ^State) -> shared.Input {
+  if state.fight.phase != .Quiet {
+    return fight_input(state)
+  }
   waited := state.idle_ticks - TOUR_WAIT
   if bot_finished(state) || waited < 0 || waited % RETRY_TICKS != 0 {
     return {}
   }
   if state.orders >= len(TOUR) {
-    return {pressed = {.Mood}}
+    if spot, missing := missed_spot(state).?; missing {
+      return {order = order_of(LEVEL_SPOTS[spot].at)}
+    }
+    return {pressed = {.Mood}} if state.save_revision == 0 else {}
   }
   if spot, ok := TOUR[state.orders].?; ok {
     return {order = order_of(LEVEL_SPOTS[spot].at)}
@@ -67,10 +73,41 @@ tour_input :: proc(state: ^State) -> shared.Input {
   return {order = order_of(LEVEL_BEHIND)}
 }
 
+@(private = "file")
+missed_spot :: proc(state: ^State) -> Maybe(Spot_Kind) {
+  for stop in TOUR {
+    if spot, ok := stop.?; ok && state.uses[spot] == 0 {
+      return spot
+    }
+  }
+  return nil
+}
+
+@(private = "file")
+fight_input :: proc(state: ^State) -> shared.Input {
+  if !fight_may_act(state, PLAYER) {
+    return {}
+  }
+  decision := fight_decide(state, PLAYER)
+  switch decision.kind {
+  case .Walk, .Shoot:
+    return {order = order_of(decision.hex)}
+  case .Reload:
+    return {pressed = {.Reload}}
+  case .End_Turn:
+    return {pressed = {.End_Turn}}
+  }
+  return {}
+}
+
 bot_finished :: proc(state: ^State) -> bool {
   if state.exhibit != .None {
     return true
   }
   toured := state.orders >= len(TOUR) && player_is_idle(state)
-  return toured && (state.pinned || state.save_revision > 0)
+  if state.pinned {
+    return toured
+  }
+  fought := !state.fight.on || (state.fight.wins > 0 && state.fight.phase == .Quiet)
+  return toured && fought && missed_spot(state) == nil && state.save_revision > 0
 }

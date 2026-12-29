@@ -13,28 +13,32 @@ Captured :: struct {
 }
 @(private, rodata)
 DEFAULT_KEYS := Codes {
-  .Up      = int(sdl.Scancode.W),
-  .Down    = int(sdl.Scancode.S),
-  .Left    = int(sdl.Scancode.A),
-  .Right   = int(sdl.Scancode.D),
-  .Primary = int(sdl.Scancode.SPACE),
-  .Menu    = int(sdl.Scancode.ESCAPE),
-  .Center  = int(sdl.Scancode.C),
-  .Mood    = int(sdl.Scancode.R),
-  .Turn    = int(sdl.Scancode.V),
+  .Up       = int(sdl.Scancode.W),
+  .Down     = int(sdl.Scancode.S),
+  .Left     = int(sdl.Scancode.A),
+  .Right    = int(sdl.Scancode.D),
+  .Primary  = int(sdl.Scancode.SPACE),
+  .Menu     = int(sdl.Scancode.ESCAPE),
+  .Center   = int(sdl.Scancode.C),
+  .Mood     = int(sdl.Scancode.R),
+  .Turn     = int(sdl.Scancode.V),
+  .Reload   = int(sdl.Scancode.E),
+  .End_Turn = int(sdl.Scancode.T),
 }
 
 @(private, rodata)
 DEFAULT_BUTTONS := Codes {
-  .Up      = int(sdl.GamepadButton.DPAD_UP) + BUTTON_OFFSET,
-  .Down    = int(sdl.GamepadButton.DPAD_DOWN) + BUTTON_OFFSET,
-  .Left    = int(sdl.GamepadButton.DPAD_LEFT) + BUTTON_OFFSET,
-  .Right   = int(sdl.GamepadButton.DPAD_RIGHT) + BUTTON_OFFSET,
-  .Primary = int(sdl.GamepadButton.SOUTH) + BUTTON_OFFSET,
-  .Menu    = int(sdl.GamepadButton.START) + BUTTON_OFFSET,
-  .Center  = int(sdl.GamepadButton.EAST) + BUTTON_OFFSET,
-  .Mood    = int(sdl.GamepadButton.WEST) + BUTTON_OFFSET,
-  .Turn    = int(sdl.GamepadButton.NORTH) + BUTTON_OFFSET,
+  .Up       = int(sdl.GamepadButton.DPAD_UP) + BUTTON_OFFSET,
+  .Down     = int(sdl.GamepadButton.DPAD_DOWN) + BUTTON_OFFSET,
+  .Left     = int(sdl.GamepadButton.DPAD_LEFT) + BUTTON_OFFSET,
+  .Right    = int(sdl.GamepadButton.DPAD_RIGHT) + BUTTON_OFFSET,
+  .Primary  = int(sdl.GamepadButton.SOUTH) + BUTTON_OFFSET,
+  .Menu     = int(sdl.GamepadButton.START) + BUTTON_OFFSET,
+  .Center   = int(sdl.GamepadButton.EAST) + BUTTON_OFFSET,
+  .Mood     = int(sdl.GamepadButton.WEST) + BUTTON_OFFSET,
+  .Turn     = int(sdl.GamepadButton.NORTH) + BUTTON_OFFSET,
+  .Reload   = int(sdl.GamepadButton.LEFT_SHOULDER) + BUTTON_OFFSET,
+  .End_Turn = int(sdl.GamepadButton.RIGHT_SHOULDER) + BUTTON_OFFSET,
 }
 
 @(private = "file", rodata)

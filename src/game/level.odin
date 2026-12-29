@@ -20,13 +20,30 @@ Start :: struct {
   facing: Direction,
 }
 
-BLOCKED :: '#'
+TALL :: '#'
+LOW :: 'x'
 INDOOR :: 'o'
 
 #assert(len(LEVEL_CELLS) == ROWS)
 
 level_is_open :: proc(hex: Hex) -> bool {
-  return hex_is_inside(hex) && LEVEL_CELLS[hex.row][hex.column] != BLOCKED
+  return hex_is_inside(hex) && !level_is_tall(hex) && !level_is_low(hex)
+}
+
+level_is_tall :: proc(hex: Hex) -> bool {
+  return !hex_is_inside(hex) || LEVEL_CELLS[hex.row][hex.column] == TALL
+}
+
+level_is_low :: proc(hex: Hex) -> bool {
+  return hex_is_inside(hex) && LEVEL_CELLS[hex.row][hex.column] == LOW
+}
+
+level_room :: proc(hex: Hex) -> int {
+  room := 0
+  for direction in Direction {
+    room += int(level_is_open(hex_next(hex, direction)))
+  }
+  return room
 }
 
 level_is_indoor :: proc(hex: Hex) -> bool {

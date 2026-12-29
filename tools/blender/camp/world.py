@@ -24,15 +24,16 @@ PUMP = (9.6, 3.6)
 BENCH = (-11.6, 5.0)
 MIST = ((-9.0, -15.5, 8.0), (13.5, 5.5, 5.0), (6.0, 16.0, 6.5), (-15.5, 9.0, 5.5), (16.0, -11.0, 6.0))
 
+ENTRIES = ((-21.0, 6.0), (21.0, -10.0), (-20.0, -14.0), (19.0, 21.0), (-12.0, 24.0))
 blocked = []
 indoor = []
 
 
-def block_circle(x, z, radius):
-    blocked.append(lambda px, pz: math.hypot(px - x, pz - z) < radius + ACTOR_ROOM)
+def block_circle(x, z, radius, low=False):
+    blocked.append((lambda px, pz: math.hypot(px - x, pz - z) < radius + ACTOR_ROOM, low))
 
 
-def block_box(x, z, wide, deep, turn=0.0, room=ACTOR_ROOM):
+def block_box(x, z, wide, deep, turn=0.0, room=ACTOR_ROOM, low=False):
     a = math.radians(turn)
     u, v = (math.cos(a), -math.sin(a)), (math.sin(a), math.cos(a))
 
@@ -40,7 +41,7 @@ def block_box(x, z, wide, deep, turn=0.0, room=ACTOR_ROOM):
         dx, dz = px - x, pz - z
         return abs(dx * u[0] + dz * u[1]) < wide / 2 + room and abs(dx * v[0] + dz * v[1]) < deep / 2 + room
 
-    blocked.append(test)
+    blocked.append((test, low))
 
 
 def shop_place(u, v):
@@ -235,7 +236,7 @@ def make_shop():
         awning += [box("wedge", (0.16, 0.12, 0.11), "stone", (u + math.cos(b) * 0.11, -d / 2 - 1.8 + math.sin(b) * 0.11, 0), (0, 0, math.degrees(b) + 80), 0.02) for b in (0.4, 2.5, 4.6)]
     place_shop("wall_awning", awning)
     for u in (-4.25, -0.75):
-        block_circle(*shop_place(u, d / 2 + 1.8), 0.02)
+        block_circle(*shop_place(u, d / 2 + 1.8), 0.02, low=True)
 
     floor = finish(pixel.box("floor", (w - 0.1, d - 0.1, 0.035), mats["plank_dark"][0]), "plank_dark", False)
     place_shop("prop_floor", [floor])
@@ -274,13 +275,13 @@ def make_shop():
     group("shoplamp", [bulb], shop_place(2.95, -0.3), 0, 1.17)
     x, z = shop_place(2.95, -0.3)
     pixel.marker("mark_shop_lamp", ground(x, z, 1.55))
-    block_circle(x, z, 0.62)
+    block_circle(x, z, 0.62, low=True)
     crates = [crate(0.8, 0, 0, 0, 8), crate(0.7, 0.9, 0.1, 0, -10), crate(0.6, 0.2, 0.05, 0.8, 22)]
     group("tall_shop_crates", crates, shop_place(3.7, 2.7), SHOP_TURN)
-    block_box(*shop_place(4.1, 2.75), 1.7, 0.9, SHOP_TURN, 0.3)
+    block_box(*shop_place(4.1, 2.75), 1.7, 0.9, SHOP_TURN, 0.3, low=True)
     rug = pixel.box("rug", (2.3, 1.5, 0.03), mats["cloth_red"][0], (0, 0, 0.04))
     group("prop_rug", [finish(rug, "cloth_red", False)], shop_place(0.6, 0.2), SHOP_TURN + 6)
-    block_box(*shop_place(-2.6, 2.3), 3.3, 0.8, SHOP_TURN, 0.35)
+    block_box(*shop_place(-2.6, 2.3), 3.3, 0.8, SHOP_TURN, 0.35, low=True)
     block_box(*shop_place(0, -3.55), 9.6, 0.5, SHOP_TURN, 0.35)
     for u, v, wide, deep in ((-w / 4 + door[0] / 2, d / 2, w / 2 + door[0], 0.16), ((w / 2 + door[1]) / 2, d / 2, w / 2 - door[1], 0.16),
                              (0, -d / 2, w, 0.16), (-w / 2, 0, 0.16, d), (w / 2, 0, 0.16, d)):
@@ -414,7 +415,7 @@ def make_bell():
     door.name = "prop_bell_door"
     door.location = ground(BELL[0] + 2.1, BELL[1] + 3.55, 0)
     door.rotation_euler = (math.radians(-14), 0, math.radians(-32))
-    block_box(BELL[0] + 2.1, BELL[1] + 3.55, 1.3, 0.3, -32, 0.35)
+    block_box(BELL[0] + 2.1, BELL[1] + 3.55, 1.3, 0.3, -32, 0.35, low=True)
 
 
 def make_chain():
@@ -448,7 +449,7 @@ def make_chain():
         if flat:
             parts.append(box("stud", (0.16, 0.7, 0.16), "chain", (0, 0, 0.02)))
         group(f"prop_link_{index}", parts, point, turn + random.uniform(-9, 9), random.uniform(-0.10, 0.02), (random.uniform(-7, 7), 0))
-        block_circle(*point, 0.42)
+        block_circle(*point, 0.42, low=True)
 
 
 def make_brazier():
@@ -491,7 +492,7 @@ def make_brazier():
     parts.append(tube("poker", [(0.30, -0.18, 0.86), (0.44, -0.27, 1.10), (0.66, -0.41, 1.42), (0.70, -0.44, 1.43), (0.71, -0.45, 1.38)], 0.014, "iron", 5))
     group("prop_brazier", parts, BRAZIER)
     pixel.marker("mark_fire", ground(x, z, 0.98))
-    block_circle(x, z, 0.40)
+    block_circle(x, z, 0.40, low=True)
     benches = (((x - 1.9, z + 0.9), 62, 1.9), ((x + 0.7, z - 2.0), -8, 2.1))
     for index, (at, turn, length) in enumerate(benches):
         parts, nails = [], []
@@ -528,12 +529,12 @@ def make_brazier():
                     end = Vector(draped((k + 0.5) / 13, v))
                     parts.append(tube("fringe", [end, end - Vector((random.uniform(-0.012, 0.012), 0, 0.05))], 0.008, "cloth", 4))
         group(f"prop_bench_{index}", parts, at, turn)
-        block_box(*at, length, 0.45, turn, 0.32)
+        block_box(*at, length, 0.45, turn, 0.32, low=True)
     cut = [(0.30, 0.44), (0.33, 0.45), (0.345, 0.42), (0.345, 0.39), (0.33, 0.37), (0.33, 0.24), (0.355, 0.22), (0.355, 0.19), (0.33, 0.17), (0.33, 0.05), (0.35, 0.04), (0.35, 0.0), (0.0, 0.0)]
     keg = [lathe("seat_drum", list(reversed(cut)), "plate_red", 24, shape=dented(0.10, 3)), cylinder("pad", 0.31, 0.05, "plank_dark", (0, 0, 0.43), sides=16)]
     keg.append(rivets("rivets", [(at, (0, 0, 1)) for at, _ in circle(0.25, 0.48, 7)], 0.018))
     group("prop_seat_drum", keg, (x + 2.2, z + 0.7), 20)
-    block_circle(x + 2.2, z + 0.7, 0.3)
+    block_circle(x + 2.2, z + 0.7, 0.3, low=True)
     pile = []
     for k in range(9):
         radius = random.uniform(0.066, 0.084)
@@ -550,7 +551,7 @@ def make_brazier():
             [(0.13, y, h) for y, h in ((-0.004, 0.35), (0.004, 0.38), (0.004, 0.22), (-0.004, 0.20))]]
     pile.append(loft("axe", head, "iron"))
     group("prop_wood", pile, (x + 1.6, z - 0.6), 40)
-    block_circle(x + 1.6, z - 0.6, 0.45)
+    block_circle(x + 1.6, z - 0.6, 0.45, low=True)
 
 
 def make_pump():
@@ -628,8 +629,8 @@ def make_pump():
         tank.append(box("tick", (0.13 if k % 4 == 0 else 0.08, 0.012, 0.018), "dark", (math.cos(-1.9) * r, math.sin(-1.9) * r, 1.80 + k * 0.145), (0, 0, math.degrees(-1.9) + 90)))
     group("tall_tank", tank, (x + 1.5, z - 1.9), 24)
     block_box(x + 1.5, z - 1.9, 1.8, 1.8, 24, 0.3)
-    block_box(x, z, 1.0, 0.8, 0, 0.3)
-    block_box(x - 1.35, z - 0.35, 1.7, 0.7, 78, 0.3)
+    block_box(x, z, 1.0, 0.8, 0, 0.3, low=True)
+    block_box(x - 1.35, z - 0.35, 1.7, 0.7, 78, 0.3, low=True)
     for i, (dx, dz) in enumerate(((-0.55, 0.95), (0.95, 0.75))):
         bucket(f"prop_bucket_{i}", x + dx, z + dz)
 
@@ -693,7 +694,7 @@ def make_bench():
         table.append(tube("tool", [(px, -0.475, 0.78), (px, -0.485, 0.66)], 0.016, "plank_pale", 5))
         table.append(tube("tip", [(px, -0.485, 0.66), (px, -0.488, 0.54 - 0.02 * (k % 3))], [0.009, 0.006 + 0.006 * (k % 2)], "chain", 5))
     group("prop_workbench", table, BENCH, turn)
-    block_box(x, z, 3.0, 1.0, turn, 0.32)
+    block_box(x, z, 3.0, 1.0, turn, 0.32, low=True)
     posts = []
     corners = ((-2.2, 1.2, 2.55), (2.2, 1.2, 2.65), (-2.2, -1.5, 2.15), (2.2, -1.5, 2.1))
     a = math.radians(turn)
@@ -703,7 +704,7 @@ def make_bench():
         for k in range(3):
             b = math.tau * k / 3 + px
             posts.append(box("wedge", (0.17, 0.13, 0.12), "stone", (px + math.cos(b) * 0.13, py + math.sin(b) * 0.13, 0), (0, 0, random.uniform(0, 90)), 0.02))
-        block_circle(x + px * math.cos(a) - py * math.sin(a), z - (px * math.sin(a) + py * math.cos(a)), 0.02)
+        block_circle(x + px * math.cos(a) - py * math.sin(a), z - (px * math.sin(a) + py * math.cos(a)), 0.02, low=True)
     group("tall_awning_posts", posts, BENCH, turn)
 
     def roof(u, v):
@@ -731,7 +732,7 @@ def make_bench():
     prop = pixel.join("prop_propeller", wheel)
     prop.location = ground(x - 2.4, z + 2.2, 0.55)
     prop.rotation_euler = (math.radians(62), 0, math.radians(24))
-    block_circle(x - 2.4, z + 2.2, 1.0)
+    block_circle(x - 2.4, z + 2.2, 1.0, low=True)
 
 
 def make_ribs():
@@ -779,7 +780,7 @@ def make_ribs():
             bolts += [(Vector((start + sx, sy, 0.437)), (0, 0, 1)) for sx in (-0.32, -0.11, 0.11, 0.32) for sy in (-0.16, 0.16)]
     keel.append(rivets("bolts", bolts, 0.045, "chain"))
     group("prop_keel", keel, (-10.8, -17.1), -20.4)
-    block_box(-10.8, -17.1, 17.5, 0.6, -20.4)
+    block_box(-10.8, -17.1, 17.5, 0.6, -20.4, low=True)
 
 
 def make_skiff(at, turn):
@@ -827,7 +828,7 @@ def make_skiff(at, turn):
         for side in (-1, 1):
             parts.append(tube("grab", [Vector((t * 2.5 + 0.35 * step, side * (0.30 + 0.05 * math.sin(math.pi * (step + 0.5))), skin(t, 1.24).z + 0.03 + 0.03 * math.sin(math.pi * (step + 0.5)))) for step in (-0.5, -0.3, 0.0, 0.3, 0.5)], 0.016, "rope", 5))
     group("prop_skiff", parts, at, turn, 0, (0, 0))
-    block_box(*at, 4.6, 1.5, turn, 0.35)
+    block_box(*at, 4.6, 1.5, turn, 0.35, low=True)
 
 
 def make_rack(name, at, turn, length=3.4):
@@ -865,7 +866,7 @@ def make_rack(name, at, turn, length=3.4):
         parts.append(lathe("float", [(0, -0.10), (0.05, -0.095), (0.09, -0.05), (0.10, 0), (0.09, 0.05), (0.05, 0.095), (0, 0.10)], "plate_red" if k % 3 else "plate_ochre", 10, tuple(p + Vector((0, -0.08, 0))), (random.uniform(-20, 20), random.uniform(50, 130), 0)))
         parts.append(tube("float_cord", [p + Vector((-0.12, 0, 0.02)), p + Vector((0, -0.18, 0.0)), p + Vector((0.12, 0, -0.02))], 0.010, "rope", 4))
     group(name, parts, at, turn)
-    block_box(*at, length, 0.7, turn, 0.15)
+    block_box(*at, length, 0.7, turn, 0.15, low=True)
 
 
 def make_lamp(index, at):
@@ -889,7 +890,7 @@ def make_lamp(index, at):
     bands.append(lathe("base", [(0, -0.235), (0.05, -0.23), (0.075, -0.205), (0.07, -0.19)], "iron", 12))
     group(f"lantern_{index}", bands, (at[0] - 0.58, at[1]), 0, 2.38)
     pixel.marker(f"mark_lamp_{index}", ground(at[0] - 0.58, at[1] + 0.05, 2.3))
-    block_circle(*at, 0.08)
+    block_circle(*at, 0.08, low=True)
 
 
 def make_flags():
@@ -947,7 +948,7 @@ def make_fence(name, at, turn, count):
         parts.append(tube("rail", rail, [0.044, 0.047, 0.043, 0.045, 0.042, 0.044, 0.036], "plank_dark", 7))
         parts.append(rivets("nails", [(Vector((k * 0.42 - count * 0.21, -0.13, height + 0.05)), (0, -1, 0)) for k in range(count)], 0.02, "chain"))
     group(name, parts + ties, at, turn)
-    block_box(*at, count * 0.42, 0.2, turn, 0.25)
+    block_box(*at, count * 0.42, 0.2, turn, 0.25, low=True)
 
 
 def make_piles():
@@ -956,26 +957,26 @@ def make_piles():
     block_box(x + 0.4, z - 0.25, 2.0, 1.0, 34, 0.3)
     x, z = shop_place(-6.0, 2.6)
     group("prop_pile_b", [barrel(lid="water"), barrel("plank_dark", 0.1, 0.95), drum("plate_ochre", -0.85, 0.35)], (x, z), 30)
-    block_circle(x - 0.2, z - 0.35, 0.85)
+    block_circle(x - 0.2, z - 0.35, 0.85, low=True)
     x, z = shop_place(-6.0, -1.8)
     group("prop_pile_c", [drum("plate_red"), drum("plate", 0.3, 0.9), drum("plate_teal", -0.2, 2.2, 0, True, 70)], (x, z), 30)
-    block_box(x + 0.4, z - 1.1, 1.1, 3.4, 30, 0.2)
+    block_box(x + 0.4, z - 1.1, 1.1, 3.4, 30, 0.2, low=True)
     group("prop_pile_d", [sack(0, 0), sack(0.75, 0.1, 0, 20), sack(0.35, 0.06, 0.34, 80), crate(0.8, -0.95, 0.1, 0, 12)], (5.9, 0.0), -12)
-    block_box(5.7, -0.05, 2.3, 0.8, -12, 0.25)
+    block_box(5.7, -0.05, 2.3, 0.8, -12, 0.25, low=True)
     group("prop_pile_e", [drum("plate_ochre"), drum("plate_teal", 0.95, 0.1), drum("plate", 0.5, 0.8), drum("plate_red", -0.3, -1.3, 0, True, 64)], (12.8, 7.4), 10)
-    block_circle(13.2, 7.6, 1.2)
+    block_circle(13.2, 7.6, 1.2, low=True)
     group("prop_pile_f", [crate(1.0, 0, 0, 0, -8, "plank_dark"), crate(0.9, 1.1, 0.2, 0, 16), crate(0.75, 0.4, 0.2, 1.0, 4, "plank_pale"), barrel("plank", -1.0, 0.1)], (-4.4, 9.4), -24)
     block_box(-4.3, 9.3, 3.1, 1.0, -24, 0.25)
     group("prop_coil_0", [coil(), coil(0.24, 2)], (-2.6, 8.3))
-    block_circle(-2.6, 8.3, 0.25)
+    block_circle(-2.6, 8.3, 0.25, low=True)
     group("prop_coil_1", [coil(0.42, 5)], (4.6, 1.2))
-    block_circle(4.6, 1.2, 0.3)
+    block_circle(4.6, 1.2, 0.3, low=True)
     for i, (at, mat, turn) in enumerate((((16.6, -3.0), "plate_red", 20), ((18.3, -1.4), "plate_ochre", 80), ((-15.6, 0.5), "plate_red", 140))):
         group(f"prop_buoy_{i}", buoy(mat), at, turn, 0.55, (74, 0))
         a = math.radians(turn)
         block_circle(at[0] + math.sin(a) * 1.1, at[1] + math.cos(a) * 1.1, 1.3)
     group("prop_spine", [bone_spine()], (-14.5, 13.5), 18)
-    block_box(-14.5, 13.5, 6.5, 1.2, 18, 0.2)
+    block_box(-14.5, 13.5, 6.5, 1.2, 18, 0.2, low=True)
 
 
 def buoy(mat):
@@ -1033,7 +1034,7 @@ def bone_spine():
 
 
 def is_free(x, z, room=0.2):
-    return not any(test(x, z) for test in blocked) and not any(test(x, z) for test in indoor) and path_distance(x, z) > room
+    return not any(test(x, z) for test, low in blocked) and not any(test(x, z) for test in indoor) and path_distance(x, z) > room
 
 
 def make_litter():
@@ -1136,21 +1137,22 @@ def write_level(root):
         for column in range(COLUMNS):
             x, z = hex_place(column, row)
             border = min(column, row, COLUMNS - 1 - column, ROWS - 1 - row) < 2
-            shut = border or any(test(x, z) for test in blocked)
-            cells[column, row] = "#" if shut else ("o" if any(test(x, z) for test in indoor) else ".")
+            hits = [low for test, low in blocked if test(x, z)]
+            shut = "#" if border or not all(hits) else "x"
+            cells[column, row] = shut if border or hits else ("o" if any(test(x, z) for test in indoor) else ".")
 
     def nearest(x, z, wanted):
         return min((h for h in cells if wanted(h)), key=lambda h: math.hypot(hex_place(*h)[0] - x, hex_place(*h)[1] - z))
 
-    start = nearest(0.6, 7.2, lambda h: cells[h] != "#")
+    start = nearest(0.6, 7.2, lambda h: cells[h] not in "#x")
     reached, edge = {start}, [start]
     while edge:
         for other in neighbours(*edge.pop()):
-            if cells.get(other, "#") != "#" and other not in reached:
+            if cells.get(other, "#") not in "#x" and other not in reached:
                 reached.add(other)
                 edge.append(other)
     for key, value in cells.items():
-        if value != "#" and key not in reached:
+        if value not in "#x" and key not in reached:
             cells[key] = "#"
     assert any(cells[h] == "o" for h in reached), "The shop has no way in"
 
@@ -1174,16 +1176,19 @@ def write_level(root):
     for name, (at, stand, reach) in spots.items():
         stand_hex = nearest(*stand, lambda h: h in reached and h not in used.values())
         used[name] = stand_hex
-        at_hex = nearest(*at, lambda h: cells[h] == "#")
+        at_hex = nearest(*at, lambda h: cells[h] in "#x")
         print(f"NOTE {name}: stands {math.hypot(hex_place(*stand_hex)[0] - at[0], hex_place(*stand_hex)[1] - at[1]):.2f} units away")
         lines.append(f"  .{name} = {{hex = {code(stand_hex)}, facing = .{facing(stand_hex, at)}, at = {code(at_hex)}, reach = {reach}}},")
     lines += ["}", "", "@(rodata)", "LEVEL_STARTS := [Actor_Id]Start {"]
-    for name, place, way in (("Drifter", (0.4, 6.6), "South_West"), ("Tinker", (-8.9, 7.0), "South_East"), ("Keeper", (6.6, 5.6), "West")):
+    for name, place, way in (("Drifter", (0.4, 6.6), "South_West"), ("Tinker", (-8.9, 7.0), "South_East"), ("Keeper", (6.6, 5.6), "West"), ("Raider", ENTRIES[0], "East")):
         lines.append(f"  .{name} = {{hex = {code(nearest(*place, lambda h: h in reached and h not in used.values()))}, facing = .{way}}},")
+    entries = [nearest(x, z, lambda h: h in reached) for x, z in ENTRIES]
     behind = nearest(*shop_place(-0.5, -5.6), lambda h: h in reached and cells[h] == ".")
     views = [(-3.5, 0.0), (8.0, -4.0), (-10.5, 4.0), (9.5, 4.0), (-9.0, -11.0), (4.0, 11.0), (1.0, 1.0)]
     lines += ["}", "", f"LEVEL_BEHIND :: Hex{code(behind)}", "", "@(rodata)", "LEVEL_VIEWS := [?]Hex {"]
     lines += [f"  {code(nearest(x, z, lambda h: True))}," for x, z in views]
+    lines += ["}", "", "@(rodata)", "LEVEL_ENTRIES := [?]Hex {"]
+    lines += [f"  {code(h)}," for h in entries]
     lines += ["}", ""]
     with open(os.path.join(root, "src", "game", "level_data.odin"), "w") as file:
         file.write("\n".join(lines))

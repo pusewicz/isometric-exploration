@@ -38,6 +38,7 @@ Row :: enum u8 {
   Occlusion,
   See_Through,
   Turn,
+  Raider,
 }
 
 Exhibit :: enum u8 {
@@ -52,6 +53,9 @@ Exhibit :: enum u8 {
   Tinker_Fidget,
   Keeper_Fidget,
 }
+
+EXHIBIT_PEOPLE :: 3
+#assert((len(Exhibit) - 1) % EXHIBIT_PEOPLE == 0)
 
 Camera :: struct {
   target:   [2]f32,
@@ -93,6 +97,7 @@ State :: struct {
   lamp_on:         bool,
   uses:            [Spot_Kind]int,
   idle_ticks:      int,
+  fight:           Fight,
   save:            Save,
   save_revision:   int,
 }
@@ -115,6 +120,7 @@ state_init :: proc(state: ^State, seed: u64) {
   if seed >= PINNED_SEEDS {
     pin(state, seed - PINNED_SEEDS)
   }
+  fight_init(state)
 }
 
 state_step :: proc(state: ^State, input: shared.Input) {
@@ -136,6 +142,7 @@ state_step :: proc(state: ^State, input: shared.Input) {
   if hex, ok := order_hex(input.order); ok {
     order(state, hex)
   }
+  fight_press(state, input.pressed)
   if .Turn in input.pressed {
     change(state, .Turn, 1)
   }
@@ -150,10 +157,13 @@ state_step :: proc(state: ^State, input: shared.Input) {
       actor_step(state, id, UNITS_PER_SECOND / shared.RATES[state.rate])
     }
   }
-  for id in Actor_Id {
-    errand_step(state, id)
+  if state.fight.phase == .Quiet {
+    for id in Actor_Id {
+      errand_step(state, id)
+    }
+    fidget_step(state)
   }
-  fidget_step(state)
+  fight_step(state)
   if player_is_idle(state) {
     state.idle_ticks += 1
   } else {
@@ -179,6 +189,10 @@ order_target :: proc(state: ^State, hex: Hex) -> (wanted: Hex, spot: Maybe(Spot_
 
 @(private = "file")
 order :: proc(state: ^State, hex: Hex) {
+  if state.fight.phase != .Quiet {
+    fight_order(state, hex)
+    return
+  }
   wanted, spot, ok := order_target(state, hex)
   if !ok {
     return
@@ -321,6 +335,8 @@ change :: proc(state: ^State, row: Row, step: int) {
     state.flying = false
     state.panel = false
     state.turn_hint_until = state.tick + TURN_HINT_TICKS
+  case .Raider:
+    fight_switch(state)
   }
   state.changes += 1
 }
@@ -383,12 +399,27 @@ pin :: proc(state: ^State, code: u64) {
 
 state_is_valid :: proc(state: ^State) -> bool {
   for &actor, id in state.actors {
+    if actor.activity in OUT_OF_PLAY {
+      continue
+    }
     if !level_is_open(actor.hex) || !level_is_open(actor_next(&actor)) {
       return false
     }
     if is_occupied(state, actor.hex, id) || actor.units < 0 || actor.units > FIDGET_UNITS {
       return false
     }
+  }
+  for id in FIGHTERS {
+    actor := &state.actors[id]
+    if actor.health < 0 || actor.health > FULL_HEALTH {
+      return false
+    }
+    if actor.shells < 0 || actor.shells > FULL_SHELLS {
+      return false
+    }
+  }
+  if state.fight.points < 0 || state.fight.points > ACTION_POINTS {
+    return false
   }
   limited := limit_camera(state.camera.value)
   return !math.is_nan(state.camera.value.x) && limited == state.camera.value

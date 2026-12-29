@@ -8,12 +8,9 @@ import "core:testing"
 import "../shared"
 
 @(private = "file")
-LIMIT_TICKS :: 300 * shared.TICKS_PER_SECOND
-
-@(private = "file")
 play :: proc(state: ^State, seed: u64) -> bool {
   state_init(state, seed)
-  for _ in 0 ..< LIMIT_TICKS {
+  for _ in 0 ..< shared.BOT_LIMIT_TICKS {
     if bot_finished(state) {
       return true
     }

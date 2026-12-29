@@ -33,8 +33,35 @@ state_hash :: proc(state: ^State) -> u64 {
   for &actor in state.actors {
     add_actor(&hash, &actor)
   }
+  add_fight(&hash, &state.fight)
   add(&hash, u64(state.save.mood))
   return hash
+}
+
+@(private = "file")
+add_fight :: proc(hash: ^u64, fight: ^Fight) {
+  add(hash, u64(fight.on))
+  add(hash, u64(fight.phase))
+  add(hash, fight.random.state)
+  add(hash, fight.comes_at)
+  add(hash, u64(fight.turn))
+  add(hash, u64(fight.points))
+  add(hash, u64(fight.think))
+  add(hash, fight.lost_at)
+  add(hash, u64(transmute(u8)fight.hidden))
+  add(hash, u64(fight.shots))
+  add(hash, u64(fight.reloads))
+  add(hash, u64(fight.wins))
+  add(hash, u64(fight.losses))
+  for start in fight.starts {
+    add(hash, u64(hex_index(start.hex)))
+    add(hash, u64(start.facing))
+  }
+  add(hash, u64(fight.shot.shooter))
+  add(hash, u64(hex_index(fight.shot.from)))
+  add(hash, u64(hex_index(fight.shot.target)))
+  add(hash, u64(fight.shot.hit))
+  add(hash, u64(fight.shot.damage))
 }
 
 @(private = "file")
@@ -45,6 +72,8 @@ add_actor :: proc(hash: ^u64, actor: ^Actor) {
   add(hash, u64(actor.units))
   add(hash, u64(actor.stride))
   add(hash, u64(actor.wait))
+  add(hash, u64(actor.health))
+  add(hash, u64(actor.shells))
   add(hash, u64(len(actor.path) - actor.at))
   if goal, ok := actor.goal.?; ok {
     add(hash, u64(hex_index(goal)) + 1)
