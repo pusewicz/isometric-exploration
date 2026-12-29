@@ -4,7 +4,7 @@ REFERENCE_DIR = "references"
 REFERENCE_RESULTS = "#{REFERENCE_DIR}/results.txt".freeze
 REFERENCE_WORK_DIR = "#{BUILD_DIR}/references".freeze
 REFERENCE_SEEDS = "100"
-REFERENCE_SIZE = %w[-width:320 -height:180].freeze
+REFERENCE_SIZE = %w[-width:640 -height:360].freeze
 
 def reference_hash(*command)
   output, status = Open3.capture2e(*command)

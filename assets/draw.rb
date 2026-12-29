@@ -57,7 +57,7 @@ def draw_atlas
       GLYPH_SIZE[1].times { |y| pixels[(top + y) * ATLAS_SIZE[0] + left + x] = WHITE if bits[y] == 1 }
     end
   end
-  write_png("atlas.png", *ATLAS_SIZE, pixels)
+  write_png("font.png", *ATLAS_SIZE, pixels)
 end
 
 draw_atlas

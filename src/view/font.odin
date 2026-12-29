@@ -1,7 +1,7 @@
 package view
 
+import "core:fmt"
 import "core:math"
-import "core:strings"
 import "core:unicode/utf8"
 
 import "../shared"
@@ -12,7 +12,8 @@ GLYPH_ORIGIN :: [2]f32{0, 16}
 FONT_FIRST :: ' '
 FONT_LAST :: '~'
 FONT_EXTRA :: "äöüÄÖÜß×○□△"
-PROMPT_HEIGHT :: 10
+PROMPT_HEIGHT :: 9
+PROMPT_ROOM :: 5
 @(private = "file")
 SHADE :: shared.Color{0.06, 0.07, 0.12, 1}
 
@@ -43,6 +44,10 @@ text_width :: proc(text: string) -> f32 {
   return f32(utf8.rune_count_in_string(text)) * GLYPH_EXTENT.x
 }
 
+draw_ink :: proc(frame: ^shared.Frame, text: string, position: [2]f32, color: shared.Color) {
+  draw_glyphs(frame, text, position, color)
+}
+
 draw_text :: proc(frame: ^shared.Frame, text: string, position: [2]f32, color: shared.Color) {
   draw_glyphs(frame, text, position + 1, SHADE)
   draw_glyphs(frame, text, position, color)
@@ -53,36 +58,37 @@ prompt_text :: proc(prompt: ^shared.Prompt) -> string {
   return name if len(name) > 0 && font_has(name) else string(prompt.position_name[:])
 }
 
-prompt_width :: proc(prompt: ^shared.Prompt) -> f32 {
-  return text_width(prompt_text(prompt)) + 5
+prompt_fit :: proc(buffer: []u8, prompt: ^shared.Prompt, width: f32) -> string {
+  name := prompt_text(prompt)
+  letters := int(width / GLYPH_EXTENT.x)
+  if utf8.rune_count_in_string(name) <= letters {
+    return name
+  }
+  if letters < 2 {
+    return ""
+  }
+  return fmt.bprintf(buffer, "%s.", name[:utf8.rune_offset(name, letters - 1)])
 }
 
-draw_prompt :: proc(frame: ^shared.Frame, prompt: ^shared.Prompt, position: [2]f32) {
-  size := [2]f32{prompt_width(prompt), PROMPT_HEIGHT}
+prompt_width :: proc(text: string) -> f32 {
+  return text_width(text) + PROMPT_ROOM
+}
+
+draw_prompt :: proc(frame: ^shared.Frame, text: string, position: [2]f32) {
+  size := [2]f32{prompt_width(text), PROMPT_HEIGHT}
   draw_box(frame, position + {1, 0}, size - {2, 0}, SHADE)
   draw_box(frame, position + {0, 1}, size - {0, 2}, SHADE)
   draw_box(frame, position + 1, size - 2, LIGHT)
-  draw_glyphs(frame, prompt_text(prompt), position + {3, 1}, SHADE)
+  draw_glyphs(frame, text, position + {3, 1}, SHADE)
 }
 
 draw_centered :: proc(frame: ^shared.Frame, text: string, top: f32, color: shared.Color) {
-  left := math.floor((shared.picture_canvas(&frame.picture).x - text_width(text)) / 2)
+  left := math.floor((shared.world_canvas(&frame.picture).x - text_width(text)) / 2)
   draw_text(frame, text, {left, top}, color)
 }
 
 draw_right :: proc(frame: ^shared.Frame, text: string, right: [2]f32, color: shared.Color) {
   draw_text(frame, text, {right.x - text_width(text), right.y}, color)
-}
-
-draw_hint :: proc(frame: ^shared.Frame, text: string, prompt: ^shared.Prompt, top: f32) {
-  mark := strings.index_rune(text, PROMPT_MARK)
-  before, after := text[:mark], text[mark + 1:]
-  width := text_width(before) + prompt_width(prompt) + text_width(after)
-  left := math.floor((shared.picture_canvas(&frame.picture).x - width) / 2)
-  draw_text(frame, before, {left, top}, LIGHT)
-  left += text_width(before)
-  draw_prompt(frame, prompt, {left, top - 1})
-  draw_text(frame, after, {left + prompt_width(prompt), top}, LIGHT)
 }
 
 @(private = "file")

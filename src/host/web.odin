@@ -163,7 +163,7 @@ app_frame :: proc(seconds: f64) {
   if input.timing {
     app.tweak.timing.open = !app.tweak.timing.open
   }
-  drag_update(&app.drag, app.tweak.hovered, &input)
+  drag_update(&app.drag, app.tweak.hovered, is_on_console(app, input.pointer), &input)
   previous := app.settings
   size := platform.window_size(window)
   if size.x <= 0 || size.y <= 0 {

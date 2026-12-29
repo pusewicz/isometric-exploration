@@ -36,7 +36,7 @@ a_click_orders_the_hexagon_under_the_pointer :: proc(t: ^testing.T) {
     for resolution in shared.Resolution {
       fixture.rules.resolution = resolution
       layout := shared.picture_layout(output, .Window)
-      grid := shared.stage_grid(output, resolution)
+      grid := shared.stage_grid(shared.layout_with_console(layout).world, resolution)
       fixture_update(fixture, layout = layout)
       center := fixture.frame.stage.center
       middle := game.hex_from_place(center)

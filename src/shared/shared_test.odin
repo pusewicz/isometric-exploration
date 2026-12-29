@@ -14,12 +14,15 @@ both_kinds_of_picture_have_room_for_the_smallest_canvas :: proc(t: ^testing.T) {
     testing.expect_value(
       t,
       picture_layout(smallest, kind),
-      Picture_Layout{pixels = smallest, canvas = smallest, scale = 1},
+      Picture_Layout{pixels = smallest, canvas = smallest, scale = 1, world = smallest},
     )
     for output in ([?][2]int{{}, {1, 5000}, smallest * 3 + 7, {1000, 900}, {3840, 2160}}) {
       layout := picture_layout(output, kind)
       testing.expect(t, layout.canvas.x >= smallest.x && layout.canvas.y >= smallest.y)
       testing.expect_value(t, layout.canvas, layout.pixels / layout.scale)
+      split := layout_with_console(layout)
+      testing.expect_value(t, split.world.y, layout.pixels.y)
+      testing.expect_value(t, split.world.x + CONSOLE_WIDTH * split.scale, split.pixels.x)
     }
   }
   testing.expect_value(t, picture_layout(smallest * 4, .Fixed).pixels, smallest)
@@ -51,7 +54,7 @@ a_window_position_becomes_a_canvas_position :: proc(t: ^testing.T) {
     canvas:  [2]f32,
     inside:  bool,
   }
-  fixed := Picture_Layout{size, size, 1}
+  fixed := Picture_Layout{size, size, 1, size}
   cases := [?]Case {
     {{640, 360}, 1, {1280, 720}, fixed, {160, 90}, true},
     {{640, 360}, 2, {2560, 1440}, fixed, {160, 90}, true},
@@ -62,8 +65,22 @@ a_window_position_becomes_a_canvas_position :: proc(t: ^testing.T) {
     {{1279, 759}, 1, {1280, 800}, fixed, {319.75, 179.75}, true},
     {{1280, 760}, 1, {1280, 800}, fixed, {320, 180}, false},
     {{0, 0}, 1, {300, 170}, fixed, {10, 5}, true},
-    {{500, 350}, 2, {1000, 700}, {{1000, 700}, {333, 233}, 3}, {1000.0 / 3, 700.0 / 3}, false},
-    {{250, 175}, 2, {1000, 700}, {{1000, 700}, {333, 233}, 3}, {500.0 / 3, 350.0 / 3}, true},
+    {
+      {500, 350},
+      2,
+      {1000, 700},
+      {{1000, 700}, {333, 233}, 3, {1000, 700}},
+      {1000.0 / 3, 700.0 / 3},
+      false,
+    },
+    {
+      {250, 175},
+      2,
+      {1000, 700},
+      {{1000, 700}, {333, 233}, 3, {1000, 700}},
+      {500.0 / 3, 350.0 / 3},
+      true,
+    },
   }
   for c in cases {
     canvas, inside := window_to_canvas(c.point, c.density, c.output, c.layout)

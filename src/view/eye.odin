@@ -10,6 +10,7 @@ FIGURE_HALF_WIDTH :: 0.4
 FIGURE_HEIGHT :: 2.2
 
 Eye :: struct {
+  size:   [2]f32,
   grid:   shared.Stage_Grid,
   scale:  f32,
   center: [2]f32,
@@ -19,7 +20,8 @@ Eye :: struct {
 
 eye_take :: proc(rules: ^game.State, fraction: f32, layout: shared.Picture_Layout) -> Eye {
   return {
-    grid = shared.stage_grid(layout.pixels, rules.resolution),
+    size = {f32(layout.world.x), f32(layout.world.y)},
+    grid = shared.stage_grid(layout.world, rules.resolution),
     scale = f32(layout.scale),
     center = linalg.lerp(rules.camera.previous, rules.camera.value, fraction),
     turn = game.turn_between(rules, fraction),
@@ -35,15 +37,12 @@ eye_hover :: proc(
   eye: ^Eye,
   rules: ^game.State,
   pointer: ^shared.View_Pointer,
-  areas: []Box,
 ) -> Maybe(game.Hex) {
   if !pointer.inside || eye.bent || rules.exhibit != .None {
     return nil
   }
-  for area in areas {
-    if boxes_overlap(area, {pointer.position / eye.scale, {}}) {
-      return nil
-    }
+  if pointer.position.x >= eye.size.x || pointer.position.y >= eye.size.y {
+    return nil
   }
   pixel := linalg.floor(pointer.position / f32(eye.grid.step)) + 0.5
   if rules.fight.phase == .Fighting && is_on_raider(eye, rules, pixel) {

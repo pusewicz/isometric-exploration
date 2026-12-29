@@ -5,7 +5,6 @@ import "../shared"
 PROMPT_MARK :: '@'
 
 Text :: enum {
-  Panel_Hint,
   Turn_Hint,
   Turn_Mouse,
   Turn_Drag,
@@ -74,12 +73,20 @@ Text :: enum {
   No_Sight,
   No_Shells,
   No_Points,
+  Camp_Is_Quiet,
+  Fight_Starts,
+  You_Hit,
+  You_Miss,
+  Raider_Hits,
+  Raider_Misses,
+  You_Reload,
+  Raider_Reloads,
+  Raider_Falls,
 }
 
 @(rodata)
 TEXTS := [shared.Language][Text]string {
   .English = {
-    .Panel_Hint = "@ opens the look panel",
     .Turn_Hint = "@ turns the camera",
     .Turn_Mouse = "Right drag turns the camera",
     .Turn_Drag = "Drag to turn, wheel to zoom",
@@ -148,9 +155,17 @@ TEXTS := [shared.Language][Text]string {
     .No_Sight = "No clear shot",
     .No_Shells = "Reload first",
     .No_Points = "Too few points",
+    .Camp_Is_Quiet = "The camp is quiet",
+    .Fight_Starts = "A raider sees you",
+    .You_Hit = "You hit for %d",
+    .You_Miss = "You miss",
+    .Raider_Hits = "The raider hits for %d",
+    .Raider_Misses = "The raider misses",
+    .You_Reload = "You reload",
+    .Raider_Reloads = "The raider reloads",
+    .Raider_Falls = "The raider is down",
   },
   .German = {
-    .Panel_Hint = "@ öffnet die Tafel",
     .Turn_Hint = "@ dreht die Kamera",
     .Turn_Mouse = "Ziehen mit rechter Taste dreht",
     .Turn_Drag = "Ziehen dreht, Mausrad zoomt",
@@ -219,5 +234,14 @@ TEXTS := [shared.Language][Text]string {
     .No_Sight = "Keine freie Sicht",
     .No_Shells = "Erst nachladen",
     .No_Points = "Zu wenig Punkte",
+    .Camp_Is_Quiet = "Im Lager ist es ruhig",
+    .Fight_Starts = "Ein Plünderer sieht dich",
+    .You_Hit = "Du triffst: %d",
+    .You_Miss = "Du schießt daneben",
+    .Raider_Hits = "Der Plünderer trifft: %d",
+    .Raider_Misses = "Der Plünderer schießt daneben",
+    .You_Reload = "Du lädst nach",
+    .Raider_Reloads = "Der Plünderer lädt nach",
+    .Raider_Falls = "Der Plünderer ist am Boden",
   },
 }

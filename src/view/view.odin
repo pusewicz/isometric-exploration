@@ -18,6 +18,10 @@ State :: struct {
   strides: [game.Actor_Id]int,
   shots:   int,
   reloads: int,
+  wins:    int,
+  losses:  int,
+  phase:   game.Fight_Phase,
+  events:  Events,
   fallen:  bit_set[game.Actor_Id;u8],
   mist:    Mist,
   fire:    Fire,
@@ -26,6 +30,7 @@ State :: struct {
 state_init :: proc(state: ^State, rules: ^game.State) {
   state^ = {}
   remember(state, rules)
+  event_add(&state.events, .Camp_Is_Quiet)
 }
 
 state_update :: proc(
@@ -37,24 +42,47 @@ state_update :: proc(
 ) {
   input := input
   sounds_update(state, rules, frame)
+  events_update(state, rules)
   remember(state, rules)
   frame.background = {0, 0, 0, 1}
+  if !rules.pinned || rules.panel || state.menu.page != .Closed {
+    frame.layout = shared.layout_with_console(frame.layout)
+  }
+  language := settings.language
+  console := console_take(frame, &input.pointer)
+  pressed := console_press(&console, rules, state.menu.page != .Closed)
+  input.pressed += pressed & {.Menu}
+  frame.pressed = pressed - {.Menu}
+  menu_update(&state.menu, &input, &console, settings, frame)
+  menu_open := state.menu.page != .Closed
   eye := eye_take(rules, input.tick_fraction, frame.layout)
-  canvas := shared.picture_canvas(frame)
-  areas := interface_areas(rules, &input, settings.language, canvas)
   hover: Maybe(game.Hex)
-  if state.menu.page == .Closed {
-    hover = eye_hover(&eye, rules, &input.pointer, areas[:])
+  offer: Maybe(game.Offer)
+  if !menu_open {
+    hover = eye_hover(&eye, rules, &input.pointer)
+  }
+  if hex, ok := hover.?; ok && game.fight_may_act(rules, game.PLAYER) {
+    offer = game.fight_offer(rules, hex)
   }
   build_stage(state, rules, &input, &eye, hover, frame)
-  menu_update(&state.menu, input, settings, frame)
-  if state.menu.page == .Closed {
-    panel_draw(rules, &input, settings.language, frame)
-    fight_draw(rules, &eye, hover, &areas, &input, settings.language, frame)
-  } else {
-    frame.order = shared.NO_ORDER
+  if !menu_open {
+    fight_draw(rules, &eye, offer, &input, language, frame)
   }
-  menu_draw(&state.menu, &input, settings, frame)
+  if console.box.size.x <= 0 {
+    return
+  }
+  if menu_open {
+    draw_box(frame, {}, {console.box.position.x, console.box.size.y}, {0, 0, 0, 0.5})
+  }
+  console_draw(&console, rules, &input, offer, menu_open, language, frame)
+  if menu_open {
+    menu_draw(&state.menu, &input, &console, settings, frame)
+  } else {
+    glass_draw(&console, rules, &input, offer, &state.events, language, frame)
+    if row, ok := panel_row(&console, rules); ok && console.clicked {
+      frame.order = game.order_of_row(row)
+    }
+  }
 }
 
 @(private = "file")
@@ -64,6 +92,9 @@ remember :: proc(state: ^State, rules: ^game.State) {
   state.uses = rules.uses
   state.shots = rules.fight.shots
   state.reloads = rules.fight.reloads
+  state.wins = rules.fight.wins
+  state.losses = rules.fight.losses
+  state.phase = rules.fight.phase
   state.fallen = fallen(rules)
   for &actor, id in rules.actors {
     state.strides[id] = stride_half(&actor)

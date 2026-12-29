@@ -1,13 +1,17 @@
 package view
 
-import "core:math/linalg"
+import "core:math"
 
 import "../shared"
 
 @(private = "file")
-ROW_HEIGHT :: 11
+TITLE_HEIGHT :: 12
 @(private = "file")
-MENU_WIDTH :: 210
+MOST_ROW_HEIGHT :: 14
+@(private = "file")
+VOLUME_STEP :: 6
+@(private = "file")
+VALUE_GAP :: 6
 
 Page :: enum {
   Closed,
@@ -116,7 +120,8 @@ item_at :: proc(page: Page, index: int) -> Item {
 
 menu_update :: proc(
   menu: ^Menu,
-  input: shared.View_Input,
+  input: ^shared.View_Input,
+  console: ^Console,
   settings: ^shared.Settings,
   frame: ^shared.Frame,
 ) {
@@ -139,9 +144,12 @@ menu_update :: proc(
     if .Down in input.pressed {
       menu.item = (menu.item + 1) % count
     }
+    if row, ok := menu_row(menu, console); ok && console.clicked {
+      click_item(menu, row, console, settings, frame)
+    }
     step := int(.Right in input.pressed) - int(.Left in input.pressed)
     confirmed := .Primary in input.pressed
-    if step != 0 || confirmed {
+    if menu^ == before && (step != 0 || confirmed) {
       use_item(menu, step, confirmed, settings, frame)
     }
   }
@@ -153,6 +161,49 @@ menu_update :: proc(
   if !input.interrupted && (menu^ != before || settings^ != previous_settings) {
     shared.frame_sound(frame, int(Sound.Click), group = .Interface, gain = 0.3)
   }
+}
+
+@(private = "file")
+click_item :: proc(
+  menu: ^Menu,
+  row: int,
+  console: ^Console,
+  settings: ^shared.Settings,
+  frame: ^shared.Frame,
+) {
+  menu.item = row
+  item := item_at(menu.page, row)
+  if item < .Master || item > .Interface {
+    use_item(menu, 0, true, settings, frame)
+    return
+  }
+  place := console.pointer.? or_else {}
+  right := console.glass.position.x + console.glass.size.x
+  left := right - shared.VOLUME_STEPS * VOLUME_STEP
+  if place.x < left {
+    return
+  }
+  steps := int(math.floor((place.x - left) / VOLUME_STEP)) + 1
+  volume := shared.Volume(int(item) - int(Item.Master))
+  settings.volumes[volume] = min(steps, shared.VOLUME_STEPS)
+}
+
+@(private = "file")
+menu_row :: proc(menu: ^Menu, console: ^Console) -> (row: int, ok: bool) {
+  for index in 0 ..< item_count(menu.page) {
+    if console_points_at(console, item_box(menu.page, console, index)) {
+      return index, true
+    }
+  }
+  return 0, false
+}
+
+@(private = "file")
+item_box :: proc(page: Page, console: ^Console, index: int) -> Box {
+  room := (console.glass.size.y - TITLE_HEIGHT) / f32(item_count(page))
+  height := clamp(math.floor(room), GLASS_LINE, MOST_ROW_HEIGHT)
+  corner := console.glass.position + {-1, TITLE_HEIGHT + f32(index) * height}
+  return {corner, {console.glass.size.x + 2, height}}
 }
 
 @(private = "file")
@@ -223,32 +274,29 @@ use_item :: proc(
 menu_draw :: proc(
   menu: ^Menu,
   input: ^shared.View_Input,
+  console: ^Console,
   settings: ^shared.Settings,
   frame: ^shared.Frame,
 ) {
-  if menu.page == .Closed {
-    return
-  }
-  canvas := shared.picture_canvas(&frame.picture)
-  count := item_count(menu.page)
-  size := [2]f32{MENU_WIDTH, f32(count) * ROW_HEIGHT + 28}
-  corner := linalg.floor((canvas - size) / 2)
-  draw_box(frame, {}, canvas, {0, 0, 0, 0.5})
-  draw_box(frame, corner - 1, size + 2, ACCENT)
-  draw_box(frame, corner, size, DARK)
   texts := &TEXTS[settings.language]
-  draw_centered(frame, texts[PAGE_TITLES[menu.page]], corner.y + 7, ACCENT)
-  for index in 0 ..< count {
-    top := corner.y + 22 + f32(index) * ROW_HEIGHT
+  title := texts[PAGE_TITLES[menu.page]]
+  corner := console.glass.position
+  draw_text(frame, title, corner, ACCENT)
+  pointed, pointing := menu_row(menu, console)
+  for index in 0 ..< item_count(menu.page) {
     item := item_at(menu.page, index)
+    box := item_box(menu.page, console, index)
     selected := index == menu.item
-    if selected {
-      draw_box(frame, {corner.x + 4, top - 2}, {size.x - 8, ROW_HEIGHT}, {1, 1, 1, 0.12})
+    if selected || (pointing && index == pointed) {
+      draw_box(frame, box.position, box.size, MARK_COLOR)
     }
     color := ACCENT if selected else LIGHT
-    draw_text(frame, texts[ITEM_TEXTS[item]], {corner.x + 10, top}, color)
-    right := [2]f32{corner.x + size.x - 10, top}
-    draw_value(item, selected && menu.waiting, right, color, input, settings, frame)
+    text := texts[ITEM_TEXTS[item]]
+    top := box.position.y + math.floor((box.size.y - GLYPH_EXTENT.y) / 2)
+    draw_text(frame, text, {corner.x, top}, color)
+    right := [2]f32{corner.x + GLASS_WIDTH, top}
+    room := GLASS_WIDTH - text_width(text) - VALUE_GAP
+    draw_value(item, selected && menu.waiting, right, room, color, input, settings, frame)
   }
 }
 
@@ -257,6 +305,7 @@ draw_value :: proc(
   item: Item,
   waiting: bool,
   right: [2]f32,
+  room: f32,
   color: shared.Color,
   input: ^shared.View_Input,
   settings: ^shared.Settings,
@@ -267,7 +316,7 @@ draw_value :: proc(
   case .Master, .Effects, .Music, .Interface:
     volume := settings.volumes[shared.Volume(int(item) - int(Item.Master))]
     for step in 0 ..< shared.VOLUME_STEPS {
-      left := right.x - f32(shared.VOLUME_STEPS - step) * 6
+      left := right.x - f32(shared.VOLUME_STEPS - step) * VOLUME_STEP
       shade := color if step < volume else shared.Color{1, 1, 1, 0.2}
       draw_box(frame, {left, right.y}, {4, 7}, shade)
     }
@@ -280,7 +329,9 @@ draw_value :: proc(
       draw_right(frame, texts[.Press_New], right, color)
     } else {
       prompt := &input.prompts[shared.Action(int(item) - int(Item.Up))]
-      draw_prompt(frame, prompt, {right.x - prompt_width(prompt), right.y - 1})
+      buffer: [2 * shared.PROMPT_LIMIT]u8
+      name := prompt_fit(buffer[:], prompt, room - PROMPT_ROOM)
+      draw_prompt(frame, name, {right.x - prompt_width(name), right.y - 1})
     }
   }
 }

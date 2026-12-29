@@ -9,7 +9,7 @@ import "../game"
 import "../shared"
 
 @(private = "file")
-LAYOUT :: shared.Picture_Layout{{1280, 720}, {320, 180}, 4}
+LAYOUT :: shared.Picture_Layout{{1280, 720}, {640, 360}, 2, {1280, 720}}
 
 @(private = "file")
 point_at :: proc(fixture: ^Fixture, canvas: [2]f32, clicked := false) -> shared.View_Input {
@@ -21,7 +21,7 @@ point_at :: proc(fixture: ^Fixture, canvas: [2]f32, clicked := false) -> shared.
 
 @(private = "file")
 eye_of :: proc(fixture: ^Fixture) -> Eye {
-  return eye_take(&fixture.rules, 0, LAYOUT)
+  return eye_take(&fixture.rules, 0, shared.layout_with_console(LAYOUT))
 }
 
 @(private = "file")
@@ -138,11 +138,11 @@ the_interface_stops_a_click :: proc(t: ^testing.T) {
   fixture := fixture_create()
   defer free(fixture)
   fixture_fight(fixture)
-  for place in ([?][2]f32{{20, 150}, {310, 170}}) {
+  for place in ([?][2]f32{{481, 2}, {560, 170}, {638, 358}}) {
     fixture_update(fixture, point_at(fixture, place, true), LAYOUT)
     testing.expect_value(t, fixture.frame.order, shared.NO_ORDER)
   }
-  fixture_update(fixture, point_at(fixture, {200, 90}, true), LAYOUT)
+  fixture_update(fixture, point_at(fixture, {240, 180}, true), LAYOUT)
   testing.expect(t, fixture.frame.order != shared.NO_ORDER)
 }
 
@@ -188,11 +188,30 @@ the_picture_fades_out_after_a_defeat_and_in_again :: proc(t: ^testing.T) {
 }
 
 @(test)
-the_header_of_the_fight_has_room_for_its_texts :: proc(t: ^testing.T) {
-  HEADERS :: [?]Text{.Your_Turn, .Raider_Turn, .No_Way, .No_Sight, .No_Shells, .No_Points}
+the_console_has_room_for_its_texts :: proc(t: ^testing.T) {
   for texts, language in TEXTS {
-    for id in HEADERS {
-      testing.expectf(t, text_width(texts[id]) <= HEADER_WIDTH, "%v %v", language, id)
+    for id in REFUSAL_TEXTS {
+      testing.expectf(t, text_width(texts[id]) <= GLASS_WIDTH, "%v %v", language, id)
+    }
+    for id in ([?]Text{.Raider_Turn, .You_Fell, .Paused, .Settings, .Controls}) {
+      testing.expectf(t, text_width(texts[id]) <= GLASS_WIDTH, "%v %v", language, id)
+    }
+    BUTTONS :: [?]Text {
+      .Action_Reload,
+      .Action_End_Turn,
+      .Action_Center,
+      .Action_Turn,
+      .Action_Mood,
+      .Action_Primary,
+      .Action_Menu,
+    }
+    for id in BUTTONS {
+      width := text_width(texts[id])
+      testing.expectf(t, width <= CONSOLE_BUTTON.x - 8, "%v %v", language, id)
+    }
+    testing.expectf(t, text_width(texts[.Health]) <= 40, "%v", language)
+    for id in ([?]Text{.Points, .Shells}) {
+      testing.expectf(t, text_width(texts[id]) <= 68, "%v %v", language, id)
     }
   }
 }

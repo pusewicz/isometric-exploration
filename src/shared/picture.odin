@@ -1,5 +1,6 @@
 package shared
-CANVAS_SMALLEST :: [2]int{320, 180}
+CANVAS_SMALLEST :: [2]int{640, 360}
+CONSOLE_WIDTH :: 160
 PICTURE_KIND :: Picture_Kind.Window
 MAX_SPRITES :: 4096
 
@@ -12,6 +13,7 @@ Picture_Layout :: struct {
   pixels: [2]int,
   canvas: [2]int,
   scale:  int,
+  world:  [2]int,
 }
 
 Color :: [4]f32
@@ -44,11 +46,17 @@ Picture_Assets :: struct {
 
 picture_layout :: proc(output: [2]int, kind := PICTURE_KIND) -> Picture_Layout {
   if kind == .Fixed {
-    return {pixels = CANVAS_SMALLEST, canvas = CANVAS_SMALLEST, scale = 1}
+    return {pixels = CANVAS_SMALLEST, canvas = CANVAS_SMALLEST, scale = 1, world = CANVAS_SMALLEST}
   }
   pixels := [2]int{max(output.x, CANVAS_SMALLEST.x), max(output.y, CANVAS_SMALLEST.y)}
   scale := min(pixels.x / CANVAS_SMALLEST.x, pixels.y / CANVAS_SMALLEST.y)
-  return {pixels = pixels, canvas = pixels / scale, scale = scale}
+  return {pixels = pixels, canvas = pixels / scale, scale = scale, world = pixels}
+}
+
+layout_with_console :: proc(layout: Picture_Layout) -> Picture_Layout {
+  layout := layout
+  layout.world.x = layout.pixels.x - CONSOLE_WIDTH * layout.scale
+  return layout
 }
 
 picture_clear :: proc(picture: ^Picture, layout: Picture_Layout) {
@@ -58,8 +66,14 @@ picture_clear :: proc(picture: ^Picture, layout: Picture_Layout) {
   stage_clear(&picture.stage)
 }
 
-picture_canvas :: proc(picture: ^Picture) -> [2]f32 {
-  return {f32(picture.layout.canvas.x), f32(picture.layout.canvas.y)}
+picture_size :: proc(picture: ^Picture) -> [2]f32 {
+  layout := &picture.layout
+  return [2]f32{f32(layout.pixels.x), f32(layout.pixels.y)} / f32(layout.scale)
+}
+
+world_canvas :: proc(picture: ^Picture) -> [2]f32 {
+  canvas := picture.layout.world / picture.layout.scale
+  return {f32(canvas.x), f32(canvas.y)}
 }
 
 frame_sprite :: proc(frame: ^Frame, sprite: Sprite) {

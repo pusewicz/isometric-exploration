@@ -13,18 +13,25 @@ CLICK_ROOM :: 5.0
 
 Drag :: struct {
   down:    bool,
+  fixed:   bool,
   way:     f32,
   clicked: bool,
 }
 
-drag_update :: proc(drag: ^Drag, hovered: bool, input: ^platform.Window_Input) {
+is_on_console :: proc(app: ^App, pointer: platform.Pointer) -> bool {
+  world := app.frame.layout.world
+  return world != {} && pointer.position.x >= f32(world.x)
+}
+
+drag_update :: proc(drag: ^Drag, hovered, on_console: bool, input: ^platform.Window_Input) {
   pointer := &input.pointer
   drag.clicked = false
-  if pointer.turning && !hovered {
+  if pointer.turning && !hovered && !on_console {
     input.turn = linalg.clamp(pointer.motion * -DRAG_SPEED, -DRAG_LIMIT, DRAG_LIMIT)
   }
   if pointer.pressed && !hovered {
     drag.down = true
+    drag.fixed = on_console
     drag.way = 0
   } else if drag.down {
     drag.way += linalg.length(pointer.motion)
@@ -32,7 +39,7 @@ drag_update :: proc(drag: ^Drag, hovered: bool, input: ^platform.Window_Input) {
   if !drag.down {
     return
   }
-  if drag.way > CLICK_ROOM && pointer.down {
+  if drag.way > CLICK_ROOM && pointer.down && !drag.fixed {
     move := input.move + pointer.motion * -DRAG_SPEED
     input.move = linalg.clamp(move, -DRAG_LIMIT, DRAG_LIMIT)
   }
@@ -53,7 +60,12 @@ view_pointer :: proc(
   place := pointer.position
   seen := min(place.x, place.y) > 0 && place.x < size.x && place.y < size.y
   inside := seen && !app.tweak.hovered && app.drag.way <= CLICK_ROOM
-  return {position = place, inside = inside, clicked = inside && app.drag.clicked}
+  return {
+    position = place,
+    inside = inside,
+    down = inside && app.drag.down,
+    clicked = inside && app.drag.clicked,
+  }
 }
 
 app_update :: proc(
@@ -65,7 +77,7 @@ app_update :: proc(
 ) {
   m := &app.module
   if !app.frame.paused && !input.interrupted {
-    if !app.tweak.hovered {
+    if !app.tweak.hovered && !is_on_console(app, input.pointer) {
       app.clock.zoom += input.pointer.wheel
     }
     start := time.tick_now()
@@ -96,6 +108,7 @@ app_update :: proc(
   if app.frame.order != shared.NO_ORDER {
     app.clock.order = app.frame.order
   }
+  app.clock.pressed += app.frame.pressed
   tweak_update(&app.tweak, &app.frame, input.pointer, layout.pixels)
   audio.audio_set_paused(&app.audio, {.Effects, .Music} if app.frame.paused else {})
   audio.audio_update(&app.audio, app.frame.sounds[:], app.frame.loops[:])

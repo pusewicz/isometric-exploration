@@ -38,6 +38,9 @@ description: Lists the files that change together for a new sprite, sound, loop,
 4. `src/view/text.odin`: its name.
 5. `src/game`: use it in the rules.
 
+6. For a button in the console: a place in `COLUMNS` and `ROWS` of `tools/blender/console/console.py`, then `rake assets:console`, and a line in `BUTTON_ACTIONS`
+   and `BUTTON_TEXTS` of `src/view/console.odin`. A wrong number of places is found by the compiler.
+
 The type `Input` changes, so stop `rake run` and start it again.
 
 ## Setting

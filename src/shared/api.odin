@@ -29,6 +29,7 @@ Status :: struct {
 View_Pointer :: struct {
   position: [2]f32,
   inside:   bool,
+  down:     bool,
   clicked:  bool,
 }
 
