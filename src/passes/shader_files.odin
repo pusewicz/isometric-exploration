@@ -16,6 +16,11 @@ FINISH_FRAGMENT :: #load(SHADERS + "finish.frag.wgsl")
 @(private)
 PRESENT_FRAGMENT :: #load(SHADERS + "present.frag.wgsl")
 
+@(private)
+RAIN_VERTEX :: #load(SHADERS + "rain.vert.wgsl")
+@(private)
+RAIN_FRAGMENT :: #load(SHADERS + "rain.frag.wgsl")
+
 @(private, rodata)
 SCENE_VERTEX := [shared.Scene_Id][]u8 {
   .Camp = #load(SHADERS + "scene_camp.vert.wgsl"),

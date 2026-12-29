@@ -567,9 +567,13 @@ texture_layout_create :: proc(shader: ^Shader) -> wgpu.BindGroupLayout {
   entries: [MAX_SLOTS * 2]wgpu.BindGroupLayoutEntry
   for slot in 0 ..< shader.samplers {
     linear := slot in shader.slots.linear
+    visibility := wgpu.ShaderStageFlags{.Fragment}
+    if slot in shader.slots.vertex {
+      visibility += {.Vertex}
+    }
     entries[slot * 2] = {
       binding = u32(slot * 2),
-      visibility = {.Fragment},
+      visibility = visibility,
       texture = {
         sampleType = .Float if linear else .UnfilterableFloat,
         viewDimension = ._2DArray if slot in shader.slots.arrays else ._2D,
@@ -577,7 +581,7 @@ texture_layout_create :: proc(shader: ^Shader) -> wgpu.BindGroupLayout {
     }
     entries[slot * 2 + 1] = {
       binding = u32(slot * 2 + 1),
-      visibility = {.Fragment},
+      visibility = visibility,
       sampler = {type = .Filtering if linear else .NonFiltering},
     }
   }

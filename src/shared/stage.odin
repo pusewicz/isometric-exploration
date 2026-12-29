@@ -20,6 +20,7 @@ Instance_Flag :: enum u32 {
   No_Shadow,
   Only_Shadow,
   Cut,
+  Only_Rain,
 }
 
 Instance_Flags :: bit_set[Instance_Flag;u32]
@@ -44,6 +45,12 @@ Clouds :: struct {
   cover: f32,
   light: f32,
   drift: [2]f32,
+}
+
+Rain :: struct {
+  amount: f32,
+  drips:  f32,
+  slant:  [2]f32,
 }
 
 Turn :: struct {
@@ -77,6 +84,7 @@ Stage :: struct {
   occlusion:        f32,
   cut:              Cut,
   clouds:           Clouds,
+  rain:             Rain,
   mist:             Mist,
   fire:             Fire,
   features:         Features,
@@ -115,6 +123,7 @@ stage_clear :: proc(stage: ^Stage) {
   stage.occlusion = 0.8
   stage.cut = {}
   stage.clouds = {}
+  stage.rain = {}
   stage.mist.amount = 0
   stage.fire.lit = false
   stage.features = {}

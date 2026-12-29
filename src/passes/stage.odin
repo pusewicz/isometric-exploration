@@ -18,13 +18,19 @@ OCCLUSION_FORMAT :: sdl.GPUTextureFormat.R8_UNORM
 @(private = "file")
 DEPTH_FORMAT :: sdl.GPUTextureFormat.D32_FLOAT
 @(private = "file")
-SCREEN_TEXTURES :: 8
+SCREEN_TEXTURES :: 9
 @(private = "file")
 SCENE_TEXTURES :: 2
+@(private = "file")
+MATERIAL_SLOT :: 3
+@(private = "file")
+DISTANCE_SLOT :: 4
 @(private = "file")
 OCCLUSION_SLOT :: 6
 @(private = "file")
 MIST_SLOT :: 7
+@(private = "file")
+RAIN_SLOT :: 8
 
 @(private = "file")
 Targets :: struct {
@@ -45,22 +51,30 @@ Stage_Pass :: struct {
   shadow_pipelines: [shared.Scene_Id]^sdl.GPUGraphicsPipeline,
   occlusion:        ^sdl.GPUGraphicsPipeline,
   light:            ^sdl.GPUGraphicsPipeline,
+  rain:             ^sdl.GPUGraphicsPipeline,
   finish:           ^sdl.GPUGraphicsPipeline,
   present:          ^sdl.GPUGraphicsPipeline,
   nearest:          ^sdl.GPUSampler,
   repeat:           ^sdl.GPUSampler,
   empty:            ^sdl.GPUTexture,
-  shadow:           ^sdl.GPUTexture,
-  shadow_depth:     ^sdl.GPUTexture,
+  shadow:           Height_Map,
+  rain_map:         Height_Map,
   instances:        renderer.Stream,
   counts:           [MAX_MESHES]u32,
   firsts:           [MAX_MESHES]u32,
   casters:          [MAX_MESHES]u32,
   caster_firsts:    [MAX_MESHES]u32,
+  shelters:         [MAX_MESHES]u32,
   models:           [shared.Scene_Id]Model_Set,
   targets:          Targets,
   mist:             Cell_Map,
   fire:             Cell_Map,
+}
+
+@(private = "file")
+Height_Map :: struct {
+  nearest: ^sdl.GPUTexture,
+  depth:   ^sdl.GPUTexture,
 }
 
 @(private = "file")
@@ -79,19 +93,8 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
   cell_map_init(&pass.mist, base, shared.MIST_SIZE) or_return
   cell_map_init(&pass.fire, base, shared.FIRE_SIZE) or_return
   pass.empty = renderer.texture_create(base, {1, 1}, {.SAMPLER, .COLOR_TARGET}) or_return
-  shadow_size := [2]int{SHADOW_SIZE, SHADOW_SIZE}
-  pass.shadow = renderer.texture_create(
-    base,
-    shadow_size,
-    {.SAMPLER, .COLOR_TARGET},
-    DISTANCE_FORMAT,
-  ) or_return
-  pass.shadow_depth = renderer.texture_create(
-    base,
-    shadow_size,
-    {.DEPTH_STENCIL_TARGET},
-    DEPTH_FORMAT,
-  ) or_return
+  height_map_create(&pass.shadow, base, SHADOW_SIZE) or_return
+  height_map_create(&pass.rain_map, base, RAIN_MAP_SIZE) or_return
   for &pipeline, scene in pass.scene_pipelines {
     formats := [?]sdl.GPUTextureFormat {
       renderer.PICTURE_FORMAT,
@@ -117,9 +120,30 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
   }
   pass.occlusion = screen_pipeline(base, OCCLUSION_FRAGMENT, OCCLUSION_FORMAT) or_return
   pass.light = screen_pipeline(base, LIGHT_FRAGMENT, LIT_FORMAT) or_return
+  pass.rain = rain_pipeline(base) or_return
   pass.finish = screen_pipeline(base, FINISH_FRAGMENT, renderer.PICTURE_FORMAT) or_return
   pass.present = screen_pipeline(base, PRESENT_FRAGMENT, renderer.PICTURE_FORMAT) or_return
   return true
+}
+
+@(private = "file")
+height_map_create :: proc(target: ^Height_Map, base: ^renderer.Renderer, size: int) -> bool {
+  extent := [2]int{size, size}
+  usage := sdl.GPUTextureUsageFlags{.SAMPLER, .COLOR_TARGET}
+  target.nearest = renderer.texture_create(base, extent, usage, DISTANCE_FORMAT) or_return
+  target.depth = renderer.texture_create(
+    base,
+    extent,
+    {.DEPTH_STENCIL_TARGET},
+    DEPTH_FORMAT,
+  ) or_return
+  return true
+}
+
+@(private = "file")
+height_map_destroy :: proc(target: ^Height_Map, base: ^renderer.Renderer) {
+  gpu.ReleaseTexture(base.device, target.nearest)
+  gpu.ReleaseTexture(base.device, target.depth)
 }
 
 stage_pass_load :: proc(
@@ -150,6 +174,7 @@ stage_pass_ready :: proc(pass: ^Stage_Pass, scene: shared.Scene_Id) -> bool {
     pass.shadow_pipelines[scene],
     pass.occlusion,
     pass.light,
+    pass.rain,
     pass.finish,
     pass.present,
   }
@@ -166,7 +191,7 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
     gpu.ReleaseGraphicsPipeline(base.device, pass.scene_pipelines[scene])
     gpu.ReleaseGraphicsPipeline(base.device, pass.shadow_pipelines[scene])
   }
-  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.occlusion, pass.light, pass.finish, pass.present}) {
+  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.occlusion, pass.light, pass.rain, pass.finish, pass.present}) {
     gpu.ReleaseGraphicsPipeline(base.device, pipeline)
   }
   for sampler in ([?]^sdl.GPUSampler{pass.nearest, pass.repeat}) {
@@ -175,8 +200,8 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
   gpu.ReleaseTexture(base.device, pass.empty)
   cell_map_destroy(&pass.mist, base)
   cell_map_destroy(&pass.fire, base)
-  gpu.ReleaseTexture(base.device, pass.shadow)
-  gpu.ReleaseTexture(base.device, pass.shadow_depth)
+  height_map_destroy(&pass.shadow, base)
+  height_map_destroy(&pass.rain_map, base)
   targets_destroy(&pass.targets, base)
   renderer.stream_destroy(base, &pass.instances)
 }
@@ -201,9 +226,14 @@ stage_pass_draw :: proc(
   frame: Frame_Data
   frame_data(&frame, stage, grid, output_size, SHADOW_SIZE)
   if .Shadows in stage.features {
-    from_sun := frame_data_from_sun(&frame)
+    from_sun := frame_data_from(&frame, frame.sun_projection)
     gpu.TimePass(commands, "Shadow")
-    draw_shadow(pass, commands, stage, &from_sun)
+    draw_height_map(pass, commands, stage, &pass.shadow, &from_sun, &pass.casters)
+  }
+  if rain_is_drawn(&stage.rain) {
+    from_rain := frame_data_from(&frame, frame.rain_projection)
+    gpu.TimePass(commands, "Rain map")
+    draw_height_map(pass, commands, stage, &pass.rain_map, &from_rain, &pass.shelters)
   }
   targets := &pass.targets
   colors := [?]sdl.GPUColorTargetInfo {
@@ -239,6 +269,10 @@ stage_pass_draw :: proc(
   textures := screen_textures(pass, pass.empty)
   gpu.TimePass(commands, "Light")
   draw_screen(pass, commands, pass.light, targets.lit, textures[:], &frame)
+  if rain_is_drawn(&stage.rain) {
+    gpu.TimePass(commands, "Rain")
+    draw_rain(pass, commands, textures[:], &frame)
+  }
   textures = screen_textures(pass, targets.lit)
   gpu.TimePass(commands, "Finish")
   draw_screen(pass, commands, pass.finish, targets.finished, textures[:], &frame)
@@ -249,15 +283,17 @@ stage_pass_draw :: proc(
 }
 
 @(private = "file")
-draw_shadow :: proc(
+draw_height_map :: proc(
   pass: ^Stage_Pass,
   commands: ^sdl.GPUCommandBuffer,
   stage: ^shared.Stage,
+  target: ^Height_Map,
   frame: ^Frame_Data,
+  counts: ^[MAX_MESHES]u32,
 ) {
   colors := [?]sdl.GPUColorTargetInfo {
     {
-      texture = pass.shadow,
+      texture = target.nearest,
       load_op = .CLEAR,
       store_op = .STORE,
       cycle = true,
@@ -271,8 +307,8 @@ draw_shadow :: proc(
     frame,
     pass.shadow_pipelines[stage.scene],
     colors[:],
-    pass.shadow_depth,
-    &pass.casters,
+    target.depth,
+    counts,
     &pass.caster_firsts,
   )
 }
@@ -339,9 +375,10 @@ screen_textures :: proc(
     targets.normal,
     targets.material,
     targets.distance,
-    pass.shadow,
+    pass.shadow.nearest,
     targets.occlusion,
     pass.mist.texture,
+    pass.rain_map.nearest,
   }
   for texture, index in textures {
     bindings[index] = {
@@ -379,6 +416,28 @@ draw_screen :: proc(
 }
 
 @(private = "file")
+draw_rain :: proc(
+  pass: ^Stage_Pass,
+  commands: ^sdl.GPUCommandBuffer,
+  textures: []sdl.GPUTextureSamplerBinding,
+  frame: ^Frame_Data,
+) {
+  target := sdl.GPUColorTargetInfo {
+    texture  = pass.targets.lit,
+    load_op  = .LOAD,
+    store_op = .STORE,
+  }
+  gpu.PushVertexUniformData(commands, 0, frame, size_of(Frame_Data))
+  gpu.PushFragmentUniformData(commands, 0, frame, size_of(Frame_Data))
+  render := gpu.BeginRenderPass(commands, &target, 1, nil)
+  gpu.BindGraphicsPipeline(render, pass.rain)
+  gpu.BindFragmentSamplers(render, 0, raw_data(textures), u32(len(textures)))
+  counts := frame.rain_counts
+  gpu.DrawPrimitives(render, (counts.x + counts.y + counts.z) * 6, 1, 0, 0)
+  gpu.EndRenderPass(render)
+}
+
+@(private = "file")
 upload_instances :: proc(
   pass: ^Stage_Pass,
   base: ^renderer.Renderer,
@@ -387,11 +446,16 @@ upload_instances :: proc(
 ) -> bool {
   pass.counts = {}
   pass.casters = {}
+  pass.shelters = {}
   if len(stage.instances) == 0 {
     return true
   }
   hidden: [MAX_MESHES]u32
   for instance in stage.instances {
+    if .Only_Rain in instance.flags {
+      pass.shelters[instance.mesh] += 1
+      continue
+    }
     if .Only_Shadow in instance.flags {
       hidden[instance.mesh] += 1
     } else {
@@ -411,13 +475,17 @@ upload_instances :: proc(
     places[.Blocked][index] = next
     places[.Both][index] = next + blocked
     places[.Hidden][index] = next + pass.counts[index]
-    next += total
+    places[.Rain][index] = next + total
+    next += total + pass.shelters[index]
+    pass.shelters[index] += pass.casters[index]
   }
   bytes := renderer.stream_map(base, &pass.instances) or_return
   data := slice.reinterpret([]Instance_Data, bytes)
   for instance in stage.instances {
     order := Order.Both
-    if .Only_Shadow in instance.flags {
+    if .Only_Rain in instance.flags {
+      order = .Rain
+    } else if .Only_Shadow in instance.flags {
       order = .Hidden
     } else if .No_Shadow in instance.flags {
       order = .Blocked
@@ -445,6 +513,7 @@ Order :: enum {
   Blocked,
   Both,
   Hidden,
+  Rain,
 }
 
 @(private = "file")
@@ -607,6 +676,36 @@ screen_pipeline :: proc(
       samplers = SCREEN_TEXTURES,
       uniform_buffers = 1,
       slots = {linear = {MIST_SLOT}},
+    },
+    {
+      primitive_type = .TRIANGLELIST,
+      target_info = {color_target_descriptions = &target, num_color_targets = 1},
+    },
+  )
+}
+
+@(private = "file")
+rain_pipeline :: proc(base: ^renderer.Renderer) -> (pipeline: ^sdl.GPUGraphicsPipeline, ok: bool) {
+  target := sdl.GPUColorTargetDescription {
+    format = LIT_FORMAT,
+    blend_state = {
+      enable_blend = true,
+      src_color_blendfactor = .SRC_ALPHA,
+      dst_color_blendfactor = .ONE_MINUS_SRC_ALPHA,
+      color_blend_op = .ADD,
+      src_alpha_blendfactor = .ONE,
+      dst_alpha_blendfactor = .ONE_MINUS_SRC_ALPHA,
+      alpha_blend_op = .ADD,
+    },
+  }
+  return renderer.pipeline_create(
+    base,
+    {code = RAIN_VERTEX, uniform_buffers = 1},
+    {
+      code = RAIN_FRAGMENT,
+      samplers = SCREEN_TEXTURES,
+      uniform_buffers = 1,
+      slots = {linear = {MIST_SLOT}, vertex = {MATERIAL_SLOT, DISTANCE_SLOT, RAIN_SLOT}},
     },
     {
       primitive_type = .TRIANGLELIST,

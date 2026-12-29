@@ -8,6 +8,10 @@ import "../shared"
 FAR_DEPTH :: 100000.0
 @(private)
 SHADOW_SIZE :: 4096
+@(private)
+RAIN_MAP_SIZE :: 2048
+@(private = "file")
+MAP_DEPTH :: 4
 @(private = "file")
 CAMERA_DISTANCE :: 90
 @(private = "file")
@@ -44,6 +48,10 @@ Frame_Data :: struct {
   mist:            [4]f32,
   mist_bounds:     [4]f32,
   clouds:          [4]f32,
+  rain_projection: matrix[4, 4]f32,
+  rain:            [4]f32,
+  rain_area:       [4]f32,
+  rain_counts:     [4]u32,
   counts:          [4]u32,
   look:            [shared.LOOK_VALUES]f32,
   palette:         [shared.MAX_PALETTE]u32,
@@ -108,7 +116,7 @@ frame_data :: proc(
   data.grid = {corner.x, corner.y, samples, grid.unit}
   data.clock = {stage.time, stage.beat, stage.fade, shared.MIST_DENSEST}
   sun := linalg.normalize(stage.sun)
-  data.sun_projection = sun_projection(sun, center, stage.shadow_radius, shadow_size)
+  data.sun_projection = map_projection(sun, center, stage.shadow_radius, shadow_size)
   data.sun = extend(sun, 0)
   data.sun_color = extend(stage.sun_color, stage.shadow_radius * 2 / shadow_size)
   data.ambient_up = extend(stage.ambient_up, 0)
@@ -128,6 +136,7 @@ frame_data :: proc(
   data.mist_bounds.zw = 1 / mist_size
   clouds := &stage.clouds
   data.clouds = {clouds.cover, clouds.light, clouds.drift.x, clouds.drift.y}
+  rain_data(data, &stage.rain, center, stage.shadow_radius)
   data.counts = {
     transmute(u32)stage.features,
     u32(len(stage.lights)),
@@ -146,10 +155,41 @@ frame_data :: proc(
   }
 }
 
+@(private = "file")
+RAIN_AREA :: 48
+@(private = "file")
+RAIN_DROPS :: 13000
+@(private = "file")
+RAIN_SPLASHES :: 5000
+@(private = "file")
+RAIN_DRIPS :: 120 * 120
+
+@(private = "file")
+rain_data :: proc(data: ^Frame_Data, rain: ^shared.Rain, center: [3]f32, radius: f32) {
+  if !rain_is_drawn(rain) {
+    return
+  }
+  source := linalg.normalize([3]f32{-rain.slant.x, 1, -rain.slant.y})
+  data.rain_projection = map_projection(source, center, radius, RAIN_MAP_SIZE)
+  data.rain = {rain.slant.x, rain.slant.y, radius * 2 / RAIN_MAP_SIZE, radius * MAP_DEPTH}
+  data.rain_area = {center.x, center.z, RAIN_AREA, rain.drips}
+  data.rain_counts = {
+    u32(RAIN_DROPS * rain.amount),
+    u32(RAIN_SPLASHES * rain.amount),
+    RAIN_DRIPS if rain.drips > 0 else 0,
+    0,
+  }
+}
+
 @(private)
-frame_data_from_sun :: proc(source: ^Frame_Data) -> (data: Frame_Data) {
+rain_is_drawn :: proc(rain: ^shared.Rain) -> bool {
+  return rain.amount > 0 || rain.drips > 0
+}
+
+@(private)
+frame_data_from :: proc(source: ^Frame_Data, projection: matrix[4, 4]f32) -> (data: Frame_Data) {
   data = source^
-  data.view_projection = source.sun_projection
+  data.view_projection = projection
   data.eye.w = 1
   return data
 }
@@ -192,8 +232,8 @@ view_projection :: proc(
 }
 
 @(private = "file")
-sun_projection :: proc(sun, center: [3]f32, radius, size: f32) -> matrix[4, 4]f32 {
-  forward := -sun
+map_projection :: proc(toward, center: [3]f32, radius, size: f32) -> matrix[4, 4]f32 {
+  forward := -toward
   right := linalg.normalize(linalg.cross(forward, [3]f32{0, 1, 0}))
   up := linalg.cross(right, forward)
   texel := radius * 2 / size
@@ -201,5 +241,5 @@ sun_projection :: proc(sun, center: [3]f32, radius, size: f32) -> matrix[4, 4]f3
   y := math.floor(linalg.dot(center, up) / texel) * texel
   middle := right * x + up * y + forward * linalg.dot(center, forward)
   eye := middle - forward * radius * 2
-  return view_projection(eye, forward, right * radius, up * radius, 0, radius * 4)
+  return view_projection(eye, forward, right * radius, up * radius, 0, radius * MAP_DEPTH)
 }

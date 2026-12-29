@@ -51,6 +51,7 @@ Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Bl
 | `src/view/look.odin` | light of each time of day, and all look values |
 | `src/game/weather.odin` | kinds of weather, and how they change |
 | `src/view/clouds.odin` | light under clouds |
+| `src/passes/shaders/rain.vert.slang` | drops, splashes and drips |
 | `src/passes/shaders` | the shaders |
 
 After a change of the world or the light, run `rake assets:models look:palette`. The second task makes the 256 colors again from pictures of the camp.

@@ -2,6 +2,7 @@
 
 static const uint BILLBOARD = 1u << 0;
 static const uint CUT = 1u << 3;
+static const uint ONLY_RAIN = 1u << 4;
 
 [shader("vertex")]
 Fragment_Input vertex_main(Vertex_Input input) {
@@ -35,6 +36,7 @@ Fragment_Input vertex_main(Vertex_Input input) {
   output.color = input.color;
   output.tint = input.tint;
   output.surface = float4(input.surface.x * 255.0, input.surface.y * 255.0, input.surface.z, bend);
-  output.params = float4(input.params.x, input.params.y, input.params.z, (input.flags & CUT) != 0 ? 1.0 : 0.0);
+  float seen = (input.flags & CUT) != 0 ? 1.0 : 0.0;
+  output.params = float4(input.params.x, input.params.y, input.params.z, (input.flags & ONLY_RAIN) != 0 ? -1.0 : seen);
   return output;
 }

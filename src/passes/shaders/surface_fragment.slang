@@ -52,7 +52,7 @@ Surface surface_read(Fragment_Input input) {
 [shader("fragment")]
 float fragment_main(Fragment_Input input) : SV_Target0 {
   surface_read(input);
-  return input.clip.z;
+  return input.params.w < -0.5 ? -input.clip.z : input.clip.z;
 }
 
 #else

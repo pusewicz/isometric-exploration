@@ -75,6 +75,11 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `src/game/weather.odin` owns the weather: clouds, rain, wind and wetness, each from 0 to 1. It has its own `Random`, so it does not change the errands or the fight.
 - Rain waits for the clouds, and the clouds wait for the end of the rain. A pinned seed is clear, or has its weather complete at the start.
 - `src/view/clouds.odin` changes the light. `cloud_light` in `frame.slang` gives the part of the sun at a place.
+- The rain has no state: `rain.vert.slang` calculates each drop, splash and drip from the time. The pass "Rain" blends them over the lit picture.
+- The rain map is the scene from the direction of the rain, as the shadow map is from the sun. `rain_hit` gives the surface that the rain meets.
+  Instances with `Only_Rain` are only in this map, with a negative depth: the open roof of the shop. Rain does not show over such a room.
+- A vertex shader can read a texture if its slot is in `vertex` of `gpu.Slots`.
+- `rake flicker` counts falling rain as flicker. Measure with `WEATHER=overcast`.
 - `rake look:weathers PLACE=1` shows all weathers in all times of day. `WEATHER` works in all tasks that take `MOOD`.
 
 ## Look

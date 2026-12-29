@@ -46,6 +46,10 @@ struct Frame {
   float4 mist;
   float4 mist_bounds;
   float4 clouds;
+  float4x4 rain_projection;
+  float4 rain;
+  float4 rain_area;
+  uint4 rain_counts;
   uint4 counts;
   float4 look[4];
   uint4 palette[PALETTE_WORDS];

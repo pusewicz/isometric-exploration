@@ -86,9 +86,11 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, fire: ^Fire, lamps: f32) {
   draw_nodes(c, "prop")
   draw_nodes(c, "tall", {.Cut})
   draw_nodes(c, "wall", {.Cut}, id = WALL_ID)
-  if !game.roof_is_open(rules) || c.stage.perspective > 0.5 {
-    draw_nodes(c, "roof", {.Cut}, id = ROOF_ID)
+  roof := shared.Instance_Flags{.Cut}
+  if game.roof_is_open(rules) && c.stage.perspective <= 0.5 {
+    roof = {.Only_Rain}
   }
+  draw_nodes(c, "roof", roof, id = ROOF_ID)
   for &actor, id in rules.actors {
     if actor.activity == .Away {
       continue
