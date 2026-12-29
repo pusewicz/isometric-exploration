@@ -1,0 +1,34 @@
+# To do
+
+## Questions for the owner
+
+- **Lantern shadows in the morning:** they are off, because with them the GPU time was about 6.0 ms, which is the limit. Without them it is 5.7 ms or less.
+  The difference is hard to see. Can they stay off?
+- **Look of the mist:** are the thickness, the height and the speed of the drift correct? F1 has sliders for amount and height.
+  The speed is `WIND` in `src/view/mist.odin`.
+- **Depth of the mist:** the drawing is a volume, but the simulation is a flat grid seen from above, and the shader makes the height.
+  Is this sufficient, or must the mist also move up and down?
+
+## Linux pictures
+
+- `rake smoke:linux` stops at `reference:check`: `play` and `menu` are different from the macOS pictures. States and sound are equal.
+  Commit 8c32144, before the mist, has the same fault.
+- The possible cause is the palette, which can make small differences between drivers larger. This is not proven.
+- **Question:** can I test reference pictures with `PALETTE=off`? I recommend this. The alternative is pictures for each system.
+- The crash reports on Linux were not tested after the mist, because the task stops before them.
+- The skill `verify-change` says that the references are equal on macOS and Linux. Correct the skill, or correct the pictures.
+
+## Shaders
+
+- `FLAME_FIRST` and `FLAME_SHADES` in `scene_camp.slang` repeat values of `src/view/palette.odin` and `src/shared/stage.odin`. Send them with the frame.
+
+## Tools
+
+- Add a Rake task that compares the pictures of all times of day before and after a change.
+
+## Speed
+
+- Start with F2 in the game, or `rake speed:gpu`. In the morning, `Finish` takes 1.7 ms, `Occlusion` 1.5 ms and `Light` 1.2 ms of 5.6 ms.
+- The building of the frame in the morning takes about 330 us, and the limit is 300 us (`rake speed`). The fire is the cause: about 42 us for each step.
+  Pressure takes about 18 us of this, movement 14 us and the push 8 us. Four cells at a time with `#simd` was slower than the checkerboard order.
+  `rake speed` puts five steps of the fire in one frame. A game with 60 frames a second has at most two.
