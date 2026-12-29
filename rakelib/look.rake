@@ -122,10 +122,10 @@ task gpu: "build:debug" do
   puts "The GPU validation found no fault in #{choices.size} pictures"
 end
 
-desc "Measure the picture time on the graphics card (WIDTH, HEIGHT)"
+desc "Measure the picture time on the graphics card (the variables of look)"
 task "speed:gpu": "build:release" do
-  look_values("Mood").each do |mood|
-    text, status = Open3.capture2e(host_binary(:release), "-record:#{LOOK_DIR}/measure", "-bot", "-seed:#{pinned_seed(mood:)}", "-from:1",
+  (ENV["MOOD"] ? [ENV["MOOD"].downcase] : look_values("Mood")).each do |mood|
+    text, status = Open3.capture2e(host_binary(:release), "-record:#{LOOK_DIR}/measure", "-bot", "-seed:#{pinned_seed(**look_choice, mood:)}", "-from:#{ENV.fetch("AT", "1")}",
                                    "-width:#{ENV.fetch("WIDTH", "2560")}", "-height:#{ENV.fetch("HEIGHT", "1440")}", "-measure")
     abort text unless status.success?
     time = text[/median ([\d.]+) ms/, 1].to_f

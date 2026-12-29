@@ -3,6 +3,7 @@
 FLICKER_PLACE = 2
 FLICKER_FIRST_TICK = 158
 FLICKER_FRAMES = 14
+FLICKER_COARSE_FRAMES = 28
 FLICKER_SHIFT = (-3..3)
 FLICKER_EDGE = 20
 FLICKER_DIFFERENCE = 20
@@ -41,7 +42,8 @@ end
 desc "Measure the pixels that flicker while the camera moves (MOOD, RESOLUTION)"
 task flicker: "build:release" do
   mkdir_p LOOK_DIR, verbose: false
-  frames = Array.new(FLICKER_FRAMES) do |index|
+  count = look_lines < 360 ? FLICKER_COARSE_FRAMES : FLICKER_FRAMES
+  frames = Array.new(count) do |index|
     path = look_shot("#{LOOK_DIR}/flicker.png", **look_choice, place: FLICKER_PLACE, at: (FLICKER_FIRST_TICK + index + 0.1) / 60.0)
     native_rows(path)
   end
