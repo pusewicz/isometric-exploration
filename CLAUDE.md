@@ -32,7 +32,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `rake app`, `rake package:macos`, `package:windows`, `package:linux`: make the packages. `app:release` notarizes.
 - The binary takes `-help`. `-data:<folder>` uses other files for settings, save and logs. `-paused` starts in the menu.
 
-- `rake web:build`, `web:serve`, `web:check`: the browser version. `web:check` compares 15 pictures with the native ones.
+- `rake web:build`, `web:serve`, `web:check`, `web:publish`: the browser version. `web:publish` uploads a public page for the current branch.
+  Its host blocks scripts, so the page runs only after an exception for `/dry-fathom/` in Cloudflare. `web:check` compares 15 pictures with the native ones.
 - `rake look`, `look:places`, `look:sheet`, `look:video`, `look:palette`, `gpu`, `speed:gpu`, `flicker`: see `rakelib/look.rake`. A pinned seed holds the choice. `pin` in `src/game/state.odin` reads the digits in the same order.
 
 ## Skills

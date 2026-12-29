@@ -104,6 +104,14 @@ namespace :web do
                 File.size(WEB_PROGRAM) / 1e6)
   end
 
+  desc "Build the browser version and publish it under the name of the branch; needs the screenshot-upload command of the owner"
+  task publish: :build do
+    branch = IO.popen(%w[git branch --show-current], &:read).strip.downcase.gsub(/[^a-z0-9._-]+/, "-").sub(/\A[^a-z0-9]+/, "")
+    abort "There is no branch" if branch.empty?
+    check_private_paths WEB_DIR
+    sh "screenshot-upload", "--as", "dry-fathom/#{branch}", WEB_DIR
+  end
+
   desc "Draw the camp in Chrome and natively, and compare the pictures (PLAYWRIGHT)"
   task check: ["web:build", "build:release"] do
     library = ENV["PLAYWRIGHT"] || Dir[File.expand_path("~/.npm/_npx/*/node_modules/playwright/index.mjs")].max
