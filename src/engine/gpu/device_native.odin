@@ -40,9 +40,13 @@ device_open :: proc(window: ^sdl.Window) -> bool {
     device_fail("Found no graphics card")
     return false
   }
+  features := [?]wgpu.FeatureName{.TimestampQuery}
+  timed := wgpu.AdapterHasFeature(graphics.adapter, .TimestampQuery)
   wgpu.AdapterRequestDevice(
     graphics.adapter,
     &{
+      requiredFeatureCount = len(features) if timed else 0,
+      requiredFeatures = raw_data(features[:]),
       uncapturedErrorCallbackInfo = {callback = on_error},
       deviceLostCallbackInfo = {callback = on_lost},
     },
@@ -55,6 +59,7 @@ device_close :: proc() {
   if graphics.device != nil {
     device_wait()
     graphics.closing = true
+    timer_destroy(&graphics.timer)
     blit_destroy(&graphics.blit)
     wgpu.BindGroupRelease(graphics.uniform_group)
     wgpu.BindGroupRelease(graphics.empty_group)
@@ -175,6 +180,7 @@ on_device :: proc "c" (
     return
   }
   device_start(device)
+  timer_create(&graphics.timer)
 }
 
 @(private = "file")

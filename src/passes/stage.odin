@@ -202,6 +202,7 @@ stage_pass_draw :: proc(
   frame_data(&frame, stage, grid, output_size, SHADOW_SIZE)
   if .Shadows in stage.features {
     from_sun := frame_data_from_sun(&frame)
+    gpu.TimePass(commands, "Shadow")
     draw_shadow(pass, commands, stage, &from_sun)
   }
   targets := &pass.targets
@@ -217,6 +218,7 @@ stage_pass_draw :: proc(
       clear_color = {FAR_DEPTH, 0, 0, 0},
     },
   }
+  gpu.TimePass(commands, "Scene")
   draw_surfaces(
     pass,
     commands,
@@ -231,13 +233,17 @@ stage_pass_draw :: proc(
   if .Occlusion in stage.features {
     textures := screen_textures(pass, pass.empty)
     textures[OCCLUSION_SLOT].texture = pass.empty
+    gpu.TimePass(commands, "Occlusion")
     draw_screen(pass, commands, pass.occlusion, targets.occlusion, textures[:], &frame)
   }
   textures := screen_textures(pass, pass.empty)
+  gpu.TimePass(commands, "Light")
   draw_screen(pass, commands, pass.light, targets.lit, textures[:], &frame)
   textures = screen_textures(pass, targets.lit)
+  gpu.TimePass(commands, "Finish")
   draw_screen(pass, commands, pass.finish, targets.finished, textures[:], &frame)
   textures = screen_textures(pass, targets.finished)
+  gpu.TimePass(commands, "Present")
   draw_screen(pass, commands, pass.present, output, textures[:], &frame)
   return true
 }

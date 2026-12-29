@@ -7,6 +7,7 @@ import "core:fmt"
 import "core:log"
 import "core:mem"
 import "core:strings"
+import "core:time"
 
 import "../module"
 import "../passes"
@@ -158,6 +159,9 @@ app_frame :: proc(seconds: f64) {
   if input.tweak {
     app.tweak.open = !app.tweak.open
   }
+  if input.timing {
+    app.tweak.timing.open = !app.tweak.timing.open
+  }
   drag_update(&app.drag, app.tweak.hovered, &input)
   previous := app.settings
   size := platform.window_size(window)
@@ -233,6 +237,7 @@ present :: proc(size: [2]int) {
   }
   presented := false
   if result == .Ready {
+    start := time.tick_now()
     drawn := passes.passes_draw(
       &app.passes,
       &app.renderer,
@@ -240,6 +245,7 @@ present :: proc(size: [2]int) {
       &app.frame.picture,
       app.tweak.sprites[:],
     )
+    timing_add_since(&app.tweak.timing, "Drawing commands", start)
     presented = renderer.window_end(&target) && drawn
   }
   if !presented {

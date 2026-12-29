@@ -129,7 +129,8 @@ task "speed:gpu": "build:release" do
                                    "-width:#{ENV.fetch("WIDTH", "2560")}", "-height:#{ENV.fetch("HEIGHT", "1440")}", "-measure")
     abort text unless status.success?
     time = text[/median ([\d.]+) ms/, 1].to_f
-    puts format("%-6s %.2f ms", mood, time)
+    puts format("%-7s %.2f ms", mood, time)
+    text.scan(/^  Graphics, (.+): median ([\d.]+) ms/) { |name, spent| puts format("  %-13s %.2f ms", name, spent.to_f) }
     warn "WARNING: #{mood} is above #{FRAME_TIME_LIMIT_MS} ms" if time > FRAME_TIME_LIMIT_MS
   end
 end

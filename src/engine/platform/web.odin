@@ -82,6 +82,7 @@ KEYS := [?]Key {
   {"Backslash", .BACKSLASH, "\\"},
   {"Backquote", .GRAVE, "`"},
   {"F1", .F1, "F1"},
+  {"F2", .F2, "F2"},
 }
 
 @(private = "file", rodata)

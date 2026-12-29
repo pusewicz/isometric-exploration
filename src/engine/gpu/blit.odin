@@ -241,9 +241,14 @@ blit_draw :: proc(
     storeOp    = .Store,
     clearValue = {f64(background.r), f64(background.g), f64(background.b), f64(background.a)},
   }
+  writes: wgpu.PassTimestampWrites
   pass := wgpu.CommandEncoderBeginRenderPass(
     commands.encoder,
-    &{colorAttachmentCount = 1, colorAttachments = &attachment},
+    &{
+      colorAttachmentCount = 1,
+      colorAttachments = &attachment,
+      timestampWrites = timing_begin(commands, &writes),
+    },
   )
   wgpu.RenderPassEncoderSetPipeline(pass, pipeline)
   wgpu.RenderPassEncoderSetBindGroup(pass, 0, group, {offset})

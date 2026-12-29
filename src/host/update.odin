@@ -1,6 +1,7 @@
 package main
 
 import "core:math/linalg"
+import "core:time"
 
 import "../shared"
 import "engine:audio"
@@ -66,10 +67,12 @@ app_update :: proc(
     if !app.tweak.hovered {
       app.clock.zoom += input.pointer.wheel
     }
+    start := time.tick_now()
     ticks := clock_advance(&app.clock, seconds, input.pressed)
     for _ in 0 ..< ticks {
       step_game(app, input.input) or_break
     }
+    timing_add_since(&app.tweak.timing, "Rules", start)
   }
   view_input := shared.View_Input {
     seconds       = f32(min(seconds, MAX_FRAME_SECONDS)),
@@ -84,7 +87,11 @@ app_update :: proc(
     pointer       = view_pointer(app, input.pointer, layout),
   }
   shared.frame_clear(&app.frame, layout)
+  start := time.tick_now()
   m.api.view_update(m.view, m.game, view_input, &app.settings, &app.frame)
+  timing_add_since(&app.tweak.timing, "View", start)
+  timing_add(&app.tweak.timing, .Processor, "Time between frames", seconds * 1000)
+  timing_take_graphics(&app.tweak.timing)
   if app.frame.order != shared.NO_ORDER {
     app.clock.order = app.frame.order
   }

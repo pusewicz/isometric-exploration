@@ -10,7 +10,6 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - Use SDL3 and miniaudio only. Do not add SDL_mixer, SDL_ttf or SDL_image.
 - `build/` and `.tools/` are generated. Do not edit files there.
 - The world is our own. Do not copy characters, costumes, props, names, texts, interface or layouts of another game, and never use its files.
-- Do not change `src/engine/gpu` and `src/engine/renderer`: they are the files of commit e2b50c7 of the template, so that a newer version can replace them.
 - Change the state of an actor in one procedure, which also clears the timers of the old state.
 - Each fact has one owner. If two numbers must fit, calculate one from the other, or test it.
 - Saved enum values have fixed numbers, and saved fields have fixed sizes.
@@ -91,6 +90,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   Only `device_*.odin` and `surface_*.odin` differ between the systems.
 - wgpu-native uses Metal on macOS, and Vulkan on Linux and Windows. It checks all calls in all builds. A fault goes to the log, and shots, `rake gpu` and
   `-frames` then fail.
+- F2 or `-timings` shows the time of each pass, and `rake speed:gpu` prints it. Call `gpu.TimePass` before each new pass. A pass counts only the time
+  after the end of the previous pass, because the card starts passes early. The browser version has no timestamps.
 - If a pass samples with a linear sampler or reads a texture array, put the slot in `slots` of `renderer.Shader`.
 - Give each texture in a shader `TEXTURE_SLOT(n)`. In WGSL a texture and its sampler need two numbers.
 - Give a shader function the values of a `Light`, not the `Light`. Slang makes a pointer of it, and wgpu-native refuses that. Rake checks it.

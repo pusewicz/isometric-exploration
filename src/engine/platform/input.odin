@@ -12,6 +12,7 @@ Window_Input :: struct {
   full_screen: Maybe(bool),
   interrupted: bool,
   tweak:       bool,
+  timing:      bool,
   pointer:     Pointer,
 }
 
@@ -34,6 +35,7 @@ Device_State :: struct {
 
 @(private = "file")
 TWEAK_KEY :: sdl.Scancode.F1
+TIMING_KEY :: sdl.Scancode.F2
 @(private = "file")
 STICK_DEAD_ZONE :: 0.2
 @(private = "file")
@@ -160,6 +162,10 @@ handle_key :: proc(window: ^Window, event: sdl.KeyboardEvent) {
   }
   if event.scancode == TWEAK_KEY && window.capture == nil {
     window.input.tweak |= event.down
+    return
+  }
+  if event.scancode == TIMING_KEY && window.capture == nil {
+    window.input.timing |= event.down
     return
   }
   action, bound := find_key_action(&window.codes[.Keyboard], event.scancode)

@@ -32,6 +32,7 @@ Options :: struct {
   height:  int `usage:"The height of the picture. The default is 720."`,
   paused:  bool `usage:"Start with the open menu."`,
   tweaks:  bool `usage:"Start with the open tweak panel. F1 opens and closes it."`,
+  timings: bool `usage:"Start with the open timing window. F2 opens and closes it."`,
   replay:  string `usage:"Play this replay file. It replaces -seed, -bot and the save."`,
   display: bool `usage:"Write the sizes and scales of the window and the displays to the log, and exit."`,
   data:    string `usage:"Keep settings, save and logs in this folder."`,
@@ -73,6 +74,7 @@ main :: proc() {
   }
 
   app.tweak.open = app.options.tweaks
+  app.tweak.timing.open = app.options.timings
 
   if app.options.replay != "" {
     if !replay_load(&app.replay, app.options.replay) {
@@ -222,6 +224,9 @@ app_frame :: proc(user_data: rawptr, window: ^platform.Window) {
   if input.tweak {
     app.tweak.open = !app.tweak.open
   }
+  if input.timing {
+    app.tweak.timing.open = !app.tweak.timing.open
+  }
   drag_update(&app.drag, app.tweak.hovered, &input)
   previous := app.settings
   layout := shared.picture_layout(platform.window_size(window))
@@ -310,6 +315,7 @@ app_present :: proc(app: ^App, window: ^platform.Window) {
   target, result := renderer.window_begin(&app.renderer, platform.window_size(window))
   switch result {
   case .Ready:
+    start := time.tick_now()
     drawn := passes.passes_draw(
       &app.passes,
       &app.renderer,
@@ -317,6 +323,7 @@ app_present :: proc(app: ^App, window: ^platform.Window) {
       &app.frame.picture,
       app.tweak.sprites[:],
     )
+    timing_add_since(&app.tweak.timing, "Drawing commands", start)
     if renderer.window_end(&target) && drawn {
       app.presented_frames += 1
     } else {

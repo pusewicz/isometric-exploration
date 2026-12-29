@@ -22,6 +22,7 @@ Tweak_Panel :: struct {
   scale:   int,
   ui:      microui.Context,
   tweaks:  shared.Tweaks,
+  timing:  Timing_Table,
   sprites: [dynamic; shared.MAX_SPRITES]shared.Sprite,
 }
 
@@ -32,7 +33,7 @@ tweak_update :: proc(
   output: [2]int,
 ) {
   clear(&panel.sprites)
-  if !panel.open {
+  if !panel.open && !panel.timing.open {
     panel.hovered = false
     return
   }
@@ -45,7 +46,12 @@ tweak_update :: proc(
   panel.scale = max((output.y + OVERLAY_LINES / 2) / OVERLAY_LINES, 1)
   tweak_input(panel, pointer)
   microui.begin(&panel.ui)
-  tweak_window(panel, frame, output / panel.scale)
+  if panel.open {
+    tweak_window(panel, frame, output / panel.scale)
+  }
+  if panel.timing.open {
+    timing_window(&panel.timing, &panel.ui)
+  }
   microui.end(&panel.ui)
   panel.hovered = panel.ui.hover_root != nil || panel.ui.focus_id != 0
   tweak_sprites(panel)

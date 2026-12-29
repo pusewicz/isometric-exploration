@@ -42,6 +42,7 @@ Graphics :: struct {
   empty_group:    wgpu.BindGroup,
   uniform_group:  wgpu.BindGroup,
   blit:           Blit,
+  timer:          Timer,
   errors:         int,
   closing:        bool,
 }
@@ -120,12 +121,15 @@ Pipeline :: struct {
 
 @(private)
 Commands :: struct {
-  encoder:      wgpu.CommandEncoder,
-  pass:         wgpu.RenderPassEncoder,
-  pipeline:     ^Pipeline,
-  uniform_used: int,
-  vertex:       u32,
-  fragment:     u32,
+  encoder:        wgpu.CommandEncoder,
+  pass:           wgpu.RenderPassEncoder,
+  pipeline:       ^Pipeline,
+  uniform_used:   int,
+  vertex:         u32,
+  fragment:       u32,
+  timing:         ^Timing_Set,
+  timing_name:    string,
+  timing_skipped: bool,
 }
 
 device_state :: proc() -> Device_State {
@@ -600,10 +604,12 @@ SubmitCommandBuffer :: proc(handle: ^sdl.GPUCommandBuffer) -> bool {
       uint(commands.uniform_used),
     )
   }
+  timing_resolve(commands)
   finished := wgpu.CommandEncoderFinish(commands.encoder)
   wgpu.QueueSubmit(graphics.queue, {finished})
   wgpu.CommandBufferRelease(finished)
   wgpu.CommandEncoderRelease(commands.encoder)
+  timing_read(commands.timing)
   free(commands)
   return true
 }
@@ -722,12 +728,14 @@ BeginRenderPass :: proc(
       depthClearValue = depth.clear_depth,
     }
   }
+  writes: wgpu.PassTimestampWrites
   commands.pass = wgpu.CommandEncoderBeginRenderPass(
     commands.encoder,
     &{
       colorAttachmentCount = uint(color_count),
       colorAttachments = raw_data(attachments),
       depthStencilAttachment = &depth_attachment if depth != nil else nil,
+      timestampWrites = timing_begin(commands, &writes),
     },
   )
   return (^sdl.GPURenderPass)(commands)

@@ -9,6 +9,7 @@ import "core:time"
 import "../passes"
 import "../shared"
 import "engine:audio"
+import "engine:gpu"
 import "engine:platform"
 import "engine:recorder"
 import "engine:renderer"
@@ -133,26 +134,44 @@ capture :: proc(
 }
 
 @(private = "file")
+measure_draws :: proc(app: ^App, size: [2]int) -> bool {
+  for _ in 0 ..< MEASURE_DRAWS {
+    target := renderer.capture_begin(&app.renderer, size) or_return
+    passes.passes_draw(
+      &app.passes,
+      &app.renderer,
+      &target,
+      &app.frame.picture,
+      app.tweak.sprites[:],
+    ) or_return
+    renderer.capture_discard(&app.renderer, &target) or_return
+  }
+  renderer.renderer_wait()
+  return true
+}
+
+@(private = "file")
 record_measure :: proc(app: ^App, size: [2]int) -> bool {
   times: [MEASURE_ROUNDS]f64
+  gpu.timings_enable(false)
   for &spent in times {
     start := time.tick_now()
-    for _ in 0 ..< MEASURE_DRAWS {
-      target := renderer.capture_begin(&app.renderer, size) or_return
-      passes.passes_draw(
-        &app.passes,
-        &app.renderer,
-        &target,
-        &app.frame.picture,
-        app.tweak.sprites[:],
-      ) or_return
-      renderer.capture_discard(&app.renderer, &target) or_return
-    }
-    renderer.renderer_wait()
+    measure_draws(app, size) or_return
     spent = time.duration_milliseconds(time.tick_since(start)) / MEASURE_DRAWS
   }
   slice.sort(times[:])
   log.infof("Frame time: median %.3f ms, fastest %.3f ms", times[MEASURE_ROUNDS / 2], times[0])
+  table := new(Timing_Table)
+  defer free(table)
+  table.open = true
+  timing_take_graphics(table)
+  clear(&table.rows)
+  for _ in 0 ..< MEASURE_ROUNDS {
+    measure_draws(app, size) or_return
+    timing_take_graphics(table)
+  }
+  gpu.timings_enable(false)
+  timing_log(table)
   return true
 }
 
