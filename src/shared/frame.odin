@@ -32,7 +32,6 @@ Frame :: struct {
   capture:       Maybe(Action),
   order:         Order,
   pressed:       Actions,
-  actions:       Actions,
 }
 
 frame_clear :: proc(frame: ^Frame, layout: Picture_Layout) {
@@ -45,7 +44,6 @@ frame_clear :: proc(frame: ^Frame, layout: Picture_Layout) {
   frame.capture = nil
   frame.order = NO_ORDER
   frame.pressed = {}
-  frame.actions = {}
 }
 
 frame_sound :: proc(

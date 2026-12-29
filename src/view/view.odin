@@ -49,12 +49,20 @@ state_update :: proc(
     frame.layout = shared.layout_with_console(frame.layout)
   }
   language := settings.language
-  console := console_take(frame, &input.pointer)
-  pressed := console_press(&console, rules, state.menu.page != .Closed)
-  input.pressed += pressed & {.Menu}
-  frame.pressed = pressed - {.Menu}
+  was_open := state.menu.page != .Closed
+  console := console_take(frame, rules, &input, was_open)
+  if button, ok := console_press(&console, rules, was_open); ok {
+    pressed := button_action(button)
+    input.pressed += pressed & {.Menu}
+    frame.pressed = pressed - {.Menu}
+    if button == .Full_Screen {
+      settings.full_screen = !settings.full_screen
+      shared.frame_sound(frame, int(Sound.Click), group = .Interface, gain = 0.3)
+    }
+  }
   menu_update(&state.menu, &input, &console, settings, frame)
   menu_open := state.menu.page != .Closed
+  console_arrange(&console, rules, menu_open)
   eye := eye_take(rules, input.tick_fraction, frame.layout)
   hover: Maybe(game.Hex)
   offer: Maybe(game.Offer)
@@ -79,7 +87,7 @@ state_update :: proc(
     menu_draw(&state.menu, &input, &console, settings, frame)
   } else {
     glass_draw(&console, rules, &input, offer, &state.events, language, frame)
-    if row, ok := panel_row(&console, rules); ok && console.clicked {
+    if row, ok := panel_row(&console, rules); ok && console.clicked && !was_open {
       frame.order = game.order_of_row(row)
     }
   }

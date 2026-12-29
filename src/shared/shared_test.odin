@@ -31,6 +31,29 @@ both_kinds_of_picture_have_room_for_the_smallest_canvas :: proc(t: ^testing.T) {
 }
 
 @(test)
+a_touch_screen_gets_larger_canvas_pixels :: proc(t: ^testing.T) {
+  Case :: struct {
+    output:  [2]int,
+    density: f32,
+    scale:   int,
+  }
+  cases := [?]Case {
+    {{2868, 991}, 3, 4},
+    {{2556, 870}, 3, 3},
+    {{1320, 2400}, 3, 4},
+    {{2360, 1640}, 2, 3},
+    {{1334, 640}, 2, 2},
+    {{2560, 1440}, 0, 4},
+  }
+  for c in cases {
+    layout := picture_layout(c.output, .Window, c.density)
+    testing.expect_value(t, layout.scale, c.scale)
+    testing.expect(t, layout.canvas.x >= CANVAS_SMALLEST_TOUCH.x)
+    testing.expect(t, layout.canvas.y >= CANVAS_SMALLEST_TOUCH.y)
+  }
+}
+
+@(test)
 the_picture_grows_in_whole_steps :: proc(t: ^testing.T) {
   size := [2]int{320, 180}
   testing.expect_value(t, fit_whole_steps(size, {1280, 720}), Fit{{}, size, {}, {1280, 720}})

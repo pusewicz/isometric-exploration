@@ -67,7 +67,6 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   `src/view/eye.odin` changes a place in the world to the canvas, and the pointer to a hexagon. It needs no scene, so tests can use it.
 - `src/view/shot.odin` draws the flash and the smoke of a shot from the tick of the shot, without a state. They use the mesh `flame`:
   `custom` selects flash (1) or smoke (2), and its fraction is the age. The flash uses the fire colors, because it is fire.
-- `Frame.actions` tells the browser page which touch buttons to show.
 - `shared.BOT_LIMIT_SECONDS` is long, because the bot can lose a fight many times.
 
 ## Console
@@ -79,6 +78,12 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   font to `assets/atlas.png`. Do not edit these files.
 - A pinned seed has no console, so the pictures of `rake look` show only the world.
 - A button sends its action in `Frame.pressed`, as a key does. A click on a row of the look panel is an `Order`, see `order_of_row`.
+- On a touch screen, `picture_layout` gets the density and makes one canvas pixel at least `TOUCH_PIXEL_POINTS` high, if `CANVAS_SMALLEST_TOUCH` still fits.
+  This does not change the size of the world. `View_Input.touch` hides the key names and selects texts with "Tap".
+- Below 360 canvas lines the console is compact: the menu and the look panel cover the gauges and the first two rows of buttons. A fight closes that view
+  of the look panel. `console_arrange` owns the glass, and `button_box` is empty for a hidden button.
+- The button for full screen changes the setting and is not an `Action`. Safari on the iPhone has no full screen for a page, so `web/page.js` shows how to add the
+  game to the Home Screen. `View_Input.screen_fixed` turns the button off when the game started from there.
 - `src/view/events.odin` keeps the last events for the glass. They are in the view, not in the rules or the save.
 
 ## Look

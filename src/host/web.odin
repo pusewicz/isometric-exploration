@@ -58,7 +58,6 @@ App :: struct {
   drag:          Drag,
   loading:       [shared.Scene_Id]Loading,
   loading_shown: bool,
-  actions_shown: shared.Actions,
   waiting:       bool,
   save_revision: int,
   started:       bool,
@@ -149,6 +148,8 @@ app_frame :: proc(seconds: f64) {
   window := &app.window
   platform.window_poll_gamepad(window)
   input := platform.window_take_input(window)
+  input.touch = page.page_touch()
+  input.screen_fixed = page.page_screen_fixed()
   if captured, ok := input.captured.?; ok {
     platform.bindings_assign(&app.settings, captured)
     platform.window_set_bindings(window, &app.settings)
@@ -174,7 +175,7 @@ app_frame :: proc(seconds: f64) {
     input,
     platform.window_prompts(window),
     0 if app.waiting else seconds,
-    shared.picture_layout(size),
+    shared.picture_layout(size, touch_density = platform.window_touch_density()),
   )
   if app.settings != previous {
     app_apply_settings(app, window)
@@ -184,10 +185,6 @@ app_frame :: proc(seconds: f64) {
     store_settings()
   }
   window.capture = app.frame.capture
-  if app.frame.actions != app.actions_shown {
-    app.actions_shown = app.frame.actions
-    page.page_actions(transmute(u32)app.actions_shown)
-  }
   audio.audio_set_output_active(&app.audio, window.away == {})
   store_game()
   scene := app.frame.stage.scene
@@ -207,7 +204,7 @@ app_frame :: proc(seconds: f64) {
 @(private = "file")
 app_shot :: proc() -> bool {
   size := platform.window_size(&app.window)
-  layout := shared.picture_layout(size)
+  layout := shared.picture_layout(size, touch_density = platform.window_touch_density())
   app_update(app, {}, platform.window_prompts(&app.window), 0, layout)
   scene := app.frame.stage.scene
   waiting := app.frame.stage.waiting
@@ -315,14 +312,6 @@ web_scene_loaded :: proc "c" (
 web_scene_failed :: proc "c" (scene: i32) {
   context = app.ctx
   app.loading[shared.Scene_Id(scene)] = .Missing
-}
-
-@(export)
-web_press :: proc "c" (action: i32, down: bool) {
-  if app != nil && app.started {
-    context = app.ctx
-    platform.window_press(&app.window, shared.Action(action), down)
-  }
 }
 
 @(export)

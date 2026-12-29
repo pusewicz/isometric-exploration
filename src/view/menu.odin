@@ -8,6 +8,8 @@ import "../shared"
 TITLE_HEIGHT :: 12
 @(private = "file")
 MOST_ROW_HEIGHT :: 14
+@(private)
+MOST_TOUCH_ROW_HEIGHT :: 22
 @(private = "file")
 VOLUME_STEP :: 6
 @(private = "file")
@@ -145,12 +147,12 @@ menu_update :: proc(
       menu.item = (menu.item + 1) % count
     }
     if row, ok := menu_row(menu, console); ok && console.clicked {
-      click_item(menu, row, console, settings, frame)
+      click_item(menu, row, input, console, settings, frame)
     }
     step := int(.Right in input.pressed) - int(.Left in input.pressed)
     confirmed := .Primary in input.pressed
     if menu^ == before && (step != 0 || confirmed) {
-      use_item(menu, step, confirmed, settings, frame)
+      use_item(menu, step, confirmed, input, settings, frame)
     }
   }
   frame.paused = menu.page != .Closed
@@ -167,6 +169,7 @@ menu_update :: proc(
 click_item :: proc(
   menu: ^Menu,
   row: int,
+  input: ^shared.View_Input,
   console: ^Console,
   settings: ^shared.Settings,
   frame: ^shared.Frame,
@@ -174,7 +177,7 @@ click_item :: proc(
   menu.item = row
   item := item_at(menu.page, row)
   if item < .Master || item > .Interface {
-    use_item(menu, 0, true, settings, frame)
+    use_item(menu, 0, true, input, settings, frame)
     return
   }
   place := console.pointer.? or_else {}
@@ -201,7 +204,8 @@ menu_row :: proc(menu: ^Menu, console: ^Console) -> (row: int, ok: bool) {
 @(private = "file")
 item_box :: proc(page: Page, console: ^Console, index: int) -> Box {
   room := (console.glass.size.y - TITLE_HEIGHT) / f32(item_count(page))
-  height := clamp(math.floor(room), GLASS_LINE, MOST_ROW_HEIGHT)
+  most: f32 = MOST_TOUCH_ROW_HEIGHT if console.touch else MOST_ROW_HEIGHT
+  height := clamp(math.floor(room), GLASS_LINE, most)
   corner := console.glass.position + {-1, TITLE_HEIGHT + f32(index) * height}
   return {corner, {console.glass.size.x + 2, height}}
 }
@@ -229,6 +233,7 @@ use_item :: proc(
   menu: ^Menu,
   step: int,
   confirmed: bool,
+  input: ^shared.View_Input,
   settings: ^shared.Settings,
   frame: ^shared.Frame,
 ) {
@@ -256,7 +261,9 @@ use_item :: proc(
     volume := &settings.volumes[shared.Volume(int(item) - int(Item.Master))]
     volume^ = clamp(volume^ + step, 0, shared.VOLUME_STEPS)
   case .Full_Screen:
-    settings.full_screen = !settings.full_screen
+    if !input.screen_fixed {
+      settings.full_screen = !settings.full_screen
+    }
   case .Language:
     count := len(shared.Language)
     next := int(settings.language) + (step if step != 0 else 1) + count

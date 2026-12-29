@@ -11,13 +11,10 @@
 
 ## Interface on a phone
 
-- The interface needs its own work session, mainly for tests on a phone in the browser. Known points:
-  - The touch buttons are a row of the page at the top, and the same buttons are in the console. The row can possibly go.
-  - A phone held upright gets scale 1, so the text of the console is about 3 points high there and cannot be read. Before the console it had 8 points.
-    In a high, narrow picture the console needs a place at the bottom and a larger scale. A phone on its side has 8 points.
-  - The buttons of the console show keys also on a touch screen.
+- Tests on real phones are necessary, mainly for the edges near the camera and the full screen from the Home Screen. Known points:
+  - A phone held upright gives half of its width to the console. There the console needs a place at the bottom.
+  - The page tells only in English how to add the game to the Home Screen.
   - A touch has no hover, so the cost of a walk does not show before the tap.
-  - The touch buttons are only in English.
   - The camera follows only the drifter. In a small picture, the raider or the drifter is often outside or at the edge in a fight.
     The camera could show the middle between them.
 

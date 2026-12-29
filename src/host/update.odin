@@ -95,6 +95,8 @@ app_update :: proc(
     prompts       = prompts,
     captured      = input.captured != nil,
     interrupted   = input.interrupted,
+    touch         = input.touch,
+    screen_fixed  = input.screen_fixed,
     scenes        = &m.api.assets.picture.scenes,
     tweaks        = &app.tweak.tweaks,
     pointer       = view_pointer(app, input.pointer, layout),

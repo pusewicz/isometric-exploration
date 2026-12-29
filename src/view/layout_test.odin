@@ -46,6 +46,18 @@ OUTPUTS :: [?][2]int {
   {3840, 2160},
   {7680, 3240},
 }
+@(private = "file", rodata)
+TOUCH_OUTPUTS := [?]struct {
+  output:  [2]int,
+  density: f32,
+} {
+  {{2868, 991}, 3},
+  {{2682, 1320}, 3},
+  {{2556, 870}, 3},
+  {{1334, 640}, 2},
+  {{1320, 2400}, 3},
+  {{2360, 1640}, 2},
+}
 @(private = "file")
 SMALLEST_TEXT_POINTS :: 8
 @(private = "file")
@@ -196,6 +208,7 @@ check_frame :: proc(check: ^Check, pressed: shared.Actions = {}, fraction: f32 =
     tick_fraction = fraction,
     pressed       = pressed,
     prompts       = longest_prompts(),
+    touch         = check.layout.scale > shared.picture_layout(check.layout.pixels, .Window).scale,
   }
   fixture := check.fixture
   fixture_update(fixture, input, check.layout, staged = false)
@@ -247,6 +260,10 @@ each_layout :: proc() -> []shared.Picture_Layout {
         append(&layouts, layout)
       }
     }
+  }
+  append(&layouts, shared.picture_layout(shared.CANVAS_SMALLEST_TOUCH * 3, .Window, 3))
+  for c in TOUCH_OUTPUTS {
+    append(&layouts, shared.picture_layout(c.output, .Window, c.density))
   }
   return layouts[:]
 }

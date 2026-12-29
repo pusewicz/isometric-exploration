@@ -20,11 +20,9 @@ TRAY = (86, 66, 152, 85)
 POINTS_LABEL = (84, 6)
 SHELLS_LABEL = (84, 55)
 BUTTON = (70, 22)
-WIDE_BUTTON = (144, 22)
 COLUMNS = (8, 82)
 ROWS = (10, 35, 60, 85)
 BUTTON_AT = ((0, 274), (72, 274))
-WIDE_BUTTON_AT = ((0, 298), (0, 322))
 LAMP = 13
 LAMP_AT = ((0, 346), (14, 346), (28, 346))
 SHELL = (30, 13)
@@ -239,12 +237,10 @@ def make_bottom(m):
     end = start + size
     plate("lip_bottom", (6, start, 154, start + LIP), 0, 6, m["iron"], bevel=1.6)
     plate("bottom", (0, start + LIP, WIDTH, end), 0, 3, m["body"])
-    for row in ROWS[:3]:
+    for row in ROWS:
         for column in COLUMNS:
             box = (column - 1, start + row - 1, column + BUTTON[0] + 1, start + row + BUTTON[1] + 1)
             plate("well", box, 2.9, 3.1, m["well"], bevel=0)
-    row = ROWS[3]
-    plate("well", (COLUMNS[0] - 1, start + row - 1, COLUMNS[0] + WIDE_BUTTON[0] + 1, start + row + WIDE_BUTTON[1] + 1), 2.9, 3.1, m["well"], bevel=0)
     rivets([(156.5, start + 33.5), (156.5, start + 58.5), (156.5, start + 83.5)], m, radius=1.4)
 
 
@@ -256,7 +252,6 @@ def make_button(left, top, size, pressed, m):
 def make_parts(m):
     for index, pressed in enumerate((False, True)):
         make_button(*BUTTON_AT[index], BUTTON, pressed, m)
-        make_button(*WIDE_BUTTON_AT[index], WIDE_BUTTON, pressed, m)
     for (left, top), name in zip(LAMP_AT, ("lit", "spend", "dark")):
         dome("lamp", (left + LAMP / 2, top + LAMP / 2), 5.4, 0, m[name], flat=0.7)
     for (left, top), loaded in zip(SHELL_AT, (True, False)):
@@ -321,16 +316,18 @@ def pair(values):
 def write_layout():
     lines = ["package view", ""]
     for name, value in (("CONSOLE_SHEET", (WIDTH, HEIGHT)), ("CONSOLE_GLASS", GLASS), ("CONSOLE_DIAL", DIAL), ("CONSOLE_BUTTON", BUTTON),
-                        ("CONSOLE_WIDE_BUTTON", WIDE_BUTTON), ("CONSOLE_LAMP", (LAMP, LAMP)), ("CONSOLE_SHELL", SHELL),
+                        ("CONSOLE_LAMP", (LAMP, LAMP)), ("CONSOLE_SHELL", SHELL),
                         ("CONSOLE_POINTS_LABEL", POINTS_LABEL), ("CONSOLE_SHELLS_LABEL", SHELLS_LABEL)):
         lines.append(f"{name} :: [2]f32{pair(value)}")
-    for name, (start, size) in (("CONSOLE_TOP", TOP), ("CONSOLE_SEGMENT", SEGMENT), ("CONSOLE_BOTTOM", BOTTOM)):
+    for name, (start, size) in (("CONSOLE_TOP", TOP), ("CONSOLE_SEGMENT", SEGMENT), ("CONSOLE_BOTTOM", BOTTOM),
+                                ("CONSOLE_LIP", (GLASS_TOP - LIP, TOP[1] - GLASS_TOP + LIP)),
+                                ("CONSOLE_BOTTOM_LIP", (BOTTOM[0], LIP))):
         lines.append(f"{name} :: Box{{{{0, {start}}}, {{{WIDTH}, {size}}}}}")
     lines.append(f"CONSOLE_SWEEP :: [2]f32{pair(SWEEP)}")
-    buttons = [(column, row) for row in ROWS[:3] for column in COLUMNS] + [(COLUMNS[0], ROWS[3])]
+    buttons = [(column, row) for row in ROWS for column in COLUMNS]
     corners = [(x - LAMP // 2, y - LAMP // 2) for x, y in LAMPS]
     for name, places in (("CONSOLE_BUTTONS", buttons), ("CONSOLE_LAMPS", corners), ("CONSOLE_SHELLS", SHELL_PLACES),
-                         ("CONSOLE_BUTTON_STATES", BUTTON_AT), ("CONSOLE_WIDE_BUTTON_STATES", WIDE_BUTTON_AT),
+                         ("CONSOLE_BUTTON_STATES", BUTTON_AT), 
                          ("CONSOLE_LAMP_STATES", LAMP_AT), ("CONSOLE_SHELL_STATES", SHELL_AT)):
         lines += ["", "@(rodata)", f"{name} := [?][2]f32{{{', '.join(pair(place) for place in places)}}}"]
     with open(os.path.join(ROOT, "src", "view", "console_data.odin"), "w") as file:

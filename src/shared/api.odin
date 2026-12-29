@@ -44,6 +44,8 @@ View_Input :: struct {
   tweaks:        ^Tweaks,
   pointer:       View_Pointer,
   scenes:        ^[Scene_Id]Scene_Assets,
+  touch:         bool,
+  screen_fixed:  bool,
 }
 
 Save_Format :: struct {

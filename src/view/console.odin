@@ -34,20 +34,50 @@ LOG_COLOR :: shared.Color{0.62, 0.72, 0.76, 1}
 
 #assert(len(CONSOLE_LAMPS) == game.ACTION_POINTS)
 #assert(len(CONSOLE_SHELLS) == game.FULL_SHELLS)
-#assert(len(CONSOLE_BUTTONS) == len(BUTTON_ACTIONS))
+#assert(len(CONSOLE_BUTTONS) == len(Button))
+#assert(
+  shared.CANVAS_SMALLEST_TOUCH.y >=
+  int(CONSOLE_TOP.size.y + CONSOLE_BOTTOM.size.y) + GLASS_ROOM + 2 * GLASS_LINE,
+)
+
+Button :: enum {
+  Reload,
+  End_Turn,
+  Center,
+  Turn,
+  Mood,
+  Primary,
+  Menu,
+  Full_Screen,
+}
+
+@(private = "file")
+OPEN_FIRST_BUTTON :: Button.Mood
+@(private = "file")
+OPEN_BUTTON_ROOM :: 4
 
 @(private = "file", rodata)
-BUTTON_ACTIONS := [?]shared.Action{.Reload, .End_Turn, .Center, .Turn, .Mood, .Primary, .Menu}
+BUTTON_ACTIONS := [Button]Maybe(shared.Action) {
+  .Reload      = .Reload,
+  .End_Turn    = .End_Turn,
+  .Center      = .Center,
+  .Turn        = .Turn,
+  .Mood        = .Mood,
+  .Primary     = .Primary,
+  .Menu        = .Menu,
+  .Full_Screen = nil,
+}
 
 @(private = "file", rodata)
-BUTTON_TEXTS := [?]Text {
-  .Action_Reload,
-  .Action_End_Turn,
-  .Action_Center,
-  .Action_Turn,
-  .Action_Mood,
-  .Action_Primary,
-  .Action_Menu,
+BUTTON_TEXTS := [Button]Text {
+  .Reload      = .Action_Reload,
+  .End_Turn    = .Action_End_Turn,
+  .Center      = .Action_Center,
+  .Turn        = .Action_Turn,
+  .Mood        = .Action_Mood,
+  .Primary     = .Action_Primary,
+  .Menu        = .Action_Menu,
+  .Full_Screen = .Full_Screen,
 }
 
 @(private = "file")
@@ -58,11 +88,15 @@ Lamp :: enum {
 }
 
 Console :: struct {
-  box:     Box,
-  glass:   Box,
-  pointer: Maybe([2]f32),
-  down:    bool,
-  clicked: bool,
+  box:          Box,
+  glass:        Box,
+  compact:      bool,
+  open:         bool,
+  touch:        bool,
+  screen_fixed: bool,
+  pointer:      Maybe([2]f32),
+  down:         bool,
+  clicked:      bool,
 }
 
 Glass :: struct {
@@ -71,7 +105,14 @@ Glass :: struct {
   bottom: f32,
 }
 
-console_take :: proc(frame: ^shared.Frame, pointer: ^shared.View_Pointer) -> (console: Console) {
+console_take :: proc(
+  frame: ^shared.Frame,
+  rules: ^game.State,
+  input: ^shared.View_Input,
+  menu_open: bool,
+) -> (
+  console: Console,
+) {
   layout := &frame.layout
   scale := f32(layout.scale)
   size := shared.picture_size(frame)
@@ -80,16 +121,35 @@ console_take :: proc(frame: ^shared.Frame, pointer: ^shared.View_Pointer) -> (co
   if console.box.size.x <= 0 {
     return {}
   }
-  console.glass = {
-    console.box.position + {CONSOLE_GLASS[0] + GLASS_ROOM, CONSOLE_TOP.size.y},
-    {GLASS_WIDTH, size.y - CONSOLE_TOP.size.y - CONSOLE_BOTTOM.size.y - GLASS_ROOM},
+  console.compact = layout.canvas.y < shared.CANVAS_SMALLEST.y
+  console.touch = input.touch
+  console.screen_fixed = input.screen_fixed
+  if input.pointer.inside {
+    console.pointer = input.pointer.position / scale
+    console.down = input.pointer.down
+    console.clicked = input.pointer.clicked
   }
-  if pointer.inside {
-    console.pointer = pointer.position / scale
-    console.down = pointer.down
-    console.clicked = pointer.clicked
-  }
+  console_arrange(&console, rules, menu_open)
   return console
+}
+
+console_arrange :: proc(console: ^Console, rules: ^game.State, menu_open: bool) {
+  console.open = console.compact && (menu_open || panel_shows(console, rules))
+  top := CONSOLE_LIP.size.y if console.open else CONSOLE_TOP.size.y
+  bottom := CONSOLE_BOTTOM.size.y
+  if console.open {
+    bottom = CONSOLE_BOTTOM_LIP.size.y + open_buttons().size.y
+  }
+  console.glass = {
+    console.box.position + {CONSOLE_GLASS[0] + GLASS_ROOM, top},
+    {GLASS_WIDTH, console.box.size.y - top - bottom - GLASS_ROOM},
+  }
+}
+
+@(private = "file")
+open_buttons :: proc() -> Box {
+  cut := CONSOLE_BUTTONS[int(OPEN_FIRST_BUTTON)].y - OPEN_BUTTON_ROOM
+  return {CONSOLE_BOTTOM.position + {0, cut}, CONSOLE_BOTTOM.size - {0, cut}}
 }
 
 console_points_at :: proc(console: ^Console, box: Box) -> bool {
@@ -102,18 +162,24 @@ console_press :: proc(
   rules: ^game.State,
   menu_open: bool,
 ) -> (
-  pressed: shared.Actions,
+  pressed: Button,
+  ok: bool,
 ) {
   if !console.clicked || console.box.size.x <= 0 {
-    return {}
+    return {}, false
   }
-  for action, index in BUTTON_ACTIONS {
-    if console_points_at(console, button_box(console, index)) &&
-       button_works(rules, action, menu_open) {
-      return {action}
+  for button in Button {
+    if console_points_at(console, button_box(console, button)) &&
+       button_works(console, rules, button, menu_open) {
+      return button, true
     }
   }
-  return {}
+  return {}, false
+}
+
+button_action :: proc(button: Button) -> shared.Actions {
+  action, ok := BUTTON_ACTIONS[button].?
+  return {action} if ok else {}
 }
 
 console_draw :: proc(
@@ -127,17 +193,26 @@ console_draw :: proc(
 ) {
   texts := &TEXTS[language]
   body_draw(console, frame)
-  dial_draw(console, rules, texts, frame)
-  lamps_draw(console, rules, offer, texts, frame)
-  shells_draw(console, rules, texts, frame)
-  for action, index in BUTTON_ACTIONS {
-    box := button_box(console, index)
-    works := button_works(rules, action, menu_open)
+  if !console.open {
+    dial_draw(console, rules, texts, frame)
+    lamps_draw(console, rules, offer, texts, frame)
+    shells_draw(console, rules, texts, frame)
+  }
+  for button in Button {
+    box := button_box(console, button)
+    if box.size.x <= 0 {
+      continue
+    }
+    works := button_works(console, rules, button, menu_open)
     down := works && console.down && console_points_at(console, box)
-    wide := box.size == CONSOLE_WIDE_BUTTON
-    source := CONSOLE_WIDE_BUTTON_STATES[int(down)] if wide else CONSOLE_BUTTON_STATES[int(down)]
+    source := CONSOLE_BUTTON_STATES[int(down)]
     piece_draw(frame, {source, box.size}, box.position, shared.WHITE if works else OFF_COLOR)
-    button_label(frame, box, texts[BUTTON_TEXTS[index]], &input.prompts[action], works, down)
+    buffer: [2 * shared.PROMPT_LIMIT]u8
+    name := ""
+    if action, ok := BUTTON_ACTIONS[button].?; ok && !console.touch {
+      name = prompt_fit(buffer[:], &input.prompts[action], box.size.x - 4)
+    }
+    button_label(frame, box, texts[BUTTON_TEXTS[button]], name, works, down)
   }
 }
 
@@ -152,13 +227,17 @@ glass_draw :: proc(
 ) {
   texts := &TEXTS[language]
   glass := glass_take(console, frame)
-  if rules.panel {
+  if panel_shows(console, rules) {
     panel_draw(console, rules, language, &glass)
     glass_line(&glass)
   }
   chosen, _ := offer.?
   switch rules.fight.phase {
   case .Quiet:
+    if console.compact && !console.open && rules.orders == 0 {
+      glass_write(&glass, texts[.Touch_Walk if console.touch else .Walk_Hint], LIGHT)
+      break
+    }
     glass_write(&glass, texts[MOOD_TEXTS[rules.mood]], ACCENT)
   case .Fighting:
     if rules.fight.turn == game.PLAYER {
@@ -169,10 +248,12 @@ glass_draw :: proc(
   case .Lost:
     glass_write(&glass, texts[.Raider_Turn], LIGHT)
   }
-  if !rules.panel || rules.fight.phase == .Fighting {
-    hints_draw(rules, input, texts, &glass)
+  if !console.compact {
+    if !rules.panel || rules.fight.phase == .Fighting {
+      hints_draw(rules, input, texts, &glass)
+    }
+    glass_line(&glass)
   }
-  glass_line(&glass)
   events_draw(events, texts, &glass)
 }
 
@@ -232,11 +313,15 @@ hints_draw :: proc(
 ) {
   if rules.fight.phase == .Fighting {
     if rules.fight.shots == 0 && rules.fight.turn == game.PLAYER {
-      glass_write(glass, texts[.Fight_Hint], LIGHT)
+      glass_write(glass, texts[.Touch_Fight if input.touch else .Fight_Hint], LIGHT)
     }
     return
   }
   if rules.fight.phase == .Lost {
+    return
+  }
+  if input.touch {
+    glass_write(glass, texts[.Touch_Turn if rules.turning else .Touch_Walk], LIGHT)
     return
   }
   if rules.turning {
@@ -302,14 +387,20 @@ piece_draw :: proc(
 @(private = "file")
 body_draw :: proc(console: ^Console, frame: ^shared.Frame) {
   at := console.box.position
-  bottom := console.box.size.y - CONSOLE_BOTTOM.size.y
-  piece_draw(frame, CONSOLE_TOP, at)
-  for top := CONSOLE_TOP.size.y; top < bottom; top += CONSOLE_SEGMENT.size.y {
+  top := CONSOLE_LIP if console.open else CONSOLE_TOP
+  bottom := console.glass.position.y + console.glass.size.y + GLASS_ROOM
+  piece_draw(frame, top, at)
+  for start := top.size.y; start < bottom; start += CONSOLE_SEGMENT.size.y {
     segment := CONSOLE_SEGMENT
-    segment.size.y = min(segment.size.y, bottom - top)
-    piece_draw(frame, segment, at + {0, top})
+    segment.size.y = min(segment.size.y, bottom - start)
+    piece_draw(frame, segment, at + {0, start})
   }
-  piece_draw(frame, CONSOLE_BOTTOM, at + {0, bottom})
+  if !console.open {
+    piece_draw(frame, CONSOLE_BOTTOM, at + {0, bottom})
+    return
+  }
+  piece_draw(frame, CONSOLE_BOTTOM_LIP, at + {0, bottom})
+  piece_draw(frame, open_buttons(), at + {0, bottom + CONSOLE_BOTTOM_LIP.size.y})
 }
 
 @(private = "file")
@@ -382,42 +473,47 @@ shells_draw :: proc(
 }
 
 @(private)
-button_box :: proc(console: ^Console, index: int) -> Box {
+button_box :: proc(console: ^Console, button: Button) -> Box {
+  if console.open && button < OPEN_FIRST_BUTTON {
+    return {}
+  }
   top := console.box.size.y - CONSOLE_BOTTOM.size.y
-  size := CONSOLE_WIDE_BUTTON if BUTTON_ACTIONS[index] == .Menu else CONSOLE_BUTTON
-  return {console.box.position + {0, top} + CONSOLE_BUTTONS[index], size}
+  return {console.box.position + {0, top} + CONSOLE_BUTTONS[int(button)], CONSOLE_BUTTON}
 }
 
 @(private = "file")
-button_works :: proc(rules: ^game.State, action: shared.Action, menu_open: bool) -> bool {
-  if action == .Menu {
+button_works :: proc(
+  console: ^Console,
+  rules: ^game.State,
+  button: Button,
+  menu_open: bool,
+) -> bool {
+  #partial switch button {
+  case .Menu:
     return true
+  case .Full_Screen:
+    return !console.screen_fixed
   }
   if menu_open {
     return false
   }
-  #partial switch action {
+  #partial switch button {
   case .Reload:
     return game.fight_can_reload(rules, game.PLAYER)
   case .End_Turn:
     return game.fight_may_act(rules, game.PLAYER)
+  case .Primary:
+    return !rules.panel || panel_shows(console, rules)
   }
   return true
 }
 
 @(private = "file")
-button_label :: proc(
-  frame: ^shared.Frame,
-  box: Box,
-  text: string,
-  prompt: ^shared.Prompt,
-  works, down: bool,
-) {
+button_label :: proc(frame: ^shared.Frame, box: Box, text, name: string, works, down: bool) {
   at := box.position + {0, 2 if down else 1}
   left := math.floor((box.size.x - text_width(text)) / 2)
-  draw_text(frame, text, at + {left, 2}, LIGHT if works else OFF_TEXT_COLOR)
-  buffer: [2 * shared.PROMPT_LIMIT]u8
-  name := prompt_fit(buffer[:], prompt, box.size.x - 4)
+  top: f32 = 2 if name != "" else 6
+  draw_text(frame, text, at + {left, top}, LIGHT if works else OFF_TEXT_COLOR)
   if name != "" {
     left = math.floor((box.size.x - text_width(name)) / 2)
     draw_text(frame, name, at + {left, 11}, ACCENT if works else OFF_TEXT_COLOR)

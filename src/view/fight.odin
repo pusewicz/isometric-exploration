@@ -24,8 +24,6 @@ SPENT_COLOR :: shared.Color{1, 1, 1, 0.16}
 @(private = "file")
 BACK_COLOR :: shared.Color{DARK.r, DARK.g, DARK.b, 0.86}
 
-FIGHT_ACTIONS :: shared.Actions{.Reload, .End_Turn}
-
 @(rodata)
 REFUSAL_TEXTS := [game.Refusal]Text {
   .None      = .Your_Turn,
@@ -54,9 +52,6 @@ fight_draw :: proc(
   if fight.phase == .Lost {
     draw_centered(frame, texts[.You_Fell], math.floor(canvas.y / 2) - 4, LIGHT)
     return
-  }
-  if fight.phase == .Fighting {
-    frame.actions = FIGHT_ACTIONS
   }
   if eye.bent {
     return

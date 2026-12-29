@@ -1,6 +1,7 @@
 package view
 
 import "core:fmt"
+import "core:math"
 
 import "../game"
 import "../shared"
@@ -34,12 +35,19 @@ RESOLUTION_TEXTS := [shared.Resolution]Text {
   .Coarse = .Resolution_Coarse,
 }
 
+@(private = "file")
+STATUS_ROOM :: GLASS_LINE + 5
+
+panel_shows :: proc(console: ^Console, rules: ^game.State) -> bool {
+  return rules.panel && !(console.compact && rules.fight.phase == .Fighting)
+}
+
 panel_row :: proc(console: ^Console, rules: ^game.State) -> (pointed: game.Row, ok: bool) {
-  if !rules.panel {
+  if !panel_shows(console, rules) {
     return {}, false
   }
   for row in game.Row {
-    if console_points_at(console, row_box(console.glass.position, row)) {
+    if console_points_at(console, row_box(console, row)) {
       return row, true
     }
   }
@@ -54,23 +62,30 @@ panel_draw :: proc(
 ) {
   texts := &TEXTS[language]
   for row in game.Row {
-    box := row_box(glass.at, row)
+    box := row_box(console, row)
     selected := row == rules.row
     if selected || console_points_at(console, box) {
       draw_box(glass.frame, box.position, box.size, MARK_COLOR)
     }
+    top := math.floor((box.size.y - GLYPH_EXTENT.y) / 2)
     color := ACCENT if selected else LIGHT
     buffer: [32]u8
-    draw_text(glass.frame, texts[ROW_TEXTS[row]], box.position + 1, color)
+    draw_text(glass.frame, texts[ROW_TEXTS[row]], box.position + {1, top}, color)
     value := row_value(rules, row, language, buffer[:])
-    draw_right(glass.frame, value, box.position + {box.size.x - 1, 1}, color)
+    draw_right(glass.frame, value, box.position + {box.size.x - 1, top}, color)
   }
-  glass.at.y += f32(len(game.Row)) * GLASS_LINE
+  glass.at.y += f32(len(game.Row)) * row_box(console, {}).size.y
 }
 
 @(private = "file")
-row_box :: proc(corner: [2]f32, row: game.Row) -> Box {
-  return {corner + {-1, f32(row) * GLASS_LINE - 1}, {GLASS_WIDTH + 2, GLASS_LINE}}
+row_box :: proc(console: ^Console, row: game.Row) -> Box {
+  height: f32 = GLASS_LINE
+  if console.touch {
+    room := (console.glass.size.y - STATUS_ROOM) / f32(len(game.Row))
+    height = clamp(math.floor(room), GLASS_LINE, MOST_TOUCH_ROW_HEIGHT)
+  }
+  corner := console.glass.position + {-1, f32(row) * height - 1}
+  return {corner, {GLASS_WIDTH + 2, height}}
 }
 
 @(private = "file")

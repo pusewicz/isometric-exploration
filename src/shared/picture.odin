@@ -1,5 +1,10 @@
 package shared
+
+import "core:math"
+
 CANVAS_SMALLEST :: [2]int{640, 360}
+CANVAS_SMALLEST_TOUCH :: [2]int{320, 236}
+TOUCH_PIXEL_POINTS :: 1.25
 CONSOLE_WIDTH :: 160
 PICTURE_KIND :: Picture_Kind.Window
 MAX_SPRITES :: 4096
@@ -44,12 +49,18 @@ Picture_Assets :: struct {
   scenes: [Scene_Id]Scene_Assets,
 }
 
-picture_layout :: proc(output: [2]int, kind := PICTURE_KIND) -> Picture_Layout {
+picture_layout :: proc(
+  output: [2]int,
+  kind := PICTURE_KIND,
+  touch_density: f32 = 0,
+) -> Picture_Layout {
   if kind == .Fixed {
     return {pixels = CANVAS_SMALLEST, canvas = CANVAS_SMALLEST, scale = 1, world = CANVAS_SMALLEST}
   }
   pixels := [2]int{max(output.x, CANVAS_SMALLEST.x), max(output.y, CANVAS_SMALLEST.y)}
   scale := min(pixels.x / CANVAS_SMALLEST.x, pixels.y / CANVAS_SMALLEST.y)
+  most := min(pixels.x / CANVAS_SMALLEST_TOUCH.x, pixels.y / CANVAS_SMALLEST_TOUCH.y)
+  scale = max(scale, min(int(math.ceil(TOUCH_PIXEL_POINTS * touch_density)), most))
   return {pixels = pixels, canvas = pixels / scale, scale = scale, world = pixels}
 }
 

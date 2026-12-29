@@ -8,22 +8,31 @@ import "../game"
 import "../shared"
 
 @(private = "file")
+DESKTOP :: shared.Picture_Layout {
+  shared.CANVAS_SMALLEST,
+  shared.CANVAS_SMALLEST,
+  1,
+  shared.CANVAS_SMALLEST,
+}
+
+@(private = "file")
 click_at :: proc(place: [2]f32) -> shared.View_Input {
   return {seconds = 1.0 / 60, pointer = {position = place, inside = true, clicked = true}}
 }
 
 @(private = "file")
-console_of :: proc(fixture: ^Fixture) -> Console {
-  fixture_update(fixture, staged = false)
-  pointer: shared.View_Pointer
-  return console_take(&fixture.frame, &pointer)
+console_of :: proc(fixture: ^Fixture, layout := DESKTOP) -> Console {
+  input: shared.View_Input
+  fixture_update(fixture, input, layout, staged = false)
+  return console_take(&fixture.frame, &fixture.rules, &input, fixture.view.menu.page != .Closed)
 }
 
 @(private = "file")
-click_button :: proc(fixture: ^Fixture, index: int) {
-  console := console_of(fixture)
-  box := button_box(&console, index)
-  fixture_update(fixture, click_at(box.position + box.size / 2), staged = false)
+click_button :: proc(fixture: ^Fixture, button: Button, layout := DESKTOP) {
+  console := console_of(fixture, layout)
+  box := button_box(&console, button)
+  place := (box.position + box.size / 2) * f32(layout.scale)
+  fixture_update(fixture, click_at(place), layout, staged = false)
 }
 
 @(private = "file")
@@ -57,27 +66,81 @@ a_pinned_picture_has_no_console :: proc(t: ^testing.T) {
 the_buttons_press_only_what_is_possible :: proc(t: ^testing.T) {
   fixture := fixture_create()
   defer free(fixture)
-  ACTIONS :: [?]shared.Action{.Reload, .End_Turn, .Center, .Turn, .Mood, .Primary}
-  for action, index in ACTIONS {
-    click_button(fixture, index)
-    expected := shared.Actions{action} if index >= 2 else shared.Actions{}
+  for button in Button.Reload ..= Button.Primary {
+    click_button(fixture, button)
+    expected := button_action(button) if button >= .Center else shared.Actions{}
     testing.expect_value(t, fixture.frame.pressed, expected)
   }
   fixture_fight(fixture)
   fixture.rules.actors[game.PLAYER].shells = 1
-  for action, index in ACTIONS {
-    click_button(fixture, index)
-    testing.expect_value(t, fixture.frame.pressed, shared.Actions{action})
+  for button in Button.Reload ..= Button.Primary {
+    click_button(fixture, button)
+    testing.expect_value(t, fixture.frame.pressed, button_action(button))
     testing.expect_value(t, fixture.frame.order, shared.NO_ORDER)
   }
-  click_button(fixture, len(ACTIONS))
+  click_button(fixture, .Menu)
   testing.expect_value(t, fixture.view.menu.page, Page.Main)
-  for _, index in ACTIONS {
-    click_button(fixture, index)
+  for button in Button.Reload ..= Button.Primary {
+    click_button(fixture, button)
     testing.expect_value(t, fixture.frame.pressed, shared.Actions{})
   }
-  click_button(fixture, len(ACTIONS))
+  click_button(fixture, .Menu)
   testing.expect_value(t, fixture.view.menu.page, Page.Closed)
+}
+
+@(test)
+a_button_changes_the_full_screen :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  before := fixture.settings.full_screen
+  click_button(fixture, .Full_Screen)
+  testing.expect_value(t, fixture.settings.full_screen, !before)
+  testing.expect_value(t, fixture.frame.pressed, shared.Actions{})
+  console := console_of(fixture)
+  box := button_box(&console, .Full_Screen)
+  input := click_at(box.position + box.size / 2)
+  input.screen_fixed = true
+  fixture_update(fixture, input, staged = false)
+  testing.expect_value(t, fixture.settings.full_screen, !before)
+}
+
+@(test)
+a_low_picture_opens_the_glass_for_the_menu_and_the_panel :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  layout := shared.picture_layout({2868, 991}, .Window, 3)
+  rules := &fixture.rules
+  closed := console_of(fixture, layout)
+  testing.expect(t, closed.compact && !closed.open)
+  click_button(fixture, .Menu, layout)
+  testing.expect_value(t, fixture.view.menu.page, Page.Main)
+  opened := console_of(fixture, layout)
+  testing.expect(t, opened.open && opened.glass.size.y > 160)
+  testing.expect_value(t, button_box(&opened, .Reload), Box{})
+  click_button(fixture, .Menu, layout)
+  testing.expect_value(t, fixture.view.menu.page, Page.Closed)
+  rules.panel = true
+  panel := console_of(fixture, layout)
+  testing.expect(t, panel.open)
+  click_button(fixture, .Primary, layout)
+  testing.expect_value(t, fixture.frame.pressed, shared.Actions{.Primary})
+  fixture_fight(fixture)
+  rules.actors[game.PLAYER].shells = 1
+  fight := console_of(fixture, layout)
+  testing.expect(t, !fight.open)
+  click_button(fixture, .Reload, layout)
+  testing.expect_value(t, fixture.frame.pressed, shared.Actions{.Reload})
+}
+
+@(test)
+the_click_that_closes_the_menu_changes_no_row_of_the_look_panel :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  fixture.rules.panel = true
+  fixture.view.menu.page = .Main
+  click_line(fixture, 0, {20, 12 + 7})
+  testing.expect_value(t, fixture.view.menu.page, Page.Closed)
+  testing.expect_value(t, fixture.frame.order, shared.NO_ORDER)
 }
 
 @(test)

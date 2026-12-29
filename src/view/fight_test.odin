@@ -147,17 +147,14 @@ the_interface_stops_a_click :: proc(t: ^testing.T) {
 }
 
 @(test)
-the_actions_of_a_fight_show_only_in_a_fight :: proc(t: ^testing.T) {
+the_turn_shows_only_in_a_fight :: proc(t: ^testing.T) {
   fixture := fixture_create()
   defer free(fixture)
   fixture_update(fixture, staged = false)
-  testing.expect_value(t, fixture.frame.actions, shared.Actions{})
   testing.expect(t, !shows(&fixture.frame, "Your turn"))
   fixture_fight(fixture)
   fixture_update(fixture, staged = false)
-  testing.expect_value(t, fixture.frame.actions, FIGHT_ACTIONS)
-  fixture_update(fixture, {pressed = {.Menu}}, staged = false)
-  testing.expect_value(t, fixture.frame.actions, shared.Actions{})
+  testing.expect(t, shows(&fixture.frame, "Your turn"))
 }
 
 @(test)
