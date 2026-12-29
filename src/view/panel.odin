@@ -57,7 +57,11 @@ panel_draw :: proc(
     texts := &TEXTS[language]
     canvas := shared.picture_canvas(frame)
     draw_centered(frame, texts[.Walk_Hint], canvas.y - 38, ACCENT)
-    draw_hint(frame, texts[.Turn_Hint], &input.prompts[.Turn], canvas.y - 26)
+    if input.device == .Gamepad {
+      draw_hint(frame, texts[.Turn_Hint], &input.prompts[.Turn], canvas.y - 26)
+    } else {
+      draw_centered(frame, texts[.Turn_Mouse], canvas.y - 26, LIGHT)
+    }
     draw_hint(frame, texts[.Panel_Hint], &input.prompts[.Primary], canvas.y - 14)
   }
 }

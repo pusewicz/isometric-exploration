@@ -13,7 +13,8 @@ VIEW_REACH :: [2]f32{10, 13}
 FLARE_TICKS :: 5 * shared.TICKS_PER_SECOND
 PINNED_SEEDS :: 1_000_000
 CAMERA_PLACES :: 8
-TURN_POSES :: 18
+TURN_POSES :: 19
+TURN_SHOW :: 18
 TURN_DIRECTIONS :: 8
 TURN_SPEED :: 0.02
 TURN_SECONDS :: 20
@@ -73,6 +74,7 @@ State :: struct {
   changes:         int,
   camera:          Camera,
   turning:         bool,
+  showing:         bool,
   spinning:        bool,
   turn:            shared.Turn,
   turn_previous:   shared.Turn,
@@ -128,6 +130,9 @@ state_step :: proc(state: ^State, input: shared.Input) {
     order(state, hex)
   }
   if .Turn in input.pressed {
+    change(state, .Turn, 1)
+  }
+  if input.turn != {} && !state.turning {
     change(state, .Turn, 1)
   }
   step_turn(state, input)
@@ -241,10 +246,11 @@ step_turn :: proc(state: ^State, input: shared.Input) {
   if .Center in input.pressed {
     state.spinning = !state.spinning
   }
-  if input.move != {} && !state.panel {
+  move := input.turn if state.panel else input.turn + input.move
+  if move != {} {
     state.spinning = false
-    turn.yaw += input.move.x * TURN_SPEED
-    turn.tilt = clamp(turn.tilt - input.move.y * TURN_SPEED, TILT_LOW, TILT_HIGH)
+    turn.yaw += move.x * TURN_SPEED
+    turn.tilt = clamp(turn.tilt - move.y * TURN_SPEED, TILT_LOW, TILT_HIGH)
   }
   if state.spinning {
     turn.yaw += math.TAU * shared.TICK_SECONDS / TURN_SECONDS
@@ -337,6 +343,8 @@ pin :: proc(state: ^State, code: u64) {
   pose := digit(&code, TURN_POSES)
   if pose == 1 {
     state.turning, state.spinning = true, true
+  } else if pose == TURN_SHOW {
+    state.showing = true
   } else if pose > 1 {
     index := pose - 2
     state.turning = true

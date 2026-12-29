@@ -52,7 +52,7 @@ def look_size
   %w[WIDTH HEIGHT AT].filter_map { |name| [name.downcase.to_sym, ENV[name]] if ENV[name] }.to_h
 end
 
-desc "Save one picture (MOOD, PALETTE, RATE, RESOLUTION, OFF, PLACE 0-7, TURN 0-17, AT, WIDTH, HEIGHT, OUT)"
+desc "Save one picture (MOOD, PALETTE, RATE, RESOLUTION, OFF, PLACE 0-7, TURN 0-18, AT, WIDTH, HEIGHT, OUT)"
 task look: "build:release" do
   mkdir_p LOOK_DIR, verbose: false
   puts look_shot(ENV.fetch("OUT", "#{LOOK_DIR}/look.png"), **look_size, **look_choice)
@@ -67,9 +67,9 @@ namespace :look do
     puts "#{LOOK_DIR}/places.png"
   end
 
-  desc "Save pictures of the camp from #{TURN_POSES - 2} free camera directions and join them"
+  desc "Save pictures of the camp from #{TURN_POSES - 3} free camera directions and join them"
   task turns: "build:release" do
-    pictures = (2...TURN_POSES).map { |turn| look_shot("#{LOOK_DIR}/turn_#{turn}.png", **look_size, **look_choice, turn:) }
+    pictures = (2...TURN_POSES - 1).map { |turn| look_shot("#{LOOK_DIR}/turn_#{turn}.png", **look_size, **look_choice, turn:) }
     sh "magick", "montage", *pictures, "-tile", "4x", "-geometry", "640x360+4+4", "-background", "#101014", "#{LOOK_DIR}/turns.png", verbose: false
     puts "#{LOOK_DIR}/turns.png"
   end

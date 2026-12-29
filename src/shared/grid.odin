@@ -1,6 +1,7 @@
 package shared
 
 import "core:math"
+import "core:math/linalg"
 
 PIXELS_PER_UNIT :: 32
 VIEW_LINES :: 360
@@ -53,4 +54,26 @@ grid_corner :: proc(grid: Stage_Grid, center: [2]f32) -> [2]f32 {
     math.floor(center.x / grid.unit + 0.5),
     math.floor(center.y * PITCH_SINE / grid.unit + 0.5),
   }
+}
+
+turn_axes :: proc(turn: Turn) -> (right, up, forward: [3]f32) {
+  pitch := math.asin(f32(PITCH_SINE)) + turn.tilt
+  away := [3]f32{-math.sin(turn.yaw), 0, -math.cos(turn.yaw)}
+  right = {-away.z, 0, away.x}
+  forward = away * math.cos(pitch) - {0, math.sin(pitch), 0}
+  up = linalg.cross(right, forward)
+  return right, up, forward
+}
+
+turn_unit :: proc(grid: Stage_Grid, turn: Turn) -> f32 {
+  return grid.unit / math.pow(2, turn.zoom)
+}
+
+turn_to_ground :: proc(grid: Stage_Grid, turn: Turn, center: [2]f32, pixel: [2]f32) -> [2]f32 {
+  right, up, forward := turn_axes(turn)
+  middle := [2]f32{f32(grid.visible.x), f32(grid.visible.y)} / 2
+  offset := (pixel - middle) * turn_unit(grid, turn)
+  place := [3]f32{center.x, 0, center.y} + right * offset.x - up * offset.y
+  ground := place - forward * (place.y / forward.y)
+  return {ground.x, ground.z}
 }

@@ -101,10 +101,14 @@ build_stage :: proc(
     stage.turn = turn
   }
   scene_draw(&c, rules, lamps)
-  if !rules.turning && !stage.turned && input.pointer.inside && state.menu.page == .Closed {
+  if input.pointer.inside && state.menu.page == .Closed {
     grid := shared.stage_grid(frame.layout.pixels, stage.resolution)
     pixel := linalg.floor(input.pointer.position / f32(grid.step)) + 0.5
-    hover := game.hex_from_place(shared.grid_to_ground(grid, stage.center, pixel))
+    ground := shared.grid_to_ground(grid, stage.center, pixel)
+    if stage.turned {
+      ground = shared.turn_to_ground(grid, stage.turn, stage.center, pixel)
+    }
+    hover := game.hex_from_place(ground)
     cursor_draw(&c, rules, hover)
     if input.pointer.clicked {
       frame.order = game.order_of(hover)

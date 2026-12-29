@@ -271,11 +271,11 @@ on_pointer :: proc(e: js.Event) {
     event.motion.xrel = f32(mouse.movement.x)
     event.motion.yrel = f32(mouse.movement.y)
   } else {
-    if mouse.button != 0 && e.kind != .Pointer_Cancel {
-      return
-    }
     event.type = .MOUSE_BUTTON_DOWN if e.kind == .Pointer_Down else .MOUSE_BUTTON_UP
-    event.button.button = sdl.BUTTON_LEFT
+    event.button.button = u8(mouse.button) + sdl.BUTTON_LEFT
+    if e.kind == .Pointer_Cancel {
+      event.button.button = sdl.BUTTON_LEFT
+    }
     event.button.down = e.kind == .Pointer_Down
     event.button.x = f32(mouse.client.x)
     event.button.y = f32(mouse.client.y)

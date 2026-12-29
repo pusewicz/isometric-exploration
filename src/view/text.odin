@@ -7,6 +7,7 @@ PROMPT_MARK :: '@'
 Text :: enum {
   Panel_Hint,
   Turn_Hint,
+  Turn_Mouse,
   Turn_Drag,
   Turn_Around,
   Turn_Back,
@@ -60,6 +61,7 @@ TEXTS := [shared.Language][Text]string {
   .English = {
     .Panel_Hint = "@ opens the look panel",
     .Turn_Hint = "@ turns the camera",
+    .Turn_Mouse = "Right drag turns the camera",
     .Turn_Drag = "Drag to turn, wheel to zoom",
     .Turn_Around = "@ turns by itself",
     .Turn_Back = "@ goes back",
@@ -110,6 +112,7 @@ TEXTS := [shared.Language][Text]string {
   .German = {
     .Panel_Hint = "@ öffnet die Tafel",
     .Turn_Hint = "@ dreht die Kamera",
+    .Turn_Mouse = "Ziehen mit rechter Taste dreht",
     .Turn_Drag = "Ziehen dreht, Mausrad zoomt",
     .Turn_Around = "@ dreht von allein",
     .Turn_Back = "@ geht zurück",

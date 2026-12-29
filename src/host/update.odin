@@ -19,6 +19,9 @@ Drag :: struct {
 drag_update :: proc(drag: ^Drag, hovered: bool, input: ^platform.Window_Input) {
   pointer := &input.pointer
   drag.clicked = false
+  if pointer.turning && !hovered {
+    input.turn = linalg.clamp(pointer.motion * -DRAG_SPEED, -DRAG_LIMIT, DRAG_LIMIT)
+  }
   if pointer.pressed && !hovered {
     drag.down = true
     drag.way = 0

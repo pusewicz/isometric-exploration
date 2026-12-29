@@ -7,7 +7,7 @@ a fixed camera, a grid of hexagons, figures with six directions and stepped fram
 
 ![The camp by day](web/preview.png)
 
-Click the ground to walk. V turns the camera: drag to turn, use the wheel to zoom, and press C for a slow turn. Space opens the panel with the time of day, the palette, the resolution and the effects. Escape opens the menu,
+Click the ground to walk. Hold the middle or right mouse button and drag to turn the camera, and use the wheel to zoom. V also starts this mode and goes back, and C makes a slow turn. Space opens the panel with the time of day, the palette, the resolution and the effects. Escape opens the menu,
 which also shows and changes all keys. F1 shows sliders for all values.
 
 ## Build

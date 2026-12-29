@@ -62,12 +62,8 @@ frame_data :: proc(
   up := [3]f32{0, shared.PITCH_COSINE, -shared.PITCH_SINE}
   center := [3]f32{stage.center.x, 0, stage.center.y}
   if stage.turned {
-    pitch := math.asin(f32(shared.PITCH_SINE)) + stage.turn.tilt
-    away := [3]f32{-math.sin(stage.turn.yaw), 0, -math.cos(stage.turn.yaw)}
-    right = {-away.z, 0, away.x}
-    forward = away * math.cos(pitch) - {0, math.sin(pitch), 0}
-    up = linalg.cross(right, forward)
-    grid.unit /= math.pow(2, stage.turn.zoom)
+    right, up, forward = shared.turn_axes(stage.turn)
+    grid.unit = shared.turn_unit(grid, stage.turn)
   }
   native := [2]f32{f32(grid.visible.x), f32(grid.visible.y)}
   samples := f32(stage.samples)

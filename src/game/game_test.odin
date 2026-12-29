@@ -196,3 +196,12 @@ free_camera_turns_and_returns :: proc(t: ^testing.T) {
   }
   testing.expect_value(t, turn_between(state, 0.5), shared.Turn{})
 }
+
+@(test)
+the_turn_button_starts_the_free_camera :: proc(t: ^testing.T) {
+  state := new(State, context.temp_allocator)
+  state_init(state, 3)
+  state_step(state, {turn = {2, 0}})
+  testing.expect(t, state.turning)
+  testing.expect(t, state.turn.yaw > 0)
+}

@@ -129,6 +129,12 @@ const page = {
 for (const kind of ["pointerdown", "keydown"]) {
   addEventListener(kind, soundUnlock, { capture: true });
 }
+canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+canvas.addEventListener("mousedown", (event) => {
+  if (event.button === 1) {
+    event.preventDefault();
+  }
+});
 document.addEventListener("fullscreenchange", () => {
   memory.exports.web_full_screen(document.fullscreenElement !== null);
 });

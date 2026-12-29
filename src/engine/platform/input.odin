@@ -22,6 +22,7 @@ Pointer :: struct {
   down:     bool,
   pressed:  bool,
   released: bool,
+  turning:  bool,
 }
 
 @(private)
@@ -45,7 +46,11 @@ window_take_input :: proc(window: ^Window) -> Window_Input {
   input.move = move_direction(input.held, devices.stick)
   window.input = {
     device = input.device,
-    pointer = {position = input.pointer.position, down = input.pointer.down},
+    pointer = {
+      position = input.pointer.position,
+      down = input.pointer.down,
+      turning = input.pointer.turning,
+    },
   }
   return input
 }
@@ -81,6 +86,8 @@ input_handle_event :: proc(window: ^Window, event: sdl.Event) {
       pointer.down = event.button.down
       pointer.pressed |= event.button.down
       pointer.released |= !event.button.down
+    } else if event.button.button == sdl.BUTTON_MIDDLE || event.button.button == sdl.BUTTON_RIGHT {
+      window.input.pointer.turning = event.button.down
     }
   case .MOUSE_WHEEL:
     window.input.pointer.wheel += event.wheel.y
@@ -94,6 +101,7 @@ input_handle_event :: proc(window: ^Window, event: sdl.Event) {
     window.input.interrupted = true
     window.input.pointer.released |= window.input.pointer.down
     window.input.pointer.down = false
+    window.input.pointer.turning = false
   case .WINDOW_FOCUS_GAINED:
     window.away -= {.Unfocused}
   case .WINDOW_MINIMIZED:
