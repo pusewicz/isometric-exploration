@@ -53,6 +53,10 @@ Stage :: struct {
   center:           [2]f32,
   turned:           bool,
   turn:             Turn,
+  focus:            [3]f32,
+  distance:         f32,
+  perspective:      f32,
+  haze:             f32,
   time:             f32,
   beat:             f32,
   fade:             f32,
@@ -84,6 +88,10 @@ stage_clear :: proc(stage: ^Stage) {
   stage.center = {}
   stage.turned = false
   stage.turn = {}
+  stage.focus = {}
+  stage.distance = 0
+  stage.perspective = 0
+  stage.haze = 0
   stage.time = 0
   stage.beat = 0
   stage.fade = 1

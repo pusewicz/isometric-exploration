@@ -31,7 +31,7 @@ Surface surface_read(Fragment_Input input) {
   s.shine = input.color.a;
   s.id = int(input.params.x + 0.5) & 255;
   float3 face = normalize(cross(ddx(input.world), ddy(input.world)));
-  face *= dot(face, frame.forward.xyz) > 0.0 ? -1.0 : 1.0;
+  face *= dot(face, view_direction(input.world)) > 0.0 ? -1.0 : 1.0;
   float3 normal = dot(input.normal, input.normal) > 0.0001 ? normalize(input.normal) : face;
   s.normal = dot(normal, face) < 0.0 ? -normal : normal;
   if (s.kind == CUTOUT) {

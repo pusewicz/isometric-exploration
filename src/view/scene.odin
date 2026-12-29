@@ -45,7 +45,7 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
   draw_nodes(c, "prop")
   draw_nodes(c, "tall", {.Cut})
   draw_nodes(c, "wall", {.Cut}, id = WALL_ID)
-  if !game.roof_is_open(rules) {
+  if !game.roof_is_open(rules) || c.stage.perspective > 0.5 {
     draw_nodes(c, "roof", {.Cut}, id = ROOF_ID)
   }
   for &actor, id in rules.actors {

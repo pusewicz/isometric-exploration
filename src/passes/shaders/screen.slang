@@ -55,12 +55,12 @@ int id_at(int2 at) {
 
 float3 world_at(int2 at, float depth) {
   float2 ndc = uv_of(at) * float2(2, -2) + float2(-1, 1);
-  return frame.eye.xyz + frame.axis_x.xyz * ndc.x + frame.axis_y.xyz * ndc.y + frame.forward.xyz * depth;
+  return frame.eye.xyz + (frame.axis_x.xyz * ndc.x + frame.axis_y.xyz * ndc.y) * widening(depth) + frame.forward.xyz * depth;
 }
 
 float3 screen_of(float3 world) {
   float4 clip = mul(frame.view_projection, float4(world, 1.0));
-  return float3(clip.xy * float2(0.5, -0.5) + 0.5, dot(world - frame.eye.xyz, frame.forward.xyz));
+  return float3(clip.xy / clip.w * float2(0.5, -0.5) + 0.5, dot(world - frame.eye.xyz, frame.forward.xyz));
 }
 
 float pattern_at(int2 at) {

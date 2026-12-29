@@ -15,9 +15,11 @@ TOUR := [?]Maybe(Spot_Kind){.Pump, .Lamp, nil, .Brazier, .Bench}
 @(private = "file")
 SHOW_START :: 5 * shared.TICKS_PER_SECOND
 @(private = "file")
-SHOW_TICKS :: 20 * shared.TICKS_PER_SECOND
+SHOW_TICKS :: 11 * shared.TICKS_PER_SECOND
 @(private = "file", rodata)
-SHOW_MOODS := [?]u64{29 * shared.TICKS_PER_SECOND, 33 * shared.TICKS_PER_SECOND}
+SHOW_MOODS := [?]u64{34 * shared.TICKS_PER_SECOND, 56 * shared.TICKS_PER_SECOND}
+@(private = "file")
+SHOW_LANDING :: 52 * shared.TICKS_PER_SECOND
 
 bot_input :: proc(state: ^State) -> shared.Input {
   input := tour_input(state)
@@ -29,8 +31,11 @@ bot_input :: proc(state: ^State) -> shared.Input {
 
 @(private = "file")
 show_camera :: proc(state: ^State, input: ^shared.Input) {
-  if state.tick == SHOW_START || state.tick == SHOW_START + SHOW_TICKS {
+  switch state.tick {
+  case SHOW_START, SHOW_LANDING:
     input.pressed += {.Turn}
+  case SHOW_START + SHOW_TICKS, SHOW_START + SHOW_TICKS + 1:
+    input.pressed += {.Center}
   }
   for tick in SHOW_MOODS {
     if state.tick == tick {

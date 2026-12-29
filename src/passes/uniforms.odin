@@ -12,6 +12,8 @@ SHADOW_SIZE :: 4096
 CAMERA_DISTANCE :: 90
 @(private = "file")
 CAMERA_FAR :: 200
+@(private = "file")
+CAMERA_NEAR :: 0.25
 
 @(private)
 Light_Data :: struct {
@@ -61,9 +63,16 @@ frame_data :: proc(
   right := [3]f32{1, 0, 0}
   up := [3]f32{0, shared.PITCH_COSINE, -shared.PITCH_SINE}
   center := [3]f32{stage.center.x, 0, stage.center.y}
+  distance, bend, near := f32(CAMERA_DISTANCE), f32(0), f32(1)
   if stage.turned {
     right, up, forward = shared.turn_axes(stage.turn)
     grid.unit = shared.turn_unit(grid, stage.turn)
+    center = stage.focus
+    if stage.perspective > 0 {
+      distance = stage.distance
+      bend = stage.perspective / distance
+      near = max(distance - 1 / bend, 0) + CAMERA_NEAR
+    }
   }
   native := [2]f32{f32(grid.visible.x), f32(grid.visible.y)}
   samples := f32(stage.samples)
@@ -73,15 +82,24 @@ frame_data :: proc(
   eye := right * middle.x - up * middle.y - forward * CAMERA_DISTANCE
   if stage.turned {
     corner = {}
-    eye = center - forward * CAMERA_DISTANCE
+    eye = center - forward * distance
   }
   axis_x := right * grid.unit * native.x / 2
   axis_y := up * grid.unit * native.y / 2
-  data.view_projection = view_projection(eye, forward, axis_x, axis_y, 1, CAMERA_FAR)
+  data.view_projection = view_projection(
+    eye,
+    forward,
+    axis_x,
+    axis_y,
+    near,
+    CAMERA_FAR,
+    distance,
+    bend,
+  )
   data.eye = extend(eye, 0)
   data.forward = extend(forward, CAMERA_FAR)
-  data.axis_x = extend(axis_x, 0)
-  data.axis_y = extend(axis_y, 0)
+  data.axis_x = extend(axis_x, bend)
+  data.axis_y = extend(axis_y, distance)
   data.size = {pixels.x, pixels.y, 1 / pixels.x, 1 / pixels.y}
   data.output = {f32(output.x), f32(output.y), f32(grid.step), shadow_size}
   data.grid = {corner.x, corner.y, samples, grid.unit}
@@ -92,7 +110,7 @@ frame_data :: proc(
   data.sun_color = extend(stage.sun_color, stage.shadow_radius * 2 / shadow_size)
   data.ambient_up = extend(stage.ambient_up, 0)
   data.ambient_down = extend(stage.ambient_down, 0)
-  data.outside = extend(stage.outside, 1)
+  data.outside = extend(stage.outside, stage.haze)
   data.occlusion = {stage.occlusion_radius, stage.occlusion, 0, 0}
   if stage.cut.on && .See_Through in stage.features {
     offset := stage.cut.at - eye
@@ -132,11 +150,17 @@ extend :: proc(value: [3]f32, last: f32) -> [4]f32 {
 }
 
 @(private = "file")
-view_projection :: proc(eye, forward, axis_x, axis_y: [3]f32, near, far: f32) -> matrix[4, 4]f32 {
+view_projection :: proc(
+  eye, forward, axis_x, axis_y: [3]f32,
+  near, far: f32,
+  distance: f32 = 0,
+  bend: f32 = 0,
+) -> matrix[4, 4]f32 {
   x := axis_x / linalg.dot(axis_x, axis_x)
   y := axis_y / linalg.dot(axis_y, axis_y)
-  z := forward / (far - near)
-  depth := -linalg.dot(z, eye) - near / (far - near)
+  z := forward * ((1 + (far - distance) * bend) / (far - near))
+  w := forward * bend
+  depth := -linalg.dot(z, eye) - near * (1 + (far - distance) * bend) / (far - near)
   return {
     x.x,
     x.y,
@@ -150,10 +174,10 @@ view_projection :: proc(eye, forward, axis_x, axis_y: [3]f32, near, far: f32) ->
     z.y,
     z.z,
     depth,
-    0,
-    0,
-    0,
-    1,
+    w.x,
+    w.y,
+    w.z,
+    1 - distance * bend - linalg.dot(w, eye),
   }
 }
 

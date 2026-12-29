@@ -188,12 +188,15 @@ free_camera_turns_and_returns :: proc(t: ^testing.T) {
   testing.expect_value(t, state.camera.value, center)
   state_step(state, {pressed = {.Center}})
   testing.expect(t, state.spinning)
+  state_step(state, {pressed = {.Center}})
+  testing.expect(t, state.flying && !state.spinning)
   state_step(state, {move = {1, 0}})
-  testing.expect(t, !state.spinning)
+  testing.expect(t, !state.spinning && !state.flying)
   state_step(state, {pressed = {.Turn}})
-  for _ in 0 ..< 2 * shared.TICKS_PER_SECOND {
+  for _ in 0 ..< 4 * shared.TICKS_PER_SECOND {
     state_step(state, {})
   }
+  testing.expect_value(t, state.flight, 0)
   testing.expect_value(t, turn_between(state, 0.5), shared.Turn{})
 }
 

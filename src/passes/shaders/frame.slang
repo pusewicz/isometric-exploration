@@ -72,6 +72,16 @@ float beat() {
   return frame.clock.y;
 }
 
+float widening(float depth) {
+  return 1.0 + (depth - frame.axis_y.w) * frame.axis_x.w;
+}
+
+float3 view_direction(float3 world) {
+  float3 offset = world - frame.eye.xyz;
+  float depth = dot(offset, frame.forward.xyz);
+  return frame.forward.xyz + (offset - frame.forward.xyz * depth) * (frame.axis_x.w / widening(depth));
+}
+
 int samples() {
   return int(frame.grid.z + 0.5);
 }

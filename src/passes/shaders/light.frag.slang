@@ -95,9 +95,13 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
     light += lamp_light(p, frame.lights[i]) * lerp(1.0, hidden, 0.7);
   }
   float3 color = albedo * light;
-  float3 middle = normalize(frame.sun.xyz - frame.forward.xyz);
+  float3 middle = normalize(frame.sun.xyz - normalize(view_direction(p.world)));
   float glint = pow(saturate(dot(p.normal, middle)), lerp(8.0, 40.0, p.shine)) * p.shine * visible * step(0.0, facing);
   color += frame.sun_color.rgb * glint * look(1) * lerp(float3(1.0), p.albedo, 0.5);
   color = lerp(color, albedo * 2.0, p.glow);
+  if (frame.outside.w > 0.0) {
+    float far = smoothstep(14.0, 52.0, length(p.world - frame.eye.xyz)) * frame.outside.w;
+    color = lerp(color, frame.outside.rgb * frame.outside.rgb, far);
+  }
   return float4(color, 1.0);
 }

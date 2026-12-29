@@ -25,6 +25,8 @@ ZOOM_LIMIT :: [2]f32{-1, 1.6}
 ZOOM_STEP :: 0.12
 RETURN_SPEED :: 0.09
 RETURN_END :: 0.004
+FLIGHT_BLEND_TICKS :: 3 * shared.TICKS_PER_SECOND
+FLIGHT_POINT_TICKS :: 3 * shared.TICKS_PER_SECOND
 
 Row :: enum u8 {
   Mood,
@@ -75,6 +77,10 @@ State :: struct {
   camera:          Camera,
   turning:         bool,
   showing:         bool,
+  flying:          bool,
+  flight:          f32,
+  flight_previous: f32,
+  flight_ticks:    int,
   spinning:        bool,
   turn:            shared.Turn,
   turn_previous:   shared.Turn,
@@ -234,6 +240,7 @@ step_camera :: proc(state: ^State, input: shared.Input) {
 step_turn :: proc(state: ^State, input: shared.Input) {
   turn := &state.turn
   state.turn_previous = turn^
+  step_flight(state)
   if !state.turning {
     turn.yaw *= 1 - RETURN_SPEED
     turn.tilt *= 1 - RETURN_SPEED
@@ -244,11 +251,13 @@ step_turn :: proc(state: ^State, input: shared.Input) {
     return
   }
   if .Center in input.pressed {
-    state.spinning = !state.spinning
+    state.flying = state.spinning
+    state.spinning = !state.spinning && state.flight == 0
   }
   move := input.turn if state.panel else input.turn + input.move
   if move != {} {
     state.spinning = false
+    state.flying = false
     turn.yaw += move.x * TURN_SPEED
     turn.tilt = clamp(turn.tilt - move.y * TURN_SPEED, TILT_LOW, TILT_HIGH)
   }
@@ -260,6 +269,19 @@ step_turn :: proc(state: ^State, input: shared.Input) {
     whole := math.sign(turn.yaw) * math.TAU
     turn.yaw -= whole
     state.turn_previous.yaw -= whole
+  }
+}
+
+@(private = "file")
+step_flight :: proc(state: ^State) {
+  state.flight_previous = state.flight
+  if state.flying && state.flight == 0 {
+    state.flight_ticks = 0
+  }
+  step := f32(1) / FLIGHT_BLEND_TICKS
+  state.flight = clamp(state.flight + (step if state.flying else -step), 0, 1)
+  if state.flight > 0 {
+    state.flight_ticks += 1
   }
 }
 
@@ -295,6 +317,7 @@ change :: proc(state: ^State, row: Row, step: int) {
   case .Turn:
     state.turning = !state.turning
     state.spinning = false
+    state.flying = false
     state.panel = false
     state.turn_hint_until = state.tick + TURN_HINT_TICKS
   }

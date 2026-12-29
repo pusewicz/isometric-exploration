@@ -100,8 +100,10 @@ build_stage :: proc(
     stage.turned = true
     stage.turn = turn
   }
+  stage.focus = {stage.center.x, 0, stage.center.y}
+  flight_draw(&c, rules, input.tick_fraction)
   scene_draw(&c, rules, lamps)
-  if input.pointer.inside && state.menu.page == .Closed {
+  if stage.perspective == 0 && input.pointer.inside && state.menu.page == .Closed {
     grid := shared.stage_grid(frame.layout.pixels, stage.resolution)
     pixel := linalg.floor(input.pointer.position / f32(grid.step)) + 0.5
     ground := shared.grid_to_ground(grid, stage.center, pixel)
