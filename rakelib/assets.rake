@@ -2,11 +2,19 @@
 
 ASSET_SCRIPT = "assets/draw.rb"
 
+CONSOLE_SCRIPT = "tools/blender/console/console.py"
+CONSOLE_RAW = "#{BUILD_DIR}/look/console.png".freeze
+
+def join_atlas
+  sh "magick", "assets/font.png", "assets/console.png", "-append", "-strip", "PNG32:assets/atlas.png", verbose: false
+end
+
 if File.exist?(ASSET_SCRIPT)
   namespace :assets do
-    desc "Draw the font again"
+    desc "Draw the font again, and join it with the console to the atlas"
     task :draw do
       ruby ASSET_SCRIPT
+      join_atlas
     end
   end
 end
@@ -27,6 +35,17 @@ namespace :assets do
   desc "Make all sounds again"
   task :sounds do
     ruby "tools/sounds.rb"
+  end
+
+  desc "Build the console of the interface with Blender, and join it with the font to the atlas"
+  task :console do
+    mkdir_p File.dirname(CONSOLE_RAW), verbose: false
+    environment = { "PYTHONDONTWRITEBYTECODE" => "1", "CONSOLE_RAW" => File.expand_path(CONSOLE_RAW) }
+    output, status = Open3.capture2e(environment, "blender", "-b", "--factory-startup", "--python-exit-code", "1", "-P", CONSOLE_SCRIPT)
+    abort output unless status.success?
+    sh "magick", CONSOLE_RAW, "-filter", "box", "-resize", "25%", "-unsharp", "0x0.6+0.5+0", "-strip", "PNG32:assets/console.png", verbose: false
+    sh "odinfmt", "-w", "src/view/console_data.odin", verbose: false
+    join_atlas
   end
 
   desc "Build the models, the textures and the level with Blender"

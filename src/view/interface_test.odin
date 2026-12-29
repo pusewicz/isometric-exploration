@@ -33,7 +33,12 @@ fixture_create :: proc() -> ^Fixture {
 fixture_update :: proc(
   fixture: ^Fixture,
   input := shared.View_Input{seconds = 1.0 / 60},
-  layout := shared.Picture_Layout{shared.CANVAS_SMALLEST, shared.CANVAS_SMALLEST, 1},
+  layout := shared.Picture_Layout {
+    shared.CANVAS_SMALLEST,
+    shared.CANVAS_SMALLEST,
+    1,
+    shared.CANVAS_SMALLEST,
+  },
   staged := true,
 ) {
   context.allocator = mem.panic_allocator()

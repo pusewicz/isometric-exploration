@@ -120,6 +120,18 @@ order_of :: proc(hex: Hex) -> shared.Order {
   return shared.Order(hex_index(hex) + 1) if hex_is_inside(hex) else shared.NO_ORDER
 }
 
+order_of_row :: proc(row: Row) -> shared.Order {
+  return shared.Order(COLUMNS * ROWS + 1 + int(row))
+}
+
+order_row :: proc(order: shared.Order) -> (row: Row, ok: bool) {
+  index := int(order) - COLUMNS * ROWS - 1
+  if index < 0 || index >= len(Row) {
+    return {}, false
+  }
+  return Row(index), true
+}
+
 order_hex :: proc(order: shared.Order) -> (hex: Hex, ok: bool) {
   index := int(order) - 1
   if index < 0 || index >= COLUMNS * ROWS {

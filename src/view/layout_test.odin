@@ -41,12 +41,27 @@ OUTPUTS :: [?][2]int {
   {1000, 700},
   {1280, 720},
   {1280, 800},
+  {2000, 1400},
   {2560, 1440},
   {3840, 2160},
   {7680, 3240},
 }
+@(private = "file", rodata)
+TOUCH_OUTPUTS := [?]struct {
+  output:  [2]int,
+  density: f32,
+} {
+  {{2868, 991}, 3},
+  {{2682, 1320}, 3},
+  {{2556, 870}, 3},
+  {{1334, 640}, 2},
+  {{1320, 2400}, 3},
+  {{2360, 1640}, 2},
+}
 @(private = "file")
 SMALLEST_TEXT_POINTS :: 8
+@(private = "file")
+ROUNDING :: 0.01
 
 @(private = "file")
 Text_Box :: struct {
@@ -59,7 +74,12 @@ Text_Box :: struct {
 box_contains :: proc(outer, inner: Box) -> bool {
   low := inner.position - outer.position
   high := outer.position + outer.size - inner.position - inner.size
-  return min(low.x, low.y, high.x, high.y) >= 0
+  return min(low.x, low.y, high.x, high.y) >= -ROUNDING
+}
+
+@(private = "file")
+is_near :: proc(a, b: [2]f32) -> bool {
+  return max(abs(a.x - b.x), abs(a.y - b.y)) < ROUNDING
 }
 
 @(private = "file")
@@ -74,7 +94,7 @@ is_shadow :: proc(sprites: []shared.Sprite, index, length: int) -> bool {
     next < len(sprites) &&
     is_glyph(sprites[next]) &&
     sprites[next].source == sprites[index].source &&
-    sprites[next].position == sprites[index].position - 1 \
+    is_near(sprites[next].position, sprites[index].position - 1) \
   )
 }
 
@@ -103,7 +123,9 @@ text_boxes :: proc(sprites: []shared.Sprite) -> (boxes: []Text_Box, hidden: Mayb
     for index + length < len(sprites) {
       next := sprites[index + length]
       offset := [2]f32{f32(length) * GLYPH_EXTENT.x, 0}
-      if !is_glyph(next) || next.color != first.color || next.position != first.position + offset {
+      if !is_glyph(next) ||
+         next.color != first.color ||
+         !is_near(next.position, first.position + offset) {
         break
       }
       length += 1
@@ -120,7 +142,7 @@ text_boxes :: proc(sprites: []shared.Sprite) -> (boxes: []Text_Box, hidden: Mayb
 @(private)
 layout_fault :: proc(picture: ^shared.Picture, atlas: [2]f32) -> string {
   canvas := Box {
-    size = shared.picture_canvas(picture),
+    size = shared.picture_size(picture),
   }
   for sprite, index in picture.sprites {
     values := transmute([12]f32)sprite
@@ -186,6 +208,7 @@ check_frame :: proc(check: ^Check, pressed: shared.Actions = {}, fraction: f32 =
     tick_fraction = fraction,
     pressed       = pressed,
     prompts       = longest_prompts(),
+    touch         = check.layout.scale > shared.picture_layout(check.layout.pixels, .Window).scale,
   }
   fixture := check.fixture
   fixture_update(fixture, input, check.layout, staged = false)
@@ -237,6 +260,10 @@ each_layout :: proc() -> []shared.Picture_Layout {
         append(&layouts, layout)
       }
     }
+  }
+  append(&layouts, shared.picture_layout(shared.CANVAS_SMALLEST_TOUCH * 3, .Window, 3))
+  for c in TOUCH_OUTPUTS {
+    append(&layouts, shared.picture_layout(c.output, .Window, c.density))
   }
   return layouts[:]
 }
@@ -297,14 +324,14 @@ the_text_is_readable_at_each_display_scale :: proc(t: ^testing.T) {
     scale:  f32,
     text:   int,
   } {
-    {{320, 180}, 1, 1},
-    {{640, 360}, 1.5, 2},
-    {{1280, 720}, 1, 4},
-    {{1280, 800}, 1, 4},
-    {{2560, 1440}, 1, 8},
-    {{2560, 1440}, 1.5, 8},
-    {{3840, 2160}, 2, 12},
-    {{7680, 3240}, 2, 18},
+    {{640, 360}, 1, 1},
+    {{1280, 720}, 1.5, 2},
+    {{1280, 720}, 1, 2},
+    {{1280, 800}, 1, 2},
+    {{2560, 1440}, 1, 4},
+    {{2560, 1440}, 1.5, 4},
+    {{3840, 2160}, 2, 6},
+    {{7680, 3240}, 2, 9},
   }
   for c in cases {
     for kind in shared.Picture_Kind {
