@@ -1,0 +1,170 @@
+#+build !js
+#+build !freestanding
+package game
+
+import "core:testing"
+
+import "../shared"
+
+@(private = "file")
+LIMIT_TICKS :: 300 * shared.TICKS_PER_SECOND
+
+@(private = "file")
+play :: proc(state: ^State, seed: u64) -> bool {
+  state_init(state, seed)
+  for _ in 0 ..< LIMIT_TICKS {
+    if bot_finished(state) {
+      return true
+    }
+    state_step(state, bot_input(state))
+    if !state_is_valid(state) {
+      return false
+    }
+  }
+  return false
+}
+
+@(private = "file")
+expect_near :: proc(t: ^testing.T, a, b: [2]f32, loc := #caller_location) {
+  testing.expectf(
+    t,
+    abs(a.x - b.x) < 0.0001 && abs(a.y - b.y) < 0.0001,
+    "%v is not %v",
+    a,
+    b,
+    loc = loc,
+  )
+}
+
+@(test)
+the_bot_uses_each_place_and_finishes :: proc(t: ^testing.T) {
+  for seed in u64(1) ..= 5 {
+    state: State
+    testing.expect(t, play(&state, seed))
+    for spot in ([?]Spot_Kind{.Pump, .Lamp, .Brazier, .Bench}) {
+      testing.expectf(t, state.uses[spot] > 0, "seed %d: %v has no use", seed, spot)
+    }
+    again: State
+    testing.expect(t, play(&again, seed))
+    testing.expect_value(t, state_hash(&state), state_hash(&again))
+  }
+}
+
+@(test)
+each_direction_moves_one_hexagon :: proc(t: ^testing.T) {
+  for hex in ([?]Hex{{20, 20}, {20, 21}}) {
+    for direction in Direction {
+      next := hex_next(hex, direction)
+      expect_near(t, hex_place(hex) + direction_step(direction), hex_place(next))
+      testing.expect_value(t, hex_distance(hex, next), 1)
+      testing.expect_value(t, direction_towards(hex, next), direction)
+      testing.expect_value(t, hex_from_place(hex_place(next)), next)
+    }
+  }
+}
+
+@(test)
+an_order_keeps_its_hexagon :: proc(t: ^testing.T) {
+  for index in 0 ..< COLUMNS * ROWS {
+    hex, ok := order_hex(order_of(hex_at(index)))
+    testing.expect(t, ok && hex == hex_at(index))
+  }
+  _, ok := order_hex(shared.NO_ORDER)
+  testing.expect(t, !ok)
+  testing.expect_value(t, order_of({-1, 4}), shared.NO_ORDER)
+}
+
+@(test)
+a_walk_has_whole_steps_at_each_rate :: proc(t: ^testing.T) {
+  for rate in shared.Rate_Choice {
+    state := new(State)
+    defer free(state)
+    state_init(state, 1)
+    state.rate = rate
+    actor := &state.actors[PLAYER]
+    start := actor.hex
+    direction := Direction.East
+    for candidate in Direction {
+      if level_is_open(hex_next(hex_next(start, candidate), candidate)) {
+        direction = candidate
+      }
+    }
+    goal := hex_next(hex_next(start, direction), direction)
+    testing.expect(t, actor_send(state, PLAYER, goal, nil))
+    steps := 0
+    for actor.activity == .Walk && steps < 100 {
+      before := actor_place(actor)
+      actor_step(state, PLAYER, UNITS_PER_SECOND / shared.RATES[rate])
+      moved := actor_place(actor) - before
+      testing.expect(t, moved != {})
+      steps += 1
+    }
+    testing.expect_value(t, actor.hex, goal)
+    testing.expect_value(t, steps, WALK_UNITS * shared.RATES[rate] / UNITS_PER_SECOND)
+  }
+}
+
+@(test)
+each_place_can_be_reached :: proc(t: ^testing.T) {
+  for spot, kind in LEVEL_SPOTS {
+    testing.expectf(t, level_is_open(spot.hex), "%v has a closed hexagon", kind)
+    testing.expectf(t, !level_is_open(spot.at), "%v is open ground", kind)
+    found, ok := level_spot(spot.at)
+    testing.expectf(t, ok && found == kind, "%v answers as %v", kind, found)
+  }
+  testing.expect(t, level_is_indoor(LEVEL_SPOTS[.Lamp].hex))
+  testing.expect(t, level_is_open(LEVEL_BEHIND) && !level_is_indoor(LEVEL_BEHIND))
+}
+
+@(test)
+the_roof_opens_only_inside :: proc(t: ^testing.T) {
+  state := new(State)
+  defer free(state)
+  state_init(state, 1)
+  testing.expect(t, !roof_is_open(state))
+  state.actors[PLAYER].hex = LEVEL_SPOTS[.Lamp].hex
+  testing.expect(t, roof_is_open(state))
+}
+
+@(test)
+a_new_time_of_day_is_saved :: proc(t: ^testing.T) {
+  state := new(State)
+  defer free(state)
+  state_init(state, 1)
+  state_step(state, {pressed = {.Mood}})
+  testing.expect_value(t, state.mood, shared.Mood.Dusk)
+  testing.expect_value(t, state.save_revision, 1)
+  for _ in 1 ..< len(shared.Mood) {
+    state_step(state, {pressed = {.Mood}})
+  }
+  testing.expect_value(t, state.mood, shared.Mood.Day)
+}
+
+@(test)
+a_pinned_seed_sets_the_look :: proc(t: ^testing.T) {
+  state := new(State)
+  defer free(state)
+  state_init(state, PINNED_SEEDS + 2 + 3 * (1 + 3 * (3 + 4 * (1 + 3 * (0b0010 + 16 * 4)))))
+  testing.expect_value(t, state.mood, shared.Mood.Night)
+  testing.expect_value(t, state.palette, shared.Palette_Choice.Small)
+  testing.expect_value(t, state.rate, shared.Rate_Choice.Rate_30)
+  testing.expect_value(t, state.resolution, shared.Resolution.Fine)
+  testing.expect_value(t, state.features, shared.ALL_FEATURES - {.Occlusion})
+  testing.expect_value(t, state.exhibit, Exhibit.Drifter_Use)
+}
+
+@(test)
+a_person_leaves_a_place_that_the_player_wants :: proc(t: ^testing.T) {
+  state := new(State)
+  defer free(state)
+  state_init(state, 1)
+  keeper := &state.actors[.Keeper]
+  keeper.hex = LEVEL_SPOTS[.Pump].hex
+  state_step(state, {order = order_of(LEVEL_SPOTS[.Pump].at)})
+  testing.expect_value(t, state.actors[PLAYER].activity, Activity.Walk)
+  testing.expect_value(t, state.orders, 0)
+  for _ in 0 ..< 2 * shared.TICKS_PER_SECOND {
+    state_step(state, {})
+  }
+  testing.expect(t, keeper.hex != LEVEL_SPOTS[.Pump].hex)
+}

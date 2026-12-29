@@ -1,0 +1,125 @@
+# frozen_string_literal: true
+
+LOOK_SOURCE = "src/shared/look.odin"
+RULES_SOURCE = "src/game/state.odin"
+LOOK_DIR = "#{BUILD_DIR}/look".freeze
+SHEET_CLIPS = { "walk" => 8, "use" => 14, "fidget" => 12 }.freeze
+SHEET_COLUMN = 72
+SHEET_HEIGHT = 530
+SHEET_PEOPLE = %w[drifter tinker keeper].freeze
+PINNED_SEEDS = File.read(RULES_SOURCE)[/^PINNED_SEEDS :: ([\d_]+)/, 1].delete("_").to_i
+CAMERA_PLACES = File.read(RULES_SOURCE)[/^CAMERA_PLACES :: (\d+)/, 1].to_i
+FRAME_TIME_LIMIT_MS = 6.0
+
+def look_values(type, source = LOOK_SOURCE)
+  body = File.read(source)[/^#{type} :: enum \w+ \{(.*?)^\}/m, 1]
+  body.scan(/^\s+(\w+)/).flatten.map(&:downcase)
+end
+
+def look_digit(values, name)
+  index = values.index(name.to_s.downcase) || abort("#{name} is not one of #{values.join(", ")}")
+  [index, values.size]
+end
+
+def pinned_seed(mood: "day", palette: "full", rate: "rate_10", resolution: "normal", off: [], exhibit: "none", place: 0)
+  features = look_values("Feature")
+  hidden = off.sum { |name| 1 << look_digit(features, name).first }
+  digits = [look_digit(look_values("Mood"), mood), look_digit(look_values("Palette_Choice"), palette),
+            look_digit(look_values("Rate_Choice"), rate), look_digit(look_values("Resolution"), resolution),
+            [hidden, 1 << features.size], look_digit(look_values("Exhibit", RULES_SOURCE), exhibit), [Integer(place), CAMERA_PLACES]]
+  PINNED_SEEDS + digits.reverse.reduce(0) { |code, (value, count)| code * count + value }
+end
+
+def look_choice
+  choice = %w[mood palette rate resolution exhibit place].select { |name| ENV[name.upcase] }.to_h { |name| [name.to_sym, ENV[name.upcase]] }
+  choice[:off] = ENV["OFF"].downcase.split(",") if ENV["OFF"]
+  choice
+end
+
+def look_shot(output, at: 1, width: 1280, height: 720, **choice)
+  directory = output.delete_suffix(".png")
+  text, status = Open3.capture2e(host_binary(:release), "-record:#{directory}", "-bot", "-seed:#{pinned_seed(**choice)}", "-from:#{at}",
+                                 "-width:#{width}", "-height:#{height}")
+  abort text unless status.success?
+  mv "#{directory}/picture.png", output, verbose: false
+  rm_rf directory, verbose: false
+  output
+end
+
+def look_size
+  %w[WIDTH HEIGHT AT].filter_map { |name| [name.downcase.to_sym, ENV[name]] if ENV[name] }.to_h
+end
+
+desc "Save one picture (MOOD, PALETTE, RATE, RESOLUTION, OFF, PLACE 0-7, AT, WIDTH, HEIGHT, OUT)"
+task look: "build:release" do
+  mkdir_p LOOK_DIR, verbose: false
+  puts look_shot(ENV.fetch("OUT", "#{LOOK_DIR}/look.png"), **look_size, **look_choice)
+end
+
+namespace :look do
+  desc "Save pictures of all places in one mood and join them"
+  task places: "build:release" do
+    mkdir_p LOOK_DIR, verbose: false
+    pictures = (1...CAMERA_PLACES).map { |place| look_shot("#{LOOK_DIR}/place_#{place}.png", **look_size, **look_choice, place:) }
+    sh "magick", "montage", *pictures, "-tile", "3x", "-geometry", "640x360+4+4", "-background", "#101014", "#{LOOK_DIR}/places.png", verbose: false
+    puts "#{LOOK_DIR}/places.png"
+  end
+
+  desc "Save the contact sheets: frames in columns, the six directions in rows (PERSON, CLIP)"
+  task sheet: "build:release" do
+    mkdir_p LOOK_DIR, verbose: false
+    people = ENV["PERSON"] ? [ENV["PERSON"]] : SHEET_PEOPLE
+    clips = ENV["CLIP"] ? [ENV["CLIP"]] : SHEET_CLIPS.keys
+    people.product(clips).each do |person, clip|
+      width = SHEET_CLIPS.fetch(clip) * SHEET_COLUMN
+      sheet = look_shot("#{LOOK_DIR}/#{person}_#{clip}.png", at: 0.1, width:, height: SHEET_HEIGHT, **look_choice, exhibit: "#{person}_#{clip}")
+      sh "magick", sheet, "-filter", "point", "-resize", "200%", sheet, verbose: false
+      puts sheet
+    end
+  end
+
+  desc "Save a video of the bot (the variables of look, and SECONDS)"
+  task video: "build:release" do
+    directory = ENV.fetch("OUT", "#{LOOK_DIR}/video")
+    size = %w[WIDTH HEIGHT].filter_map { |name| "-#{name.downcase}:#{ENV[name]}" if ENV[name] }
+    sh host_binary(:release), "-record:#{directory}", "-bot", "-seed:#{pinned_seed(**look_choice)}", "-from:#{ENV.fetch("AT", "0")}",
+       "-seconds:#{ENV.fetch("SECONDS", "20")}", *size, verbose: false
+    join_video directory
+  end
+
+  desc "Make the color table again from unlimited pictures of all moods"
+  task palette: "build:release" do
+    mkdir_p LOOK_DIR, verbose: false
+    shots = look_values("Mood").product((1...CAMERA_PLACES).to_a)
+    pictures = shots.map { |mood, place| look_shot("#{LOOK_DIR}/raw_#{mood}_#{place}.png", mood:, place:, palette: "off", off: ["dither"]) }
+    pictures += SHEET_PEOPLE.map { |person| look_shot("#{LOOK_DIR}/raw_#{person}.png", at: 0.1, palette: "off", off: ["dither"], exhibit: "#{person}_walk") }
+    ruby "--yjit", "tools/palette.rb", *pictures
+    sh "odinfmt", "-w", "src/view/palette_colors.odin", verbose: false
+  end
+end
+
+desc "Draw all moods, places and exhibits without a window, with GPU validation"
+task gpu: "build:debug" do
+  choices = look_values("Mood").each_with_index.map { |mood, index| { mood:, place: index + 1 } }
+  choices += look_values("Resolution").map { |resolution| { resolution: } }
+  choices += [{ off: look_values("Feature") }, { palette: "small" }, { exhibit: "keeper_walk" }]
+  choices.each do |choice|
+    output, status = Open3.capture2e(GPU_VALIDATION, host_binary(:debug), "-record:#{LOOK_DIR}/validation", "-bot",
+                                     "-seed:#{pinned_seed(**choice)}", "-from:0.1")
+    unexpected = output.lines.grep_v(/Validation Enabled|INFO/).grep(/validation|assert|error/i)
+    abort "#{choice}:\n#{output}" if !status.success? || unexpected.any?
+  end
+  puts "The GPU validation found no fault in #{choices.size} pictures"
+end
+
+desc "Measure the picture time on the graphics card (WIDTH, HEIGHT)"
+task "speed:gpu": "build:release" do
+  look_values("Mood").each do |mood|
+    text, status = Open3.capture2e(host_binary(:release), "-record:#{LOOK_DIR}/measure", "-bot", "-seed:#{pinned_seed(mood:)}", "-from:1",
+                                   "-width:#{ENV.fetch("WIDTH", "2560")}", "-height:#{ENV.fetch("HEIGHT", "1440")}", "-measure")
+    abort text unless status.success?
+    time = text[/median ([\d.]+) ms/, 1].to_f
+    puts format("%-6s %.2f ms", mood, time)
+    warn "WARNING: #{mood} is above #{FRAME_TIME_LIMIT_MS} ms" if time > FRAME_TIME_LIMIT_MS
+  end
+end

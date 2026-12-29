@@ -1,0 +1,162 @@
+package passes
+
+import "core:math"
+import "core:math/linalg"
+
+import "../shared"
+
+FAR_DEPTH :: 100000.0
+@(private)
+SHADOW_SIZE :: 4096
+@(private = "file")
+CAMERA_DISTANCE :: 90
+@(private = "file")
+CAMERA_FAR :: 200
+
+@(private)
+Light_Data :: struct {
+  position_radius: [4]f32,
+  color_shadow:    [4]f32,
+}
+
+@(private)
+Frame_Data :: struct {
+  view_projection: matrix[4, 4]f32,
+  sun_projection:  matrix[4, 4]f32,
+  eye:             [4]f32,
+  forward:         [4]f32,
+  axis_x:          [4]f32,
+  axis_y:          [4]f32,
+  size:            [4]f32,
+  output:          [4]f32,
+  grid:            [4]f32,
+  clock:           [4]f32,
+  sun:             [4]f32,
+  sun_color:       [4]f32,
+  ambient_up:      [4]f32,
+  ambient_down:    [4]f32,
+  outside:         [4]f32,
+  occlusion:       [4]f32,
+  cut:             [4]f32,
+  cut_size:        [4]f32,
+  counts:          [4]u32,
+  look:            [shared.LOOK_VALUES]f32,
+  palette:         [shared.MAX_PALETTE]u32,
+  lights:          [shared.MAX_LIGHTS]Light_Data,
+}
+
+#assert(size_of(Frame_Data) <= 4096)
+
+@(private)
+frame_data :: proc(
+  data: ^Frame_Data,
+  stage: ^shared.Stage,
+  grid: shared.Stage_Grid,
+  output: [2]int,
+  shadow_size: f32,
+) {
+  data^ = {}
+  forward := [3]f32{0, -shared.PITCH_SINE, -shared.PITCH_COSINE}
+  right := [3]f32{1, 0, 0}
+  up := [3]f32{0, shared.PITCH_COSINE, -shared.PITCH_SINE}
+  native := [2]f32{f32(grid.visible.x), f32(grid.visible.y)}
+  samples := f32(stage.samples)
+  pixels := native * samples
+  corner := shared.grid_corner(grid, stage.center) - linalg.floor(native / 2)
+  middle := (corner + native / 2) * grid.unit
+  eye := right * middle.x - up * middle.y - forward * CAMERA_DISTANCE
+  axis_x := right * grid.unit * native.x / 2
+  axis_y := up * grid.unit * native.y / 2
+  data.view_projection = view_projection(eye, forward, axis_x, axis_y, 1, CAMERA_FAR)
+  data.eye = extend(eye, 0)
+  data.forward = extend(forward, CAMERA_FAR)
+  data.axis_x = extend(axis_x, 0)
+  data.axis_y = extend(axis_y, 0)
+  data.size = {pixels.x, pixels.y, 1 / pixels.x, 1 / pixels.y}
+  data.output = {f32(output.x), f32(output.y), f32(grid.step), shadow_size}
+  data.grid = {corner.x, corner.y, samples, grid.unit}
+  data.clock = {stage.time, stage.beat, stage.fade, 0}
+  sun := linalg.normalize(stage.sun)
+  center := [3]f32{stage.center.x, 0, stage.center.y}
+  data.sun_projection = sun_projection(sun, center, stage.shadow_radius, shadow_size)
+  data.sun = extend(sun, 0)
+  data.sun_color = extend(stage.sun_color, stage.shadow_radius * 2 / shadow_size)
+  data.ambient_up = extend(stage.ambient_up, 0)
+  data.ambient_down = extend(stage.ambient_down, 0)
+  data.outside = extend(stage.outside, 1)
+  data.occlusion = {stage.occlusion_radius, stage.occlusion, 0, 0}
+  if stage.cut.on && .See_Through in stage.features {
+    offset := stage.cut.at - eye
+    place := [2]f32{linalg.dot(offset, right), -linalg.dot(offset, up)} / grid.unit + native / 2
+    data.cut = {place.x, place.y, linalg.dot(offset, forward), 1}
+    data.cut_size = {stage.cut.radius.x, stage.cut.radius.y, 0, 0}
+  }
+  data.counts = {
+    transmute(u32)stage.features,
+    u32(len(stage.lights)),
+    u32(len(stage.palette)),
+    u32(stage.palette_fixed),
+  }
+  data.look = stage.look
+  for color, index in stage.palette {
+    data.palette[index] = u32(color.r) | u32(color.g) << 8 | u32(color.b) << 16
+  }
+  for light, index in stage.lights {
+    data.lights[index] = {
+      position_radius = extend(light.position, light.radius),
+      color_shadow    = extend(light.color, light.shadow),
+    }
+  }
+}
+
+@(private)
+frame_data_from_sun :: proc(source: ^Frame_Data) -> (data: Frame_Data) {
+  data = source^
+  data.view_projection = source.sun_projection
+  data.eye.w = 1
+  return data
+}
+
+@(private = "file")
+extend :: proc(value: [3]f32, last: f32) -> [4]f32 {
+  return {value.x, value.y, value.z, last}
+}
+
+@(private = "file")
+view_projection :: proc(eye, forward, axis_x, axis_y: [3]f32, near, far: f32) -> matrix[4, 4]f32 {
+  x := axis_x / linalg.dot(axis_x, axis_x)
+  y := axis_y / linalg.dot(axis_y, axis_y)
+  z := forward / (far - near)
+  depth := -linalg.dot(z, eye) - near / (far - near)
+  return {
+    x.x,
+    x.y,
+    x.z,
+    -linalg.dot(x, eye),
+    y.x,
+    y.y,
+    y.z,
+    -linalg.dot(y, eye),
+    z.x,
+    z.y,
+    z.z,
+    depth,
+    0,
+    0,
+    0,
+    1,
+  }
+}
+
+@(private = "file")
+sun_projection :: proc(sun, center: [3]f32, radius, size: f32) -> matrix[4, 4]f32 {
+  forward := -sun
+  right := linalg.normalize(linalg.cross(forward, [3]f32{0, 1, 0}))
+  up := linalg.cross(right, forward)
+  texel := radius * 2 / size
+  x := math.floor(linalg.dot(center, right) / texel) * texel
+  y := math.floor(linalg.dot(center, up) / texel) * texel
+  middle := right * x + up * y + forward * linalg.dot(center, forward)
+  eye := middle - forward * radius * 2
+  return view_projection(eye, forward, right * radius, up * radius, 0, radius * 4)
+}

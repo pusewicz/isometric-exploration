@@ -1,0 +1,582 @@
+package passes
+
+import "core:slice"
+import sdl "vendor:sdl3"
+
+import "../shared"
+import "engine:gpu"
+import "engine:renderer"
+
+@(private = "file")
+LIT_FORMAT :: sdl.GPUTextureFormat.R16G16B16A16_FLOAT
+@(private = "file")
+NORMAL_FORMAT :: sdl.GPUTextureFormat.R16G16B16A16_FLOAT
+@(private = "file")
+DISTANCE_FORMAT :: sdl.GPUTextureFormat.R32_FLOAT
+@(private = "file")
+OCCLUSION_FORMAT :: sdl.GPUTextureFormat.R8_UNORM
+@(private = "file")
+DEPTH_FORMAT :: sdl.GPUTextureFormat.D32_FLOAT
+@(private = "file")
+SCREEN_TEXTURES :: 7
+@(private = "file")
+OCCLUSION_SLOT :: 6
+
+@(private = "file")
+Targets :: struct {
+  size:      [2]int,
+  native:    [2]int,
+  depth:     ^sdl.GPUTexture,
+  albedo:    ^sdl.GPUTexture,
+  normal:    ^sdl.GPUTexture,
+  material:  ^sdl.GPUTexture,
+  distance:  ^sdl.GPUTexture,
+  occlusion: ^sdl.GPUTexture,
+  lit:       ^sdl.GPUTexture,
+  finished:  ^sdl.GPUTexture,
+}
+
+Stage_Pass :: struct {
+  scene_pipelines:  [shared.Scene_Id]^sdl.GPUGraphicsPipeline,
+  shadow_pipelines: [shared.Scene_Id]^sdl.GPUGraphicsPipeline,
+  occlusion:        ^sdl.GPUGraphicsPipeline,
+  light:            ^sdl.GPUGraphicsPipeline,
+  finish:           ^sdl.GPUGraphicsPipeline,
+  present:          ^sdl.GPUGraphicsPipeline,
+  nearest:          ^sdl.GPUSampler,
+  repeat:           ^sdl.GPUSampler,
+  empty:            ^sdl.GPUTexture,
+  shadow:           ^sdl.GPUTexture,
+  shadow_depth:     ^sdl.GPUTexture,
+  instances:        renderer.Stream,
+  counts:           [MAX_MESHES]u32,
+  firsts:           [MAX_MESHES]u32,
+  casters:          [MAX_MESHES]u32,
+  caster_firsts:    [MAX_MESHES]u32,
+  models:           [shared.Scene_Id]Model_Set,
+  targets:          Targets,
+}
+
+@(private = "file")
+Instance_Data :: struct {
+  rows:   [3][4]f32,
+  tint:   [4]f32,
+  params: [4]f32,
+  flags:  u32,
+}
+
+stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
+  size := shared.MAX_INSTANCES * size_of(Instance_Data)
+  pass.instances = renderer.stream_create(base, {.VERTEX}, size) or_return
+  pass.nearest = sampler_create(base, .NEAREST, .CLAMP_TO_EDGE) or_return
+  pass.repeat = sampler_create(base, .NEAREST, .REPEAT) or_return
+  pass.empty = renderer.texture_create(base, {1, 1}, {.SAMPLER, .COLOR_TARGET}) or_return
+  shadow_size := [2]int{SHADOW_SIZE, SHADOW_SIZE}
+  pass.shadow = renderer.texture_create(
+    base,
+    shadow_size,
+    {.SAMPLER, .COLOR_TARGET},
+    DISTANCE_FORMAT,
+  ) or_return
+  pass.shadow_depth = renderer.texture_create(
+    base,
+    shadow_size,
+    {.DEPTH_STENCIL_TARGET},
+    DEPTH_FORMAT,
+  ) or_return
+  for &pipeline, scene in pass.scene_pipelines {
+    formats := [?]sdl.GPUTextureFormat {
+      renderer.PICTURE_FORMAT,
+      NORMAL_FORMAT,
+      renderer.PICTURE_FORMAT,
+      DISTANCE_FORMAT,
+    }
+    pipeline = surface_pipeline(
+      base,
+      SCENE_VERTEX[scene],
+      SCENE_FRAGMENT[scene],
+      formats[:],
+    ) or_return
+  }
+  for &pipeline, scene in pass.shadow_pipelines {
+    formats := [?]sdl.GPUTextureFormat{DISTANCE_FORMAT}
+    pipeline = surface_pipeline(
+      base,
+      SCENE_VERTEX[scene],
+      SHADOW_FRAGMENT[scene],
+      formats[:],
+    ) or_return
+  }
+  pass.occlusion = screen_pipeline(base, OCCLUSION_FRAGMENT, OCCLUSION_FORMAT) or_return
+  pass.light = screen_pipeline(base, LIGHT_FRAGMENT, LIT_FORMAT) or_return
+  pass.finish = screen_pipeline(base, FINISH_FRAGMENT, renderer.PICTURE_FORMAT) or_return
+  pass.present = screen_pipeline(base, PRESENT_FRAGMENT, renderer.PICTURE_FORMAT) or_return
+  return true
+}
+
+stage_pass_load :: proc(
+  pass: ^Stage_Pass,
+  base: ^renderer.Renderer,
+  assets: ^[shared.Scene_Id]shared.Scene_Assets,
+) -> bool {
+  for scene in shared.Scene_Id {
+    if len(assets[scene].models) > 0 {
+      model_set_load(&pass.models[scene], base, assets[scene]) or_return
+    }
+  }
+  return true
+}
+
+stage_pass_load_scene :: proc(
+  pass: ^Stage_Pass,
+  base: ^renderer.Renderer,
+  scene: shared.Scene_Id,
+  assets: shared.Scene_Assets,
+) -> bool {
+  return model_set_load(&pass.models[scene], base, assets)
+}
+
+stage_pass_ready :: proc(pass: ^Stage_Pass, scene: shared.Scene_Id) -> bool {
+  pipelines := [?]^sdl.GPUGraphicsPipeline {
+    pass.scene_pipelines[scene],
+    pass.shadow_pipelines[scene],
+    pass.occlusion,
+    pass.light,
+    pass.finish,
+    pass.present,
+  }
+  ready := true
+  for pipeline in pipelines {
+    ready &= gpu.PipelineReady(pipeline)
+  }
+  return ready
+}
+
+stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
+  for scene in shared.Scene_Id {
+    model_set_destroy(&pass.models[scene], base)
+    gpu.ReleaseGraphicsPipeline(base.device, pass.scene_pipelines[scene])
+    gpu.ReleaseGraphicsPipeline(base.device, pass.shadow_pipelines[scene])
+  }
+  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.occlusion, pass.light, pass.finish, pass.present}) {
+    gpu.ReleaseGraphicsPipeline(base.device, pipeline)
+  }
+  for sampler in ([?]^sdl.GPUSampler{pass.nearest, pass.repeat}) {
+    gpu.ReleaseSampler(base.device, sampler)
+  }
+  gpu.ReleaseTexture(base.device, pass.empty)
+  gpu.ReleaseTexture(base.device, pass.shadow)
+  gpu.ReleaseTexture(base.device, pass.shadow_depth)
+  targets_destroy(&pass.targets, base)
+  renderer.stream_destroy(base, &pass.instances)
+}
+
+stage_pass_draw :: proc(
+  pass: ^Stage_Pass,
+  base: ^renderer.Renderer,
+  commands: ^sdl.GPUCommandBuffer,
+  output: ^sdl.GPUTexture,
+  output_size: [2]int,
+  stage: ^shared.Stage,
+) -> bool {
+  grid := shared.stage_grid(output_size, stage.resolution)
+  targets_resize(&pass.targets, base, grid.visible, stage.samples) or_return
+  upload_instances(pass, base, commands, stage) or_return
+  frame: Frame_Data
+  frame_data(&frame, stage, grid, output_size, SHADOW_SIZE)
+  if .Shadows in stage.features {
+    from_sun := frame_data_from_sun(&frame)
+    draw_shadow(pass, commands, stage, &from_sun)
+  }
+  targets := &pass.targets
+  colors := [?]sdl.GPUColorTargetInfo {
+    {texture = targets.albedo, load_op = .CLEAR, store_op = .STORE, cycle = true},
+    {texture = targets.normal, load_op = .CLEAR, store_op = .STORE, cycle = true},
+    {texture = targets.material, load_op = .CLEAR, store_op = .STORE, cycle = true},
+    {
+      texture = targets.distance,
+      load_op = .CLEAR,
+      store_op = .STORE,
+      cycle = true,
+      clear_color = {FAR_DEPTH, 0, 0, 0},
+    },
+  }
+  draw_surfaces(
+    pass,
+    commands,
+    stage,
+    &frame,
+    pass.scene_pipelines[stage.scene],
+    colors[:],
+    targets.depth,
+    &pass.counts,
+    &pass.firsts,
+  )
+  if .Occlusion in stage.features {
+    textures := screen_textures(pass, pass.empty)
+    textures[OCCLUSION_SLOT].texture = pass.empty
+    draw_screen(pass, commands, pass.occlusion, targets.occlusion, textures[:], &frame)
+  }
+  textures := screen_textures(pass, pass.empty)
+  draw_screen(pass, commands, pass.light, targets.lit, textures[:], &frame)
+  textures = screen_textures(pass, targets.lit)
+  draw_screen(pass, commands, pass.finish, targets.finished, textures[:], &frame)
+  textures = screen_textures(pass, targets.finished)
+  draw_screen(pass, commands, pass.present, output, textures[:], &frame)
+  return true
+}
+
+@(private = "file")
+draw_shadow :: proc(
+  pass: ^Stage_Pass,
+  commands: ^sdl.GPUCommandBuffer,
+  stage: ^shared.Stage,
+  frame: ^Frame_Data,
+) {
+  colors := [?]sdl.GPUColorTargetInfo {
+    {
+      texture = pass.shadow,
+      load_op = .CLEAR,
+      store_op = .STORE,
+      cycle = true,
+      clear_color = {1, 0, 0, 0},
+    },
+  }
+  draw_surfaces(
+    pass,
+    commands,
+    stage,
+    frame,
+    pass.shadow_pipelines[stage.scene],
+    colors[:],
+    pass.shadow_depth,
+    &pass.casters,
+    &pass.caster_firsts,
+  )
+}
+
+@(private = "file")
+draw_surfaces :: proc(
+  pass: ^Stage_Pass,
+  commands: ^sdl.GPUCommandBuffer,
+  stage: ^shared.Stage,
+  frame: ^Frame_Data,
+  pipeline: ^sdl.GPUGraphicsPipeline,
+  colors: []sdl.GPUColorTargetInfo,
+  depth: ^sdl.GPUTexture,
+  counts, firsts: ^[MAX_MESHES]u32,
+) {
+  models := &pass.models[stage.scene]
+  depth_info := sdl.GPUDepthStencilTargetInfo {
+    texture          = depth,
+    clear_depth      = 1,
+    load_op          = .CLEAR,
+    store_op         = .DONT_CARE,
+    stencil_load_op  = .DONT_CARE,
+    stencil_store_op = .DONT_CARE,
+    cycle            = true,
+  }
+  gpu.PushVertexUniformData(commands, 0, frame, size_of(Frame_Data))
+  gpu.PushFragmentUniformData(commands, 0, frame, size_of(Frame_Data))
+  render := gpu.BeginRenderPass(commands, raw_data(colors), u32(len(colors)), &depth_info)
+  gpu.BindGraphicsPipeline(render, pipeline)
+  buffers := [?]sdl.GPUBufferBinding{{buffer = models.vertices}, {buffer = pass.instances.buffer}}
+  gpu.BindVertexBuffers(render, 0, raw_data(buffers[:]), len(buffers))
+  gpu.BindIndexBuffer(render, {buffer = models.indices}, ._32BIT)
+  tiles := sdl.GPUTextureSamplerBinding {
+    texture = models.tiles,
+    sampler = pass.repeat,
+  }
+  gpu.BindFragmentSamplers(render, 0, &tiles, 1)
+  for mesh, index in models.meshes {
+    if counts[index] > 0 {
+      gpu.DrawIndexedPrimitives(
+        render,
+        mesh.index_count,
+        counts[index],
+        mesh.first_index,
+        mesh.first_vertex,
+        firsts[index],
+      )
+    }
+  }
+  gpu.EndRenderPass(render)
+}
+
+@(private = "file")
+screen_textures :: proc(
+  pass: ^Stage_Pass,
+  color: ^sdl.GPUTexture,
+) -> (
+  bindings: [SCREEN_TEXTURES]sdl.GPUTextureSamplerBinding,
+) {
+  targets := &pass.targets
+  textures := [SCREEN_TEXTURES]^sdl.GPUTexture {
+    color,
+    targets.albedo,
+    targets.normal,
+    targets.material,
+    targets.distance,
+    pass.shadow,
+    targets.occlusion,
+  }
+  for texture, index in textures {
+    bindings[index] = {
+      texture = texture,
+      sampler = pass.nearest,
+    }
+  }
+  return bindings
+}
+
+@(private = "file")
+draw_screen :: proc(
+  pass: ^Stage_Pass,
+  commands: ^sdl.GPUCommandBuffer,
+  pipeline: ^sdl.GPUGraphicsPipeline,
+  output: ^sdl.GPUTexture,
+  textures: []sdl.GPUTextureSamplerBinding,
+  frame: ^Frame_Data,
+) {
+  target := sdl.GPUColorTargetInfo {
+    texture  = output,
+    load_op  = .DONT_CARE,
+    store_op = .STORE,
+    cycle    = true,
+  }
+  if frame != nil {
+    gpu.PushFragmentUniformData(commands, 0, frame, size_of(Frame_Data))
+  }
+  render := gpu.BeginRenderPass(commands, &target, 1, nil)
+  gpu.BindGraphicsPipeline(render, pipeline)
+  gpu.BindFragmentSamplers(render, 0, raw_data(textures), u32(len(textures)))
+  gpu.DrawPrimitives(render, 3, 1, 0, 0)
+  gpu.EndRenderPass(render)
+}
+
+@(private = "file")
+upload_instances :: proc(
+  pass: ^Stage_Pass,
+  base: ^renderer.Renderer,
+  commands: ^sdl.GPUCommandBuffer,
+  stage: ^shared.Stage,
+) -> bool {
+  pass.counts = {}
+  pass.casters = {}
+  if len(stage.instances) == 0 {
+    return true
+  }
+  hidden: [MAX_MESHES]u32
+  for instance in stage.instances {
+    if .Only_Shadow in instance.flags {
+      hidden[instance.mesh] += 1
+    } else {
+      pass.counts[instance.mesh] += 1
+    }
+    if .No_Shadow not_in instance.flags {
+      pass.casters[instance.mesh] += 1
+    }
+  }
+  places: [Order][MAX_MESHES]u32
+  next: u32
+  for index in 0 ..< MAX_MESHES {
+    total := pass.counts[index] + hidden[index]
+    blocked := total - pass.casters[index]
+    pass.firsts[index] = next
+    pass.caster_firsts[index] = next + blocked
+    places[.Blocked][index] = next
+    places[.Both][index] = next + blocked
+    places[.Hidden][index] = next + pass.counts[index]
+    next += total
+  }
+  bytes := renderer.stream_map(base, &pass.instances) or_return
+  data := slice.reinterpret([]Instance_Data, bytes)
+  for instance in stage.instances {
+    order := Order.Both
+    if .Only_Shadow in instance.flags {
+      order = .Hidden
+    } else if .No_Shadow in instance.flags {
+      order = .Blocked
+    }
+    place := &places[order][instance.mesh]
+    data[place^] = {
+      rows   = instance.rows,
+      tint   = instance.tint,
+      params = {instance.id, instance.phase, instance.custom, 0},
+      flags  = transmute(u32)instance.flags,
+    }
+    place^ += 1
+  }
+  renderer.stream_upload(
+    base,
+    commands,
+    &pass.instances,
+    len(stage.instances) * size_of(Instance_Data),
+  )
+  return true
+}
+
+@(private = "file")
+Order :: enum {
+  Blocked,
+  Both,
+  Hidden,
+}
+
+@(private = "file")
+targets_resize :: proc(
+  targets: ^Targets,
+  base: ^renderer.Renderer,
+  native: [2]int,
+  samples: int,
+) -> bool {
+  size := native * samples
+  if targets.size == size && targets.native == native {
+    return true
+  }
+  targets_destroy(targets, base)
+  usage := sdl.GPUTextureUsageFlags{.SAMPLER, .COLOR_TARGET}
+  targets.albedo = renderer.texture_create(base, size, usage) or_return
+  targets.normal = renderer.texture_create(base, size, usage, NORMAL_FORMAT) or_return
+  targets.material = renderer.texture_create(base, size, usage) or_return
+  targets.distance = renderer.texture_create(base, size, usage, DISTANCE_FORMAT) or_return
+  targets.occlusion = renderer.texture_create(base, size, usage, OCCLUSION_FORMAT) or_return
+  targets.lit = renderer.texture_create(base, size, usage, LIT_FORMAT) or_return
+  targets.depth = renderer.texture_create(
+    base,
+    size,
+    {.DEPTH_STENCIL_TARGET},
+    DEPTH_FORMAT,
+  ) or_return
+  targets.finished = renderer.texture_create(base, native, usage) or_return
+  targets.size = size
+  targets.native = native
+  return true
+}
+
+@(private = "file")
+targets_destroy :: proc(targets: ^Targets, base: ^renderer.Renderer) {
+  textures := [?]^sdl.GPUTexture {
+    targets.depth,
+    targets.albedo,
+    targets.normal,
+    targets.material,
+    targets.distance,
+    targets.occlusion,
+    targets.lit,
+    targets.finished,
+  }
+  for texture in textures {
+    gpu.ReleaseTexture(base.device, texture)
+  }
+  targets^ = {}
+}
+
+@(private = "file")
+sampler_create :: proc(
+  base: ^renderer.Renderer,
+  filter: sdl.GPUFilter,
+  address: sdl.GPUSamplerAddressMode,
+) -> (
+  sampler: ^sdl.GPUSampler,
+  ok: bool,
+) {
+  sampler = gpu.CreateSampler(
+    base.device,
+    {
+      min_filter = filter,
+      mag_filter = filter,
+      mipmap_mode = .NEAREST,
+      address_mode_u = address,
+      address_mode_v = address,
+      address_mode_w = address,
+      max_lod = 16,
+    },
+  )
+  if sampler == nil {
+    return nil, renderer.report("Cannot create a sampler")
+  }
+  return sampler, true
+}
+
+@(private = "file")
+surface_pipeline :: proc(
+  base: ^renderer.Renderer,
+  vertex, fragment: []u8,
+  formats: []sdl.GPUTextureFormat,
+) -> (
+  pipeline: ^sdl.GPUGraphicsPipeline,
+  ok: bool,
+) {
+  buffers := [?]sdl.GPUVertexBufferDescription {
+    {slot = 0, pitch = size_of(shared.Pack_Vertex), input_rate = .VERTEX},
+    {slot = 1, pitch = size_of(Instance_Data), input_rate = .INSTANCE},
+  }
+  row := u32(size_of([4]f32))
+  attributes := [?]sdl.GPUVertexAttribute {
+    {0, 0, .FLOAT3, u32(offset_of(shared.Pack_Vertex, position))},
+    {1, 0, .BYTE4_NORM, u32(offset_of(shared.Pack_Vertex, normal))},
+    {2, 0, .FLOAT2, u32(offset_of(shared.Pack_Vertex, uv))},
+    {3, 0, .UBYTE4_NORM, u32(offset_of(shared.Pack_Vertex, color))},
+    {4, 0, .UBYTE4_NORM, u32(offset_of(shared.Pack_Vertex, layer))},
+    {5, 1, .FLOAT4, 0},
+    {6, 1, .FLOAT4, row},
+    {7, 1, .FLOAT4, 2 * row},
+    {8, 1, .FLOAT4, u32(offset_of(Instance_Data, tint))},
+    {9, 1, .FLOAT4, u32(offset_of(Instance_Data, params))},
+    {10, 1, .UINT, u32(offset_of(Instance_Data, flags))},
+  }
+  targets: [4]sdl.GPUColorTargetDescription
+  for format, index in formats {
+    targets[index].format = format
+  }
+  return renderer.pipeline_create(
+    base,
+    {code = vertex, uniform_buffers = 1},
+    {code = fragment, samplers = 1, uniform_buffers = 1, slots = {arrays = {0}}},
+    {
+      vertex_input_state = {
+        vertex_buffer_descriptions = raw_data(buffers[:]),
+        num_vertex_buffers = len(buffers),
+        vertex_attributes = raw_data(attributes[:]),
+        num_vertex_attributes = len(attributes),
+      },
+      primitive_type = .TRIANGLELIST,
+      rasterizer_state = {cull_mode = .NONE, enable_depth_clip = true},
+      depth_stencil_state = {
+        compare_op = .LESS,
+        enable_depth_test = true,
+        enable_depth_write = true,
+      },
+      target_info = {
+        color_target_descriptions = raw_data(targets[:]),
+        num_color_targets = u32(len(formats)),
+        depth_stencil_format = DEPTH_FORMAT,
+        has_depth_stencil_target = true,
+      },
+    },
+  )
+}
+
+@(private = "file")
+screen_pipeline :: proc(
+  base: ^renderer.Renderer,
+  fragment: []u8,
+  format: sdl.GPUTextureFormat,
+) -> (
+  pipeline: ^sdl.GPUGraphicsPipeline,
+  ok: bool,
+) {
+  target := sdl.GPUColorTargetDescription {
+    format = format,
+  }
+  return renderer.pipeline_create(
+    base,
+    {code = SCREEN_VERTEX},
+    {code = fragment, samplers = SCREEN_TEXTURES, uniform_buffers = 1},
+    {
+      primitive_type = .TRIANGLELIST,
+      target_info = {color_target_descriptions = &target, num_color_targets = 1},
+    },
+  )
+}

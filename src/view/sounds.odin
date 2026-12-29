@@ -1,0 +1,84 @@
+package view
+
+import "core:math"
+
+import "../game"
+import "../shared"
+
+Sound :: enum {
+  Click,
+  Step_Left,
+  Step_Right,
+  Flare,
+  Pump,
+  Hammer,
+  Switch,
+  Bell,
+  Wind,
+  Fire,
+}
+
+when ODIN_OS == .JS {
+  @(rodata)
+  SOUNDS: [Sound][]u8
+} else {
+  @(rodata)
+  SOUNDS := [Sound][]u8 {
+    .Click      = #load("../../assets/sounds/click.wav"),
+    .Step_Left  = #load("../../assets/sounds/step_left.wav"),
+    .Step_Right = #load("../../assets/sounds/step_right.wav"),
+    .Flare      = #load("../../assets/sounds/flare.wav"),
+    .Pump       = #load("../../assets/sounds/pump.wav"),
+    .Hammer     = #load("../../assets/sounds/hammer.wav"),
+    .Switch     = #load("../../assets/sounds/switch.wav"),
+    .Bell       = #load("../../assets/sounds/bell.wav"),
+    .Wind       = #load("../../assets/sounds/wind.wav"),
+    .Fire       = #load("../../assets/sounds/fire.wav"),
+  }
+}
+
+@(private = "file", rodata)
+SPOT_SOUNDS := [game.Spot_Kind]Sound {
+  .Brazier = .Flare,
+  .Pump    = .Pump,
+  .Bench   = .Hammer,
+  .Lamp    = .Switch,
+  .Bell    = .Bell,
+}
+
+@(private = "file")
+HEARING :: 15
+@(private = "file")
+WIDTH :: 12
+
+@(private)
+sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
+  shared.frame_loop(frame, 0, int(Sound.Wind), gain = 0.5)
+  gain, pan := hear(rules, game.hex_place(game.LEVEL_SPOTS[.Brazier].at))
+  shared.frame_loop(frame, 1, int(Sound.Fire), group = .Effects, gain = gain * 0.6, pan = pan)
+  if rules.changes != state.changes || rules.orders != state.orders {
+    shared.frame_sound(frame, int(Sound.Click), group = .Interface, gain = 0.25)
+  }
+  for sound, spot in SPOT_SOUNDS {
+    if rules.uses[spot] != state.uses[spot] {
+      gain, pan = hear(rules, game.hex_place(game.LEVEL_SPOTS[spot].at))
+      shared.frame_sound(frame, int(sound), gain = gain * 0.8, pan = pan)
+    }
+  }
+  for &actor, id in rules.actors {
+    half := stride_half(&actor)
+    if half >= 0 && half != state.strides[id] {
+      gain, pan = hear(rules, game.actor_place(&actor))
+      step := Sound.Step_Left if half == 0 else Sound.Step_Right
+      shared.frame_sound(frame, int(step), gain = gain * 0.35, pan = pan)
+    }
+  }
+}
+
+@(private = "file")
+hear :: proc(rules: ^game.State, place: [2]f32) -> (gain, pan: f32) {
+  offset := place - rules.camera.value
+  away := math.sqrt(offset.x * offset.x + offset.y * offset.y)
+  near := clamp(1 - away / HEARING, 0, 1)
+  return near * near, clamp(offset.x / WIDTH, -0.9, 0.9)
+}

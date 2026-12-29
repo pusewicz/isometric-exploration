@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Dry Fathom</title>
+    <meta name="description" content="A salvage camp on a dry seabed, drawn live as an old isometric game.">
+    <meta property="og:title" content="Dry Fathom">
+    <meta property="og:description" content="A salvage camp on a dry seabed, drawn live as an old isometric game.">
+    <meta property="og:image" content="preview.png">
+    <meta name="theme-color" content="#14111f">
+    <link rel="icon" href="icon.png">
+    <link rel="stylesheet" href="page.css">
+  </head>
+  <body>
+    <canvas id="picture" tabindex="0" aria-label="The camp"></canvas>
+    <p id="loading" role="status">Loading</p>
+    <section id="failure" hidden>
+      <h1>Dry Fathom</h1>
+      <p id="reason"></p>
+      <p>The game needs WebGPU. Use a current version of Chrome, Edge or Safari.</p>
+      <img src="preview.png" alt="The camp by day">
+    </section>
+    <nav id="touch" aria-label="Controls">
+      <button type="button" data-action="6">Find me</button>
+      <button type="button" data-action="7">Daylight</button>
+      <button type="button" data-action="4">Panel</button>
+      <button type="button" data-action="5">Menu</button>
+    </nav>
+    <noscript>The game needs JavaScript.</noscript>
+    <script src="odin.js"></script>
+    <script src="wgpu.js"></script>
+    <script src="sound.js"></script>
+    <script src="page.js"></script>
+  </body>
+</html>

@@ -1,0 +1,192 @@
+package main
+
+import "core:fmt"
+import "core:log"
+import "core:strings"
+import "vendor:microui"
+
+import "../shared"
+import "engine:platform"
+
+@(private = "file")
+OVERLAY_WIDTH :: 340
+@(private = "file")
+OVERLAY_HEIGHT :: 560
+@(private = "file")
+OVERLAY_LINES :: 720
+
+Tweak_Panel :: struct {
+  open:    bool,
+  started: bool,
+  hovered: bool,
+  scale:   int,
+  ui:      microui.Context,
+  tweaks:  shared.Tweaks,
+  sprites: [dynamic; shared.MAX_SPRITES]shared.Sprite,
+}
+
+tweak_update :: proc(
+  panel: ^Tweak_Panel,
+  frame: ^shared.Frame,
+  pointer: platform.Pointer,
+  output: [2]int,
+) {
+  clear(&panel.sprites)
+  if !panel.open {
+    panel.hovered = false
+    return
+  }
+  if !panel.started {
+    microui.init(&panel.ui)
+    panel.ui.text_width = microui.default_atlas_text_width
+    panel.ui.text_height = microui.default_atlas_text_height
+    panel.started = true
+  }
+  panel.scale = max((output.y + OVERLAY_LINES / 2) / OVERLAY_LINES, 1)
+  tweak_input(panel, pointer)
+  microui.begin(&panel.ui)
+  tweak_window(panel, frame, output / panel.scale)
+  microui.end(&panel.ui)
+  panel.hovered = panel.ui.hover_root != nil || panel.ui.focus_id != 0
+  tweak_sprites(panel)
+}
+
+@(private = "file")
+tweak_input :: proc(panel: ^Tweak_Panel, pointer: platform.Pointer) {
+  ui := &panel.ui
+  place := [2]i32{i32(pointer.position.x), i32(pointer.position.y)} / i32(panel.scale)
+  microui.input_mouse_move(ui, place.x, place.y)
+  if pointer.pressed {
+    microui.input_mouse_down(ui, place.x, place.y, .LEFT)
+  }
+  if pointer.released {
+    microui.input_mouse_up(ui, place.x, place.y, .LEFT)
+  }
+  if pointer.wheel != 0 {
+    microui.input_scroll(ui, 0, i32(-pointer.wheel * 30))
+  }
+}
+
+@(private = "file")
+tweak_window :: proc(panel: ^Tweak_Panel, frame: ^shared.Frame, size: [2]int) {
+  ui := &panel.ui
+  height := min(OVERLAY_HEIGHT, i32(size.y) - 20)
+  place := microui.Rect{i32(size.x) - OVERLAY_WIDTH - 10, 10, OVERLAY_WIDTH, height}
+  if !microui.begin_window(ui, "Look (F1)", place, {.NO_CLOSE}) {
+    return
+  }
+  defer microui.end_window(ui)
+  microui.layout_row(ui, {100, 100, -1})
+  if .SUBMIT in microui.button(ui, "Reset") {
+    clear(&panel.tweaks.entries)
+  }
+  if .SUBMIT in microui.button(ui, "Log values") {
+    log_tweaks(panel, frame)
+  }
+  microui.label(ui, "")
+  group := ""
+  shown := false
+  for knob in frame.knobs {
+    if knob.group != group {
+      group = knob.group
+      shown = .ACTIVE in microui.header(ui, group, {.EXPANDED})
+    }
+    if !shown {
+      continue
+    }
+    microui.layout_row(ui, {120, -1})
+    microui.label(ui, knob.name)
+    microui.push_id(ui, uintptr(knob.key))
+    value := knob.value
+    if .CHANGE in microui.slider(ui, &value, knob.low, knob.high) {
+      if !shared.tweaks_set(&panel.tweaks, knob.key, value) {
+        log.warn("There are too many tweaked values")
+      }
+    }
+    microui.pop_id(ui)
+  }
+}
+
+@(private = "file")
+log_tweaks :: proc(panel: ^Tweak_Panel, frame: ^shared.Frame) {
+  text := strings.builder_make(context.temp_allocator)
+  for knob in frame.knobs {
+    if _, ok := shared.tweaks_find(&panel.tweaks, knob.key); ok {
+      fmt.sbprintf(
+        &text,
+        "\n  %s, %s: %.3f, was %.3f",
+        knob.group,
+        knob.name,
+        knob.value,
+        knob.initial,
+      )
+    }
+  }
+  log.infof("Tweaked values:%s", strings.to_string(text))
+}
+
+@(private = "file")
+tweak_sprites :: proc(panel: ^Tweak_Panel) {
+  clip := microui.Rect{0, 0, 1 << 20, 1 << 20}
+  command: ^microui.Command
+  for variant in microui.next_command_iterator(&panel.ui, &command) {
+    switch part in variant {
+    case ^microui.Command_Jump:
+    case ^microui.Command_Clip:
+      clip = part.rect
+    case ^microui.Command_Rect:
+      white := microui.default_atlas[microui.DEFAULT_ATLAS_WHITE]
+      add_sprite(panel, part.rect, {white.x + 1, white.y + 1, 1, 1}, part.color, clip, true)
+    case ^microui.Command_Text:
+      left := part.pos.x
+      for letter in part.str {
+        glyph := microui.default_atlas[microui.DEFAULT_ATLAS_FONT + min(int(letter), 127)]
+        add_sprite(panel, {left, part.pos.y, glyph.w, glyph.h}, glyph, part.color, clip, false)
+        left += glyph.w
+      }
+    case ^microui.Command_Icon:
+      icon := microui.default_atlas[int(part.id)]
+      place := microui.Rect {
+        part.rect.x + (part.rect.w - icon.w) / 2,
+        part.rect.y + (part.rect.h - icon.h) / 2,
+        icon.w,
+        icon.h,
+      }
+      add_sprite(panel, place, icon, part.color, clip, false)
+    }
+  }
+}
+
+@(private = "file")
+add_sprite :: proc(
+  panel: ^Tweak_Panel,
+  place, source: microui.Rect,
+  color: microui.Color,
+  clip: microui.Rect,
+  solid: bool,
+) {
+  left := max(place.x, clip.x)
+  top := max(place.y, clip.y)
+  right := min(place.x + place.w, clip.x + clip.w)
+  bottom := min(place.y + place.h, clip.y + clip.h)
+  if left >= right || top >= bottom {
+    return
+  }
+  corner := [2]f32{f32(source.x), f32(source.y)}
+  extent := [2]f32{f32(source.w), f32(source.h)}
+  if !solid {
+    corner += {f32(left - place.x), f32(top - place.y)}
+    extent = {f32(right - left), f32(bottom - top)}
+  }
+  scale := f32(panel.scale)
+  append(
+    &panel.sprites,
+    shared.Sprite {
+      position = [2]f32{f32(left), f32(top)} * scale,
+      size = [2]f32{f32(right - left), f32(bottom - top)} * scale,
+      source = corner,
+      extent = extent,
+      color = [4]f32{f32(color.r), f32(color.g), f32(color.b), f32(color.a)} / 255,
+    },
+  )
+}

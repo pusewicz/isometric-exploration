@@ -1,0 +1,102 @@
+package main
+
+import "core:math/linalg"
+
+import "../shared"
+import "engine:audio"
+import "engine:platform"
+
+DRAG_SPEED :: 0.35
+DRAG_LIMIT :: 6.0
+CLICK_ROOM :: 5.0
+
+Drag :: struct {
+  down:    bool,
+  way:     f32,
+  clicked: bool,
+}
+
+drag_update :: proc(drag: ^Drag, hovered: bool, input: ^platform.Window_Input) {
+  pointer := &input.pointer
+  drag.clicked = false
+  if pointer.pressed && !hovered {
+    drag.down = true
+    drag.way = 0
+  }
+  if !drag.down {
+    return
+  }
+  drag.way += linalg.length(pointer.motion)
+  if drag.way > CLICK_ROOM && pointer.down {
+    move := input.move + pointer.motion * -DRAG_SPEED
+    input.move = linalg.clamp(move, -DRAG_LIMIT, DRAG_LIMIT)
+  }
+  if pointer.released {
+    drag.clicked = drag.way <= CLICK_ROOM
+    drag.down = false
+    drag.way = 0
+  }
+}
+
+@(private = "file")
+view_pointer :: proc(
+  app: ^App,
+  pointer: platform.Pointer,
+  layout: shared.Picture_Layout,
+) -> shared.View_Pointer {
+  size := [2]f32{f32(layout.pixels.x), f32(layout.pixels.y)}
+  place := pointer.position
+  seen := min(place.x, place.y) > 0 && place.x < size.x && place.y < size.y
+  inside := seen && !app.tweak.hovered && app.drag.way <= CLICK_ROOM
+  return {position = place, inside = inside, clicked = inside && app.drag.clicked}
+}
+
+app_update :: proc(
+  app: ^App,
+  input: platform.Window_Input,
+  prompts: [shared.Action]shared.Prompt,
+  seconds: f64,
+  layout: shared.Picture_Layout,
+) {
+  m := &app.module
+  if !app.frame.paused && !input.interrupted {
+    ticks := clock_advance(&app.clock, seconds, input.pressed)
+    for _ in 0 ..< ticks {
+      step_game(app, input.input) or_break
+    }
+  }
+  view_input := shared.View_Input {
+    seconds       = f32(min(seconds, MAX_FRAME_SECONDS)),
+    tick_fraction = clock_tick_fraction(&app.clock),
+    pressed       = input.pressed,
+    device        = input.device,
+    prompts       = prompts,
+    captured      = input.captured != nil,
+    interrupted   = input.interrupted,
+    scenes        = &m.api.assets.picture.scenes,
+    tweaks        = &app.tweak.tweaks,
+    pointer       = view_pointer(app, input.pointer, layout),
+  }
+  shared.frame_clear(&app.frame, layout)
+  m.api.view_update(m.view, m.game, view_input, &app.settings, &app.frame)
+  if app.frame.order != shared.NO_ORDER {
+    app.clock.order = app.frame.order
+  }
+  tweak_update(&app.tweak, &app.frame, input.pointer, layout.pixels)
+  audio.audio_set_paused(&app.audio, {.Effects, .Music} if app.frame.paused else {})
+  audio.audio_update(&app.audio, app.frame.sounds[:], app.frame.loops[:])
+}
+
+app_apply_settings :: proc(app: ^App, window: ^platform.Window) {
+  volumes: [shared.Volume]f32
+  for steps, volume in app.settings.volumes {
+    level := f32(steps) / shared.VOLUME_STEPS
+    volumes[volume] = level * level
+  }
+  audio.audio_set_volume(
+    &app.audio,
+    0 if app.options.mute else volumes[.Master],
+    {.Effects = volumes[.Effects], .Music = volumes[.Music], .Interface = volumes[.Interface]},
+  )
+  platform.window_set_bindings(window, &app.settings)
+}

@@ -1,0 +1,16 @@
+# frozen_string_literal: true
+
+GAME = {
+  id: "dry-fathom",
+  name: "Dry Fathom",
+  window_title: "Dry Fathom",
+  bundle_id: "com.example.dry-fathom",
+  version: "0.1.0"
+}.freeze
+
+REFERENCE_SCENES = {
+  "play" => %w[-seed:7 -from:8],
+  "menu" => %w[-seed:7 -paused]
+}.freeze
+
+SPEED_LIMITS = { "rules" => 5.0, "frame" => 300.0 }.freeze

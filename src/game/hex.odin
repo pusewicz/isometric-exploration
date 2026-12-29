@@ -1,0 +1,129 @@
+package game
+
+import "core:math"
+
+import "../shared"
+
+COLUMNS :: 48
+ROWS :: 64
+
+Direction :: enum u8 {
+  North_East,
+  East,
+  South_East,
+  South_West,
+  West,
+  North_West,
+}
+
+Hex :: struct {
+  column: int,
+  row:    int,
+}
+
+hex_is_inside :: proc(hex: Hex) -> bool {
+  return hex.column >= 0 && hex.column < COLUMNS && hex.row >= 0 && hex.row < ROWS
+}
+
+hex_index :: proc(hex: Hex) -> int {
+  return hex.row * COLUMNS + hex.column
+}
+
+hex_at :: proc(index: int) -> Hex {
+  return {index % COLUMNS, index / COLUMNS}
+}
+
+hex_next :: proc(hex: Hex, direction: Direction) -> Hex {
+  odd := hex.row & 1
+  switch direction {
+  case .North_East:
+    return {hex.column + odd, hex.row - 1}
+  case .East:
+    return {hex.column + 1, hex.row}
+  case .South_East:
+    return {hex.column + odd, hex.row + 1}
+  case .South_West:
+    return {hex.column + odd - 1, hex.row + 1}
+  case .West:
+    return {hex.column - 1, hex.row}
+  case .North_West:
+    return {hex.column + odd - 1, hex.row - 1}
+  }
+  return hex
+}
+
+hex_distance :: proc(a, b: Hex) -> int {
+  first := a.column - (a.row - (a.row & 1)) / 2
+  second := b.column - (b.row - (b.row & 1)) / 2
+  across := first - second
+  down := a.row - b.row
+  return (abs(across) + abs(down) + abs(across + down)) / 2
+}
+
+hex_place :: proc(hex: Hex) -> [2]f32 {
+  return {
+    f32(hex.column) + 0.5 * f32(hex.row & 1) - COLUMNS / 2,
+    f32(hex.row - ROWS / 2) * shared.ROW_DEPTH,
+  }
+}
+
+hex_from_place :: proc(place: [2]f32) -> Hex {
+  guess := int(math.floor(place.y / shared.ROW_DEPTH + 0.5)) + ROWS / 2
+  best: Hex
+  nearest := max(f32)
+  for row in guess - 1 ..= guess + 1 {
+    column := int(math.floor(place.x + COLUMNS / 2 - 0.5 * f32(row & 1) + 0.5))
+    offset := hex_place({column, row}) - place
+    distance := offset.x * offset.x + offset.y * offset.y
+    if distance < nearest {
+      nearest = distance
+      best = {column, row}
+    }
+  }
+  return best
+}
+
+direction_towards :: proc(from, to: Hex) -> Direction {
+  offset := hex_place(to) - hex_place(from)
+  best := Direction.East
+  largest := min(f32)
+  for direction in Direction {
+    step := direction_step(direction)
+    along := step.x * offset.x + step.y * offset.y
+    if along > largest {
+      largest = along
+      best = direction
+    }
+  }
+  return best
+}
+
+direction_step :: proc(direction: Direction) -> [2]f32 {
+  switch direction {
+  case .North_East:
+    return {0.5, -shared.ROW_DEPTH}
+  case .East:
+    return {1, 0}
+  case .South_East:
+    return {0.5, shared.ROW_DEPTH}
+  case .South_West:
+    return {-0.5, shared.ROW_DEPTH}
+  case .West:
+    return {-1, 0}
+  case .North_West:
+    return {-0.5, -shared.ROW_DEPTH}
+  }
+  return {}
+}
+
+order_of :: proc(hex: Hex) -> shared.Order {
+  return shared.Order(hex_index(hex) + 1) if hex_is_inside(hex) else shared.NO_ORDER
+}
+
+order_hex :: proc(order: shared.Order) -> (hex: Hex, ok: bool) {
+  index := int(order) - 1
+  if index < 0 || index >= COLUMNS * ROWS {
+    return {}, false
+  }
+  return hex_at(index), true
+}

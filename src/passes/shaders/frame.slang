@@ -1,0 +1,136 @@
+#ifndef FRAME_SLANG
+#define FRAME_SLANG
+
+#include "slots.slang"
+
+static const int MAX_LIGHTS = 24;
+static const int PALETTE_WORDS = 64;
+
+static const uint SHADOWS = 1u << 0;
+static const uint OCCLUSION = 1u << 1;
+static const uint DITHER = 1u << 2;
+
+static const int SOLID = 0;
+static const int UNLIT = 3;
+static const int GROUND = 8;
+static const int CUTOUT = 9;
+static const int FLAME = 10;
+static const int EMBER = 11;
+static const int LAMP_GLASS = 12;
+
+struct Light {
+  float4 position_radius;
+  float4 color_shadow;
+}
+
+struct Frame {
+  float4x4 view_projection;
+  float4x4 sun_projection;
+  float4 eye;
+  float4 forward;
+  float4 axis_x;
+  float4 axis_y;
+  float4 size;
+  float4 output;
+  float4 grid;
+  float4 clock;
+  float4 sun;
+  float4 sun_color;
+  float4 ambient_up;
+  float4 ambient_down;
+  float4 outside;
+  float4 occlusion;
+  float4 cut;
+  float4 cut_size;
+  uint4 counts;
+  float4 look[4];
+  uint4 palette[PALETTE_WORDS];
+  Light lights[MAX_LIGHTS];
+}
+
+#ifdef VERTEX_STAGE
+[[vk::binding(0, 1)]]
+ConstantBuffer<Frame> frame;
+#else
+[[vk::binding(0, 3)]]
+ConstantBuffer<Frame> frame;
+#endif
+
+bool has(uint feature) {
+  return (frame.counts.x & feature) != 0;
+}
+
+float look(int index) {
+  return frame.look[index / 4][index % 4];
+}
+
+float time() {
+  return frame.clock.x;
+}
+
+float beat() {
+  return frame.clock.y;
+}
+
+int samples() {
+  return int(frame.grid.z + 0.5);
+}
+
+uint hash_bits(uint3 v) {
+  uint h = v.x * 0x8da6b343u ^ v.y * 0xd8163841u ^ v.z * 0xcb1ab31fu;
+  h ^= h >> 13;
+  h *= 0x5bd1e995u;
+  h ^= h >> 15;
+  return h;
+}
+
+float hash1(float n) {
+  return float(hash_bits(uint3(int3(int(floor(n)), 17, 59))) & 0xffffffu) / 16777216.0;
+}
+
+float hash2(float2 p) {
+  return float(hash_bits(uint3(int3(int2(floor(p)), 7))) & 0xffffffu) / 16777216.0;
+}
+
+float hash3(float3 p) {
+  return float(hash_bits(uint3(int3(floor(p)))) & 0xffffffu) / 16777216.0;
+}
+
+float noise2(float2 p) {
+  float2 i = floor(p);
+  float2 f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  float a = lerp(hash2(i), hash2(i + float2(1, 0)), f.x);
+  float b = lerp(hash2(i + float2(0, 1)), hash2(i + float2(1, 1)), f.x);
+  return lerp(a, b, f.y);
+}
+
+float noise3(float3 p) {
+  float3 i = floor(p);
+  float3 f = p - i;
+  f = f * f * (3.0 - 2.0 * f);
+  float a = lerp(hash3(i), hash3(i + float3(1, 0, 0)), f.x);
+  float b = lerp(hash3(i + float3(0, 1, 0)), hash3(i + float3(1, 1, 0)), f.x);
+  float c = lerp(hash3(i + float3(0, 0, 1)), hash3(i + float3(1, 0, 1)), f.x);
+  float d = lerp(hash3(i + float3(0, 1, 1)), hash3(i + float3(1, 1, 1)), f.x);
+  return lerp(lerp(a, b, f.y), lerp(c, d, f.y), f.z);
+}
+
+float fbm2(float2 p) {
+  return noise2(p) * 0.55 + noise2(p * 2.03 + 17.1) * 0.3 + noise2(p * 4.01 + 43.7) * 0.15;
+}
+
+float fbm3(float3 p) {
+  return noise3(p) * 0.55 + noise3(p * 2.03 + 17.1) * 0.3 + noise3(p * 4.01 + 43.7) * 0.15;
+}
+
+float bayer4(int2 p) {
+  static const int table[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+  return (float(table[(p.x & 3) + (p.y & 3) * 4]) + 0.5) / 16.0;
+}
+
+float luma(float3 c) {
+  return dot(c, float3(0.299, 0.587, 0.114));
+}
+
+#endif

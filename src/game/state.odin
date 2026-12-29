@@ -1,0 +1,283 @@
+package game
+
+import "core:math"
+import "core:math/linalg"
+
+import "../shared"
+
+SCROLL_SPEED :: 11.0
+FOLLOW_ROOM :: [2]f32{4.5, 5}
+FOLLOW_SPEED :: 3.2
+CAMERA_LIMIT :: [2]f32{16, 19}
+VIEW_REACH :: [2]f32{10, 13}
+FLARE_TICKS :: 5 * shared.TICKS_PER_SECOND
+PINNED_SEEDS :: 1_000_000
+CAMERA_PLACES :: 8
+
+Row :: enum u8 {
+  Mood,
+  Palette,
+  Dither,
+  Rate,
+  Resolution,
+  Shadows,
+  Occlusion,
+  See_Through,
+}
+
+Exhibit :: enum u8 {
+  None,
+  Drifter_Walk,
+  Tinker_Walk,
+  Keeper_Walk,
+  Drifter_Use,
+  Tinker_Use,
+  Keeper_Use,
+  Drifter_Fidget,
+  Tinker_Fidget,
+  Keeper_Fidget,
+}
+
+Camera :: struct {
+  target:   [2]f32,
+  value:    [2]f32,
+  previous: [2]f32,
+  follows:  bool,
+}
+
+State :: struct {
+  seed:          u64,
+  tick:          u64,
+  random:        Random,
+  pinned:        bool,
+  exhibit:       Exhibit,
+  mood:          shared.Mood,
+  palette:       shared.Palette_Choice,
+  rate:          shared.Rate_Choice,
+  resolution:    shared.Resolution,
+  features:      shared.Features,
+  panel:         bool,
+  row:           Row,
+  changes:       int,
+  camera:        Camera,
+  actors:        [Actor_Id]Actor,
+  ordered:       Maybe(Hex),
+  orders:        int,
+  fidget_at:     u64,
+  flare_until:   u64,
+  lamp_on:       bool,
+  uses:          [Spot_Kind]int,
+  idle_ticks:    int,
+  save:          Save,
+  save_revision: int,
+}
+
+state_init :: proc(state: ^State, seed: u64) {
+  state^ = {}
+  state.seed = seed
+  state.random.state = seed
+  state.features = shared.ALL_FEATURES
+  state.lamp_on = true
+  for &actor, id in state.actors {
+    actor.hex = LEVEL_STARTS[id].hex
+    actor.facing = LEVEL_STARTS[id].facing
+    actor.wait = (4 + 5 * int(id)) * shared.TICKS_PER_SECOND
+  }
+  start := limit_camera(hex_place(state.actors[PLAYER].hex))
+  state.camera = {start, start, start, true}
+  state.fidget_at = 3 * shared.TICKS_PER_SECOND
+  if seed >= PINNED_SEEDS {
+    pin(state, seed - PINNED_SEEDS)
+  }
+}
+
+state_step :: proc(state: ^State, input: shared.Input) {
+  state.tick += 1
+  if .Primary in input.pressed {
+    state.panel = !state.panel
+    state.changes += 1
+  }
+  if .Mood in input.pressed {
+    change(state, .Mood, 1)
+  }
+  if state.panel {
+    step := int(.Down in input.pressed) - int(.Up in input.pressed)
+    state.row = wrap(state.row, step)
+    if side := int(.Right in input.pressed) - int(.Left in input.pressed); side != 0 {
+      change(state, state.row, side)
+    }
+  }
+  if hex, ok := order_hex(input.order); ok {
+    order(state, hex)
+  }
+  step_camera(state, input)
+  ticks := shared.TICKS_PER_SECOND / shared.RATES[state.rate]
+  if state.tick % u64(ticks) == 0 {
+    for id in Actor_Id {
+      actor_step(state, id, UNITS_PER_SECOND / shared.RATES[state.rate])
+    }
+  }
+  for id in Actor_Id {
+    errand_step(state, id)
+  }
+  fidget_step(state)
+  if player_is_idle(state) {
+    state.idle_ticks += 1
+  } else {
+    state.idle_ticks = 0
+  }
+}
+
+player_is_idle :: proc(state: ^State) -> bool {
+  activity := state.actors[PLAYER].activity
+  return activity == .Stand || activity == .Fidget
+}
+
+order_target :: proc(state: ^State, hex: Hex) -> (wanted: Hex, spot: Maybe(Spot_Kind), ok: bool) {
+  if !hex_is_inside(hex) {
+    return {}, nil, false
+  }
+  if level_is_open(hex) {
+    return hex, nil, true
+  }
+  kind := level_spot(hex) or_return
+  return LEVEL_SPOTS[kind].hex, kind, true
+}
+
+@(private = "file")
+order :: proc(state: ^State, hex: Hex) {
+  wanted, spot, ok := order_target(state, hex)
+  if !ok {
+    return
+  }
+  if !actor_send(state, PLAYER, wanted, spot) {
+    if spot != nil && actor_send(state, PLAYER, wanted, nil) {
+      ask_to_leave(state, wanted)
+      state.changes += 1
+    }
+    return
+  }
+  state.ordered = hex
+  state.orders += 1
+  state.idle_ticks = 0
+  state.camera.follows = true
+}
+
+roof_is_open :: proc(state: ^State) -> bool {
+  return level_is_indoor(state.actors[PLAYER].hex)
+}
+
+is_flaring :: proc(state: ^State) -> bool {
+  return state.tick < state.flare_until
+}
+
+@(private)
+spot_use :: proc(state: ^State, spot: Spot_Kind) {
+  state.uses[spot] += 1
+  switch spot {
+  case .Brazier:
+    state.flare_until = state.tick + FLARE_TICKS
+  case .Lamp:
+    state.lamp_on = !state.lamp_on
+  case .Pump, .Bench, .Bell:
+  }
+}
+
+@(private = "file")
+step_camera :: proc(state: ^State, input: shared.Input) {
+  camera := &state.camera
+  camera.previous = camera.value
+  move := [2]f32{} if state.panel else input.move
+  if .Center in input.pressed {
+    camera.follows = true
+    camera.target = limit_camera(actor_place(&state.actors[PLAYER]))
+  }
+  if move != {} {
+    camera.follows = false
+    camera.target += move * {1, 1 / shared.PITCH_SINE} * SCROLL_SPEED * shared.TICK_SECONDS
+  } else if camera.follows {
+    offset := actor_place(&state.actors[PLAYER]) - camera.target
+    outside := linalg.max(linalg.abs(offset) - FOLLOW_ROOM, 0) * linalg.sign(offset)
+    camera.target += outside * FOLLOW_SPEED * shared.TICK_SECONDS
+  }
+  camera.target = limit_camera(camera.target)
+  camera.value = camera.target
+}
+
+@(private = "file")
+limit_camera :: proc(place: [2]f32) -> [2]f32 {
+  return linalg.clamp(place, -CAMERA_LIMIT, CAMERA_LIMIT)
+}
+
+@(private = "file")
+change :: proc(state: ^State, row: Row, step: int) {
+  switch row {
+  case .Mood:
+    state.mood = wrap(state.mood, step)
+    state.save.mood = u32(state.mood)
+    state.save_revision += 1
+  case .Palette:
+    state.palette = wrap(state.palette, step)
+  case .Rate:
+    state.rate = wrap(state.rate, step)
+  case .Resolution:
+    state.resolution = wrap(state.resolution, step)
+  case .Dither, .Shadows, .Occlusion, .See_Through:
+    state.features ~= {row_feature(row)}
+  }
+  state.changes += 1
+}
+
+row_feature :: proc(row: Row) -> shared.Feature {
+  #partial switch row {
+  case .Dither:
+    return .Dither
+  case .Shadows:
+    return .Shadows
+  case .Occlusion:
+    return .Occlusion
+  }
+  return .See_Through
+}
+
+@(private = "file")
+wrap :: proc(value: $T, step: int) -> T {
+  count := len(T)
+  return T((int(value) + step + count) % count)
+}
+
+@(private = "file")
+pin :: proc(state: ^State, code: u64) {
+  code := code
+  digit :: proc(code: ^u64, count: int) -> int {
+    value := int(code^ % u64(count))
+    code^ /= u64(count)
+    return value
+  }
+  state.pinned = true
+  state.mood = shared.Mood(digit(&code, len(shared.Mood)))
+  state.palette = shared.Palette_Choice(digit(&code, len(shared.Palette_Choice)))
+  state.rate = shared.Rate_Choice(digit(&code, len(shared.Rate_Choice)))
+  state.resolution = shared.Resolution(digit(&code, len(shared.Resolution)))
+  off := transmute(shared.Features)u32(digit(&code, 1 << len(shared.Feature)))
+  state.features = shared.ALL_FEATURES - off
+  state.exhibit = Exhibit(digit(&code, len(Exhibit)))
+  place := digit(&code, CAMERA_PLACES)
+  if place > 0 && place <= len(LEVEL_VIEWS) {
+    center := limit_camera(hex_place(LEVEL_VIEWS[place - 1]))
+    state.camera = {center, center, center, false}
+  }
+}
+
+state_is_valid :: proc(state: ^State) -> bool {
+  for &actor, id in state.actors {
+    if !level_is_open(actor.hex) || !level_is_open(actor_next(&actor)) {
+      return false
+    }
+    if is_occupied(state, actor.hex, id) || actor.units < 0 || actor.units > FIDGET_UNITS {
+      return false
+    }
+  }
+  limited := limit_camera(state.camera.value)
+  return !math.is_nan(state.camera.value.x) && limited == state.camera.value
+}

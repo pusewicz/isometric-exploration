@@ -1,0 +1,56 @@
+package shared
+
+import "core:math"
+
+PIXELS_PER_UNIT :: 32
+VIEW_LINES :: 360
+ROW_PIXELS :: 12
+ROW_DEPTH :: 0.8660254
+PITCH_SINE :: ROW_PIXELS / (PIXELS_PER_UNIT * ROW_DEPTH)
+PITCH_COSINE :: 0.9013878
+
+Stage_Grid :: struct {
+  step:    int,
+  visible: [2]int,
+  unit:    f32,
+}
+
+stage_grid :: proc(output: [2]int, resolution: Resolution) -> (grid: Stage_Grid) {
+  normal := max((output.y + VIEW_LINES / 2) / VIEW_LINES, 1)
+  switch resolution {
+  case .Normal:
+    grid.step = normal
+  case .Fine:
+    grid.step = max(normal / 2, 1)
+  case .Coarse:
+    grid.step = normal * 2
+  }
+  grid.visible = (output + grid.step - 1) / grid.step
+  grid.unit = f32(grid.step) / f32(normal * PIXELS_PER_UNIT)
+  return grid
+}
+
+world_to_grid :: proc(grid: Stage_Grid, center: [2]f32, world: [3]f32) -> [2]f32 {
+  middle := [2]f32{f32(grid.visible.x / 2), f32(grid.visible.y / 2)}
+  corner := grid_corner(grid, center)
+  return(
+    middle +
+    {
+        world.x / grid.unit - corner.x,
+        (world.z * PITCH_SINE - world.y * PITCH_COSINE) / grid.unit - corner.y,
+      } \
+  )
+}
+
+grid_to_ground :: proc(grid: Stage_Grid, center: [2]f32, pixel: [2]f32) -> [2]f32 {
+  middle := [2]f32{f32(grid.visible.x / 2), f32(grid.visible.y / 2)}
+  place := (pixel - middle + grid_corner(grid, center)) * grid.unit
+  return {place.x, place.y / PITCH_SINE}
+}
+
+grid_corner :: proc(grid: Stage_Grid, center: [2]f32) -> [2]f32 {
+  return {
+    math.floor(center.x / grid.unit + 0.5),
+    math.floor(center.y * PITCH_SINE / grid.unit + 0.5),
+  }
+}

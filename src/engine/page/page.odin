@@ -1,0 +1,25 @@
+#+build js
+package page
+
+foreign import page "page"
+
+@(default_calling_convention = "contextless")
+foreign page {
+  page_canvas_size :: proc(size: ^[2]i32) ---
+  page_option :: proc(name: string, missing: f64) -> f64 ---
+  page_full_screen :: proc(on: bool) ---
+  page_load_scene :: proc(scene: i32, name: string) ---
+  page_show_loading :: proc(on: bool) ---
+  page_fail :: proc(message: string) ---
+  page_report :: proc(message: string) ---
+  page_store :: proc(name: string, data: []u8) ---
+  page_stored :: proc(name: string, data: []u8) -> i32 ---
+  page_sound_name :: proc(sound: i32, name: string) ---
+  page_sound_volume :: proc(master: f32, effects: f32, music: f32, interface: f32) ---
+  page_sound_paused :: proc(group: i32, paused: bool) ---
+  page_sound_active :: proc(active: bool) ---
+  page_sound_play :: proc(sound: i32, group: i32, gain: f32, pan: f32, pitch: f32) ---
+  page_loops_begin :: proc() ---
+  page_loop :: proc(handle: i32, sound: i32, group: i32, gain: f32, pan: f32, pitch: f32) ---
+  page_loops_end :: proc() ---
+}

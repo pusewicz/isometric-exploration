@@ -1,0 +1,82 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #14111f;
+  color: #f4ead8;
+  font: 16px/1.5 ui-monospace, Menlo, Consolas, monospace;
+}
+
+#picture {
+  display: block;
+  width: 100vw;
+  height: 100dvh;
+  outline: none;
+  image-rendering: pixelated;
+  touch-action: none;
+  user-select: none;
+}
+
+#loading {
+  position: fixed;
+  inset: auto 0 max(24px, env(safe-area-inset-bottom)) 0;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 6px 14px;
+  background: #14111f;
+  pointer-events: none;
+}
+
+#loading[hidden],
+#failure[hidden] {
+  display: none;
+}
+
+#failure {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  max-width: 640px;
+  margin: auto;
+  padding: 24px;
+  background: #14111f;
+}
+
+#failure img {
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+#failure a {
+  color: #ffc46b;
+}
+
+#touch {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  #touch {
+    position: fixed;
+    inset: 0 0 auto 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    padding: max(8px, env(safe-area-inset-top)) 8px 8px;
+  }
+
+  #touch button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 2px solid #f4ead8;
+    border-radius: 0;
+    background: #14111fcc;
+    color: inherit;
+    font: inherit;
+    touch-action: manipulation;
+  }
+}

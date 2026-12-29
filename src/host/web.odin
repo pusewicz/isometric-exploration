@@ -1,0 +1,356 @@
+#+build js
+package main
+
+import "base:runtime"
+import "core:encoding/endian"
+import "core:fmt"
+import "core:log"
+import "core:mem"
+import "core:strings"
+
+import "../module"
+import "../passes"
+import "../shared"
+import "engine:audio"
+import "engine:gpu"
+import "engine:page"
+import "engine:platform"
+import "engine:renderer"
+
+CANVAS :: "picture"
+SETTINGS_NAME :: "settings"
+SAVE_NAME :: "save"
+SAVE_HEADER :: size_of(u32)
+SETTINGS_LIMIT :: 8 * 1024
+RECORD_RATE :: 60
+
+Loading :: enum u8 {
+  Missing,
+  Requested,
+  Ready,
+}
+
+Module :: struct {
+  api:  shared.Api,
+  game: rawptr,
+  view: rawptr,
+}
+
+App :: struct {
+  options:       struct {
+    mute: bool,
+    bot:  bool,
+    shot: bool,
+    from: f64,
+    seed: u64,
+  },
+  ctx:           runtime.Context,
+  window:        platform.Window,
+  renderer:      renderer.Renderer,
+  passes:        passes.Passes,
+  audio:         audio.Audio,
+  module:        Module,
+  clock:         Clock,
+  frame:         shared.Frame,
+  settings:      shared.Settings,
+  tweak:         Tweak_Panel,
+  drag:          Drag,
+  loading:       [shared.Scene_Id]Loading,
+  loading_shown: bool,
+  waiting:       bool,
+  save_revision: int,
+  started:       bool,
+  stopped:       bool,
+}
+
+@(private = "file")
+app: ^App
+
+main :: proc() {
+  context.logger = log.create_console_logger(.Info, {.Level})
+  app = new(App)
+  app.ctx = context
+  app.options.seed = u64(page.page_option("seed", 1))
+  app.options.from = page.page_option("from", 0)
+  app.options.bot = page.page_option("bot", 0) != 0
+  app.options.shot = page.page_option("shot", 0) != 0
+  app.options.mute = page.page_option("mute", 0) != 0
+  app.tweak.open = page.page_option("tweaks", 0) != 0
+  gpu.device_request("#" + CANVAS)
+}
+
+@(export)
+step :: proc "c" (seconds: f64) -> bool {
+  if app == nil || app.stopped {
+    return false
+  }
+  context = app.ctx
+  defer free_all(context.temp_allocator)
+  switch gpu.device_state() {
+  case .Waiting:
+    return true
+  case .Failed:
+    page.page_fail(gpu.device_failure())
+    return false
+  case .Ready:
+  }
+  if !app.started {
+    if !app_start() {
+      page.page_fail("The game cannot start in this browser.")
+      return false
+    }
+    app.started = true
+  }
+  if app.options.shot {
+    return app_shot()
+  }
+  app_frame(seconds)
+  return !app.stopped
+}
+
+@(private = "file")
+app_start :: proc() -> bool {
+  renderer.renderer_init(&app.renderer)
+  passes.passes_init(&app.passes, &app.renderer) or_return
+  module_start(&app.module, module.module_api(), app.options.seed)
+  passes.passes_load(&app.passes, &app.renderer, app.module.api.assets.picture) or_return
+  audio.audio_set_names(&app.audio, app.module.api.assets.names)
+  app.settings = load_settings()
+  app.settings.full_screen = false
+  if !app.options.shot {
+    load_game()
+    platform.window_open(&app.window, CANVAS)
+  }
+  app_apply_settings(app, &app.window)
+  log.infof("GPU: %s", gpu.device_name())
+  return true
+}
+
+@(private = "file")
+module_start :: proc(m: ^Module, api: shared.Api, seed: u64) {
+  m.api = api
+  m.game = block_allocate(api.game)
+  m.view = block_allocate(api.view)
+  api.game_init(m.game, seed)
+  api.view_init(m.view, m.game)
+}
+
+@(private = "file")
+block_allocate :: proc(block: shared.Memory_Block) -> rawptr {
+  memory, error := mem.alloc(block.size, block.align)
+  assert(error == nil, "There is no memory for the state")
+  return memory
+}
+
+@(private = "file")
+app_frame :: proc(seconds: f64) {
+  window := &app.window
+  platform.window_poll_gamepad(window)
+  input := platform.window_take_input(window)
+  if captured, ok := input.captured.?; ok {
+    platform.bindings_assign(&app.settings, captured)
+    platform.window_set_bindings(window, &app.settings)
+    store_settings()
+  }
+  if full_screen, ok := input.full_screen.?; ok {
+    app.settings.full_screen = full_screen
+  }
+  if input.tweak {
+    app.tweak.open = !app.tweak.open
+  }
+  drag_update(&app.drag, app.tweak.hovered, &input)
+  previous := app.settings
+  size := platform.window_size(window)
+  if size.x <= 0 || size.y <= 0 {
+    return
+  }
+  app_update(
+    app,
+    input,
+    platform.window_prompts(window),
+    0 if app.waiting else seconds,
+    shared.picture_layout(size),
+  )
+  if app.settings != previous {
+    app_apply_settings(app, window)
+    if app.settings.full_screen != previous.full_screen {
+      platform.window_set_full_screen(window, app.settings.full_screen)
+    }
+    store_settings()
+  }
+  window.capture = app.frame.capture
+  audio.audio_set_output_active(&app.audio, window.away == {})
+  store_game()
+  scene := app.frame.stage.scene
+  request_scene(scene)
+  app.waiting = app.frame.stage.waiting
+  app.waiting |= !passes.passes_ready(&app.passes, scene)
+  if app.waiting != app.loading_shown {
+    app.loading_shown = app.waiting
+    page.page_show_loading(app.waiting)
+  }
+  if app.waiting {
+    return
+  }
+  present(size)
+}
+
+@(private = "file")
+app_shot :: proc() -> bool {
+  size := platform.window_size(&app.window)
+  layout := shared.picture_layout(size)
+  app_update(app, {}, platform.window_prompts(&app.window), 0, layout)
+  scene := app.frame.stage.scene
+  waiting := app.frame.stage.waiting
+  waiting |= !passes.passes_ready(&app.passes, scene)
+  if waiting && !app.options.bot {
+    request_scene(scene)
+    return true
+  }
+  m := &app.module
+  m.api.game_init(m.game, app.options.seed)
+  m.api.view_init(m.view, m.game)
+  app.clock = {}
+  for _ in 0 ..= int(app.options.from * RECORD_RATE + 0.5) {
+    app_update(app, {}, platform.window_prompts(&app.window), 1.0 / f64(RECORD_RATE), layout)
+  }
+  if !app.frame.stage.waiting {
+    present(size)
+  }
+  status := m.api.game_status(m.game)
+  page.page_show_loading(false)
+  page.page_report(
+    fmt.tprintf("tick %d, hash %x, errors %d", status.tick, status.hash, gpu.device_errors()),
+  )
+  return false
+}
+
+@(private = "file")
+present :: proc(size: [2]int) {
+  target := renderer.window_begin(&app.renderer, size)
+  drawn := passes.passes_draw(
+    &app.passes,
+    &app.renderer,
+    &target,
+    &app.frame.picture,
+    app.tweak.sprites[:],
+  )
+  if !renderer.window_end(&target) || !drawn {
+    app.stopped = true
+    page.page_fail("The game cannot draw in this browser.")
+  }
+}
+
+step_game :: proc(app: ^App, input: shared.Input) -> bool {
+  m := &app.module
+  tick_input := input
+  tick_input.pressed, tick_input.order = clock_take(&app.clock)
+  if app.options.bot {
+    tick_input = m.api.game_bot(m.game)
+  }
+  m.api.game_step(m.game, tick_input)
+  return true
+}
+
+@(private = "file")
+request_scene :: proc(scene: shared.Scene_Id) {
+  if app.loading[scene] == .Missing {
+    app.loading[scene] = .Requested
+    name := strings.to_lower(fmt.tprint(scene), context.temp_allocator)
+    page.page_load_scene(i32(scene), name)
+  }
+}
+
+@(export)
+web_allocate :: proc "c" (size: int) -> rawptr {
+  context = app.ctx
+  memory, error := mem.alloc(size)
+  return memory if error == nil else nil
+}
+
+@(export)
+web_scene_loaded :: proc "c" (
+  scene: i32,
+  models: [^]u8,
+  models_size: int,
+  textures: [^]u8,
+  textures_size: int,
+) {
+  context = app.ctx
+  defer free_all(context.temp_allocator)
+  id := shared.Scene_Id(scene)
+  assets := shared.Scene_Assets{models[:models_size], textures[:textures_size]}
+  if !passes.passes_load_scene(&app.passes, &app.renderer, id, assets) {
+    app.stopped = true
+    page.page_fail("The scene is damaged. Load the page again.")
+    return
+  }
+  mem.free(textures)
+  assets.textures = nil
+  app.module.api.assets.picture.scenes[id] = assets
+  app.loading[id] = .Ready
+}
+
+@(export)
+web_scene_failed :: proc "c" (scene: i32) {
+  context = app.ctx
+  app.loading[shared.Scene_Id(scene)] = .Missing
+}
+
+@(export)
+web_press :: proc "c" (action: i32, down: bool) {
+  if app != nil && app.started {
+    context = app.ctx
+    platform.window_press(&app.window, shared.Action(action), down)
+  }
+}
+
+@(export)
+web_full_screen :: proc "c" (on: bool) {
+  if app != nil {
+    context = app.ctx
+    platform.window_full_screen_changed(&app.window, on)
+  }
+}
+
+@(private = "file")
+load_settings :: proc() -> shared.Settings {
+  buffer := make([]u8, SETTINGS_LIMIT, context.temp_allocator)
+  size := page.page_stored(SETTINGS_NAME, buffer)
+  return settings_parse(string(buffer[:max(size, 0)]))
+}
+
+@(private = "file")
+store_settings :: proc() {
+  page.page_store(SETTINGS_NAME, transmute([]u8)settings_format(&app.settings))
+}
+
+@(private = "file")
+load_game :: proc() {
+  m := &app.module
+  buffer := make([]u8, SAVE_HEADER + m.api.save.size, context.temp_allocator)
+  if page.page_stored(SAVE_NAME, buffer) != i32(len(buffer)) {
+    return
+  }
+  version := endian.unchecked_get_u32le(buffer)
+  if version != m.api.save.version || !m.api.game_load(m.game, version, buffer[SAVE_HEADER:]) {
+    log.warn("The saved game is not usable")
+    return
+  }
+  m.api.view_init(m.view, m.game)
+  app.save_revision = m.api.game_status(m.game).save_revision
+}
+
+@(private = "file")
+store_game :: proc() {
+  m := &app.module
+  revision := m.api.game_status(m.game).save_revision
+  if revision == app.save_revision {
+    return
+  }
+  app.save_revision = revision
+  buffer := make([]u8, SAVE_HEADER + m.api.save.size, context.temp_allocator)
+  endian.unchecked_put_u32le(buffer, m.api.save.version)
+  m.api.game_save(m.game, buffer[SAVE_HEADER:])
+  page.page_store(SAVE_NAME, buffer)
+}
