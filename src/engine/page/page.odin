@@ -10,6 +10,7 @@ foreign page {
   page_full_screen :: proc(on: bool) ---
   page_load_scene :: proc(scene: i32, name: string) ---
   page_show_loading :: proc(on: bool) ---
+  page_actions :: proc(shown: u32) ---
   page_fail :: proc(message: string) ---
   page_report :: proc(message: string) ---
   page_store :: proc(name: string, data: []u8) ---

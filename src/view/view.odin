@@ -1,7 +1,6 @@
 package view
 
 import "core:fmt"
-import "core:math/linalg"
 
 import "../game"
 import "../shared"
@@ -37,10 +36,18 @@ state_update :: proc(
   sounds_update(state, rules, frame)
   remember(state, rules)
   frame.background = {0, 0, 0, 1}
-  build_stage(state, rules, &input, frame)
+  eye := eye_take(rules, input.tick_fraction, frame.layout)
+  canvas := shared.picture_canvas(frame)
+  areas := interface_areas(rules, &input, settings.language, canvas)
+  hover: Maybe(game.Hex)
+  if state.menu.page == .Closed {
+    hover = eye_hover(&eye, rules, &input.pointer, areas[:])
+  }
+  build_stage(state, rules, &input, &eye, hover, frame)
   menu_update(&state.menu, input, settings, frame)
   if state.menu.page == .Closed {
     panel_draw(rules, &input, settings.language, frame)
+    fight_draw(rules, &eye, hover, &areas, &input, settings.language, frame)
   } else {
     frame.order = shared.NO_ORDER
   }
@@ -70,6 +77,8 @@ build_stage :: proc(
   state: ^State,
   rules: ^game.State,
   input: ^shared.View_Input,
+  eye: ^Eye,
+  hover: Maybe(game.Hex),
   frame: ^shared.Frame,
 ) {
   stage := &frame.stage
@@ -97,27 +106,18 @@ build_stage :: proc(
     exhibit_draw(&c, rules.exhibit)
     return
   }
-  stage.center = linalg.lerp(rules.camera.previous, rules.camera.value, input.tick_fraction)
-  if turn := game.turn_between(rules, input.tick_fraction); turn != {} {
-    stage.turned = true
-    stage.turn = turn
-  }
+  stage.center = eye.center
+  stage.turned = eye.turn != {}
+  stage.turn = eye.turn
   stage.focus = {stage.center.x, 0, stage.center.y}
   flight_draw(&c, rules, input.tick_fraction)
   fire_follow(&state.fire, rules)
   scene_draw(&c, rules, &state.fire, lamps)
   mist_draw(&c, &state.mist, rules)
-  if stage.perspective == 0 && input.pointer.inside && state.menu.page == .Closed {
-    grid := shared.stage_grid(frame.layout.pixels, stage.resolution)
-    pixel := linalg.floor(input.pointer.position / f32(grid.step)) + 0.5
-    ground := shared.grid_to_ground(grid, stage.center, pixel)
-    if stage.turned {
-      ground = shared.turn_to_ground(grid, stage.turn, stage.center, pixel)
-    }
-    hover := game.hex_from_place(ground)
-    cursor_draw(&c, rules, hover)
+  if hex, ok := hover.?; ok {
+    cursor_draw(&c, rules, hex)
     if input.pointer.clicked {
-      frame.order = game.order_of(hover)
+      frame.order = game.order_of(hex)
     }
   }
 }

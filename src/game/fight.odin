@@ -57,6 +57,7 @@ Shot :: struct {
   target:  Hex,
   hit:     bool,
   damage:  int,
+  tick:    u64,
 }
 
 Fight :: struct {
@@ -75,6 +76,23 @@ Fight :: struct {
   reloads:  int,
   wins:     int,
   losses:   int,
+}
+
+Refusal :: enum u8 {
+  None,
+  Busy,
+  Here,
+  No_Way,
+  No_Sight,
+  No_Shells,
+  No_Points,
+}
+
+Offer :: struct {
+  kind:    Decision_Kind,
+  cost:    int,
+  chance:  int,
+  refusal: Refusal,
 }
 
 Decision_Kind :: enum u8 {
@@ -153,14 +171,49 @@ damage_range :: proc(distance: int) -> (least, most: int) {
 }
 
 fight_can_shoot :: proc(state: ^State, id: Actor_Id) -> bool {
+  return shot_offer(state, id).refusal == .None
+}
+
+shot_offer :: proc(state: ^State, id: Actor_Id) -> Offer {
   shooter, target := &state.actors[id], &state.actors[fight_enemy(id)]
-  return(
-    fight_may_act(state, id) &&
-    state.fight.points >= SHOT_COST &&
-    shooter.shells > 0 &&
-    target.activity not_in OUT_OF_PLAY &&
-    hit_chance(shooter.hex, target.hex) > 0 \
-  )
+  offer := Offer {
+    kind   = .Shoot,
+    cost   = SHOT_COST,
+    chance = hit_chance(shooter.hex, target.hex),
+  }
+  if !fight_may_act(state, id) || target.activity in OUT_OF_PLAY {
+    offer.refusal = .Busy
+  } else if offer.chance == 0 {
+    offer.refusal = .No_Sight
+  } else if shooter.shells == 0 {
+    offer.refusal = .No_Shells
+  } else if state.fight.points < SHOT_COST {
+    offer.refusal = .No_Points
+  }
+  return offer
+}
+
+fight_offer :: proc(state: ^State, hex: Hex) -> Offer {
+  if hex == state.actors[.Raider].hex {
+    return shot_offer(state, PLAYER)
+  }
+  offer := Offer {
+    kind = .Walk,
+  }
+  if !fight_may_act(state, PLAYER) {
+    offer.refusal = .Busy
+    return offer
+  }
+  if hex == state.actors[PLAYER].hex {
+    offer.refusal = .Here
+    return offer
+  }
+  ok: bool
+  offer.cost, ok = fight_walk_cost(state, PLAYER, hex)
+  if !ok {
+    offer.refusal = .No_Points if offer.cost > 0 else .No_Way
+  }
+  return offer
 }
 
 fight_can_reload :: proc(state: ^State, id: Actor_Id) -> bool {
@@ -184,14 +237,14 @@ fight_walk_cost :: proc(state: ^State, id: Actor_Id, hex: Hex) -> (cost: int, ok
 
 @(private)
 fight_order :: proc(state: ^State, hex: Hex) {
-  if hex == state.actors[.Raider].hex {
-    if fight_can_shoot(state, PLAYER) {
-      shoot(state, PLAYER)
-      accept(state)
-    }
+  offer := fight_offer(state, hex)
+  if offer.refusal != .None {
     return
   }
-  if _, ok := fight_walk_cost(state, PLAYER, hex); ok && actor_send(state, PLAYER, hex, nil) {
+  if offer.kind == .Shoot {
+    shoot(state, PLAYER)
+    accept(state)
+  } else if actor_send(state, PLAYER, hex, nil) {
     accept(state)
   }
 }
@@ -242,6 +295,7 @@ shot_land :: proc(state: ^State, id: Actor_Id) {
     from    = shooter.hex,
     target  = target.hex,
     hit     = random_below(&fight.random, 100) < hit_chance(shooter.hex, target.hex),
+    tick    = state.tick,
   }
   fight.shots += 1
   if !fight.shot.hit {

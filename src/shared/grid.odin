@@ -69,6 +69,16 @@ turn_unit :: proc(grid: Stage_Grid, turn: Turn) -> f32 {
   return grid.unit / math.pow(2, turn.zoom)
 }
 
+turn_to_grid :: proc(grid: Stage_Grid, turn: Turn, center: [2]f32, world: [3]f32) -> [2]f32 {
+  right, up, _ := turn_axes(turn)
+  middle := [2]f32{f32(grid.visible.x), f32(grid.visible.y)} / 2
+  offset := world - {center.x, 0, center.y}
+  return(
+    middle +
+    [2]f32{linalg.dot(offset, right), -linalg.dot(offset, up)} / turn_unit(grid, turn) \
+  )
+}
+
 turn_to_ground :: proc(grid: Stage_Grid, turn: Turn, center: [2]f32, pixel: [2]f32) -> [2]f32 {
   right, up, forward := turn_axes(turn)
   middle := [2]f32{f32(grid.visible.x), f32(grid.visible.y)} / 2

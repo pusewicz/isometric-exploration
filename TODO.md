@@ -9,6 +9,11 @@
 - **Depth of the mist:** the drawing is a volume, but the simulation is a flat grid seen from above, and the shader makes the height.
   Is this sufficient, or must the mist also move up and down?
 
+## Gamepad
+
+- A gamepad cannot walk or shoot, because these orders need a pointer. It can only reload, end the turn, move the camera and use the menus.
+  It needs a cursor that moves from hexagon to hexagon.
+
 ## Linux pictures
 
 - `rake smoke:linux` stops at `reference:check`: `play` and `menu` are different from the macOS pictures. States and sound are equal.

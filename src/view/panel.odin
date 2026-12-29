@@ -41,6 +41,10 @@ RESOLUTION_TEXTS := [shared.Resolution]Text {
   .Coarse = .Resolution_Coarse,
 }
 
+panel_box :: proc() -> Box {
+  return {{4, 4}, {PANEL_WIDTH, f32(len(game.Row)) * PANEL_ROW + 8}}
+}
+
 panel_draw :: proc(
   rules: ^game.State,
   input: ^shared.View_Input,
@@ -49,6 +53,8 @@ panel_draw :: proc(
 ) {
   if rules.panel {
     draw_rows(rules, language, frame)
+  } else if rules.fight.phase != .Quiet {
+    return
   } else if !rules.pinned && rules.turning && rules.tick < rules.turn_hint_until {
     texts := &TEXTS[language]
     canvas := shared.picture_canvas(frame)
@@ -71,8 +77,8 @@ panel_draw :: proc(
 @(private = "file")
 draw_rows :: proc(rules: ^game.State, language: shared.Language, frame: ^shared.Frame) {
   texts := &TEXTS[language]
-  size := [2]f32{PANEL_WIDTH, f32(len(game.Row)) * PANEL_ROW + 8}
-  corner := [2]f32{4, 4}
+  box := panel_box()
+  corner, size := box.position, box.size
   shade := DARK
   shade.a = 0.86
   draw_box(frame, corner, size, shade)

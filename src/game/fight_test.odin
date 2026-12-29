@@ -272,3 +272,39 @@ each_entry_is_open_and_leads_to_the_camp :: proc(t: ^testing.T) {
     testing.expect(t, path_find(state, hex, LEVEL_BEHIND, .Raider, &path))
   }
 }
+
+@(private = "file")
+expect_true_offers :: proc(t: ^testing.T, state: ^State) -> (refusals: bit_set[Refusal]) {
+  copy := new(State, context.temp_allocator)
+  for index in 0 ..< COLUMNS * ROWS {
+    hex := hex_at(index)
+    offer := fight_offer(state, hex)
+    refusals += {offer.refusal}
+    copy^ = state^
+    fight_order(copy, hex)
+    accepted := copy.changes != state.changes
+    if !testing.expectf(t, accepted == (offer.refusal == .None), "%v: %v", hex, offer) {
+      return
+    }
+  }
+  return refusals
+}
+
+@(test)
+an_offer_tells_exactly_what_a_click_does :: proc(t: ^testing.T) {
+  state := fight_create(OPEN_HEX, {OPEN_HEX.column - 5, OPEN_HEX.row})
+  testing.expect(t, wait_for_player(state))
+  seen := expect_true_offers(t, state)
+  state.fight.points = SHOT_COST - 1
+  seen += expect_true_offers(t, state)
+  state.fight.points = ACTION_POINTS
+  state.actors[PLAYER].shells = 0
+  seen += expect_true_offers(t, state)
+  state.actors[PLAYER].shells = FULL_SHELLS
+  state.actors[PLAYER].hex = {19, 19}
+  state.actors[.Raider].hex = {21, 19}
+  seen += expect_true_offers(t, state)
+  state.fight.turn = .Raider
+  seen += expect_true_offers(t, state)
+  testing.expect_value(t, card(seen), len(Refusal))
+}

@@ -58,6 +58,7 @@ App :: struct {
   drag:          Drag,
   loading:       [shared.Scene_Id]Loading,
   loading_shown: bool,
+  actions_shown: shared.Actions,
   waiting:       bool,
   save_revision: int,
   started:       bool,
@@ -183,6 +184,10 @@ app_frame :: proc(seconds: f64) {
     store_settings()
   }
   window.capture = app.frame.capture
+  if app.frame.actions != app.actions_shown {
+    app.actions_shown = app.frame.actions
+    page.page_actions(transmute(u32)app.actions_shown)
+  }
   audio.audio_set_output_active(&app.audio, window.away == {})
   store_game()
   scene := app.frame.stage.scene

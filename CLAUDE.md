@@ -62,6 +62,10 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The fight has its own `Random`, so the errands of the camp do not change it. A pinned seed has no raider.
 - The bot and the raider use `fight_decide`. The bot changes its tactic after each loss.
 - After a change of its numbers, run `rake fights`: it prints the length, the losses and the hits.
+- `fight_offer` tells what a click does, its cost, its chance and why it is refused. The orders, the cursor and the display all use it.
+- `src/view/fight.odin` draws the display. Text over the picture goes through `label_draw`, which keeps it away from the interface.
+  `src/view/eye.odin` changes a place in the world to the canvas, and the pointer to a hexagon. It needs no scene, so tests can use it.
+- `Frame.actions` tells the browser page which touch buttons to show.
 - `shared.BOT_LIMIT_SECONDS` is long, because the bot can lose a fight many times.
 
 ## Look

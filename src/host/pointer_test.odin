@@ -60,3 +60,12 @@ a_click_on_the_sliders_gives_no_order :: proc(t: ^testing.T) {
   drag_update(&app.drag, app.tweak.hovered, &input)
   testing.expect(t, !app.drag.clicked)
 }
+
+@(test)
+a_press_directly_after_a_fast_motion_is_a_click :: proc(t: ^testing.T) {
+  app := app_create(t, 7)
+  defer app_destroy(app)
+  pointer_step(app, {position = MIDDLE, motion = {400, 0}, pressed = true, down = true})
+  pointer_step(app, {position = MIDDLE, released = true})
+  testing.expect(t, app.frame.order != shared.NO_ORDER)
+}

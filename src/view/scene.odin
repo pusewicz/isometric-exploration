@@ -210,6 +210,15 @@ cursor_draw :: proc(c: ^Context, rules: ^game.State, hover: game.Hex) {
   if !game.hex_is_inside(hover) {
     return
   }
+  if rules.fight.phase != .Quiet {
+    offer := game.fight_offer(rules, hover)
+    if offer.refusal == .None {
+      cursor_place(c, "cursor_use" if offer.kind == .Shoot else "cursor_walk", hover)
+    } else if offer.refusal != .Busy && offer.refusal != .Here {
+      cursor_place(c, "cursor_no", hover)
+    }
+    return
+  }
   _, spot, possible := game.order_target(rules, hover)
   center := hover
   name := "cursor_walk"

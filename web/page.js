@@ -73,6 +73,15 @@ const page = {
   page_show_loading(on) {
     loading.hidden = !on;
   },
+  page_actions(shown) {
+    for (const button of document.querySelectorAll("#touch button[data-shown]")) {
+      const action = Number(button.dataset.action);
+      button.hidden = ((shown >> action) & 1) === 0;
+      if (button.hidden) {
+        memory.exports.web_press(action, false);
+      }
+    }
+  },
   page_fail(message, length) {
     showFailure(memory.loadString(message, length));
   },

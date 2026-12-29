@@ -26,11 +26,12 @@ drag_update :: proc(drag: ^Drag, hovered: bool, input: ^platform.Window_Input) {
   if pointer.pressed && !hovered {
     drag.down = true
     drag.way = 0
+  } else if drag.down {
+    drag.way += linalg.length(pointer.motion)
   }
   if !drag.down {
     return
   }
-  drag.way += linalg.length(pointer.motion)
   if drag.way > CLICK_ROOM && pointer.down {
     move := input.move + pointer.motion * -DRAG_SPEED
     input.move = linalg.clamp(move, -DRAG_LIMIT, DRAG_LIMIT)

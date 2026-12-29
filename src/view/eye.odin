@@ -1,0 +1,74 @@
+package view
+
+import "core:math/linalg"
+
+import "../game"
+import "../shared"
+
+@(private = "file")
+FIGURE_HALF_WIDTH :: 0.4
+FIGURE_HEIGHT :: 2.2
+
+Eye :: struct {
+  grid:   shared.Stage_Grid,
+  scale:  f32,
+  center: [2]f32,
+  turn:   shared.Turn,
+  bent:   bool,
+}
+
+eye_take :: proc(rules: ^game.State, fraction: f32, layout: shared.Picture_Layout) -> Eye {
+  return {
+    grid = shared.stage_grid(layout.pixels, rules.resolution),
+    scale = f32(layout.scale),
+    center = linalg.lerp(rules.camera.previous, rules.camera.value, fraction),
+    turn = game.turn_between(rules, fraction),
+    bent = max(rules.flight, rules.flight_previous) > 0,
+  }
+}
+
+eye_canvas :: proc(eye: ^Eye, world: [3]f32) -> [2]f32 {
+  return eye_grid(eye, world) * f32(eye.grid.step) / eye.scale
+}
+
+eye_hover :: proc(
+  eye: ^Eye,
+  rules: ^game.State,
+  pointer: ^shared.View_Pointer,
+  areas: []Box,
+) -> Maybe(game.Hex) {
+  if !pointer.inside || eye.bent || rules.exhibit != .None {
+    return nil
+  }
+  for area in areas {
+    if boxes_overlap(area, {pointer.position / eye.scale, {}}) {
+      return nil
+    }
+  }
+  pixel := linalg.floor(pointer.position / f32(eye.grid.step)) + 0.5
+  if rules.fight.phase == .Fighting && is_on_raider(eye, rules, pixel) {
+    return rules.actors[.Raider].hex
+  }
+  ground := shared.grid_to_ground(eye.grid, eye.center, pixel)
+  if eye.turn != {} {
+    ground = shared.turn_to_ground(eye.grid, eye.turn, eye.center, pixel)
+  }
+  return game.hex_from_place(ground)
+}
+
+@(private = "file")
+eye_grid :: proc(eye: ^Eye, world: [3]f32) -> [2]f32 {
+  if eye.turn != {} {
+    return shared.turn_to_grid(eye.grid, eye.turn, eye.center, world)
+  }
+  return shared.world_to_grid(eye.grid, eye.center, world)
+}
+
+@(private = "file")
+is_on_raider :: proc(eye: ^Eye, rules: ^game.State, pixel: [2]f32) -> bool {
+  place := game.actor_place(&rules.actors[.Raider])
+  feet := eye_grid(eye, {place.x, 0, place.y})
+  head := eye_grid(eye, {place.x, FIGURE_HEIGHT, place.y})
+  side := FIGURE_HALF_WIDTH / shared.turn_unit(eye.grid, eye.turn)
+  return abs(pixel.x - feet.x) <= side && pixel.y >= head.y && pixel.y <= feet.y
+}

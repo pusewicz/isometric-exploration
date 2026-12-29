@@ -62,6 +62,7 @@ add_fight :: proc(hash: ^u64, fight: ^Fight) {
   add(hash, u64(hex_index(fight.shot.target)))
   add(hash, u64(fight.shot.hit))
   add(hash, u64(fight.shot.damage))
+  add(hash, fight.shot.tick)
 }
 
 @(private = "file")

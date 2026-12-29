@@ -20,6 +20,19 @@ Scene :: struct {
 @(private = "file", rodata)
 SCENES := [?]Scene{{"start", proc(fixture: ^Fixture) {}}, {"open panel", proc(fixture: ^Fixture) {
       fixture.rules.panel = true
+    }}, {"fight", proc(fixture: ^Fixture) {
+      fixture_fight(fixture)
+    }}, {"fight with an open panel", proc(fixture: ^Fixture) {
+      fixture_fight(fixture)
+      fixture.rules.panel = true
+    }}, {"turn of the raider", proc(fixture: ^Fixture) {
+      fixture_fight(fixture)
+      fixture.rules.fight.turn = .Raider
+    }}, {"defeat", proc(fixture: ^Fixture) {
+      fixture_fight(fixture)
+      fixture.rules.fight.phase = .Lost
+      fixture.rules.fight.losses = 1
+      fixture.rules.fight.lost_at = fixture.rules.tick
     }}}
 
 @(private = "file")
@@ -36,26 +49,10 @@ OUTPUTS :: [?][2]int {
 SMALLEST_TEXT_POINTS :: 8
 
 @(private = "file")
-Box :: struct {
-  position: [2]f32,
-  size:     [2]f32,
-}
-
-@(private = "file")
 Text_Box :: struct {
   using box: Box,
   source:    [2]f32,
   color:     shared.Color,
-}
-
-@(private = "file")
-boxes_overlap :: proc(a, b: Box) -> bool {
-  return(
-    a.position.x < b.position.x + b.size.x &&
-    b.position.x < a.position.x + a.size.x &&
-    a.position.y < b.position.y + b.size.y &&
-    b.position.y < a.position.y + a.size.y \
-  )
 }
 
 @(private = "file")
@@ -120,7 +117,7 @@ text_boxes :: proc(sprites: []shared.Sprite) -> (boxes: []Text_Box, hidden: Mayb
   return texts[:], nil
 }
 
-@(private = "file")
+@(private)
 layout_fault :: proc(picture: ^shared.Picture, atlas: [2]f32) -> string {
   canvas := Box {
     size = shared.picture_canvas(picture),
@@ -156,14 +153,14 @@ layout_fault :: proc(picture: ^shared.Picture, atlas: [2]f32) -> string {
   return ""
 }
 
-@(private = "file")
+@(private)
 atlas_size :: proc(t: ^testing.T) -> [2]f32 {
   atlas, error := png.load_from_bytes(ATLAS, {}, context.temp_allocator)
   testing.expect_value(t, error, nil)
   return {f32(atlas.width), f32(atlas.height)}
 }
 
-@(private = "file")
+@(private)
 longest_prompts :: proc() -> (prompts: [shared.Action]shared.Prompt) {
   for &prompt in prompts {
     for len(prompt.name) < shared.PROMPT_LIMIT {
@@ -230,7 +227,7 @@ check_menu :: proc(check: ^Check) -> bool {
   return true
 }
 
-@(private = "file")
+@(private)
 each_layout :: proc() -> []shared.Picture_Layout {
   layouts := make([dynamic]shared.Picture_Layout, context.temp_allocator)
   for kind in shared.Picture_Kind {

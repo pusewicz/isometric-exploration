@@ -56,12 +56,8 @@ a_pixel_finds_its_ground_from_each_side :: proc(t: ^testing.T) {
   center := [2]f32{3, -4}
   for index in 0 ..< 12 {
     turn := Turn{f32(index) * 0.5 - 3, f32(index % 3) * 0.3 - 0.2, f32(index % 4) * 0.5 - 0.5}
-    right, up, _ := turn_axes(turn)
     place := [2]f32{5, 1}
-    offset := [3]f32{place.x - center.x, 0, place.y - center.y}
-    middle := [2]f32{f32(grid.visible.x), f32(grid.visible.y)} / 2
-    pixel :=
-      middle + [2]f32{linalg.dot(offset, right), -linalg.dot(offset, up)} / turn_unit(grid, turn)
+    pixel := turn_to_grid(grid, turn, center, {place.x, 0, place.y})
     found := turn_to_ground(grid, turn, center, pixel)
     testing.expectf(t, linalg.length(found - place) < 0.001, "%v: %v", turn, found)
   }
