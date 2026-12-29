@@ -20,6 +20,11 @@ Sound :: enum {
   Reload,
   Hit,
   Fall,
+  Rain,
+  Downpour,
+  Rain_Metal,
+  Thunder,
+  Thunder_Far,
 }
 
 when ODIN_OS == .JS {
@@ -28,20 +33,25 @@ when ODIN_OS == .JS {
 } else {
   @(rodata)
   SOUNDS := [Sound][]u8 {
-    .Click      = #load("../../assets/sounds/click.wav"),
-    .Step_Left  = #load("../../assets/sounds/step_left.wav"),
-    .Step_Right = #load("../../assets/sounds/step_right.wav"),
-    .Flare      = #load("../../assets/sounds/flare.wav"),
-    .Pump       = #load("../../assets/sounds/pump.wav"),
-    .Hammer     = #load("../../assets/sounds/hammer.wav"),
-    .Switch     = #load("../../assets/sounds/switch.wav"),
-    .Bell       = #load("../../assets/sounds/bell.wav"),
-    .Wind       = #load("../../assets/sounds/wind.wav"),
-    .Fire       = #load("../../assets/sounds/fire.wav"),
-    .Shot       = #load("../../assets/sounds/shot.wav"),
-    .Reload     = #load("../../assets/sounds/reload.wav"),
-    .Hit        = #load("../../assets/sounds/hit.wav"),
-    .Fall       = #load("../../assets/sounds/fall.wav"),
+    .Click       = #load("../../assets/sounds/click.wav"),
+    .Step_Left   = #load("../../assets/sounds/step_left.wav"),
+    .Step_Right  = #load("../../assets/sounds/step_right.wav"),
+    .Flare       = #load("../../assets/sounds/flare.wav"),
+    .Pump        = #load("../../assets/sounds/pump.wav"),
+    .Hammer      = #load("../../assets/sounds/hammer.wav"),
+    .Switch      = #load("../../assets/sounds/switch.wav"),
+    .Bell        = #load("../../assets/sounds/bell.wav"),
+    .Wind        = #load("../../assets/sounds/wind.wav"),
+    .Fire        = #load("../../assets/sounds/fire.wav"),
+    .Shot        = #load("../../assets/sounds/shot.wav"),
+    .Reload      = #load("../../assets/sounds/reload.wav"),
+    .Hit         = #load("../../assets/sounds/hit.wav"),
+    .Fall        = #load("../../assets/sounds/fall.wav"),
+    .Rain        = #load("../../assets/sounds/rain.wav"),
+    .Downpour    = #load("../../assets/sounds/downpour.wav"),
+    .Rain_Metal  = #load("../../assets/sounds/rain_metal.wav"),
+    .Thunder     = #load("../../assets/sounds/thunder.wav"),
+    .Thunder_Far = #load("../../assets/sounds/thunder_far.wav"),
   }
 }
 
@@ -61,11 +71,14 @@ WIDTH :: 12
 @(private = "file")
 SHOT_LEAST_GAIN :: 0.35
 @(private = "file")
+THUNDER_NEAR :: 0.35
+@(private = "file")
 LANDING_UNITS :: game.FALL_UNITS * 5 / 8
 
 @(private)
 sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
-  shared.frame_loop(frame, 0, int(Sound.Wind), gain = 0.5)
+  shared.frame_loop(frame, 0, int(Sound.Wind), gain = 0.5 + 0.2 * rules.sky.wind)
+  weather_sounds(state, rules, frame)
   gain, pan := hear(rules, game.hex_place(game.LEVEL_SPOTS[.Brazier].at))
   shared.frame_loop(frame, 1, int(Sound.Fire), group = .Effects, gain = gain * 0.6, pan = pan)
   if rules.changes != state.changes || rules.orders != state.orders {
@@ -85,6 +98,31 @@ sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
       step := Sound.Step_Left if half == 0 else Sound.Step_Right
       shared.frame_sound(frame, int(step), gain = gain * 0.35, pan = pan)
     }
+  }
+}
+
+@(private = "file")
+weather_sounds :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
+  sky := &rules.sky
+  if sky.rain > 0 {
+    heavy := math.smoothstep(f32(0.4), 1, sky.rain)
+    light := math.smoothstep(f32(0), 0.5, sky.rain) * (1 - 0.6 * heavy)
+    near, pan := hear(rules, game.hex_place(game.LEVEL_SPOTS[.Lamp].at))
+    shared.frame_loop(frame, 2, int(Sound.Rain), group = .Effects, gain = light * 0.45)
+    shared.frame_loop(frame, 3, int(Sound.Downpour), group = .Effects, gain = heavy * 0.4)
+    metal := near * math.sqrt(sky.rain) * 0.6
+    shared.frame_loop(frame, 4, int(Sound.Rain_Metal), group = .Effects, gain = metal, pan = pan)
+  }
+  if heard := thunders(rules); heard > state.thunders {
+    away := sky.strike.away
+    sound := Sound.Thunder if away < THUNDER_NEAR else Sound.Thunder_Far
+    shared.frame_sound(
+      frame,
+      int(sound),
+      gain = math.lerp(f32(1), 0.75, away),
+      pan = sky.strike.side * 0.5,
+      pitch = math.lerp(f32(1.05), 0.85, away),
+    )
   }
 }
 

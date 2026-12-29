@@ -11,16 +11,17 @@ TIME_WRAP :: 3600 * shared.TICKS_PER_SECOND
 STEP_UNITS :: game.WALK_UNITS / 2
 
 State :: struct {
-  menu:    Menu,
-  changes: int,
-  orders:  int,
-  uses:    [game.Spot_Kind]int,
-  strides: [game.Actor_Id]int,
-  shots:   int,
-  reloads: int,
-  fallen:  bit_set[game.Actor_Id;u8],
-  mist:    Mist,
-  fire:    Fire,
+  menu:     Menu,
+  changes:  int,
+  orders:   int,
+  uses:     [game.Spot_Kind]int,
+  strides:  [game.Actor_Id]int,
+  shots:    int,
+  reloads:  int,
+  thunders: int,
+  fallen:   bit_set[game.Actor_Id;u8],
+  mist:     Mist,
+  fire:     Fire,
 }
 
 state_init :: proc(state: ^State, rules: ^game.State) {
@@ -65,6 +66,7 @@ remember :: proc(state: ^State, rules: ^game.State) {
   state.shots = rules.fight.shots
   state.reloads = rules.fight.reloads
   state.fallen = fallen(rules)
+  state.thunders = thunders(rules)
   for &actor, id in rules.actors {
     state.strides[id] = stride_half(&actor)
   }

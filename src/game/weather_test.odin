@@ -96,3 +96,31 @@ every_weather_can_be_held :: proc(t: ^testing.T) {
   }
   testing.expect_value(t, held, ~bit_set[shared.Weather]{})
 }
+
+@(test)
+only_a_storm_has_lightning_and_the_strikes_have_space :: proc(t: ^testing.T) {
+  state := new(State)
+  defer free(state)
+  state_init(state, 5)
+  weather_choose(state, .Rain)
+  run(state, 200)
+  testing.expect_value(t, state.sky.strikes, 0)
+  weather_choose(state, .Storm)
+  last: u64
+  strikes := 0
+  for _ in 0 ..< 300 * shared.TICKS_PER_SECOND {
+    state_step(state, {})
+    if state.sky.strikes == strikes {
+      continue
+    }
+    testing.expect_value(t, state.sky.strikes, strikes + 1)
+    testing.expect(t, state_is_valid(state))
+    if strikes > 0 {
+      least := u64(STRIKE_LEAST_SECONDS * shared.TICKS_PER_SECOND)
+      testing.expect(t, state.sky.strike.tick - last >= least)
+    }
+    strikes = state.sky.strikes
+    last = state.sky.strike.tick
+  }
+  testing.expect(t, strikes >= 300 / 18 - 2)
+}

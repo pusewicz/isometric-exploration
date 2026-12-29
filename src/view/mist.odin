@@ -50,6 +50,10 @@ STIR_REACH :: 1.5
 STIR_LOSS :: 1.8
 @(private = "file")
 PERSON_FASTEST :: 6
+@(private = "file")
+STORM_WIND :: 1.6
+@(private = "file")
+RAIN_LOSS :: 0.14
 
 @(private = "file")
 PUFF_CELLS :: 5
@@ -168,7 +172,7 @@ cell_place :: proc(index: int) -> [2]f32 {
 @(private = "file")
 mist_step :: proc(mist: ^Mist, rules: ^game.State) {
   puffs_grow(mist)
-  mist_push(mist)
+  mist_push(mist, 1 + STORM_WIND * rules.sky.wind)
   for &actor, id in rules.actors {
     place := game.actor_place(&actor)
     speed := (place - mist.places[id]) / STEP_SECONDS
@@ -177,7 +181,7 @@ mist_step :: proc(mist: ^Mist, rules: ^game.State) {
       mist_stir(mist, place, speed)
     }
   }
-  mist_move(mist)
+  mist_move(mist, RAIN_LOSS * rules.sky.rain)
   reach := f32(FLARE_REACH if game.is_flaring(rules) else FIRE_REACH)
   mist_dry(mist, mist.fire, reach, FIRE_LOSS)
 }
@@ -193,11 +197,11 @@ puffs_grow :: proc(mist: ^Mist) {
 }
 
 @(private = "file")
-mist_push :: proc(mist: ^Mist) {
+mist_push :: proc(mist: ^Mist, strong: f32) {
   cells := &mist.cells[mist.now]
   turn := math.TAU * f32(mist.step % GUST_STEPS) / GUST_STEPS
   gust := 1 + 0.35 * math.sin(3 * turn) + 0.2 * math.sin(7 * turn)
-  wind := WIND * gust + [2]f32{-WIND.y, WIND.x} * 0.5 * math.sin(2 * turn)
+  wind := (WIND * gust + [2]f32{-WIND.y, WIND.x} * 0.5 * math.sin(2 * turn)) * strong
   wide := shared.MIST_COLUMNS
   for row in 0 ..< shared.MIST_ROWS {
     up := -wide if row > 0 else 0
@@ -277,7 +281,7 @@ mist_dry :: proc(mist: ^Mist, place: [2]f32, reach, loss: f32) {
 }
 
 @(private = "file")
-mist_move :: proc(mist: ^Mist) {
+mist_move :: proc(mist: ^Mist, rain_loss: f32) {
   old := &mist.cells[mist.now]
   new := &mist.cells[1 - mist.now]
   wide := shared.MIST_COLUMNS
@@ -304,7 +308,9 @@ mist_move :: proc(mist: ^Mist) {
         old[index + up].flow.y
       thin := clamp(1 - growth * (STEP_SECONDS / shared.MIST_CELL / 2), 0.7, 1.3)
       feed := mist.feed[index] * puff_at(mist, column, row) * FEED
-      density := moved.density * thin * (1 - mist.loss[index] * STEP_SECONDS) + feed * STEP_SECONDS
+      density :=
+        moved.density * thin * (1 - (mist.loss[index] + rain_loss) * STEP_SECONDS) +
+        feed * STEP_SECONDS
       new[index] = {moved.flow, clamp(density, 0, shared.MIST_DENSEST)}
     }
   }

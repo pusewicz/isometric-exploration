@@ -18,6 +18,8 @@ SMOKE_PUFFS :: 11
 @(private = "file")
 SMOKE_WIND :: 0.6
 @(private = "file")
+STORM_WIND :: 1.5
+@(private = "file")
 FLASH_RADIUS :: 9
 @(private = "file")
 FLASH_COLOR :: [3]f32{7.5, 4.2, 1.7}
@@ -69,6 +71,7 @@ shot_draw :: proc(c: ^Context, rules: ^game.State) {
     }
   }
   time := f32(shown) * SHOWN_SECONDS
+  drift := WIND * SMOKE_WIND * (1 + STORM_WIND * rules.sky.wind)
   for index in 0 ..< SMOKE_PUFFS {
     values: [5]f32
     for &value, salt in values {
@@ -82,8 +85,8 @@ shot_draw :: proc(c: ^Context, rules: ^game.State) {
     side := (values[2] - 0.5) * way * 0.7
     at := muzzle + ahead * way + [3]f32{-ahead.z, 0, ahead.x} * side
     at.y += (values[3] - 0.5) * 0.25 + 0.28 * time
-    at.x += WIND.x * SMOKE_WIND * time
-    at.z += WIND.y * SMOKE_WIND * time
+    at.x += drift.x * time
+    at.z += drift.y * time
     size := 0.28 + 0.30 * values[4] + 0.75 * (1 - math.exp(-1.6 * time))
     puff_draw(c, at, size, SMOKE_KIND + age, values[0])
   }

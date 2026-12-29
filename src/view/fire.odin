@@ -28,6 +28,10 @@ AIR_DRAG :: 0.9
 @(private = "file")
 SIDE_WIND :: -3
 @(private = "file")
+STORM_WIND :: -18
+@(private = "file")
+RAIN_LOSS :: 0.3
+@(private = "file")
 FASTEST :: 130
 @(private = "file")
 COOLING :: 1.25
@@ -70,6 +74,13 @@ Spark :: struct {
   life: f32,
 }
 
+@(private = "file")
+Air :: struct {
+  strong: bool,
+  power:  f32,
+  wind:   f32,
+}
+
 Fire :: struct {
   ready:    bool,
   shown:    u64,
@@ -85,18 +96,23 @@ Fire :: struct {
 fire_follow :: proc(fire: ^Fire, rules: ^game.State) {
   shown := rules.tick / SHOWN_TICKS
   strong := game.is_flaring(rules)
+  air := Air {
+    strong = strong,
+    power  = (1.25 if strong else 1) * (1 - RAIN_LOSS * rules.sky.rain),
+    wind   = math.lerp(f32(SIDE_WIND), STORM_WIND, rules.sky.wind),
+  }
   if !fire.ready || shown < fire.shown || shown - fire.shown > LATE_SHOWN {
     fire^ = {}
     fire.ready = true
     for warm in 0 ..< u64(WARM_SHOWN) {
       fire.shown = shown + warm
-      fire_advance(fire, strong)
+      fire_advance(fire, air)
     }
     fire.shown = shown
   }
   for fire.shown < shown {
     fire.shown += 1
-    fire_advance(fire, strong)
+    fire_advance(fire, air)
   }
 }
 
@@ -119,13 +135,13 @@ fire_fill :: proc(fire: ^Fire, target: ^shared.Fire) {
 }
 
 @(private = "file")
-fire_advance :: proc(fire: ^Fire, strong: bool) {
+fire_advance :: proc(fire: ^Fire, air: Air) {
   for part in 0 ..< STEPS_PER_SHOWN {
-    fire_feed(fire, strong)
-    fire_push(fire)
+    fire_feed(fire, air.power)
+    fire_push(fire, air.wind)
     fire_balance(fire)
-    fire_move(fire, FLARE_COOLING if strong else COOLING)
-    sparks_move(fire, part == 0, strong)
+    fire_move(fire, FLARE_COOLING if air.strong else COOLING)
+    sparks_move(fire, part == 0, air.strong)
   }
   sum: f32
   for cell in fire.cells[fire.now] {
@@ -135,9 +151,8 @@ fire_advance :: proc(fire: ^Fire, strong: bool) {
 }
 
 @(private = "file")
-fire_feed :: proc(fire: ^Fire, strong: bool) {
+fire_feed :: proc(fire: ^Fire, power: f32) {
   cells := &fire.cells[fire.now]
-  power := f32(1.25 if strong else 1)
   for tongue in 0 ..< TONGUES {
     age := int(fire.shown) + tongue * 3
     epoch, part := age / TONGUE_SHOWN, f32(age % TONGUE_SHOWN) / TONGUE_SHOWN
@@ -161,7 +176,7 @@ fire_feed :: proc(fire: ^Fire, strong: bool) {
 }
 
 @(private = "file")
-fire_push :: proc(fire: ^Fire) {
+fire_push :: proc(fire: ^Fire, wind: f32) {
   cells := &fire.cells[fire.now]
   wide := shared.FIRE_COLUMNS
   for row in 1 ..< shared.FIRE_ROWS - 1 {
@@ -186,7 +201,7 @@ fire_push :: proc(fire: ^Fire) {
       slope /= linalg.length(slope) + 0.01
       push := [2]f32{slope.y, -slope.x} * fire.work[i] * SWIRL
       push.y += cell.heat * LIFT
-      push += ([2]f32{SIDE_WIND, 0} - cell.flow) * AIR_DRAG
+      push += ([2]f32{wind, 0} - cell.flow) * AIR_DRAG
       cell.flow = linalg.clamp(cell.flow + push * STEP_SECONDS, -FASTEST, FASTEST)
     }
   }

@@ -118,7 +118,7 @@ frame_data :: proc(
   data.clock = {stage.time, stage.beat, stage.fade, shared.MIST_DENSEST}
   sun := linalg.normalize(stage.sun)
   data.sun_projection = map_projection(sun, center, stage.shadow_radius, shadow_size)
-  data.sun = extend(sun, 0)
+  data.sun = extend(sun, stage.wind)
   data.sun_color = extend(stage.sun_color, stage.shadow_radius * 2 / shadow_size)
   data.ambient_up = extend(stage.ambient_up, 0)
   data.ambient_down = extend(stage.ambient_down, 0)

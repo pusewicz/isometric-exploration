@@ -46,7 +46,11 @@ add_sky :: proc(hash: ^u64, sky: ^Sky) {
   add(hash, u64(sky.kind))
   add(hash, sky.random.state)
   add(hash, sky.change_at)
-  for value in ([?]f32{sky.clouds, sky.rain, sky.wind, sky.wetness}) {
+  add(hash, sky.strike_at)
+  add(hash, u64(sky.strikes))
+  add(hash, sky.strike.tick)
+  strike := &sky.strike
+  for value in ([?]f32{sky.clouds, sky.rain, sky.wind, sky.wetness, strike.away, strike.side}) {
     add(hash, u64(transmute(u32)value))
   }
 }

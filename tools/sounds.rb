@@ -154,3 +154,53 @@ add(fall, 0.09, burst(0.25, 0.045, 420, 60), 2.0)
 add(fall, 0.05, burst(0.70, 0.160, 3000, 700), 0.35)
 add(fall, 0.16, ring(0.25, [[820, 0.6, 0.03], [1730, 0.4, 0.02]]), 0.25)
 save("fall", fall, 0.8)
+
+def drops(target, count, seconds, low: 1500, high: 9000)
+  count.times do
+    hertz = RANDOM.rand(low..high)
+    gain = 0.1 + RANDOM.rand**3
+    add(target, RANDOM.rand(0.0..seconds), burst(0.012, RANDOM.rand(0.0008..0.003), hertz, hertz * 0.4), gain, around: true)
+  end
+end
+
+RAIN_LOOP = 6
+rain = around(high_pass(low_pass(noise((RAIN_LOOP + 1) * RATE), 5000), 900), 1).map { |sample| sample * 0.12 }
+drops(rain, 2600, RAIN_LOOP)
+save("rain", rain, 0.6, fade: false)
+
+hiss = noise((RAIN_LOOP + 1) * RATE)
+downpour = high_pass(low_pass(hiss, 6500), 500)
+under = low_pass(low_pass(hiss, 480), 480)
+downpour = around(downpour.each_with_index.map { |sample, index| sample * 0.5 + under[index] * 1.1 }, 1)
+drops(downpour, 3000, RAIN_LOOP, low: 900, high: 5000)
+save("downpour", downpour, 0.7, fade: false)
+
+metal = around(high_pass(low_pass(noise((RAIN_LOOP + 1) * RATE), 2200), 700), 1).map { |sample| sample * 0.06 }
+520.times do
+  hertz = [430, 612, 890, 1240, 1710].sample(random: RANDOM) * RANDOM.rand(0.96..1.04)
+  drop = ring(0.12, [[hertz, 1, 0.018], [hertz * 2.32, 0.5, 0.010], [hertz * 4.1, 0.25, 0.005]])
+  add(metal, RANDOM.rand(0.0..RAIN_LOOP.to_f), drop, 0.06 + 0.6 * RANDOM.rand**3, around: true)
+end
+save("rain_metal", metal, 0.6, fade: false)
+
+def rumble(seconds, hertz, rolls, rise)
+  body = low_pass(low_pass(low_pass(noise((seconds * RATE).round), hertz), hertz), hertz * 2)
+  body = high_pass(body, 28)
+  swells = Array.new(rolls) { |index| [seconds * 0.75 * index / rolls + RANDOM.rand(0.0..0.35), RANDOM.rand(0.35..1.0), RANDOM.rand(0.25..0.8)] }
+  body.each_with_index.map do |sample, index|
+    t = index.fdiv(RATE)
+    level = swells.sum { |at, gain, fall| t < at ? 0 : gain * (1 - Math.exp(-(t - at) / rise)) * Math.exp(-(t - at) / fall) }
+    sample * level * Math.exp(-t / (seconds * 0.45))
+  end
+end
+
+thunder = silence(6.0)
+[[0.0, 1.0], [0.045, 0.7], [0.11, 1.0], [0.16, 0.5], [0.27, 0.8], [0.41, 0.4]].each do |at, gain|
+  add(thunder, at, burst(0.25, 0.028, 7000, 250), gain * 1.6)
+  add(thunder, at, burst(0.7, 0.12, 900, 50), gain * 3.0)
+end
+add(thunder, 0.05, rumble(5.9, 170, 9, 0.03), 22)
+save("thunder", thunder.map { |sample| Math.tanh(sample * 1.2) }, 0.95)
+
+far = rumble(7.0, 95, 8, 0.25)
+save("thunder_far", far.map { |sample| Math.tanh(sample * 60) }, 0.9)

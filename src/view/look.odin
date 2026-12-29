@@ -67,6 +67,8 @@ look_prepare :: proc(c: ^Context, rules: ^game.State) -> (lamps: f32) {
   stage.ambient_down = mood.ambient_down * ambient
   rain_prepare(c, rules)
   shadow := mood.shadow * (1 - 0.65 * clouds_prepare(c, rules.sky.clouds))
+  shadow = max(shadow, lightning_prepare(c, rules))
+  stage.wind = rules.sky.wind
   samples := FINE_SAMPLES if rules.resolution == .Fine else SAMPLES
   stage.samples =
     2 * int(knob(c, look, "Sample pairs", f32(samples) / 2, 1, shared.MAX_SAMPLES / 2) + 0.5)

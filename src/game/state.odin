@@ -444,7 +444,10 @@ state_is_valid :: proc(state: ^State) -> bool {
     return false
   }
   sky := &state.sky
-  for value in ([?]f32{sky.clouds, sky.rain, sky.wind, sky.wetness}) {
+  if sky.strikes < 0 || sky.strike.tick > state.tick || !(abs(sky.strike.side) <= 1) {
+    return false
+  }
+  for value in ([?]f32{sky.clouds, sky.rain, sky.wind, sky.wetness, sky.strike.away}) {
     if !(value >= 0 && value <= 1) {
       return false
     }

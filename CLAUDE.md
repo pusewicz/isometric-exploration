@@ -81,6 +81,10 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `wet.slang` makes surfaces wet in the light pass: darker, shiny, and a mirror for lamps. The scene pass keeps the height of the ground pattern
   in the fourth value of the normals. `wet_at` compares it with the wetness, so low parts get wet first and dry last. Puddles can use the same height.
 - A vertex shader can read a texture if its slot is in `vertex` of `gpu.Slots`.
+- Only the rules decide when lightning strikes (`Sky.strike`). `src/view/lightning.odin` draws it from the tick of the strike: for a moment
+  it replaces the sun, so the shadow map gives its shadows. A flash has at most two pulses, and strikes have at least 6 seconds between them:
+  more than three flashes in a second can cause seizures. The thunder comes later when the strike is far, and always before the next strike.
+- The wind and the rain change the fire, the smoke, the mist, the flags and the grass. With clear weather, pictures and sounds are the same as before.
 - `rake flicker` counts falling rain as flicker. Measure with `WEATHER=overcast`.
 - `rake look:weathers PLACE=1` shows all weathers in all times of day. `WEATHER` works in all tasks that take `MOOD`.
 

@@ -89,6 +89,7 @@ Stage :: struct {
   cut:              Cut,
   clouds:           Clouds,
   rain:             Rain,
+  wind:             f32,
   mist:             Mist,
   fire:             Fire,
   features:         Features,
@@ -128,6 +129,7 @@ stage_clear :: proc(stage: ^Stage) {
   stage.cut = {}
   stage.clouds = {}
   stage.rain = {}
+  stage.wind = 0
   stage.mist.amount = 0
   stage.fire.lit = false
   stage.features = {}
