@@ -22,6 +22,7 @@ ROW_TEXTS := [game.Row]Text {
   .Shadows     = .Row_Shadows,
   .Occlusion   = .Row_Occlusion,
   .See_Through = .Row_See_Through,
+  .Turn        = .Row_Turn,
 }
 
 @(private = "file", rodata)
@@ -46,10 +47,17 @@ panel_draw :: proc(
 ) {
   if rules.panel {
     draw_rows(rules, language, frame)
-  } else if !rules.pinned && rules.tick < HINT_TICKS {
+  } else if !rules.pinned && rules.turning && rules.tick < rules.turn_hint_until {
     texts := &TEXTS[language]
     canvas := shared.picture_canvas(frame)
-    draw_centered(frame, texts[.Walk_Hint], canvas.y - 26, ACCENT)
+    draw_centered(frame, texts[.Turn_Drag], canvas.y - 38, ACCENT)
+    draw_hint(frame, texts[.Turn_Around], &input.prompts[.Center], canvas.y - 26)
+    draw_hint(frame, texts[.Turn_Back], &input.prompts[.Turn], canvas.y - 14)
+  } else if !rules.pinned && !rules.turning && rules.tick < HINT_TICKS {
+    texts := &TEXTS[language]
+    canvas := shared.picture_canvas(frame)
+    draw_centered(frame, texts[.Walk_Hint], canvas.y - 38, ACCENT)
+    draw_hint(frame, texts[.Turn_Hint], &input.prompts[.Turn], canvas.y - 26)
     draw_hint(frame, texts[.Panel_Hint], &input.prompts[.Primary], canvas.y - 14)
   }
 }
@@ -102,6 +110,8 @@ row_value :: proc(
     return texts[RESOLUTION_TEXTS[rules.resolution]]
   case .Dither, .Shadows, .Occlusion, .See_Through:
     return texts[.On if game.row_feature(row) in rules.features else .Off]
+  case .Turn:
+    return texts[.On if rules.turning else .Off]
   }
   return ""
 }

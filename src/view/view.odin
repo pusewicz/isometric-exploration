@@ -96,8 +96,12 @@ build_stage :: proc(
     return
   }
   stage.center = linalg.lerp(rules.camera.previous, rules.camera.value, input.tick_fraction)
+  if turn := game.turn_between(rules, input.tick_fraction); turn != {} {
+    stage.turned = true
+    stage.turn = turn
+  }
   scene_draw(&c, rules, lamps)
-  if input.pointer.inside && state.menu.page == .Closed {
+  if !rules.turning && !stage.turned && input.pointer.inside && state.menu.page == .Closed {
     grid := shared.stage_grid(frame.layout.pixels, stage.resolution)
     pixel := linalg.floor(input.pointer.position / f32(grid.step)) + 0.5
     hover := game.hex_from_place(shared.grid_to_ground(grid, stage.center, pixel))

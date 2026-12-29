@@ -104,6 +104,7 @@ replay_input :: proc(replay: ^Replay) -> (input: shared.Input, ok: bool) {
     case .Input:
       replay.input = {
         move    = {f32(entry.move.x), f32(entry.move.y)},
+        zoom    = f32(entry.zoom),
         held    = transmute(shared.Actions)u32(entry.held),
         pressed = transmute(shared.Actions)u32(entry.pressed),
         order   = shared.Order(entry.order),

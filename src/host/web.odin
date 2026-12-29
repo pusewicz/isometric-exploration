@@ -245,6 +245,8 @@ step_game :: proc(app: ^App, input: shared.Input) -> bool {
   m := &app.module
   tick_input := input
   tick_input.pressed, tick_input.order = clock_take(&app.clock)
+  tick_input.zoom = app.clock.zoom
+  app.clock.zoom = 0
   if app.options.bot {
     tick_input = m.api.game_bot(m.game)
   }

@@ -250,6 +250,8 @@ step_game :: proc(app: ^App, input: shared.Input) -> bool {
   m := &app.module
   tick_input := input
   tick_input.pressed, tick_input.order = clock_take(&app.clock)
+  tick_input.zoom = app.clock.zoom
+  app.clock.zoom = 0
   if replay_is_loaded(&app.replay) {
     tick_input = replay_input(&app.replay) or_return
   } else if app.options.bot {

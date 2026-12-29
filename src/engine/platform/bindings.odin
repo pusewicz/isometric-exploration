@@ -23,6 +23,7 @@ DEFAULT_KEYS := Codes {
   .Menu    = int(sdl.Scancode.ESCAPE),
   .Center  = int(sdl.Scancode.C),
   .Mood    = int(sdl.Scancode.R),
+  .Turn    = int(sdl.Scancode.V),
 }
 
 @(private, rodata)
@@ -35,6 +36,7 @@ DEFAULT_BUTTONS := Codes {
   .Menu    = int(sdl.GamepadButton.START) + BUTTON_OFFSET,
   .Center  = int(sdl.GamepadButton.EAST) + BUTTON_OFFSET,
   .Mood    = int(sdl.GamepadButton.WEST) + BUTTON_OFFSET,
+  .Turn    = int(sdl.GamepadButton.NORTH) + BUTTON_OFFSET,
 }
 
 @(private = "file", rodata)

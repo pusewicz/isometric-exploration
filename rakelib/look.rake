@@ -9,6 +9,7 @@ SHEET_HEIGHT = 530
 SHEET_PEOPLE = %w[drifter tinker keeper].freeze
 PINNED_SEEDS = File.read(RULES_SOURCE)[/^PINNED_SEEDS :: ([\d_]+)/, 1].delete("_").to_i
 CAMERA_PLACES = File.read(RULES_SOURCE)[/^CAMERA_PLACES :: (\d+)/, 1].to_i
+TURN_POSES = File.read(RULES_SOURCE)[/^TURN_POSES :: (\d+)/, 1].to_i
 FRAME_TIME_LIMIT_MS = 6.0
 
 def look_values(type, source = LOOK_SOURCE)
@@ -21,17 +22,18 @@ def look_digit(values, name)
   [index, values.size]
 end
 
-def pinned_seed(mood: "day", palette: "full", rate: "rate_10", resolution: "normal", off: [], exhibit: "none", place: 0)
+def pinned_seed(mood: "day", palette: "full", rate: "rate_10", resolution: "normal", off: [], exhibit: "none", place: 0, turn: 0)
   features = look_values("Feature")
   hidden = off.sum { |name| 1 << look_digit(features, name).first }
   digits = [look_digit(look_values("Mood"), mood), look_digit(look_values("Palette_Choice"), palette),
             look_digit(look_values("Rate_Choice"), rate), look_digit(look_values("Resolution"), resolution),
-            [hidden, 1 << features.size], look_digit(look_values("Exhibit", RULES_SOURCE), exhibit), [Integer(place), CAMERA_PLACES]]
+            [hidden, 1 << features.size], look_digit(look_values("Exhibit", RULES_SOURCE), exhibit), [Integer(place), CAMERA_PLACES],
+            [Integer(turn), TURN_POSES]]
   PINNED_SEEDS + digits.reverse.reduce(0) { |code, (value, count)| code * count + value }
 end
 
 def look_choice
-  choice = %w[mood palette rate resolution exhibit place].select { |name| ENV[name.upcase] }.to_h { |name| [name.to_sym, ENV[name.upcase]] }
+  choice = %w[mood palette rate resolution exhibit place turn].select { |name| ENV[name.upcase] }.to_h { |name| [name.to_sym, ENV[name.upcase]] }
   choice[:off] = ENV["OFF"].downcase.split(",") if ENV["OFF"]
   choice
 end
@@ -50,7 +52,7 @@ def look_size
   %w[WIDTH HEIGHT AT].filter_map { |name| [name.downcase.to_sym, ENV[name]] if ENV[name] }.to_h
 end
 
-desc "Save one picture (MOOD, PALETTE, RATE, RESOLUTION, OFF, PLACE 0-7, AT, WIDTH, HEIGHT, OUT)"
+desc "Save one picture (MOOD, PALETTE, RATE, RESOLUTION, OFF, PLACE 0-7, TURN 0-17, AT, WIDTH, HEIGHT, OUT)"
 task look: "build:release" do
   mkdir_p LOOK_DIR, verbose: false
   puts look_shot(ENV.fetch("OUT", "#{LOOK_DIR}/look.png"), **look_size, **look_choice)
@@ -63,6 +65,13 @@ namespace :look do
     pictures = (1...CAMERA_PLACES).map { |place| look_shot("#{LOOK_DIR}/place_#{place}.png", **look_size, **look_choice, place:) }
     sh "magick", "montage", *pictures, "-tile", "3x", "-geometry", "640x360+4+4", "-background", "#101014", "#{LOOK_DIR}/places.png", verbose: false
     puts "#{LOOK_DIR}/places.png"
+  end
+
+  desc "Save pictures of the camp from #{TURN_POSES - 2} free camera directions and join them"
+  task turns: "build:release" do
+    pictures = (2...TURN_POSES).map { |turn| look_shot("#{LOOK_DIR}/turn_#{turn}.png", **look_size, **look_choice, turn:) }
+    sh "magick", "montage", *pictures, "-tile", "4x", "-geometry", "640x360+4+4", "-background", "#101014", "#{LOOK_DIR}/turns.png", verbose: false
+    puts "#{LOOK_DIR}/turns.png"
   end
 
   desc "Save the contact sheets: frames in columns, the six directions in rows (PERSON, CLIP)"

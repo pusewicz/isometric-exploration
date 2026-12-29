@@ -60,6 +60,9 @@ app_update :: proc(
 ) {
   m := &app.module
   if !app.frame.paused && !input.interrupted {
+    if !app.tweak.hovered {
+      app.clock.zoom += input.pointer.wheel
+    }
     ticks := clock_advance(&app.clock, seconds, input.pressed)
     for _ in 0 ..< ticks {
       step_game(app, input.input) or_break

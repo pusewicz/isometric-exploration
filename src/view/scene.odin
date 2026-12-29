@@ -54,7 +54,7 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
   }
   player := game.actor_place(&rules.actors[game.PLAYER])
   c.stage.cut = {
-    on     = true,
+    on     = !c.stage.turned,
     at     = {player.x, CHEST_HEIGHT, player.y},
     radius = SEE_THROUGH_RADIUS,
   }

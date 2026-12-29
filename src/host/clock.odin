@@ -11,6 +11,7 @@ Clock :: struct {
   left:    f64,
   pressed: shared.Actions,
   order:   shared.Order,
+  zoom:    f32,
   wall:    time.Time,
 }
 

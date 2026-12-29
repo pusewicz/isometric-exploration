@@ -13,6 +13,17 @@ VIEW_REACH :: [2]f32{10, 13}
 FLARE_TICKS :: 5 * shared.TICKS_PER_SECOND
 PINNED_SEEDS :: 1_000_000
 CAMERA_PLACES :: 8
+TURN_POSES :: 18
+TURN_DIRECTIONS :: 8
+TURN_SPEED :: 0.02
+TURN_SECONDS :: 20
+TURN_HINT_TICKS :: 8 * shared.TICKS_PER_SECOND
+TILT_LOW :: -0.20
+TILT_HIGH :: 0.94
+ZOOM_LIMIT :: [2]f32{-1, 1.6}
+ZOOM_STEP :: 0.12
+RETURN_SPEED :: 0.09
+RETURN_END :: 0.004
 
 Row :: enum u8 {
   Mood,
@@ -23,6 +34,7 @@ Row :: enum u8 {
   Shadows,
   Occlusion,
   See_Through,
+  Turn,
 }
 
 Exhibit :: enum u8 {
@@ -46,30 +58,35 @@ Camera :: struct {
 }
 
 State :: struct {
-  seed:          u64,
-  tick:          u64,
-  random:        Random,
-  pinned:        bool,
-  exhibit:       Exhibit,
-  mood:          shared.Mood,
-  palette:       shared.Palette_Choice,
-  rate:          shared.Rate_Choice,
-  resolution:    shared.Resolution,
-  features:      shared.Features,
-  panel:         bool,
-  row:           Row,
-  changes:       int,
-  camera:        Camera,
-  actors:        [Actor_Id]Actor,
-  ordered:       Maybe(Hex),
-  orders:        int,
-  fidget_at:     u64,
-  flare_until:   u64,
-  lamp_on:       bool,
-  uses:          [Spot_Kind]int,
-  idle_ticks:    int,
-  save:          Save,
-  save_revision: int,
+  seed:            u64,
+  tick:            u64,
+  random:          Random,
+  pinned:          bool,
+  exhibit:         Exhibit,
+  mood:            shared.Mood,
+  palette:         shared.Palette_Choice,
+  rate:            shared.Rate_Choice,
+  resolution:      shared.Resolution,
+  features:        shared.Features,
+  panel:           bool,
+  row:             Row,
+  changes:         int,
+  camera:          Camera,
+  turning:         bool,
+  spinning:        bool,
+  turn:            shared.Turn,
+  turn_previous:   shared.Turn,
+  turn_hint_until: u64,
+  actors:          [Actor_Id]Actor,
+  ordered:         Maybe(Hex),
+  orders:          int,
+  fidget_at:       u64,
+  flare_until:     u64,
+  lamp_on:         bool,
+  uses:            [Spot_Kind]int,
+  idle_ticks:      int,
+  save:            Save,
+  save_revision:   int,
 }
 
 state_init :: proc(state: ^State, seed: u64) {
@@ -110,6 +127,10 @@ state_step :: proc(state: ^State, input: shared.Input) {
   if hex, ok := order_hex(input.order); ok {
     order(state, hex)
   }
+  if .Turn in input.pressed {
+    change(state, .Turn, 1)
+  }
+  step_turn(state, input)
   step_camera(state, input)
   ticks := shared.TICKS_PER_SECOND / shared.RATES[state.rate]
   if state.tick % u64(ticks) == 0 {
@@ -187,8 +208,8 @@ spot_use :: proc(state: ^State, spot: Spot_Kind) {
 step_camera :: proc(state: ^State, input: shared.Input) {
   camera := &state.camera
   camera.previous = camera.value
-  move := [2]f32{} if state.panel else input.move
-  if .Center in input.pressed {
+  move := [2]f32{} if state.panel || state.turning else input.move
+  if .Center in input.pressed && !state.turning {
     camera.follows = true
     camera.target = limit_camera(actor_place(&state.actors[PLAYER]))
   }
@@ -202,6 +223,47 @@ step_camera :: proc(state: ^State, input: shared.Input) {
   }
   camera.target = limit_camera(camera.target)
   camera.value = camera.target
+}
+
+@(private = "file")
+step_turn :: proc(state: ^State, input: shared.Input) {
+  turn := &state.turn
+  state.turn_previous = turn^
+  if !state.turning {
+    turn.yaw *= 1 - RETURN_SPEED
+    turn.tilt *= 1 - RETURN_SPEED
+    turn.zoom *= 1 - RETURN_SPEED
+    if max(abs(turn.yaw), abs(turn.tilt), abs(turn.zoom)) < RETURN_END {
+      turn^ = {}
+    }
+    return
+  }
+  if .Center in input.pressed {
+    state.spinning = !state.spinning
+  }
+  if input.move != {} && !state.panel {
+    state.spinning = false
+    turn.yaw += input.move.x * TURN_SPEED
+    turn.tilt = clamp(turn.tilt - input.move.y * TURN_SPEED, TILT_LOW, TILT_HIGH)
+  }
+  if state.spinning {
+    turn.yaw += math.TAU * shared.TICK_SECONDS / TURN_SECONDS
+  }
+  turn.zoom = clamp(turn.zoom + input.zoom * ZOOM_STEP, ZOOM_LIMIT[0], ZOOM_LIMIT[1])
+  if abs(turn.yaw) > math.PI {
+    whole := math.sign(turn.yaw) * math.TAU
+    turn.yaw -= whole
+    state.turn_previous.yaw -= whole
+  }
+}
+
+turn_between :: proc(state: ^State, fraction: f32) -> shared.Turn {
+  from, to := state.turn_previous, state.turn
+  return {
+    yaw = math.lerp(from.yaw, to.yaw, fraction),
+    tilt = math.lerp(from.tilt, to.tilt, fraction),
+    zoom = math.lerp(from.zoom, to.zoom, fraction),
+  }
 }
 
 @(private = "file")
@@ -224,6 +286,11 @@ change :: proc(state: ^State, row: Row, step: int) {
     state.resolution = wrap(state.resolution, step)
   case .Dither, .Shadows, .Occlusion, .See_Through:
     state.features ~= {row_feature(row)}
+  case .Turn:
+    state.turning = !state.turning
+    state.spinning = false
+    state.panel = false
+    state.turn_hint_until = state.tick + TURN_HINT_TICKS
   }
   state.changes += 1
 }
@@ -266,6 +333,19 @@ pin :: proc(state: ^State, code: u64) {
   if place > 0 && place <= len(LEVEL_VIEWS) {
     center := limit_camera(hex_place(LEVEL_VIEWS[place - 1]))
     state.camera = {center, center, center, false}
+  }
+  pose := digit(&code, TURN_POSES)
+  if pose == 1 {
+    state.turning, state.spinning = true, true
+  } else if pose > 1 {
+    index := pose - 2
+    state.turning = true
+    state.turn.yaw = f32(index % TURN_DIRECTIONS) * math.TAU / TURN_DIRECTIONS
+    if state.turn.yaw > math.PI {
+      state.turn.yaw -= math.TAU
+    }
+    state.turn.tilt = TILT_LOW if index < TURN_DIRECTIONS else 0.35
+    state.turn_previous = state.turn
   }
 }
 

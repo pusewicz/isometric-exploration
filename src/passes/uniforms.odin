@@ -56,15 +56,29 @@ frame_data :: proc(
   shadow_size: f32,
 ) {
   data^ = {}
+  grid := grid
   forward := [3]f32{0, -shared.PITCH_SINE, -shared.PITCH_COSINE}
   right := [3]f32{1, 0, 0}
   up := [3]f32{0, shared.PITCH_COSINE, -shared.PITCH_SINE}
+  center := [3]f32{stage.center.x, 0, stage.center.y}
+  if stage.turned {
+    pitch := math.asin(f32(shared.PITCH_SINE)) + stage.turn.tilt
+    away := [3]f32{-math.sin(stage.turn.yaw), 0, -math.cos(stage.turn.yaw)}
+    right = {-away.z, 0, away.x}
+    forward = away * math.cos(pitch) - {0, math.sin(pitch), 0}
+    up = linalg.cross(right, forward)
+    grid.unit /= math.pow(2, stage.turn.zoom)
+  }
   native := [2]f32{f32(grid.visible.x), f32(grid.visible.y)}
   samples := f32(stage.samples)
   pixels := native * samples
   corner := shared.grid_corner(grid, stage.center) - linalg.floor(native / 2)
   middle := (corner + native / 2) * grid.unit
   eye := right * middle.x - up * middle.y - forward * CAMERA_DISTANCE
+  if stage.turned {
+    corner = {}
+    eye = center - forward * CAMERA_DISTANCE
+  }
   axis_x := right * grid.unit * native.x / 2
   axis_y := up * grid.unit * native.y / 2
   data.view_projection = view_projection(eye, forward, axis_x, axis_y, 1, CAMERA_FAR)
@@ -77,7 +91,6 @@ frame_data :: proc(
   data.grid = {corner.x, corner.y, samples, grid.unit}
   data.clock = {stage.time, stage.beat, stage.fade, 0}
   sun := linalg.normalize(stage.sun)
-  center := [3]f32{stage.center.x, 0, stage.center.y}
   data.sun_projection = sun_projection(sun, center, stage.shadow_radius, shadow_size)
   data.sun = extend(sun, 0)
   data.sun_color = extend(stage.sun_color, stage.shadow_radius * 2 / shadow_size)

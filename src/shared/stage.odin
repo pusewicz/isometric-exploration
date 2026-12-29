@@ -39,12 +39,20 @@ Cut :: struct {
   radius: [2]f32,
 }
 
+Turn :: struct {
+  yaw:  f32,
+  tilt: f32,
+  zoom: f32,
+}
+
 Stage :: struct {
   waiting:          bool,
   scene:            Scene_Id,
   resolution:       Resolution,
   samples:          int,
   center:           [2]f32,
+  turned:           bool,
+  turn:             Turn,
   time:             f32,
   beat:             f32,
   fade:             f32,
@@ -74,6 +82,8 @@ stage_clear :: proc(stage: ^Stage) {
   stage.resolution = .Normal
   stage.samples = 1
   stage.center = {}
+  stage.turned = false
+  stage.turn = {}
   stage.time = 0
   stage.beat = 0
   stage.fade = 1

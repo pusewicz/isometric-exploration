@@ -11,6 +11,7 @@ Action :: enum u8 {
   Menu,
   Center,
   Mood,
+  Turn,
 }
 
 Actions :: bit_set[Action;u32]
@@ -21,6 +22,7 @@ NO_ORDER :: Order(0)
 
 Input :: struct {
   move:    [2]f32,
+  zoom:    f32,
   held:    Actions,
   pressed: Actions,
   order:   Order,

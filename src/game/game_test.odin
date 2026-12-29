@@ -2,6 +2,7 @@
 #+build !freestanding
 package game
 
+import "core:math"
 import "core:testing"
 
 import "../shared"
@@ -167,4 +168,31 @@ a_person_leaves_a_place_that_the_player_wants :: proc(t: ^testing.T) {
     state_step(state, {})
   }
   testing.expect(t, keeper.hex != LEVEL_SPOTS[.Pump].hex)
+}
+
+@(test)
+free_camera_turns_and_returns :: proc(t: ^testing.T) {
+  state := new(State, context.temp_allocator)
+  state_init(state, 3)
+  center := state.camera.value
+  state_step(state, {pressed = {.Turn}})
+  testing.expect(t, state.turning)
+  for _ in 0 ..< 400 {
+    state_step(state, {move = {1, -1}, zoom = 1})
+    testing.expect(t, abs(state.turn.yaw) <= math.PI + TURN_SPEED)
+    step := state.turn.yaw - state.turn_previous.yaw
+    testing.expect(t, abs(step) < 2 * TURN_SPEED, "The turn must not jump")
+  }
+  testing.expect_value(t, state.turn.tilt, f32(TILT_HIGH))
+  testing.expect_value(t, state.turn.zoom, ZOOM_LIMIT[1])
+  testing.expect_value(t, state.camera.value, center)
+  state_step(state, {pressed = {.Center}})
+  testing.expect(t, state.spinning)
+  state_step(state, {move = {1, 0}})
+  testing.expect(t, !state.spinning)
+  state_step(state, {pressed = {.Turn}})
+  for _ in 0 ..< 2 * shared.TICKS_PER_SECOND {
+    state_step(state, {})
+  }
+  testing.expect_value(t, turn_between(state, 0.5), shared.Turn{})
 }
