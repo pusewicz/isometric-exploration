@@ -3,10 +3,11 @@ import os
 import random
 
 import bpy
-import numpy as np
-from mathutils import Matrix, Vector, noise
+from mathutils import Euler, Matrix, Vector, noise
 
 import pixel
+from parts import (barrel, box, bucket, circle, cloth_edge, coil, corrugated, cover, crate, crust, cylinder, dented, drum, even, finish, gear, ground, group,
+                   jar, lashing, lathe, loft, material, mats, ring, rivets, round_uv, sack, soften, tube, twisted)
 
 COLUMNS, ROWS = 48, 64
 ROW_DEPTH = 0.8660254
@@ -22,7 +23,6 @@ BRAZIER = (1.6, 3.2)
 PUMP = (9.6, 3.6)
 BENCH = (-11.6, 5.0)
 
-mats = {}
 blocked = []
 indoor = []
 
@@ -30,88 +30,6 @@ indoor = []
 def material(name, tone, layer=None, tile=4.0, **options):
     made = pixel.material(name, tone, layer=layer, **options)
     mats[name] = (made, tile)
-
-
-def ground(x, z, height=0.0):
-    return (x, -z, height)
-
-
-def finish(made, name, dirt=True, tone=1.0):
-    tile = mats[name][1]
-    data = made.data
-    layer = data.uv_layers.get("UVMap") or data.uv_layers.new(name="UVMap")
-    shift = (random.random(), random.random())
-    size = made.scale
-    for polygon in data.polygons:
-        n = polygon.normal
-        axis = max(range(3), key=lambda i: abs(n[i]))
-        for loop in polygon.loop_indices:
-            co = data.vertices[data.loops[loop].vertex_index].co
-            p = (co.x * size.x, co.y * size.y, co.z * size.z)
-            u, v = ((p[1], -p[2]), (p[0], -p[2]), (p[0], p[1]))[axis]
-            layer.data[loop].uv = (u / tile + shift[0], v / tile + shift[1])
-    shade = random.uniform(0.86, 1.08) * tone
-    low = min((v.co.z for v in data.vertices), default=0)
-    pixel.paint(made, (lambda co, n: shade * (0.72 + 0.28 * min((co.z - low) / 0.7, 1))) if dirt else (lambda co, n: shade))
-    return made
-
-
-def round_uv(made, name, sides_tile=None, tone=1.0):
-    tile = mats[name][1]
-    data = made.data
-    layer = data.uv_layers.get("UVMap") or data.uv_layers.new(name="UVMap")
-    shift = (random.random(), random.random())
-    radius = max(math.hypot(v.co.x, v.co.y) for v in data.vertices)
-    for polygon in data.polygons:
-        flat = abs(polygon.normal.z) > 0.85
-        middle = math.atan2(polygon.center.y, polygon.center.x)
-        for loop in polygon.loop_indices:
-            co = data.vertices[data.loops[loop].vertex_index].co
-            if flat:
-                uv = (co.x / tile, co.y / tile)
-            else:
-                a = math.atan2(co.y, co.x)
-                a += math.tau * round((middle - a) / math.tau)
-                uv = (a * radius / tile, -co.z / tile)
-            layer.data[loop].uv = (uv[0] + shift[0], uv[1] + shift[1])
-    shade = random.uniform(0.88, 1.08) * tone
-    low = min(v.co.z for v in data.vertices)
-    pixel.paint(made, lambda co, n: shade * (0.72 + 0.28 * min((co.z - low) / 0.6, 1)))
-    return made
-
-
-def box(name, size, mat, at=(0, 0, 0), rotate=(0, 0, 0), bevel=0.0, base=True, tone=1.0):
-    return finish(pixel.box(name, size, mats[mat][0], at, rotate, bevel, base=base), mat, tone=tone)
-
-
-def cylinder(name, radius, height, mat, at=(0, 0, 0), rotate=(0, 0, 0), sides=14, top=None, caps=True, base=True, tone=1.0):
-    return round_uv(pixel.cylinder(name, radius, height, mats[mat][0], sides, top, at, rotate, caps, base), mat, tone=tone)
-
-
-def tube(name, points, radius, mat, sides=6):
-    made = pixel.tube(name, points, radius, mats[mat][0], sides)
-    tile = mats[mat][1]
-    layer = made.data.uv_layers.new(name="UVMap")
-    lengths = [0.0]
-    for a, b in zip(points, points[1:]):
-        lengths.append(lengths[-1] + (Vector(b) - Vector(a)).length)
-    size = radius if isinstance(radius, (int, float)) else max(radius)
-    for polygon in made.data.polygons:
-        for loop in polygon.loop_indices:
-            index = made.data.loops[loop].vertex_index
-            around = index % sides
-            if around == 0 and any(made.data.loops[l].vertex_index % sides == sides - 1 for l in polygon.loop_indices) and len(polygon.vertices) == 4:
-                around = sides
-            layer.data[loop].uv = (around / sides * math.tau * size / tile, lengths[index // sides] / tile)
-    shade = random.uniform(0.88, 1.08)
-    return pixel.paint(made, lambda co, n: shade)
-
-
-def group(name, parts, at=(0, 0), turn=0.0, height=0.0, tilt=(0, 0)):
-    made = pixel.join(name, parts)
-    made.location = ground(*at, height)
-    made.rotation_euler = (math.radians(tilt[0]), math.radians(tilt[1]), math.radians(turn))
-    return made
 
 
 def block_circle(x, z, radius):
@@ -158,6 +76,7 @@ def make_materials(layers):
     material("rope", "#a08a66", layers["rope"], 0.6, smooth=True)
     material("stone", "#7d6c5f", layers["stone"], 2.4)
     material("bone", "#c3b296", layers["stone"], 2.0, smooth=True)
+    material("salt", "#a89f93", layers["stone"], 1.4, smooth=True)
     material("dark", "#241b17", None)
     material("soot", "#4a3a32", layers["stone"], 2.0)
     material("water", "#3a4a46", layers["leather"], 3.0, shine=0.9)
@@ -247,7 +166,17 @@ def make_shop():
     front.append(box("patch", (1.5, 0.05, 1.15), "plate_teal", (3.85, -d / 2 - 0.10, 0.3), (0, 4, 0)))
     front.append(box("patch", (0.9, 0.05, 0.8), "zinc", (-4.35, -d / 2 - 0.10, 0.2), (0, -3, 0)))
     for i, u in enumerate((-3.4, -2.8, -2.1, -1.5)):
-        front.append(cylinder("jar", 0.09 + 0.02 * (i % 2), 0.22 + 0.05 * (i % 3), "jar", (u, -d / 2 - 0.28, 1.09), sides=8))
+        front += jar("jar", 0.09 + 0.02 * (i % 2), 0.22 + 0.05 * (i % 3), (u, -d / 2 - 0.28, 1.09))
+    for u in (-w / 2, -0.35, w / 2):
+        for level in (0.35, 2.2):
+            front.append(box("strap", (0.24, 0.02, 0.09), "chain", (u, -d / 2 - 0.135, level)))
+            front.append(rivets("bolts", [(Vector((u + step, -d / 2 - 0.145, level + 0.045)), (0, -1, 0)) for step in (-0.07, 0.07)], 0.022))
+    for u, low, wide, high in ((3.85, 0.3, 1.5, 1.15), (-4.35, 0.2, 0.9, 0.8)):
+        spots = [(u + (k / 6 - 0.5) * (wide - 0.12), level) for k in range(7) for level in (low + 0.08, low + high - 0.08)]
+        front.append(rivets("bolts", [(Vector((px, -d / 2 - 0.125, level)), (0, -1, 0)) for px, level in spots], 0.026))
+    for k in range(5):
+        u = window[0] + (window[1] - window[0]) * (k + 0.5) / 5
+        front.append(tube("bar", [(u, -d / 2 - 0.02, 1.05), (u, -d / 2 - 0.02, 2.15)], 0.022, "chain", 6))
     place_shop("wall_front", front)
     left = [wall_panel(d, WALL, -w / 2, 0, 90, "plate_teal", [(-1.2, 0.4, 1.2, 2.0)])]
     for v in (-1.35, 0.55, 2.4):
@@ -255,6 +184,7 @@ def make_shop():
     for i in range(3):
         left.append(box("slat", (0.06, 2.1, 0.17), "plank", (-w / 2 - 0.11, 0.4, 1.28 + i * 0.27), (random.uniform(-6, 6), 0, 0)))
     left.append(box("brace", (0.10, 3.1, 0.14), "post", (-w / 2 - 0.13, -2.45, 1.3), (38, 0, 0)))
+    left.append(rivets("nails", [(Vector((-w / 2 - 0.142, v, 1.365 + i * 0.27)), (-1, 0, 0)) for i in range(3) for v in (-0.5, 0.4, 1.3)], 0.022))
     place_shop("wall_left", left)
     back = [wall_panel(w, WALL, 0, -d / 2, 0, "plank_dark")]
     for u in (-w / 2, -1.6, 1.7, w / 2):
@@ -269,8 +199,15 @@ def make_shop():
             u = -w / 2 - 0.35 + (i + 0.5) * (w + 0.7) / sheets
             v = (-1 if j == 0 else 1) * (d / 4 + 0.12)
             mat = "zinc" if (i * 5 + j * 3) % 7 not in (2, 5) else ("plate_ochre" if (i + j) % 2 else "plate_teal")
-            roof.append(box("sheet", ((w + 0.7) / sheets + 0.12, d / 2 + 0.55, 0.05), mat, (u, -v, WALL + 0.60 + random.uniform(-0.03, 0.03) + 0.02 * (i % 2)),
-                            (-10 if j == 0 else 10, random.uniform(-1, 1), random.uniform(-1.6, 1.6)), base=False))
+            lift = WALL + 0.60 + random.uniform(-0.03, 0.03) + 0.02 * (i % 2)
+            tilt = (-10 if j == 0 else 10, random.uniform(-1, 1), random.uniform(-1.6, 1.6))
+            wide, deep = (w + 0.7) / sheets + 0.12, d / 2 + 0.55 + random.uniform(-0.07, 0.07)
+            roof.append(corrugated("sheet", wide, deep, mat, (u, -v, lift), tilt, u))
+            turned = Euler([math.radians(angle) for angle in tilt]).to_matrix()
+            nails = []
+            for k in range(math.ceil((u - wide / 2) / 0.4), math.floor((u + wide / 2) / 0.4) + 1):
+                nails += [(turned @ Vector((k * 0.4 - u, y, 0.026)) + Vector((u, -v, lift)), turned @ Vector((0, 0, 1))) for y in (-deep * 0.44, 0, deep * 0.44)]
+            roof.append(rivets("nails", nails, 0.026, "chain", 6))
     roof.append(box("ridge", (w + 0.9, 0.5, 0.07), "plate", (0, 0, WALL + 1.02)))
     for u, v, size in ((-3.4, 2.3, 0.4), (-0.9, 2.9, 0.3), (2.6, 1.6, 0.36), (4.2, 3.0, 0.3), (-2.2, -1.9, 0.3)):
         roof.append(box("weight", (size, size * 0.8, 0.22), "stone", (u, -v, WALL + 1.0 - abs(v) * 0.176), (0, 0, random.uniform(0, 90)), 0.05))
@@ -281,20 +218,25 @@ def make_shop():
     roof.append(cylinder("skylight_rim", 0.72, 0.16, "iron", (1.6, -0.3, WALL + 0.84), sides=16))
     place_shop("roof_main", roof)
 
-    awning = []
-    cloth_points, faces = [], []
-    for r in range(6):
-        for c in range(9):
-            u, out = -4.3 + c * 0.45, r / 5 * 1.75
-            sag = -0.16 * math.sin(math.pi * r / 5) - 0.07 * abs(math.sin(math.pi * c / 4))
-            cloth_points.append((u, -d / 2 - 0.1 - out, 2.62 - out * 0.36 + sag))
-    for r in range(5):
-        for c in range(8):
-            a = r * 9 + c
-            faces.append((a, a + 9, a + 10, a + 1))
-    awning.append(finish(pixel.mesh("awning", cloth_points, faces, mats["canvas_red"][0]), "canvas_red", False))
+    def shade(u, v):
+        out = v * 1.75
+        sag = -0.16 * math.sin(math.pi * v) - 0.07 * abs(math.sin(math.pi * u * 2)) + 0.02 * math.sin(u * 40) * v * v
+        return (-4.3 + 3.6 * u, -d / 2 - 0.1 - out - 0.05 * math.sin(math.pi * u * 2) ** 2 * v, 2.62 - out * 0.36 + sag)
+
+    awning = [cover("awning", 14, 30, shade, "canvas_red")]
+    patch = lambda u, v: Vector(shade(0.62 + 0.15 * u + 0.02 * v, 0.40 + 0.30 * v)) + Vector((0, 0, 0.014))
+    awning.append(cover("patch", 6, 6, patch, "canvas"))
+    awning.append(rivets("stitch", [(patch(k / 6, v), (0, 0, 1)) for k in range(7) for v in (0.06, 0.94)] + [(patch(u, k / 5), (0, 0, 1)) for k in range(1, 5) for u in (0.06, 0.94)], 0.016, "rope", 4))
+    for hem in ([shade(k / 30, 1) for k in range(31)], [shade(0, k / 14) for k in range(15)], [shade(1, k / 14) for k in range(15)]):
+        awning.append(cloth_edge("hem", hem, 0.018))
+    for k in range(15):
+        end = Vector(shade((k + 0.5) / 15, 1))
+        awning.append(tube("thread", [end, end + Vector((random.uniform(-0.02, 0.02), 0, -random.uniform(0.04, 0.13)))], 0.008, "rope", 4))
+    awning.append(tube("rod", [(-4.45, -d / 2 - 1.80, 1.93), (-2.5, -d / 2 - 1.80, 1.90), (-0.55, -d / 2 - 1.80, 1.93)], 0.032, "post", 7))
     for u in (-4.25, -0.75):
-        awning.append(box("awning_post", (0.10, 0.10, 2.0), "post", (u, -d / 2 - 1.8, 0)))
+        awning.append(box("awning_post", (0.10, 0.10, 2.06), "post", (u, -d / 2 - 1.8, 0), bevel=0.012))
+        awning.append(lashing((u, -d / 2 - 1.8, 1.92), 0.078, 4, 0.016))
+        awning += [box("wedge", (0.16, 0.12, 0.11), "stone", (u + math.cos(b) * 0.11, -d / 2 - 1.8 + math.sin(b) * 0.11, 0), (0, 0, math.degrees(b) + 80), 0.02) for b in (0.4, 2.5, 4.6)]
     place_shop("wall_awning", awning)
     for u in (-4.25, -0.75):
         block_circle(*shop_place(u, d / 2 + 1.8), 0.02)
@@ -303,7 +245,7 @@ def make_shop():
     place_shop("prop_floor", [floor])
     inside = [box("counter", (3.1, 0.7, 0.95), "plank", (-2.6, -2.3, 0)), box("counter_top", (3.3, 0.85, 0.08), "plank_pale", (-2.6, -2.3, 0.95))]
     for i in range(6):
-        inside.append(cylinder("tin", 0.07 + 0.03 * (i % 2), 0.16 + 0.05 * (i % 3), ("jar", "plate_ochre", "plate_red")[i % 3], (-3.9 + i * 0.5, -2.3 + 0.1 * (i % 2), 1.03), sides=8))
+        inside += jar("tin", 0.07 + 0.03 * (i % 2), 0.16 + 0.05 * (i % 3), (-3.9 + i * 0.5, -2.3 + 0.1 * (i % 2), 1.03), ("jar", "plate_ochre", "plate_red")[i % 3], i % 3 == 0)
     place_shop("tall_counter", inside)
     shelves = []
     for u in (-3.3, 0.1, 3.3):
@@ -315,14 +257,17 @@ def make_shop():
                     size = random.uniform(0.09, 0.17)
                     x = u - 1.05 + k * 0.42
                     if random.random() < 0.6:
-                        shelves.append(cylinder("good", size * 0.8, random.uniform(0.18, 0.36), kind, (x, 3.5, 0.41 + level * 0.55), sides=8))
+                        shelves += jar("good", size * 0.8, random.uniform(0.18, 0.36), (x, 3.5, 0.41 + level * 0.55), kind, kind == "jar")
                     else:
                         shelves.append(box("good", (size * 2, 0.26, random.uniform(0.16, 0.34)), kind, (x, 3.5, 0.41 + level * 0.55)))
         for side in (-1.25, 1.25):
             shelves.append(box("side", (0.07, 0.52, 2.2), "plank_dark", (u + side, 3.55, 0)))
     place_shop("tall_shelves", shelves)
-    stove = [cylinder("stove", 0.42, 0.9, "iron", (0, 0, 0.12), sides=12), cylinder("pipe", 0.12, 1.9, "plate", (0, 0, 1.0), sides=8),
-             box("stove_door", (0.3, 0.06, 0.26), "dark", (0, -0.41, 0.35))]
+    belly = [(0.30, 0.14), (0.40, 0.16), (0.42, 0.24), (0.36, 0.28), (0.40, 0.42), (0.42, 0.62), (0.36, 0.84), (0.42, 0.90), (0.42, 0.95), (0.20, 1.00), (0.15, 1.02), (0, 1.02)]
+    stove = [lathe("stove", belly, "iron", 20), cylinder("pipe", 0.12, 1.9, "plate", (0, 0, 1.0), sides=12), ring("collar", 0.12, 1.06, "iron", 0.08, 0.03, 12), ring("collar", 0.12, 1.9, "iron", 0.07, 0.02, 12),
+             box("stove_door", (0.30, 0.06, 0.26), "iron", (0, -0.41, 0.38), bevel=0.015), tube("latch", [(0.10, -0.45, 0.50), (0.10, -0.50, 0.50), (0.10, -0.50, 0.42)], 0.014, "chain", 5)]
+    stove += [box("grate", (0.035, 0.03, 0.12), "ember", (step, -0.432, 0.42)) for step in (-0.09, -0.03, 0.03)]
+    stove += [tube("foot", [(math.cos(b) * 0.30, math.sin(b) * 0.30, 0.18), (math.cos(b) * 0.40, math.sin(b) * 0.40, 0.03)], [0.05, 0.035], "iron", 6) for b in (0.7, 2.3, 3.9, 5.5)]
     group("tall_stove", stove, shop_place(-3.0, -1.5), SHOP_TURN)
     block_circle(*shop_place(-3.0, -1.5), 0.42)
     table = [cylinder("table", 0.72, 0.07, "plank_pale", (0, 0, 0.86), sides=14), cylinder("leg", 0.12, 0.86, "post", sides=8),
@@ -357,17 +302,32 @@ def place_shop(name, parts):
     group(name, parts, SHOP, SHOP_TURN)
 
 
+BELL_PROFILE = [(3.35, -0.6), (3.42, 0.0), (3.34, 0.25), (3.22, 0.35), (3.16, 1.5), (3.08, 2.6), (2.86, 3.5), (2.42, 4.25), (1.75, 4.8), (1.0, 5.1), (0.9, 5.15), (0.86, 5.5), (0.55, 5.62), (0.0, 5.64)]
+
+
+def bell_radius(height):
+    for (r0, h0), (r1, h1) in zip(BELL_PROFILE, BELL_PROFILE[1:]):
+        if h0 <= height <= h1:
+            return r0 + (r1 - r0) * (height - h0) / (h1 - h0)
+    return 0.0
+
+
+def bell_spot(angle, height, out=0.0):
+    a = math.radians(angle)
+    radius = bell_radius(height) + out
+    return Vector((math.cos(a) * radius, math.sin(a) * radius, height))
+
+
 def make_bell():
-    profile = [(3.35, -0.6), (3.42, 0.0), (3.34, 0.25), (3.22, 0.35), (3.16, 1.5), (3.08, 2.6), (2.86, 3.5), (2.42, 4.25), (1.75, 4.8), (1.0, 5.1), (0.9, 5.15), (0.86, 5.5), (0.55, 5.62), (0.0, 5.64)]
-    sides = 36
+    sides = 48
     points, faces, uvs = [], [], []
-    for radius, height in profile:
+    for radius, height in BELL_PROFILE:
         for k in range(sides):
             a = math.tau * k / sides
             points.append((math.cos(a) * max(radius, 0.001), math.sin(a) * max(radius, 0.001), height))
     length = 0.0
-    for i in range(len(profile) - 1):
-        step = math.hypot(profile[i + 1][0] - profile[i][0], profile[i + 1][1] - profile[i][1])
+    for i in range(len(BELL_PROFILE) - 1):
+        step = math.hypot(BELL_PROFILE[i + 1][0] - BELL_PROFILE[i][0], BELL_PROFILE[i + 1][1] - BELL_PROFILE[i][1])
         for k in range(sides):
             n = (k + 1) % sides
             faces.append((i * sides + k, i * sides + n, (i + 1) * sides + n, (i + 1) * sides + k))
@@ -377,38 +337,84 @@ def make_bell():
     shell = pixel.mesh("shell", points, faces, mats["iron_smooth"][0], uvs)
     pixel.paint(shell, lambda co, n: 0.62 + 0.38 * min(max(co.z, 0) / 1.6, 1) + 0.10 * noise.noise(co * 0.9))
     parts = [shell]
-    for height, radius, wide in ((0.32, 3.27, 0.10), (2.55, 3.10, 0.08), (4.28, 2.42, 0.07)):
-        for k in range(30):
-            a0, a1 = math.tau * k / 30, math.tau * (k + 1) / 30
-            middle = (a0 + a1) / 2
-            parts.append(box("band", (radius * math.tau / 30 * 1.03, 0.16, wide * 2), "plate", (math.cos(middle) * radius, math.sin(middle) * radius, height), (0, 0, math.degrees(middle) + 90)))
+    for low, wide in ((0.40, 0.20), (2.46, 0.18), (4.18, 0.15)):
+        parts.append(ring("band", bell_radius(low), low, "plate", wide, 0.075, sides, top=bell_radius(low + wide)))
+        middle = low + wide / 2
+        parts.append(rivets("rivets", circle((bell_radius(low) + bell_radius(low + wide)) / 2 + 0.072, middle, 52 if low < 4 else 40), 0.038))
+    for angle in (-176, -12, 50, 110):
+        for low, high in ((0.58, 2.48), (2.62, 4.20)):
+            sections = []
+            for k in range(8):
+                height = low + (high - low) * k / 7
+                a = math.radians(angle)
+                side = Vector((-math.sin(a), math.cos(a), 0)) * 0.085
+                inner, outer = bell_spot(angle, height, -0.03), bell_spot(angle, height, 0.035)
+                sections.append([inner - side, outer - side, outer + side, inner + side])
+            parts.append(loft("strap", sections, "plate", 0.92))
+            spots = [bell_spot(angle, low + (high - low) * (k + 0.5) / 11, 0.034) for k in range(11)]
+            parts.append(rivets("rivets", [(p, (p.x, p.y, 0.6)) for p in spots], 0.030))
+    for angle, wide, low, high, mat in ((-28, 19, 0.75, 1.42, "plate_teal"), (-97, 14, 2.80, 3.45, "plate_ochre"), (-52, 17, 3.05, 3.85, "zinc")):
+
+        def patch(u, v):
+            return bell_spot(angle + (u - 0.5) * wide + 2.0 * (v - 0.5), high + (low - high) * v, 0.03 + 0.012 * math.sin(u * 9 + v * 4))
+
+        parts.append(cover("patch", 6, 10, patch, mat))
+        edge = [(k / 8, v) for k in range(9) for v in (0.07, 0.93)] + [(u, k / 5) for k in range(1, 5) for u in (0.05, 0.95)]
+        parts.append(rivets("rivets", [(patch(u, v), (patch(u, v).x, patch(u, v).y, 0.4)) for u, v in edge], 0.028))
     for angle in (-150, -100, -35, 20, 80, 140):
         a = math.radians(angle)
         out = Vector((math.cos(a), math.sin(a), 0))
-        rim = cylinder("rim", 0.50, 0.24, "plate_ochre", tuple(out * 3.02 + Vector((0, 0, 1.75))), (0, 90, angle), sides=16)
-        glass = cylinder("pane", 0.36, 0.27, "water", tuple(out * 3.02 + Vector((0, 0, 1.75))), (0, 90, angle), sides=14)
-        parts += [rim, glass]
-        for k in range(8):
-            b = math.tau * k / 8
-            side = Vector((-math.sin(a), math.cos(a), 0))
-            bolt = out * 3.26 + Vector((0, 0, 1.75)) + side * math.cos(b) * 0.43 + Vector((0, 0, math.sin(b) * 0.43))
-            parts.append(box("bolt", (0.07, 0.07, 0.07), "iron", tuple(bolt), base=False))
+        middle = out * 3.02 + Vector((0, 0, 1.75))
+        rim = [(0.56, 0), (0.56, 0.17), (0.54, 0.20), (0.50, 0.20), (0.47, 0.25), (0.40, 0.25), (0.36, 0.19), (0.355, 0.12)]
+        parts += [lathe("rim", rim, "plate_ochre", 28, tuple(middle), (0, 90, angle)), cylinder("pane", 0.37, 0.15, "water", tuple(middle), (0, 90, angle), sides=20)]
+        side = Vector((-math.sin(a), math.cos(a), 0))
+        bolts = [(middle + out * 0.20 + side * math.cos(b) * 0.525 + Vector((0, 0, math.sin(b) * 0.525)), out) for b in (math.tau * k / 10 for k in range(10))]
+        parts.append(rivets("bolts", bolts, 0.036))
+        guard = [middle + out * (0.24 + 0.07 * math.sin(math.pi * t)) + Vector((0, 0, (t - 0.5) * 0.88)) for t in (k / 8 for k in range(9))]
+        parts += [tube("guard", [p + side * step for p in guard], 0.017, "chain", 6) for step in (-0.12, 0.12)]
     a = math.radians(-68)
     out = Vector((math.cos(a), math.sin(a), 0))
-    parts.append(box("frame", (1.55, 0.34, 2.45), "plate", tuple(out * 3.04), (0, 0, math.degrees(a) + 90), 0.05))
-    parts.append(box("dark", (1.15, 0.38, 2.10), "dark", tuple(out * 3.05), (0, 0, math.degrees(a) + 90)))
-    parts.append(tube("ring", [(math.cos(t) * 0.62, 0, 6.15 + math.sin(t) * 0.62) for t in (math.tau * k / 14 for k in range(15))], 0.15, "chain", 8))
+    side = Vector((-math.sin(a), math.cos(a), 0))
+    turn = math.degrees(a) + 90
+    parts += [box("jamb", (0.20, 0.36, 2.45), "plate", tuple(out * 3.05 + side * step), (0, 0, turn), 0.03) for step in (-0.68, 0.68)]
+    parts += [box("head", (1.60, 0.42, 0.24), "plate", tuple(out * 3.04 + Vector((0, 0, 2.26))), (0, 0, turn), 0.04), box("sill", (1.60, 0.60, 0.16), "plate", tuple(out * 3.10 + Vector((0, 0, 0.02))), (0, 0, turn), 0.03),
+              box("dark", (1.20, 0.30, 2.22), "dark", tuple(out * 3.02 + Vector((0, 0, 0.06))), (0, 0, turn))]
+    front = out * 3.235
+    parts.append(rivets("bolts", [(front + side * step + Vector((0, 0, 0.35 + 0.23 * k)), out) for step in (-0.68, 0.68) for k in range(8)] + [(out * 3.25 + side * (k - 3) * 0.2 + Vector((0, 0, 2.38)), out) for k in range(7)], 0.034))
+    parts.append(tube("ring", [(math.cos(t) * 0.62, 0, 6.15 + math.sin(t) * 0.62) for t in (math.tau * k / 24 for k in range(25))], 0.14, "chain", 12))
+    parts.append(tube("shackle", [(0, -0.34, 5.55), (0, -0.33, 5.78), (0, -0.20, 5.92), (0, 0.20, 5.92), (0, 0.33, 5.78), (0, 0.34, 5.55)], 0.10, "chain", 10))
+    parts.append(rivets("bolts", circle(0.93, 5.30, 14), 0.045))
     for angle in (-128, -122):
-        b = math.radians(angle)
-        parts.append(tube("rail", [(math.cos(b) * r, math.sin(b) * r, h) for r, h in ((3.36, 0), (3.30, 2.6), (3.05, 3.55), (2.55, 4.35))], 0.05, "chain", 5))
+        parts.append(tube("rail", [bell_spot(angle, h, 0.17) for h in (0.0, 0.7, 1.4, 2.0, 2.6, 3.1, 3.55, 3.95, 4.35)], 0.042, "chain", 7))
+        for h in (0.7, 2.0, 3.1):
+            parts.append(tube("stay", [bell_spot(angle, h, 0.17), bell_spot(angle, h, 0.0)], 0.03, "chain", 6))
     for k in range(9):
-        b = math.radians(-125)
-        r = 3.36 if k < 6 else 3.36 - (k - 5) * 0.2
-        parts.append(box("rung", (0.42, 0.06, 0.06), "chain", (math.cos(b) * r, math.sin(b) * r, 0.4 + k * 0.45), (0, 0, -35), base=False))
+        height = 0.4 + k * 0.45
+        parts.append(tube("rung", [bell_spot(-128.8, height, 0.17), bell_spot(-121.2, height, 0.17)], 0.03, "chain", 7))
+    spots = []
+    for k in range(420):
+        angle, height = random.uniform(-180, 180), 0.02 + 1.15 * random.random() ** 2.6
+        if noise.noise(Vector((math.cos(math.radians(angle)) * 2.4, math.sin(math.radians(angle)) * 2.4, height * 2))) < -0.12:
+            continue
+        if abs(angle + 68) < 13:
+            continue
+        p = bell_spot(angle, height)
+        spots.append((p, (p.x, p.y, 1.0)))
+    parts.append(crust("crust", spots, 0.025, 0.08))
     group("tall_bell", parts, BELL, 14, -0.35, (6, 9))
     block_circle(*BELL, 3.45)
-    door = pixel.join("door", [box("leaf", (1.2, 0.14, 2.15), "plate_ochre", bevel=0.05), cylinder("wheel", 0.30, 0.10, "iron", (0, -0.10, 1.1), (90, 0, 0), sides=12),
-                               box("hinge", (0.2, 0.2, 0.3), "iron", (-0.6, 0, 0.4)), box("hinge", (0.2, 0.2, 0.3), "iron", (-0.6, 0, 1.6))])
+    leaf = [box("leaf", (1.2, 0.10, 2.15), "plate_ochre", bevel=0.03)]
+    for step in (-0.53, 0.53):
+        leaf.append(box("edge", (0.10, 0.16, 2.12), "plate_ochre", (step, 0, 0.015), bevel=0.015, tone=0.85))
+    for level in (0.02, 0.98, 2.03):
+        leaf.append(box("edge", (1.0, 0.15, 0.10), "plate_ochre", (0, 0, level), bevel=0.015, tone=0.85))
+    leaf.append(rivets("rivets", [(Vector((step, -0.08, 0.15 + 0.2 * k)), (0, -1, 0)) for step in (-0.53, 0.53) for k in range(10)], 0.024))
+    leaf.append(lathe("wheel", [(0.25, -0.022), (0.29, -0.022), (0.30, 0), (0.29, 0.022), (0.25, 0.022), (0.24, 0), (0.25, -0.022)], "iron", 20, (0, -0.21, 1.1), (90, 0, 0)))
+    leaf += [tube("spoke", [(0, -0.20, 1.1), (math.cos(b) * 0.26, -0.21, 1.1 + math.sin(b) * 0.26)], 0.022, "iron", 6) for b in (math.tau * k / 5 + 0.3 for k in range(5))]
+    leaf += [tube("stem", [(0, -0.05, 1.1), (0, -0.25, 1.1)], 0.045, "iron", 8)]
+    leaf += [tube("dog", [(0.10 * way, -0.09, level), (0.63 * way, -0.09, level)], 0.028, "chain", 6) for way in (-1, 1) for level in (0.45, 1.75)]
+    leaf += [cylinder("hinge", 0.06, 0.30, "iron", (-0.64, 0, level), sides=10) for level in (0.4, 1.6)]
+    door = pixel.join("door", leaf)
     door.name = "prop_bell_door"
     door.location = ground(BELL[0] + 2.1, BELL[1] + 3.55, 0)
     door.rotation_euler = (math.radians(-14), 0, math.radians(-32))
@@ -434,13 +440,15 @@ def make_chain():
         turn = math.degrees(math.atan2(-(after[1] - point[1]), after[0] - point[0]))
         flat = index % 2 == 0
         shape = []
-        for k in range(21):
-            a = math.tau * k / 20
+        for k in range(29):
+            a = math.tau * k / 28
             x = math.cos(a) * 0.36 + (0.38 if math.cos(a) > 0 else -0.38)
             y = math.sin(a) * 0.42
             shape.append((x, y, 0.10) if flat else (x, 0, y + 0.16))
-        link = tube("link", shape, 0.135, "chain", 8)
-        parts = [link]
+        wear = random.uniform(0, 9)
+        link = tube("link", shape, [0.132 + 0.012 * noise.noise(Vector((k * 0.5, wear, 0))) for k in range(29)], "chain", 12)
+        weld = shape[7]
+        parts = [link, tube("weld", [Vector(weld) + Vector((step, 0, 0)) for step in (-0.05, -0.02, 0.02, 0.05)], [0.138, 0.152, 0.150, 0.138], "chain", 12)]
         if flat:
             parts.append(box("stud", (0.16, 0.7, 0.16), "chain", (0, 0, 0.02)))
         group(f"prop_link_{index}", parts, point, turn + random.uniform(-9, 9), random.uniform(-0.10, 0.02), (random.uniform(-7, 7), 0))
@@ -449,113 +457,179 @@ def make_chain():
 
 def make_brazier():
     x, z = BRAZIER
-    drum = [cylinder("drum", 0.46, 0.92, "plate", (0, 0, 0.14), sides=16, caps=False), cylinder("inner", 0.43, 0.80, "soot", (0, 0, 0.2), sides=16),
-            cylinder("coals", 0.42, 0.06, "ember", (0, 0, 0.94), sides=12)]
-    for height in (0.18, 0.55, 0.98):
-        drum.append(cylinder("hoop", 0.495, 0.07, "plate", (0, 0, height), sides=16, caps=False, tone=0.8))
+    profile = [(0.42, 0.14), (0.44, 0.10), (0.47, 0.10), (0.47, 0.15), (0.455, 0.18), (0.455, 0.34), (0.46, 0.46), (0.49, 0.49), (0.49, 0.53), (0.46, 0.56), (0.455, 0.70), (0.465, 0.84), (0.49, 0.87), (0.49, 0.90), (0.46, 0.93), (0.465, 1.06), (0.435, 1.05), (0.43, 0.88)]
+    dent = dented(0.10, 3.0, 4)
+
+    def torn(p):
+        p = dent(p)
+        if p.z > 1.0:
+            p.z += noise.noise(Vector((math.atan2(p.y, p.x) * 3.0, 0, 5))) * 0.11
+        return p
+
+    parts = [lathe("drum", profile, "plate", 30, shape=torn, tones=lambda k, i: 0.55 if i > 14 else (0.7 if i in (5, 8, 11, 14) else 1.0)),
+             cylinder("inner", 0.42, 0.80, "soot", (0, 0, 0.12), sides=16), cylinder("coals", 0.415, 0.05, "ember", (0, 0, 0.90), sides=14)]
+    lumps = []
+    for k in range(16):
+        a, r = random.uniform(0, math.tau), random.uniform(0.08, 0.36)
+        lumps.append((Vector((math.cos(a) * r, math.sin(a) * r, 0.945)), Vector((random.uniform(-0.4, 0.4), random.uniform(-0.4, 0.4), 1))))
+    parts.append(crust("coal", lumps, 0.04, 0.075, "soot"))
     for k in range(5):
         a = math.tau * k / 5 + 0.3
-        drum.append(box("slot", (0.10, 0.04, 0.26), "ember", (math.cos(a) * 0.462, math.sin(a) * 0.462, 0.30), (0, 0, math.degrees(a) + 90)))
+        turn = math.degrees(a) + 90
+        out = Vector((math.cos(a), math.sin(a), 0))
+        parts.append(box("slot", (0.10, 0.04, 0.24), "ember", tuple(out * 0.450 + Vector((0, 0, 0.21))), (0, 0, turn)))
+        for side in (-1, 1):
+            parts.append(box("lip", (0.022, 0.05, 0.27), "plate", tuple(out * 0.462 + Vector((-math.sin(a), math.cos(a), 0)) * side * 0.062 + Vector((0, 0, 0.195))), (0, 0, turn), tone=0.8))
+        parts.append(box("lid", (0.12, 0.018, 0.13), "plate", tuple(out * 0.50 + Vector((0, 0, 0.45))), (random.uniform(28, 46), 0, turn), tone=0.75))
     for k in range(4):
         a = math.tau * k / 4 + 0.5
-        drum.append(box("brick", (0.26, 0.2, 0.16), "stone", (math.cos(a) * 0.36, math.sin(a) * 0.36, 0), (0, 0, random.uniform(0, 90))))
-    for k in range(5):
+        parts.append(box("brick", (0.27, 0.17, 0.12), "stone", (math.cos(a) * 0.38, math.sin(a) * 0.38, 0), (0, 0, random.uniform(0, 90)), 0.018))
+    for k in range(6):
         a = random.uniform(0, math.tau)
-        drum.append(cylinder("log", 0.055, 0.85, "soot", (math.cos(a) * 0.12, math.sin(a) * 0.12, 0.82), (random.uniform(18, 34), 0, math.degrees(a)), sides=6))
-    group("prop_brazier", drum, BRAZIER)
+        slope = math.radians(random.uniform(18, 36))
+        low = Vector((math.cos(a) * 0.10, math.sin(a) * 0.10, 0.80))
+        way = Vector((math.sin(a) * math.sin(slope), -math.cos(a) * math.sin(slope), math.cos(slope)))
+        length = random.uniform(0.55, 0.85)
+        points = [low + way * length * t + Vector((0.02 * math.sin(t * 7 + k), 0.02 * math.cos(t * 5 + k), 0)) for t in (0, 0.25, 0.5, 0.75, 1)]
+        parts.append(tube("log", points, [0.055, 0.058, 0.05, 0.052, 0.034], "soot", 7))
+    parts.append(tube("poker", [(0.30, -0.18, 0.86), (0.44, -0.27, 1.10), (0.66, -0.41, 1.42), (0.70, -0.44, 1.43), (0.71, -0.45, 1.38)], 0.014, "iron", 5))
+    group("prop_brazier", parts, BRAZIER)
     pixel.marker("mark_fire", ground(x, z, 0.98))
     block_circle(x, z, 0.40)
     benches = (((x - 1.9, z + 0.9), 62, 1.9), ((x + 0.7, z - 2.0), -8, 2.1))
     for index, (at, turn, length) in enumerate(benches):
-        parts = [box("seat", (length, 0.42, 0.10), "plank_pale", (0, 0, 0.46))]
+        parts, nails = [], []
+        for board, offset in enumerate((-0.145, 0.0, 0.145)):
+            shift = random.uniform(-0.03, 0.03)
+            parts.append(box("seat", (length * random.uniform(0.95, 1.03), 0.135, 0.065), "plank_pale", (shift, offset, 0.485 + random.uniform(-0.004, 0.004)), (0, random.uniform(-0.4, 0.4), random.uniform(-0.6, 0.6)), 0.008))
+            for side in (-1, 1):
+                nails += [(Vector((side * length * 0.36 + step, offset, 0.552)), (0, 0, 1)) for step in (-0.05, 0.05)]
         for side in (-1, 1):
-            parts.append(box("foot", (0.42, 0.36, 0.46), ("stone", "plank_dark")[index % 2], (side * length * 0.36, 0, 0), (0, 0, side * 6)))
+            spot = side * length * 0.36
+            parts.append(box("batten", (0.12, 0.42, 0.05), "plank_dark", (spot, 0, 0.436)))
+            if index == 0:
+                for level, wide in ((0.0, 0.44), (0.15, 0.40), (0.295, 0.36)):
+                    parts.append(box("stone", (wide, 0.36, 0.142), "stone", (spot + random.uniform(-0.02, 0.02), random.uniform(-0.02, 0.02), level), (0, 0, random.uniform(-9, 9)), 0.022, tone=random.uniform(0.9, 1.1)))
+            else:
+                for lean in (-1, 1):
+                    parts.append(box("leg", (0.09, 0.07, 0.50), "plank_dark", (spot + lean * 0.022, -lean * 0.20, 0.0), (lean * 24, 0, 0)))
+        if index == 1:
+            parts.append(box("stretcher", (length * 0.74, 0.05, 0.07), "plank_dark", (0, 0, 0.21)))
+        parts.append(rivets("nails", nails, 0.016, tone=0.7))
         if index == 0:
-            parts.append(finish(pixel.box("blanket", (0.7, 0.5, 0.06), mats["cloth_blue"][0], (0.3, 0, 0.55), (0, 0, 7)), "cloth_blue"))
+
+            def draped(u, v):
+                across = (v - 0.5) * 0.92
+                flat = min(abs(across), 0.235)
+                drop = abs(across) - flat
+                fold = 0.018 * math.sin(u * 21 + v * 3) * (0.35 + drop * 6)
+                side = math.copysign(1, across)
+                return (0.02 + u * 0.62 + 0.03 * math.sin(v * 5), -side * (flat + drop * 0.12 + fold * (drop > 0)), 0.566 + fold * 0.5 - drop - 0.02 * u * (drop > 0))
+
+            parts.append(cover("blanket", 14, 16, draped, "cloth_blue", thick=0.012))
+            for k in range(13):
+                for v in (0.0, 1.0):
+                    end = Vector(draped((k + 0.5) / 13, v))
+                    parts.append(tube("fringe", [end, end - Vector((random.uniform(-0.012, 0.012), 0, 0.05))], 0.008, "cloth", 4))
         group(f"prop_bench_{index}", parts, at, turn)
         block_box(*at, length, 0.45, turn, 0.32)
-    keg = [cylinder("seat_drum", 0.34, 0.5, "plate_red", sides=12)]
+    cut = [(0.30, 0.44), (0.33, 0.45), (0.345, 0.42), (0.345, 0.39), (0.33, 0.37), (0.33, 0.24), (0.355, 0.22), (0.355, 0.19), (0.33, 0.17), (0.33, 0.05), (0.35, 0.04), (0.35, 0.0), (0.0, 0.0)]
+    keg = [lathe("seat_drum", list(reversed(cut)), "plate_red", 24, shape=dented(0.10, 3)), cylinder("pad", 0.31, 0.05, "plank_dark", (0, 0, 0.43), sides=16)]
+    keg.append(rivets("rivets", [(at, (0, 0, 1)) for at, _ in circle(0.25, 0.48, 7)], 0.018))
     group("prop_seat_drum", keg, (x + 2.2, z + 0.7), 20)
     block_circle(x + 2.2, z + 0.7, 0.3)
     pile = []
     for k in range(9):
-        pile.append(cylinder("wood", 0.075, 0.95, "post", ((k % 4) * 0.17 - 0.3 + 0.08 * (k // 4), 0.45, 0.08 + (k // 4) * 0.14), (90, 0, random.uniform(-6, 6)), sides=6))
+        radius = random.uniform(0.066, 0.084)
+        length = random.uniform(0.84, 1.0)
+        row = k // 4
+        sx, sz = (k % 4) * 0.17 - 0.3 + 0.08 * row, 0.08 + row * 0.14
+        bow = random.uniform(-0.03, 0.03)
+        way = [Vector((sx + bow * math.sin(math.pi * t), (0.5 - t) * length, sz + 0.012 * math.sin(k + t * 6))) for t in (0, 0.2, 0.4, 0.6, 0.8, 1)]
+        pile.append(tube("wood", way, [radius * random.uniform(0.92, 1.08) for _ in way], "post", 9))
+        for end, side in ((way[0], 1), (way[-1], -1)):
+            pile.append(cylinder("cut", radius * 0.80, 0.012, "plank_pale", tuple(end), (-90 * side, 0, 0), sides=9, tone=1.05))
+    pile.append(tube("haft", [(-0.02, -0.08, 0.31), (0.05, -0.18, 0.52), (0.11, -0.30, 0.72)], [0.018, 0.02, 0.024], "plank_pale", 6))
+    head = [[(-0.05, y, h) for y, h in ((-0.025, 0.33), (0.025, 0.36), (0.02, 0.27), (-0.02, 0.25))], [(0.03, y, h) for y, h in ((-0.022, 0.33), (0.022, 0.36), (0.018, 0.27), (-0.018, 0.25))],
+            [(0.13, y, h) for y, h in ((-0.004, 0.35), (0.004, 0.38), (0.004, 0.22), (-0.004, 0.20))]]
+    pile.append(loft("axe", head, "iron"))
     group("prop_wood", pile, (x + 1.6, z - 0.6), 40)
     block_circle(x + 1.6, z - 0.6, 0.45)
 
 
-def crate(size, x=0.0, y=0.0, z=0.0, turn=0.0, mat="plank"):
-    parts = [box("body", (size, size, size), mat, (0, 0, 0))]
-    edge = size * 0.12
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            parts.append(box("corner", (edge, edge, size * 1.01), "plank_pale", (sx * (size - edge) / 2 * 1.04, sy * (size - edge) / 2 * 1.04, 0)))
-    for level in (0, size - edge):
-        parts.append(box("rail", (size * 1.03, size * 1.03, edge), "plank_pale", (0, 0, level)))
-    made = pixel.join("crate", parts)
-    made.location = (x, y, z)
-    made.rotation_euler = (0, 0, math.radians(turn))
-    return made
-
-
-def barrel(mat="plank", x=0.0, y=0.0, z=0.0, size=1.0, lid=None):
-    parts = [cylinder("low", 0.34 * size, 0.5 * size, mat, sides=14, top=0.41 * size), cylinder("high", 0.41 * size, 0.5 * size, mat, (0, 0, 0.5 * size), sides=14, top=0.34 * size)]
-    for height, radius in ((0.10, 0.36), (0.36, 0.40), (0.60, 0.405), (0.86, 0.365)):
-        parts.append(cylinder("hoop", radius * size + 0.012, 0.07 * size, "iron", (0, 0, height * size), sides=14))
-    if lid:
-        parts.append(cylinder("lid", 0.31 * size, 0.02, lid, (0, 0, 1.0 * size), sides=14))
-    made = pixel.join("barrel", parts)
-    made.location = (x, y, z)
-    return made
-
-
-def drum(mat, x=0.0, y=0.0, z=0.0, lying=False, turn=0.0):
-    parts = [cylinder("drum", 0.40, 1.15, mat, sides=16)]
-    for height in (0.0, 0.36, 0.74, 1.09):
-        parts.append(cylinder("hoop", 0.425, 0.06, mat, (0, 0, height), sides=16, tone=0.85))
-    parts.append(cylinder("bung", 0.06, 0.03, "iron", (0.2, 0.1, 1.15), sides=8))
-    made = pixel.join("drum", parts)
-    made.location = (x, y, z + (0.40 if lying else 0))
-    made.rotation_euler = (math.radians(90 if lying else 0), 0, math.radians(turn))
-    return made
-
-
-def sack(x, y, z=0.0, turn=0.0, mat="cloth"):
-    made = pixel.ball("sack", 0.36, mats[mat][0], 2, (x, y, z + 0.17), (0, 0, turn), (1.15, 0.8, 0.55), 0.05)
-    return finish(made, mat)
-
-
-def coil(radius=0.34, turns=4):
-    points = []
-    for k in range(turns * 12 + 1):
-        a = math.tau * k / 12
-        level = k // 12
-        points.append((math.cos(a) * (radius - 0.02 * (level % 2)), math.sin(a) * (radius - 0.02 * (level % 2)), 0.05 + 0.075 * k / 12))
-    return tube("coil", points, 0.045, "rope", 5)
-
-
 def make_pump():
     x, z = PUMP
-    pump = [box("pad", (1.5, 1.2, 0.12), "stone", bevel=0.04), cylinder("base", 0.24, 0.2, "iron", (0, 0, 0.12), sides=10), cylinder("body", 0.14, 1.2, "plate_red", (0, 0, 0.2), sides=10),
-            cylinder("top", 0.19, 0.24, "plate_red", (0, 0, 1.38), sides=10, top=0.10),
-            tube("spout", [(0, 0, 1.08), (-0.28, -0.12, 1.10), (-0.42, -0.18, 1.0), (-0.44, -0.19, 0.86)], 0.06, "plate_red", 7),
-            tube("handle", [(0, 0, 1.52), (0.12, 0.3, 1.60), (0.24, 0.62, 1.36), (0.28, 0.72, 1.12)], 0.035, "iron", 6)]
+    column = [(0, 0.12), (0.27, 0.12), (0.27, 0.17), (0.17, 0.19), (0.145, 0.26), (0.14, 0.62), (0.165, 0.64), (0.165, 0.69), (0.14, 0.71), (0.135, 1.24), (0.20, 1.26), (0.20, 1.31), (0.175, 1.33), (0.18, 1.48), (0.21, 1.50), (0.21, 1.54), (0.15, 1.62), (0.06, 1.67), (0.05, 1.72), (0, 1.73)]
+    pump = [box("pad", (1.5, 1.2, 0.10), "stone", bevel=0.03), box("step", (1.18, 0.9, 0.035), "stone", (0.03, 0.02, 0.095), (0, 0, 2), 0.015, tone=1.1),
+            lathe("body", column, "plate_red", 20), rivets("bolts", [(at, (0, 0, 1)) for at, _ in circle(0.225, 0.172, 6)], 0.028), rivets("cap_bolts", circle(0.20, 1.52, 8), 0.018),
+            tube("spout", [(0, 0, 1.02), (-0.16, -0.07, 1.10), (-0.30, -0.13, 1.09), (-0.40, -0.17, 1.02), (-0.44, -0.19, 0.93), (-0.445, -0.192, 0.86)], [0.075, 0.066, 0.06, 0.058, 0.058, 0.070], "plate_red", 10),
+            tube("lip", [(-0.445, -0.192, 0.885), (-0.446, -0.193, 0.845)], 0.082, "plate_red", 10), tube("hook", [(-0.36, -0.15, 1.10), (-0.38, -0.16, 1.16), (-0.42, -0.18, 1.13)], 0.012, "iron", 5)]
+    for side in (-1, 1):
+        pump.append(box("bracket", (0.022, 0.20, 0.10), "iron", (0.045 + side * 0.035, 0.22, 1.50), (18, 0, -22)))
+    pump += [tube("handle", [(-0.02, -0.05, 1.70), (0.045, 0.13, 1.68), (0.09, 0.25, 1.62), (0.17, 0.44, 1.52), (0.24, 0.62, 1.34), (0.28, 0.72, 1.10)], [0.02, 0.03, 0.034, 0.03, 0.026, 0.024], "iron", 7),
+             tube("grip", [(0.262, 0.675, 1.22), (0.292, 0.745, 1.04)], 0.036, "post", 8), rivets("pin", [(Vector((0.16, 0.24, 1.60)), (1, 0.1, 0)), (Vector((0.02, 0.24, 1.60)), (-1, -0.1, 0))], 0.03)]
     group("prop_pump", pump, PUMP, 0)
-    trough = [box("low", (1.7, 0.7, 0.12), "plank_dark"), box("a", (1.7, 0.09, 0.42), "plank", (0, 0.32, 0)), box("b", (1.7, 0.09, 0.42), "plank", (0, -0.32, 0)),
-              box("c", (0.09, 0.62, 0.42), "plank", (0.8, 0, 0)), box("d", (0.09, 0.62, 0.42), "plank", (-0.8, 0, 0)), box("water", (1.55, 0.58, 0.04), "water", (0, 0, 0.29))]
+    trough = [box("low", (1.66, 0.66, 0.08), "plank_dark", (0, 0, 0.03))]
+    for side in (-1, 1):
+        for level in range(3):
+            trough.append(box("side", (1.72 + random.uniform(-0.03, 0.03), 0.06, 0.128), "plank", (0, side * 0.33, 0.02 + level * 0.137), (0, random.uniform(-0.5, 0.5), random.uniform(-0.4, 0.4)), 0.008))
+            trough.append(box("end", (0.06, 0.60, 0.128), "plank_dark", (side * 0.80, 0, 0.02 + level * 0.137)))
+    for spot in (-0.52, 0.0, 0.52):
+        for side in (-1, 1):
+            trough.append(box("strap", (0.06, 0.02, 0.44), "iron", (spot, side * 0.37, 0.0)))
+            trough.append(rivets("bolts", [(Vector((spot, side * 0.38, height)), (0, side, 0)) for height in (0.08, 0.22, 0.36)], 0.018))
+        trough.append(box("strap", (0.06, 0.76, 0.02), "iron", (spot, 0, 0.0)))
+    trough += [box("skid", (0.12, 0.8, 0.05), "post", (side * 0.6, 0, -0.01)) for side in (-1, 1)]
+    trough.append(box("water", (1.56, 0.60, 0.04), "water", (0, 0, 0.29)))
     group("prop_trough", trough, (x - 1.35, z - 0.35), 78)
-    tank = [cylinder("tank", 1.05, 1.9, "plate_teal", (0, 0, 1.35), sides=20), cylinder("lid", 1.12, 0.35, "zinc", (0, 0, 3.25), sides=20, top=0.12)]
-    for height in (1.42, 2.2, 3.05):
-        tank.append(cylinder("hoop", 1.08, 0.08, "iron", (0, 0, height), sides=20, caps=False))
+    wall = [(0, 1.36), (1.04, 1.36), (1.06, 1.39)]
+    for low, high in ((1.42, 2.02), (2.06, 2.66), (2.70, 3.22)):
+        wall += [(1.062, low), (1.05, low + 0.03), (1.05, (low + high) / 2), (1.05, high - 0.03), (1.062, high)]
+    wall += [(1.09, 3.26), (1.09, 3.30), (1.02, 3.30)]
+    tank = [lathe("tank", wall, "plate_teal", 36, shape=dented(0.10, 1.4, 3), tones=lambda k, i: 0.72 if i in (7, 12) else 1.0)]
+    lid = [(1.16, 3.29), (1.17, 3.31), (0.60, 3.47), (0.24, 3.58), (0.24, 3.66), (0.27, 3.67), (0.27, 3.70), (0.10, 3.74), (0, 3.74)]
+
+    def pressed(p):
+        a = math.atan2(p.y, p.x)
+        r = math.hypot(p.x, p.y)
+        return Vector((p.x, p.y, p.z + (0.022 * math.cos(a * 18) if r > 0.3 else 0)))
+
+    tank.append(lathe("lid", lid, "zinc", 72, shape=pressed))
+    for height in (1.48, 2.36, 3.08):
+        tank.append(ring("hoop", 1.055, height, "iron", 0.09, 0.022, 36))
+        a = math.radians(-70)
+        out = Vector((math.cos(a), math.sin(a), 0))
+        tank.append(box("clasp", (0.16, 0.07, 0.12), "iron", tuple(out * 1.10 + Vector((0, 0, height - 0.015))), (0, 0, -70 + 90)))
+    seams = []
+    for angle in (-140, -50, 40, 130):
+        a = math.radians(angle)
+        out = Vector((math.cos(a), math.sin(a), 0))
+        seams += [(out * 1.05 + Vector((0, 0, 1.62 + 0.13 * k)), out) for k in range(12) if k not in (6,)]
+    tank.append(rivets("rivets", seams, 0.026, "plate_teal", tone=0.9))
     for sx in (-1, 1):
         for sy in (-1, 1):
-            tank.append(box("leg", (0.17, 0.17, 1.35), "post", (sx * 0.68, sy * 0.68, 0)))
+            tank.append(box("leg", (0.17, 0.17, 1.24), "post", (sx * 0.68, sy * 0.68, 0.06), (sy * -2, sx * 2, 0), 0.012))
+            tank.append(box("foot", (0.36, 0.34, 0.09), "stone", (sx * 0.70, sy * 0.70, 0), (0, 0, random.uniform(-12, 12)), 0.02))
     for turn in (0, 90):
         for side in (-1, 1):
-            offset = (0, side * 0.68, 0.62) if turn == 0 else (side * 0.68, 0, 0.62)
-            tank.append(box("cross", (1.75, 0.07, 0.12), "post", offset, (0, 28 if turn == 0 else 0, 0) if turn == 0 else (0, 28, 90), base=False))
-    tank.append(box("deck", (1.75, 1.75, 0.10), "plank_dark", (0, 0, 1.26)))
-    tank.append(tube("pipe", [(-0.6, -0.4, 1.35), (-0.9, -0.7, 1.0), (-1.0, -0.9, 0.12), (-1.3, -1.2, 0.08)], 0.06, "plate", 7))
+            for slope in (28, -28):
+                depth = side * (0.79 if slope > 0 else 0.755)
+                offset = (0, depth, 0.68) if turn == 0 else (depth, 0, 0.68)
+                tank.append(box("cross", (1.62, 0.035, 0.11), "post", offset, (0, slope, turn), base=False))
+            out = Vector((0, side, 0)) if turn == 0 else Vector((side, 0, 0))
+            tank.append(rivets("bolt", [(out * 0.812 + Vector((0, 0, 0.68)), out)], 0.035))
+            tank.append(box("beam", (1.85, 0.12, 0.13), "post", tuple(out * 0.72 + Vector((0, 0, 1.14 + (0.0 if turn == 0 else 0.004)))), (0, 0, turn)))
+    for k in range(9):
+        tank.append(box("deck", (0.205, 1.95 + random.uniform(-0.08, 0.08), 0.06), "plank_dark", ((k - 4) * 0.215, random.uniform(-0.03, 0.03), 1.28), (0, 0, random.uniform(-0.6, 0.6)), 0.008))
+    tank += [tube("pipe", [(-0.6, -0.4, 1.37), (-0.62, -0.42, 1.12), (-0.78, -0.58, 0.98), (-0.94, -0.76, 0.80), (-0.98, -0.84, 0.30), (-1.04, -0.92, 0.12), (-1.3, -1.2, 0.08)], 0.06, "plate", 9)]
+    for a, b in (((-0.90, -0.715, 0.85), (-0.95, -0.775, 0.76)), ((-0.975, -0.83, 0.40), (-0.98, -0.84, 0.32))):
+        tank.append(tube("collar", [a, b], 0.082, "iron", 9))
+    tank.append(tube("valve_stem", [(-0.955, -0.79, 0.62), (-1.06, -0.90, 0.64)], 0.02, "iron", 6))
+    wheel = lathe("valve", [(0.075, -0.012), (0.10, -0.012), (0.10, 0.012), (0.075, 0.012), (0.075, -0.012)], "plate_ochre", 14, (-1.07, -0.91, 0.64), (90, 0, -45))
+    tank += [wheel, box("gauge", (0.16, 0.03, 1.35), "plank_pale", (math.cos(-1.9) * 1.09, math.sin(-1.9) * 1.09, 1.72), (0, 0, math.degrees(-1.9) + 90))]
+    for k in range(9):
+        r = 1.112
+        tank.append(box("tick", (0.13 if k % 4 == 0 else 0.08, 0.012, 0.018), "dark", (math.cos(-1.9) * r, math.sin(-1.9) * r, 1.80 + k * 0.145), (0, 0, math.degrees(-1.9) + 90)))
     group("tall_tank", tank, (x + 1.5, z - 1.9), 24)
     block_box(x + 1.5, z - 1.9, 1.8, 1.8, 24, 0.3)
     block_box(x, z, 1.0, 0.8, 0, 0.3)
@@ -564,53 +638,100 @@ def make_pump():
         bucket(f"prop_bucket_{i}", x + dx, z + dz)
 
 
-def bucket(name, x, z, mat="zinc"):
-    parts = [cylinder("side", 0.14, 0.32, mat, sides=10, top=0.19, caps=False), cylinder("inside", 0.13, 0.22, "water", sides=10, top=0.165),
-             tube("bail", [(-0.19, 0, 0.32), (-0.12, 0.06, 0.46), (0.12, 0.06, 0.46), (0.19, 0, 0.32)], 0.012, "chain", 4)]
-    group(name, parts, (x, z), random.uniform(0, 180))
+def propeller_blade(turn):
+    sections = []
+    for k in range(9):
+        t = k / 8
+        wide = 0.20 + 0.23 * math.sin(math.pi * min(t * 0.92 + 0.10, 1)) ** 0.8 * (1 if t < 0.98 else 0.7)
+        pitch = math.radians(44 - 24 * t)
+        thick = 0.055 * (1 - 0.72 * t)
+        y = 0.16 + 1.20 * t
+        ring_points = []
+        for along, up in ((-1, 0), (-0.55, 0.8), (0.15, 1.0), (1, 0), (0.15, -0.5), (-0.55, -0.4)):
+            px, pz = along * wide + 0.10 * t * t, up * thick
+            ring_points.append((px * math.cos(pitch) + pz * math.sin(pitch), y, 0.25 - px * math.sin(pitch) + pz * math.cos(pitch)))
+        sections.append(ring_points)
+    blade = loft("blade", sections, "plate_ochre", smooth=True)
+    bpy.context.view_layer.update()
+    blade.matrix_world = Matrix.Rotation(turn, 4, "Z") @ blade.matrix_world
+    return blade
 
 
 def make_bench():
     x, z = BENCH
     turn = -60.0 + 90.0
-    table = [box("top", (3.0, 1.0, 0.12), "plank_pale", (0, 0, 0.90))]
+    table, nails = [], []
+    for k in range(6):
+        y = (k - 2.5) * 0.17
+        table.append(box("top", (3.0 + random.uniform(-0.05, 0.05), 0.16, 0.08), "plank_pale", (random.uniform(-0.02, 0.02), y, 0.94), (0, random.uniform(-0.15, 0.15), random.uniform(-0.2, 0.2)), 0.008, tone=random.uniform(0.85, 1.1)))
+        nails += [(Vector((sx, y, 1.021)), (0, 0, 1)) for sx in (-1.3, 1.3)]
+    table.append(rivets("nails", nails, 0.02, tone=0.7))
     for sx in (-1.3, 1.3):
         for sy in (-0.38, 0.38):
-            table.append(box("leg", (0.14, 0.14, 0.9), "post", (sx, sy, 0)))
-    table += [box("shelf", (2.7, 0.8, 0.06), "plank_dark", (0, 0, 0.3)), box("vise", (0.3, 0.26, 0.24), "iron", (-1.1, -0.34, 1.02)),
-              cylinder("gear", 0.27, 0.09, "plate", (0.2, 0.05, 1.02), sides=12), cylinder("gear2", 0.17, 0.08, "plate_ochre", (0.62, -0.18, 1.02), sides=10),
-              box("anvil", (0.42, 0.18, 0.2), "iron", (-0.35, -0.1, 1.02)), cylinder("pot", 0.12, 0.25, "jar", (1.15, 0.2, 1.02), sides=8),
-              cylinder("helmet", 0.26, 0.22, "plate_ochre", (0.95, 0.12, 0.36), sides=12, top=0.18), box("part", (0.5, 0.35, 0.28), "plate_teal", (-0.6, 0, 0.36)),
-              box("saw", (0.6, 0.12, 0.02), "zinc", (0.6, 0.28, 1.03), (0, 0, 14))]
+            table.append(box("leg", (0.14, 0.14, 0.94), "post", (sx, sy, 0), bevel=0.012))
+        table.append(box("tie", (0.07, 0.94, 0.12), "post", (sx, 0, 0.80)))
+        table.append(box("tie", (0.07, 0.80, 0.10), "post", (sx, 0, 0.20)))
+    for k in range(4):
+        table.append(box("shelf", (2.7, 0.19, 0.045), "plank_dark", (0, (k - 1.5) * 0.205, 0.30), (0, 0, random.uniform(-0.5, 0.5)), tone=random.uniform(0.85, 1.05)))
+    table.append(box("apron", (2.7, 0.04, 0.13), "plank", (0, -0.45, 0.80)))
+    table += [box("vise_foot", (0.26, 0.24, 0.07), "iron", (-1.1, -0.30, 1.02), bevel=0.01), box("vise_jaw", (0.26, 0.08, 0.20), "iron", (-1.1, -0.24, 1.06), bevel=0.012), box("vise_front", (0.26, 0.07, 0.22), "iron", (-1.1, -0.43, 1.04), bevel=0.012),
+              tube("screw", [(-1.1, -0.24, 1.12), (-1.1, -0.60, 1.12)], 0.024, "chain", 8), tube("bar", [(-1.26, -0.585, 1.06), (-0.94, -0.585, 1.18)], 0.012, "iron", 6), rivets("knobs", [(Vector((-1.26, -0.585, 1.06)), (-1, 0, -0.4)), (Vector((-0.94, -0.585, 1.18)), (1, 0, 0.4))], 0.024),
+              gear("gear", 0.29, 0.07, 16, "plate", (0.2, 0.05, 1.02), (0, 0, 7)), gear("gear2", 0.18, 0.06, 11, "plate_ochre", (0.63, -0.18, 1.02), (0, 3, 0)), gear("gear3", 0.13, 0.05, 9, "iron", (0.44, 0.33, 1.06), (24, 0, 0)),
+              loft("anvil", [[(-0.35 + sx, -0.1 + sy, h) for sx, sy in ((-wide, -deep), (wide, -deep), (wide, deep), (-wide, deep))] for h, wide, deep in ((1.02, 0.14, 0.10), (1.05, 0.14, 0.10), (1.08, 0.07, 0.055), (1.14, 0.07, 0.055), (1.17, 0.17, 0.08), (1.24, 0.17, 0.08))], "iron"),
+              tube("horn", [(-0.20, -0.1, 1.205), (-0.10, -0.1, 1.21), (0.02, -0.1, 1.225)], [0.045, 0.034, 0.008], "iron", 8)]
+    table += jar("pot", 0.12, 0.25, (1.15, 0.2, 1.02), cork=False)
+    table += [tube("brush", [(1.15 + dx * 0.4, 0.2, 1.12), (1.15 + dx, 0.2 + dy, 1.44)], 0.013, "plank_pale", 5) for dx, dy in ((0.08, 0.03), (-0.05, 0.07), (0.02, -0.08))]
+    helmet = [(0.27, 0.36), (0.28, 0.38), (0.21, 0.42), (0.205, 0.46), (0.225, 0.52), (0.215, 0.60), (0.16, 0.67), (0.06, 0.705), (0, 0.71)]
+    table += [lathe("helmet", helmet, "plate_ochre", 20, (0.95, 0.12, 0)), lathe("window", [(0.085, 0), (0.095, 0.02), (0.07, 0.035), (0.068, 0.01), (0, 0.01)], "iron", 12, (0.95, -0.085, 0.545), (90, 0, 0)),
+              crate(0.27, -0.62, 0.05, 0.36, 9, "plate_teal"), lathe("spool", [(0.13, 0.36), (0.13, 0.385), (0.06, 0.39), (0.06, 0.50), (0.13, 0.505), (0.13, 0.53), (0, 0.53)], "plank", 14, (-0.12, -0.12, 0)), ring("wire", 0.075, 0.395, "chain", 0.10, 0.03, 14)]
+    table[-1].location = (-0.12, -0.12, 0)
+    blade = [(0, 0.05), (0.52, 0.02)] + [(0.52 - 0.04 * k, -0.045 - 0.018 * (k % 2) - 0.0012 * k) for k in range(13)]
+    saw = loft("saw", [[(px, py, h) for px, py in blade] for h in (0, 0.008)], "zinc")
+    grip = tube("saw_grip", [(0.0, 0.05, 0.012), (-0.09, 0.07, 0.012), (-0.13, 0.0, 0.012), (-0.08, -0.06, 0.012), (0.0, -0.05, 0.012)], 0.02, "plank", 6)
+    saw = pixel.join("saw", [saw, grip])
+    saw.location = (0.72, 0.28, 1.026)
+    saw.rotation_euler = (0, 0, math.radians(14))
+    table += [saw, tube("hammer", [(-0.05, 0.36, 1.045), (-0.36, 0.30, 1.04)], 0.017, "plank_pale", 6), box("hammer_head", (0.055, 0.17, 0.055), "iron", (-0.05, 0.36, 1.02), (0, 0, 11), 0.01)]
+    for k in range(5):
+        px = 0.62 + 0.10 * k
+        table.append(tube("tool", [(px, -0.475, 0.78), (px, -0.485, 0.66)], 0.016, "plank_pale", 5))
+        table.append(tube("tip", [(px, -0.485, 0.66), (px, -0.488, 0.54 - 0.02 * (k % 3))], [0.009, 0.006 + 0.006 * (k % 2)], "chain", 5))
     group("prop_workbench", table, BENCH, turn)
     block_box(x, z, 3.0, 1.0, turn, 0.32)
     posts = []
     corners = ((-2.2, 1.2, 2.55), (2.2, 1.2, 2.65), (-2.2, -1.5, 2.15), (2.2, -1.5, 2.1))
     a = math.radians(turn)
     for px, py, height in corners:
-        posts.append(box("pole", (0.13, 0.13, height), "post", (px, py, 0), (random.uniform(-2, 2), random.uniform(-2, 2), 0)))
+        posts.append(box("pole", (0.12, 0.12, height + 0.10), "post", (px, py, 0), (random.uniform(-1.5, 1.5), random.uniform(-1.5, 1.5), random.uniform(-8, 8)), 0.014))
+        posts.append(lashing((px, py, height - 0.10), 0.092, 4, 0.018))
+        for k in range(3):
+            b = math.tau * k / 3 + px
+            posts.append(box("wedge", (0.17, 0.13, 0.12), "stone", (px + math.cos(b) * 0.13, py + math.sin(b) * 0.13, 0), (0, 0, random.uniform(0, 90)), 0.02))
         block_circle(x + px * math.cos(a) - py * math.sin(a), z - (px * math.sin(a) + py * math.cos(a)), 0.02)
     group("tall_awning_posts", posts, BENCH, turn)
-    points, faces = [], []
-    for r in range(9):
-        for c in range(13):
-            u, v = c / 12, r / 8
-            top = (corners[0][2] * (1 - u) + corners[1][2] * u) * (1 - v) + (corners[2][2] * (1 - u) + corners[3][2] * u) * v
-            sag = 0.42 * math.sin(math.pi * u) * math.sin(math.pi * v) + 0.05 * math.sin(u * 19) * v
-            points.append((-2.4 + 4.8 * u, 1.35 - 3.0 * v, top - sag + 0.04))
-    for r in range(8):
-        for c in range(12):
-            i = r * 13 + c
-            faces.append((i, i + 13, i + 14, i + 1))
-    canvas = finish(pixel.mesh("canvas", points, faces, mats["canvas"][0]), "canvas", False)
-    group("wall_canvas", [canvas], BENCH, turn)
-    wheel = [cylinder("hub", 0.22, 0.5, "plate", sides=10)]
-    for k in range(4):
-        blade = pixel.box("blade", (0.72, 1.15, 0.09), mats["plate_ochre"][0], (0, 0.78, 0.2), (0, 32, 0), 0.03)
-        blade = finish(blade, "plate_ochre")
-        bpy.context.view_layer.update()
-        blade.matrix_world = Matrix.Rotation(math.tau * k / 4, 4, "Z") @ blade.matrix_world
-        wheel.append(blade)
+
+    def roof(u, v):
+        top = (corners[0][2] * (1 - u) + corners[1][2] * u) * (1 - v) + (corners[2][2] * (1 - u) + corners[3][2] * u) * v
+        sag = 0.40 * math.sin(math.pi * u) * math.sin(math.pi * v) + 0.05 * math.sin(u * 19) * v
+        pull = 0.022 * math.sin((u + v) * 34) * (abs(u - 0.5) + abs(v - 0.5)) ** 3 * 2 + 0.018 * noise.noise(Vector((u * 9, v * 7, 1)))
+        wave = 0.07 * math.sin(math.pi * u) ** 2
+        return (-2.4 + 4.8 * u + (0.5 - u) * 0.10 * math.sin(math.pi * v), 1.35 - 3.0 * v + wave * (1 - 2 * v) * -1, top - sag + pull + 0.04)
+
+    canvas = [cover("canvas", 24, 38, roof, "canvas")]
+    for (low_u, low_v), (size_u, size_v), mat in (((0.60, 0.18), (0.13, 0.17), "canvas_red"), ((0.20, 0.58), (0.10, 0.20), "cloth")):
+        lifted = lambda u, v: Vector(roof(low_u + size_u * (u + 0.05 * v), low_v + size_v * v)) + Vector((0, 0, 0.014))
+        canvas.append(cover("patch", 6, 8, lifted, mat))
+        stitches = [lifted(u, v) for u, v in [(k / 7, edge) for k in range(8) for edge in (0.05, 0.95)] + [(edge, k / 6) for k in range(1, 6) for edge in (0.05, 0.95)]]
+        canvas.append(rivets("stitch", [(point, (0, 0, 1)) for point in stitches], 0.016, "rope", 4))
+    count = 30
+    for hem in ([roof(k / count, 0) for k in range(count + 1)], [roof(k / count, 1) for k in range(count + 1)], [roof(0, k / count) for k in range(count + 1)], [roof(1, k / count) for k in range(count + 1)]):
+        canvas.append(cloth_edge("hem", hem, 0.018))
+    for k in range(17):
+        end = Vector(roof((k + 0.5) / 17, 1))
+        canvas.append(tube("thread", [end, end + Vector((random.uniform(-0.03, 0.03), -0.01, -random.uniform(0.05, 0.15)))], 0.008, "rope", 4))
+    group("wall_canvas", canvas, BENCH, turn)
+    wheel = [lathe("hub", [(0, 0), (0.23, 0), (0.23, 0.06), (0.20, 0.09), (0.20, 0.42), (0.17, 0.52), (0.09, 0.60), (0.05, 0.62), (0, 0.62)], "plate", 18), rivets("bolts", [(at, (0, 0, 1)) for at, _ in circle(0.115, 0.575, 5)], 0.03)]
+    wheel += [propeller_blade(math.tau * k / 4) for k in range(4)]
     prop = pixel.join("prop_propeller", wheel)
     prop.location = ground(x - 2.4, z + 2.2, 0.55)
     prop.rotation_euler = (math.radians(62), 0, math.radians(24))
@@ -624,35 +745,91 @@ def make_ribs():
         for side in (-1, 1):
             if (i, side) in ((1, 1), (5, 1), (6, -1)):
                 continue
-            curve = []
-            for k in range(9):
-                t = k / 8
-                curve.append((0, side * (0.4 + 2.5 * math.sin(t * math.pi * 0.62)), height * t - 0.3))
-            group(f"prop_rib_{i}_{side + 1}", [tube("rib", curve, [0.25 - 0.012 * k for k in range(9)], "plank_dark", 6)], (x, z), -20, 0, (0, random.uniform(-5, 5)))
+            sections, bolts = [], []
+            count = 18
+            for k in range(count + 1):
+                t = k / count
+                middle = Vector((0, side * (0.4 + 2.5 * math.sin(t * math.pi * 0.62)), height * t - 0.3))
+                ahead = Vector((0, side * 2.5 * 0.62 * math.pi * math.cos(t * math.pi * 0.62), height)).normalized()
+                out = Vector((0, ahead.z, -ahead.y))
+                wear = noise.noise(Vector((i * 4.1 + side, 0, t * 9)))
+                deep, wide = 0.24 - 0.09 * t + 0.03 * wear, 0.19 - 0.05 * t + 0.025 * wear
+                if k == count:
+                    deep, wide = deep * 0.45, wide * 0.5
+                points = []
+                for px, py in ((-1, -0.6), (-0.6, -1), (0.6, -1), (1, -0.6), (1, 0.6), (0.6, 1), (-0.6, 1), (-1, 0.6)):
+                    rough = 1 + 0.10 * noise.noise(Vector((px * 3 + i, py * 3, t * 14)))
+                    points.append(middle + Vector((px * wide * rough, 0, 0)) + out * py * deep * rough)
+                sections.append(points)
+                if 2 < k < count - 2 and k % 3 == 0:
+                    bolts += [(middle + Vector((face * (wide + 0.005), 0, 0)) + out * 0.05, (face, 0, 0)) for face in (-1, 1)]
+            rib = [loft("rib", sections, "plank_dark"), rivets("bolts", bolts, 0.05, "chain")]
+            splinter = sections[-1][0].lerp(sections[-1][4], 0.5)
+            for k in range(4):
+                start = splinter + Vector((random.uniform(-0.07, 0.07), random.uniform(-0.07, 0.07), -0.08))
+                rib.append(tube("splinter", [start, start + Vector((random.uniform(-0.03, 0.03), side * 0.05, random.uniform(0.18, 0.42)))], [0.045, 0.008], "plank_dark", 4))
+            group(f"prop_rib_{i}_{side + 1}", rib, (x, z), -20, 0, (0, random.uniform(-5, 5)))
             a = math.radians(-20)
             block_circle(x + side * 0.4 * -math.sin(a) * -1, z - side * 0.4 * math.cos(a), 0.5)
-    keel = [box("keel", (0.62, 0.55, 17.5), "plank_dark", (-8.75, 0, 0.1), (0, 90, 0))]
+    keel, bolts = [], []
+    start = -8.75
+    for index, length in enumerate((4.6, 4.2, 4.5, 4.2)):
+        keel.append(box("keel", (length + 0.02, 0.50 + 0.03 * (index % 2), 0.60 - 0.02 * (index % 2)), "plank_dark", (start + length / 2, random.uniform(-0.02, 0.02), -0.21), (0, 0, random.uniform(-0.3, 0.3)), 0.03, tone=random.uniform(0.9, 1.1)))
+        start += length
+        if index < 3:
+            keel.append(box("scarf", (0.9, 0.62, 0.05), "chain", (start, 0, 0.385)))
+            for side in (-1, 1):
+                keel.append(box("scarf", (0.9, 0.04, 0.34), "chain", (start, side * 0.285, 0.03)))
+            bolts += [(Vector((start + sx, sy, 0.437)), (0, 0, 1)) for sx in (-0.32, -0.11, 0.11, 0.32) for sy in (-0.16, 0.16)]
+    keel.append(rivets("bolts", bolts, 0.045, "chain"))
     group("prop_keel", keel, (-10.8, -17.1), -20.4)
     block_box(-10.8, -17.1, 17.5, 0.6, -20.4)
 
 
 def make_skiff(at, turn):
-    points, faces = [], []
-    stations = 11
-    for i in range(stations):
-        t = i / (stations - 1) * 2 - 1
-        half = 0.95 * (1 - abs(t) ** 2.6) + 0.02
-        high = 0.85 - 0.12 * t * t
-        for k in range(9):
-            a = math.pi * k / 8
-            points.append((t * 2.5, -math.cos(a) * half, math.sin(a) ** 0.7 * high * (0.55 + 0.45 * (1 - abs(t) ** 3))))
-    for i in range(stations - 1):
-        for k in range(8):
-            n = i * 9 + k
-            faces.append((n, n + 1, n + 10, n + 9))
-    hull = finish(pixel.mesh("hull", points, faces, mats["plate_teal"][0]), "plate_teal")
-    bpy.context.view_layer.objects.active = hull
-    parts = [hull, box("keel", (4.6, 0.10, 0.14), "post", (0, 0, 0.80))]
+    stations, strakes = 20, 6
+
+    def skin(t, a, out=0.0):
+        half = 0.95 * (1 - abs(t) ** 2.6) + 0.02 + out
+        high = (0.85 - 0.12 * t * t) * (0.55 + 0.45 * (1 - abs(t) ** 3)) + out
+        return Vector((t * 2.5, -math.cos(a) * half, max(math.sin(a), 0) ** 0.7 * high))
+
+    parts = []
+    for side in (0, 1):
+        for k in range(strakes):
+            low, high = math.pi / 2 * k / strakes, math.pi / 2 * (k + 1) / strakes
+            points, faces = [], []
+            for i in range(stations + 1):
+                t = i / stations * 2 - 1
+                row = [skin(t, low, 0.0), skin(t, low, 0.034), skin(t, (low + high) / 2, 0.018), skin(t, high, 0.004)]
+                points += [Vector((p.x, -p.y, p.z)) if side else p for p in row]
+            for i in range(stations):
+                for j in range(3):
+                    n = i * 4 + j
+                    face = (n, n + 1, n + 5, n + 4)
+                    faces.append(tuple(reversed(face)) if side else face)
+            strake = finish(pixel.mesh("strake", [tuple(p) for p in points], faces, mats["plate_teal"][0]), "plate_teal", tone=random.uniform(0.88, 1.06))
+            parts.append(soften(strake, 50))
+        rail = [skin(i / 24 * 2 - 1, 0.0, 0.02) for i in range(25)]
+        parts.append(tube("gunwale", [Vector((p.x, -p.y if side else p.y, 0.045)) for p in rail], 0.05, "post", 7))
+        nails = []
+        for k in range(1, strakes):
+            for i in range(1, 14):
+                t = i / 7 - 1
+                p = skin(t, math.pi / 2 * (k + 0.16) / strakes, 0.030)
+                out = Vector((0, -math.cos(math.pi / 2 * k / strakes), math.sin(math.pi / 2 * k / strakes)))
+                nails.append((Vector((p.x, -p.y, p.z)) if side else p, Vector((0, -out.y, out.z)) if side else out))
+        parts.append(rivets("nails", nails, 0.017))
+    sections = []
+    for i in range(25):
+        t = (i / 24 * 2 - 1) * 1.01
+        top = skin(max(min(t, 1), -1), math.pi / 2).z
+        low = max(top - 0.03, 0)
+        sections.append([(t * 2.5, -0.045, low), (t * 2.5, 0.045, low), (t * 2.5, 0.038, top + 0.085), (t * 2.5, -0.038, top + 0.085)])
+    parts.append(loft("keel", sections, "post"))
+    for t in (-0.55, 0.55):
+        for side in (-1, 1):
+            parts.append(tube("grab", [Vector((t * 2.5 + 0.35 * step, side * (0.30 + 0.05 * math.sin(math.pi * (step + 0.5))), skin(t, 1.24).z + 0.03 + 0.03 * math.sin(math.pi * (step + 0.5)))) for step in (-0.5, -0.3, 0.0, 0.3, 0.5)], 0.016, "rope", 5))
     group("prop_skiff", parts, at, turn, 0, (0, 0))
     block_box(*at, 4.6, 1.5, turn, 0.35)
 
@@ -661,37 +838,59 @@ def make_rack(name, at, turn, length=3.4):
     parts = []
     for side in (-1, 1):
         for lean in (-1, 1):
-            parts.append(box("leg", (0.09, 0.09, 2.3), "post", (side * length / 2, lean * 0.42, 0), (lean * 11, 0, 0)))
-    parts.append(tube("bar", [(-length / 2 - 0.3, 0, 2.18), (0, 0, 2.12), (length / 2 + 0.3, 0, 2.2)], 0.05, "post", 6))
-    points, faces, uvs = [], [], []
-    for r in range(7):
-        for c in range(11):
-            u, v = c / 10, r / 6
-            points.append((-length / 2 + 0.1 + (length - 0.2) * u, 0.16 * math.sin(u * 9 + v * 2) * v - 0.12 * v, 2.12 - 1.75 * v + 0.16 * math.sin(math.pi * u) * v))
-    for r in range(6):
-        for c in range(10):
-            i = r * 11 + c
-            faces.append((i, i + 11, i + 12, i + 1))
-            uvs.append([(c / 10 * 2.0, r / 6), (c / 10 * 2.0, (r + 1) / 6), ((c + 1) / 10 * 2.0, (r + 1) / 6), ((c + 1) / 10 * 2.0, r / 6)])
+            foot, head = Vector((side * length / 2, lean * 0.44, 0)), Vector((side * length / 2 + lean * 0.035, -lean * 0.05, 2.34))
+            bow = [foot.lerp(head, t) + Vector((0.012 * math.sin(t * 5 + lean), 0, 0)) for t in (0, 0.25, 0.5, 0.75, 1)]
+            parts.append(tube("leg", bow, [0.056, 0.054, 0.05, 0.047, 0.042], "post", 8))
+        parts.append(lashing((side * length / 2, 0, 2.18), 0.085, 4, 0.017, ("Y", 90)))
+        parts.append(tube("tie", [(side * length / 2, -0.30, 0.72), (side * length / 2 + 0.02, 0.30, 0.76)], 0.03, "post", 6))
+    bar = [(-length / 2 - 0.3, 0, 2.18), (-length / 4, 0, 2.15), (0, 0, 2.12), (length / 4, 0.01, 2.15), (length / 2 + 0.3, 0, 2.2)]
+    parts.append(tube("bar", bar, [0.05, 0.054, 0.052, 0.05, 0.044], "post", 8))
+
+    def hung(u, v):
+        return (-length / 2 + 0.1 + (length - 0.2) * u, 0.16 * math.sin(u * 9 + v * 2) * v - 0.12 * v, 2.12 - 1.75 * v + 0.16 * math.sin(math.pi * u) * v)
+
+    rows, columns = 10, 20
+    points = [hung(c / columns, r / rows) for r in range(rows + 1) for c in range(columns + 1)]
+    faces, uvs = [], []
+    for r in range(rows):
+        for c in range(columns):
+            i = r * (columns + 1) + c
+            faces.append((i, i + columns + 1, i + columns + 2, i + 1))
+            uvs.append([(c / columns * 2.0, r / rows), (c / columns * 2.0, (r + 1) / rows), ((c + 1) / columns * 2.0, (r + 1) / rows), ((c + 1) / columns * 2.0, r / rows)])
     parts.append(pixel.mesh("net", points, faces, mats["net"][0], uvs))
-    for k in range(5):
-        u = random.uniform(-0.42, 0.42) * length
-        parts.append(finish(pixel.ball("float", 0.11, mats["plate_red"][0], 1, (u, -0.1, random.uniform(0.5, 1.7))), "plate_red"))
+    parts.append(twisted("foot_rope", even([hung(k / 24, 1.0) for k in range(25)], 0.03), 0.022, sides=6, strands=2, twist=0.7))
+    for k in range(9):
+        u = (k + 0.5) / 9
+        top = Vector(hung(u, 0))
+        parts.append(tube("loop", [top + Vector((0.01, math.cos(a) * 0.065, 0.03 + math.sin(a) * 0.065)) for a in (math.tau * j / 8 for j in range(9))], 0.011, "rope", 4))
+    for k in range(7):
+        u, v = random.uniform(0.08, 0.92), random.uniform(0.25, 0.95)
+        p = Vector(hung(u, v))
+        parts.append(lathe("float", [(0, -0.10), (0.05, -0.095), (0.09, -0.05), (0.10, 0), (0.09, 0.05), (0.05, 0.095), (0, 0.10)], "plate_red" if k % 3 else "plate_ochre", 10, tuple(p + Vector((0, -0.08, 0))), (random.uniform(-20, 20), random.uniform(50, 130), 0)))
+        parts.append(tube("float_cord", [p + Vector((-0.12, 0, 0.02)), p + Vector((0, -0.18, 0.0)), p + Vector((0.12, 0, -0.02))], 0.010, "rope", 4))
     group(name, parts, at, turn)
     block_box(*at, length, 0.7, turn, 0.15)
 
 
 def make_lamp(index, at):
-    parts = [box("pole", (0.13, 0.13, 3.1), "post", rotate=(0, 2, 0)), box("arm", (0.75, 0.08, 0.10), "post", (-0.30, 0, 2.86)), box("foot", (0.5, 0.5, 0.2), "stone", bevel=0.05),
-             tube("rope", [(-0.58, 0, 2.86), (-0.58, 0, 2.58)], 0.015, "rope", 4)]
+    pole = [Vector((0.105 * t + 0.012 * math.sin(t * 6 + index), 0.01 * math.sin(t * 4), 3.12 * t)) for t in (k / 8 for k in range(9))]
+    parts = [tube("pole", pole, [0.082 - 0.026 * k / 8 for k in range(9)], "post", 9), box("arm", (0.80, 0.075, 0.09), "post", (-0.27, 0, 2.87), (0, 2, 0), 0.01),
+             tube("brace", [(0.09, 0, 2.42), (-0.32, 0, 2.86)], 0.03, "post", 7), lashing((0.10, 0, 2.89), 0.082, 4, 0.016), lashing((0.088, 0, 2.42), 0.078, 3, 0.014)]
+    for k in range(5):
+        a = math.tau * k / 5 + index
+        parts.append(box("foot", (0.24, 0.17, random.uniform(0.13, 0.20)), "stone", (math.cos(a) * 0.17, math.sin(a) * 0.17, 0), (0, 0, math.degrees(a) + 90 + random.uniform(-15, 15)), 0.03, tone=random.uniform(0.9, 1.15)))
+    parts += [tube("hook", [(-0.58, 0, 2.88), (-0.58, 0, 2.78), (-0.545, 0, 2.74), (-0.58, 0, 2.70), (-0.60, 0, 2.73)], 0.012, "chain", 6), twisted("rope", even([(-0.58, 0, 2.73), (-0.58, 0, 2.60)], 0.02), 0.016, sides=6, strands=2)]
     group(f"prop_pole_{index}", parts, at, 0)
-    glass = pixel.ball("glass", 0.21, mats["glass"][0], 2)
+    glass = pixel.ball("glass", 0.21, mats["glass"][0], 3)
     bands = [glass]
     for turn in (0, 60, 120):
-        ring = [(math.cos(a) * 0.218, math.sin(a) * 0.218, 0) for a in (math.tau * k / 14 for k in range(15))]
-        made = tube("band", ring, 0.013, "rope", 4)
+        ring_points = [(math.cos(a) * 0.216, math.sin(a) * 0.216, 0) for a in (math.tau * k / 18 for k in range(19))]
+        made = tube("band", ring_points, 0.011, "rope", 5)
         made.rotation_euler = (math.radians(90), 0, math.radians(turn))
         bands.append(made)
+    bands.append(tube("belt", [(math.cos(a) * 0.218, math.sin(a) * 0.218, 0) for a in (math.tau * k / 18 for k in range(19))], 0.011, "rope", 5))
+    bands.append(lathe("cap", [(0.10, 0.185), (0.105, 0.20), (0.05, 0.225), (0.035, 0.25), (0, 0.25)], "iron", 12))
+    bands.append(lathe("base", [(0, -0.235), (0.05, -0.23), (0.075, -0.205), (0.07, -0.19)], "iron", 12))
     group(f"lantern_{index}", bands, (at[0] - 0.58, at[1]), 0, 2.38)
     pixel.marker(f"mark_lamp_{index}", ground(at[0] - 0.58, at[1] + 0.05, 2.3))
     block_circle(*at, 0.08)
@@ -701,39 +900,57 @@ def make_flags():
     ends = [((-1.2, -3.6), 3.2, (6.6, -5.3), 4.1), ((-8.0, 1.0), 2.8, (-9.4, 4.0), 2.6)]
     colors = ["cloth_red", "cloth", "cloth_ochre", "cloth_blue", "cloth", "canvas"]
     for line, (start, low, end, high) in enumerate(ends):
-        rope = []
-        for k in range(13):
-            t = k / 12
-            rope.append(ground(start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t, low + (high - low) * t - math.sin(math.pi * t) * 0.65))
-        parts = [tube("line", rope, 0.016, "rope", 4)]
+        line_points = []
+        for k in range(25):
+            t = k / 24
+            line_points.append(ground(start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t, low + (high - low) * t - math.sin(math.pi * t) * 0.65))
+        parts = [tube("line", line_points, 0.016, "rope", 5)]
         count = 11 if line == 0 else 4
         for k in range(count):
             t = (k + 0.5) / count
-            i = min(int(t * 12), 11)
-            a, b = Vector(rope[i]), Vector(rope[i + 1])
-            p = a.lerp(b, t * 12 - i)
-            along = (b - a).normalized() * 0.21
+            i = min(int(t * 24), 23)
+            a, b = Vector(line_points[i]), Vector(line_points[i + 1])
+            p = a.lerp(b, t * 24 - i)
+            along = (b - a).normalized()
+            across = Vector((-along.y, along.x, 0)).normalized()
             tall = random.uniform(0.42, 0.62)
-            sway = random.uniform(-0.12, 0.12)
-            cut = random.uniform(-0.1, 0.1)
-            shape = [p - along, p + along, p + along * 0.8 + Vector((0, sway, -tall)), p + Vector((cut, sway, -tall * 0.72)), p - along * 0.8 + Vector((0, sway, -tall))]
+            sway, cut, phase = random.uniform(-0.12, 0.12), random.uniform(0.35, 0.65), random.uniform(0, 6)
+            fray = [random.uniform(-0.05, 0.03) for _ in range(9)]
+
+            def rag_at(u, v):
+                notch = 0.30 * max(0, 1 - abs(u - cut) / 0.5)
+                drop = v * (tall * (1 - notch) + fray[round(u * 8)])
+                fold = 0.035 * math.sin(u * 8 + phase) * v
+                return p + along * (u - 0.5) * 0.42 * (1 - 0.18 * v) + across * (sway * v * v + fold) - Vector((0, 0, drop))
+
             mat = colors[k % len(colors)]
-            rag = finish(pixel.mesh("rag", [tuple(v) for v in shape], [(0, 1, 2, 3, 4)], mats[mat][0]), mat, False)
-            back = finish(pixel.mesh("rag", [tuple(v + Vector((0, 0.012, 0))) for v in shape], [(4, 3, 2, 1, 0)], mats[mat][0]), mat, False)
+            rag = cover("rag", 5, 8, rag_at, mat)
+            back = cover("rag", 5, 8, lambda u, v: rag_at(1 - u, v) - across * 0.012, mat)
             top = p.z
             for one in (rag, back):
                 pixel.bend(one, lambda co: max(top - co.z - 0.05, 0) * 0.6)
-            parts += [rag, back]
+            parts += [rag, back, rivets("pegs", [(p + along * step + Vector((0, 0, 0.01)), (0, 0, 1)) for step in (-0.19, 0.19)], 0.026, "plank_pale", 5)]
         pixel.join(f"prop_flags_{line}", parts)
 
 
 def make_fence(name, at, turn, count):
-    parts = []
+    parts, ties = [], []
     for k in range(count):
-        parts.append(box("stake", (0.12, 0.10, random.uniform(0.9, 1.45)), random.choice(["post", "plank", "plank_dark"]), (k * 0.42 - count * 0.21, random.uniform(-0.05, 0.05), 0), (random.uniform(-6, 6), random.uniform(-7, 7), 0)))
+        tall = random.uniform(0.9, 1.45)
+        x, wide = k * 0.42 - count * 0.21, random.uniform(0.045, 0.068)
+        peak = random.uniform(-0.6, 0.6) * wide
+        outline = [(-wide, 0), (wide, 0), (wide * 0.94, tall * 0.5), (wide * 0.90, tall - random.uniform(0.05, 0.14)), (peak, tall), (-wide * 0.95, tall - random.uniform(0.04, 0.12)), (-wide * 1.04, tall * 0.4)]
+        stake = loft("stake", [[(px, depth, pz) for px, pz in outline] for depth in (0.035, -0.035)], random.choice(["post", "plank", "plank_dark"]))
+        stake.location = (x, random.uniform(-0.03, 0.03), 0)
+        stake.rotation_euler = (math.radians(random.uniform(-5, 5)), math.radians(random.uniform(-7, 7)), 0)
+        parts.append(stake)
+        if tall > 1.0 and k % 3 == 1:
+            ties.append(lashing((x, -0.05, 0.86), 0.082, 3, 0.012, ("X", 90)))
     for height in (0.35, 0.8):
-        parts.append(box("rail", (count * 0.42, 0.05, 0.10), "plank_dark", (-0.2, -0.08, height), (0, random.uniform(-1.5, 1.5), 0)))
-    group(name, parts, at, turn)
+        rail = [Vector((-0.2 + (t - 0.5) * count * 0.42, -0.085 + 0.012 * math.sin(t * 7), height + 0.05 + 0.03 * math.sin(t * 4 + height * 9))) for t in (k / 6 for k in range(7))]
+        parts.append(tube("rail", rail, [0.044, 0.047, 0.043, 0.045, 0.042, 0.044, 0.036], "plank_dark", 7))
+        parts.append(rivets("nails", [(Vector((k * 0.42 - count * 0.21, -0.13, height + 0.05)), (0, -1, 0)) for k in range(count)], 0.02, "chain"))
+    group(name, parts + ties, at, turn)
     block_box(*at, count * 0.42, 0.2, turn, 0.25)
 
 
@@ -758,13 +975,38 @@ def make_piles():
     group("prop_coil_1", [coil(0.42, 5)], (4.6, 1.2))
     block_circle(4.6, 1.2, 0.3)
     for i, (at, mat, turn) in enumerate((((16.6, -3.0), "plate_red", 20), ((18.3, -1.4), "plate_ochre", 80), ((-15.6, 0.5), "plate_red", 140))):
-        body = [cylinder("cone", 0.95, 1.5, mat, (0, 0, 0.9), sides=16, top=0.25), cylinder("keel", 0.5, 0.9, mat, sides=16, top=0.95),
-                cylinder("belt", 0.99, 0.16, "iron", (0, 0, 0.82), sides=16), tube("eye", [(math.cos(a) * 0.2, 0, 2.5 + math.sin(a) * 0.2) for a in (math.tau * k / 10 for k in range(11))], 0.06, "chain", 6)]
-        group(f"prop_buoy_{i}", body, at, turn, 0.55, (74, 0))
+        group(f"prop_buoy_{i}", buoy(mat), at, turn, 0.55, (74, 0))
         a = math.radians(turn)
         block_circle(at[0] + math.sin(a) * 1.1, at[1] + math.cos(a) * 1.1, 1.3)
     group("prop_spine", [bone_spine()], (-14.5, 13.5), 18)
     block_box(-14.5, 13.5, 6.5, 1.2, 18, 0.2)
+
+
+def buoy(mat):
+    profile = [(0, 0), (0.46, 0), (0.50, 0.04), (0.72, 0.42), (0.92, 0.80), (0.95, 0.86), (0.95, 0.96), (0.93, 0.99), (0.71, 1.46), (0.69, 1.47), (0.67, 1.53), (0.46, 1.96), (0.27, 2.34), (0.26, 2.40), (0.14, 2.43), (0, 2.43)]
+    parts = [lathe("cone", profile, mat, 32, shape=dented(0.20, 1.6), tones=lambda k, i: 0.72 if i in (8, 9) else 1.0), ring("belt", 0.945, 0.82, "iron", 0.18, 0.035, 32), rivets("rivets", circle(0.98, 0.91, 20), 0.036)]
+    seams = []
+    for angle in (20, 110, 200, 290):
+        a = math.radians(angle)
+        out = Vector((math.cos(a), math.sin(a), 0.42)).normalized()
+        for k in range(10):
+            t = k / 9
+            radius = 0.90 - 0.58 * t
+            seams.append((Vector((math.cos(a) * radius, math.sin(a) * radius, 1.06 + 1.18 * t)), out))
+    parts.append(rivets("seams", seams, 0.024, mat, tone=0.85))
+    for turn in (0, 90):
+        a = math.radians(turn + 45)
+        parts.append(tube("lug", [(math.cos(a) * 0.99, math.sin(a) * 0.99, 0.80), (math.cos(a) * 1.10, math.sin(a) * 1.10, 0.84), (math.cos(a) * 1.10, math.sin(a) * 1.10, 0.98), (math.cos(a) * 0.99, math.sin(a) * 0.99, 1.02)], 0.028, "chain", 7))
+    parts.append(tube("eye", [(math.cos(a) * 0.2, 0, 2.55 + math.sin(a) * 0.2) for a in (math.tau * k / 16 for k in range(17))], 0.055, "chain", 9))
+    spots = []
+    for k in range(260):
+        a, t = random.uniform(0, math.tau), random.random() ** 1.6
+        if noise.noise(Vector((math.cos(a) * 1.8, math.sin(a) * 1.8, t * 2.5))) < 0.12:
+            continue
+        radius = 0.50 + 0.42 * t
+        spots.append((Vector((math.cos(a) * radius, math.sin(a) * radius, 0.05 + 0.74 * t)), Vector((math.cos(a), math.sin(a), -0.5))))
+    parts.append(crust("crust", spots, 0.02, 0.055))
+    return parts
 
 
 def bone_spine():
@@ -772,12 +1014,25 @@ def bone_spine():
     for k in range(13):
         size = 0.30 * (1 - abs(k - 5) / 13)
         x = k * 0.5 - 3.0
-        parts.append(finish(pixel.ball("knuckle", size, mats["bone"][0], 1, (x, 0.2 * math.sin(k * 0.5), 0.12), rough=0.12), "bone"))
+        y = 0.2 * math.sin(k * 0.5)
+        body = [(0, -0.80), (0.80, -0.78), (0.86, -0.62), (0.58, 0), (0.86, 0.62), (0.80, 0.78), (0, 0.80)]
+        parts.append(lathe("knuckle", [(r * size, h * size) for r, h in body], "bone", 14, (x, y, 0.16), (0, 90, random.uniform(-8, 8)), shape=dented(0.05, 6)))
+        sections = []
+        for step, wide, thick in ((0, 0.62, 0.20), (0.45, 0.36, 0.13), (0.8, 0.26, 0.10), (1.0, 0.30, 0.07)):
+            lift = 0.20 + size * 0.5 + step * size * 2.0
+            back = x + step * size * 0.9
+            sections.append([(back - wide * size, y - thick * size, lift), (back + wide * size, y - thick * size, lift), (back + wide * size, y + thick * size, lift), (back - wide * size, y + thick * size, lift)])
+        parts.append(loft("spine", sections, "bone", smooth=True))
         if 1 <= k <= 9:
             for side in (-1, 1):
                 reach = 1.25 * (1 - abs(k - 4.5) / 9)
-                parts.append(tube("rib", [(x, 0.2 * math.sin(k * 0.5), 0.15), (x + 0.1, side * reach * 0.6, 0.75 * reach), (x + 0.2, side * reach, 0.35 * reach), (x + 0.24, side * reach * 1.02, -0.05)],
-                                  [0.07, 0.07, 0.05, 0.03], "bone", 5))
+                length = 0.55 if (k, side) in ((3, 1), (7, -1)) else 1.0
+                points, radii = [], []
+                for step in range(9):
+                    t = step / 8 * length
+                    points.append((x + 0.26 * t, y + side * reach * math.sin(t * 1.9) * 1.05, 0.18 + reach * (0.80 * math.sin(t * math.pi * 0.86)) - 0.22 * t))
+                    radii.append(0.030 + 0.042 * (1 - t) + 0.010 * math.sin(t * 9))
+                parts.append(tube("rib", points, radii, "bone", 7))
     return pixel.join("spine", parts)
 
 
@@ -795,19 +1050,27 @@ def make_litter():
     pixel.library(grass)
     rocks = []
     for k in range(5):
-        rock = finish(pixel.ball(f"rock_{k}", 0.3, mats["stone"][0], 2, scale=(1, 0.8, 0.62), rough=0.10), "stone")
+        rock = pixel.ball(f"rock_{k}", 0.3, mats["stone"][0], 3, scale=(1, 0.8, 0.62))
+        for vertex in rock.data.vertices:
+            co = vertex.co * 3.4
+            offset = Vector((k * 9.1, 0, 0))
+            facet = round((1 + 0.5 * noise.noise(co * 0.7 + offset)) * 5) / 5
+            vertex.co *= 0.55 * facet + 0.45 * (1 + 0.30 * noise.noise(co * 1.4 + offset)) + 0.03 * noise.noise(co * 5)
+        finish(rock, "stone")
         rocks.append(pixel.library(rock))
     shell = []
     for k in range(9):
         a = math.radians(-60 + k * 15)
         shell.append(pixel.box("rib", (0.028, 0.18, 0.03), mats["bone"][0], (math.sin(a) * 0.09, math.cos(a) * 0.09, 0.0), (0, 0, -math.degrees(a))))
     shell = pixel.library(pixel.join("shell_fan", shell))
-    plank = pixel.library(box("scrap_plank", (1.1, 0.16, 0.05), "plank"))
-    sheet = pixel.library(box("scrap_sheet", (0.9, 0.6, 0.03), "zinc"))
-    ring = pixel.library(cylinder("scrap_ring", 0.3, 0.10, "plate", sides=12, caps=False))
+    torn = [(-0.55, -0.075), (0.42, -0.08), (0.56, -0.05), (0.47, -0.015), (0.60, 0.02), (0.50, 0.045), (0.53, 0.08), (-0.52, 0.08), (-0.57, 0.02)]
+    plank = loft("scrap_plank", [[(px, py, h) for px, py in torn] for h in (0, 0.045)], "plank")
+    plank = pixel.join("scrap_plank", [plank, rivets("nails", [(Vector((px, py, 0.045)), (0, 0, 1)) for px, py in ((-0.45, -0.035), (-0.45, 0.04), (0.30, 0.0))], 0.018, "chain")], True)
+    sheet = pixel.join("scrap_sheet", [corrugated("scrap_sheet", 0.9, 0.6, "zinc", (0, 0, 0.075), (3, 2, 0), height=0.018)], True)
+    hoop = pixel.library(ring("scrap_ring", 0.3, 0.0, "plate", 0.09, 0.016, 20))
     bone = pixel.library(tube("scrap_bone", [(-0.25, 0, 0.05), (0, 0.03, 0.06), (0.25, 0, 0.05)], [0.055, 0.03, 0.06], "bone", 5))
     kinds = [(rocks, 120, (0.3, 1.0), 0.6), (rocks, 260, (0.10, 0.28), 0.0), ([grass], 150, (0.35, 0.95), 0.9), ([shell], 60, (0.8, 1.4), 0.2),
-             ([plank], 30, (0.7, 1.2), 0.5), ([sheet], 16, (0.7, 1.2), 0.8), ([ring], 12, (0.8, 1.1), 0.7), ([bone], 26, (0.7, 1.2), 0.3)]
+             ([plank], 30, (0.7, 1.2), 0.5), ([sheet], 16, (0.7, 1.2), 0.8), ([hoop], 12, (0.8, 1.1), 0.7), ([bone], 26, (0.7, 1.2), 0.3)]
     index = 0
     for sources, count, (low, high), room in kinds:
         for _ in range(count):
@@ -822,7 +1085,7 @@ def make_litter():
                 continue
             size = random.uniform(low, high)
             name = f"prop_litter_{index}"
-            pixel.place(random.choice(sources), name, ground(x, z, -0.05 * size if sources is rocks else 0.0), (0, 0, random.uniform(0, 360)), size)
+            pixel.place(random.choice(sources), name, ground(x, z, -0.05 * size if sources is rocks else (index % 12) * 0.0016), (0, 0, random.uniform(0, 360)), size)
             index += 1
     stain = pixel.library(pixel.plane("stain_flat", (1, 1), mats["stain"][0]))
     for i, (x, z, size) in enumerate(((PUMP[0] - 1.1, PUMP[1] + 0.4, 3.4), (BRAZIER[0], BRAZIER[1], 2.6), (BENCH[0] + 1.2, BENCH[1] + 0.8, 2.5), (-1.7, -1.9, 1.6))):
@@ -927,25 +1190,13 @@ def write_level(root):
 
 
 def make(layers):
-    random.seed(11)
     make_materials(layers)
-    make_ground()
-    make_shop()
-    make_bell()
-    make_chain()
-    make_brazier()
-    make_pump()
-    make_bench()
-    make_ribs()
-    make_skiff((-14.6, 9.6), 38)
-    make_rack("prop_rack_0", (4.6, 11.4), 14)
-    make_rack("prop_rack_1", (8.8, 12.2), -22, 2.8)
-    for index, at in enumerate(((-1.0, 2.2), (7.9, 8.7), (-6.6, 11.4), (3.2, -3.8), (13.6, -1.6), (0.6, 14.4))):
-        make_lamp(index, at)
-    make_flags()
-    make_fence("prop_fence_0", (-9.5, 13.2), 8, 11)
-    make_fence("prop_fence_1", (17.6, 11.2), 62, 10)
-    make_fence("prop_fence_2", (-16.8, -4.6), 74, 9)
-    make_piles()
-    make_litter()
-    make_library()
+    lamps = ((-1.0, 2.2), (7.9, 8.7), (-6.6, 11.4), (3.2, -3.8), (13.6, -1.6), (0.6, 14.4))
+    steps = [make_ground, make_shop, make_bell, make_chain, make_brazier, make_pump, make_bench, make_ribs, (make_skiff, (-14.6, 9.6), 38),
+             (make_rack, "prop_rack_0", (4.6, 11.4), 14), (make_rack, "prop_rack_1", (8.8, 12.2), -22, 2.8), *[(make_lamp, index, at) for index, at in enumerate(lamps)],
+             make_flags, (make_fence, "prop_fence_0", (-9.5, 13.2), 8, 11), (make_fence, "prop_fence_1", (17.6, 11.2), 62, 10), (make_fence, "prop_fence_2", (-16.8, -4.6), 74, 9),
+             make_piles, make_litter, make_library]
+    for index, step in enumerate(steps):
+        action, *values = step if isinstance(step, tuple) else (step,)
+        random.seed(f"{action.__name__} {index}")
+        action(*values)

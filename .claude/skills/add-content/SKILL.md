@@ -9,7 +9,7 @@ description: Lists the files that change together for a new sprite, sound, loop,
 
 ## Prop or person
 
-1. Make it in `tools/blender/camp/world.py` or `people.py`. Close its hexagons with `block_circle` or `block_box`.
+1. Make it in `tools/blender/camp/world.py` or `people.py`, with the shapes of `parts.py`. Close its hexagons with `block_circle` or `block_box`.
 2. Run `rake assets:models look:palette`. The script fails if the shop has no way in, and a test fails if a place cannot be reached.
 3. A place to use is a value in `Spot_Kind` in `src/game/level.odin`, a line in `spots` of `write_level`, and a sound in `src/view/sounds.odin`.
 4. Look at `rake look:places`.

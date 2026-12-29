@@ -39,6 +39,7 @@ Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Bl
 | File | Content |
 |---|---|
 | `tools/blender/camp/world.py` | the camp, and which hexagons are closed. It writes `src/game/level_data.odin` |
+| `tools/blender/camp/parts.py` | the shapes (turned, woven, riveted) and the props that occur more than once |
 | `tools/blender/camp/people.py` | the three people and their walk, use and idle clips |
 | `tools/blender/camp/tiles.py` | the textures |
 | `tools/sounds.rb` | the sounds |
