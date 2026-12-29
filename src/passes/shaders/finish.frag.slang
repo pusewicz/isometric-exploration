@@ -1,4 +1,4 @@
-#include "screen.slang"
+#include "mist.slang"
 
 float3 palette_color(int index) {
   uint word = frame.palette[index / 4][index % 4];
@@ -45,10 +45,10 @@ float tone_at(int2 native) {
   return sqrt(luma(max(color_texture.SampleLevel(uv_of(limit(at)), 0.0).rgb, 0.0)));
 }
 
-float slow_gradient(int2 native) {
+float slow_gradient(int2 native, float through) {
   float here = tone_at(native);
   float change = max(abs(tone_at(native + int2(2, 0)) - here), abs(tone_at(native + int2(0, 2)) - here));
-  return 1.0 - smoothstep(0.03, 0.09, change);
+  return 1.0 - smoothstep(0.03, 0.09, change * through);
 }
 
 [shader("fragment")]
@@ -63,13 +63,20 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
     return float4(palette_color(int(slot.r * 255.0 + 0.5)), 1.0);
   }
   int id = int(material.x * 255.0 + 0.5);
-  float3 color = sqrt(max(resolve(native, id), 0.0));
+  int2 cell = native + int2(frame.grid.xy);
+  float3 color = max(resolve(native, id), 0.0);
+  float through = 1.0;
+  if (!empty && frame.mist.x > 0.0) {
+    Mist mist = mist_along(world_at(middle, depth_at(middle)), bayer4(cell));
+    color = color * mist.through + mist.light;
+    through = mist.through;
+  }
+  color = sqrt(color);
   color = lerp(luma(color).xxx, color, look(3));
   color = max((color - 0.3) * look(2) + 0.3, 0.0) * look(4);
-  int2 cell = native + int2(frame.grid.xy);
   color += (hash2(float2(cell)) - 0.5) * look(5);
   if (has(DITHER)) {
-    color += (bayer4(cell) - 0.5) * look(6) * slow_gradient(native);
+    color += (bayer4(cell) - 0.5) * look(6) * slow_gradient(native, through);
   }
   return float4(palette_nearest(saturate(color)), 1.0);
 }

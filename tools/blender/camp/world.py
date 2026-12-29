@@ -22,6 +22,7 @@ BELL = (9.0, -8.6)
 BRAZIER = (1.6, 3.2)
 PUMP = (9.6, 3.6)
 BENCH = (-11.6, 5.0)
+MIST = ((-9.0, -15.5, 8.0), (13.5, 5.5, 5.0), (6.0, 16.0, 6.5), (-15.5, 9.0, 5.5), (16.0, -11.0, 6.0))
 
 blocked = []
 indoor = []
@@ -1087,6 +1088,11 @@ def make_litter():
         pixel.place(stain, f"prop_stain_{i}", ground(x, z, 0.015), (0, 0, i * 77), (size, size * 0.9, 1))
 
 
+def make_mist():
+    for index, (x, z, radius) in enumerate(MIST):
+        pixel.marker(f"zone_mist_{index}", ground(x, z)).scale = (radius, radius, radius)
+
+
 def hexagon(name, mat, radius, thick, pieces, height=0.0):
     points, faces = [], []
     for side in range(6):
@@ -1190,7 +1196,7 @@ def make(layers):
     steps = [make_ground, make_shop, make_bell, make_chain, make_brazier, make_pump, make_bench, make_ribs, (make_skiff, (-14.6, 9.6), 38),
              (make_rack, "prop_rack_0", (4.6, 11.4), 14), (make_rack, "prop_rack_1", (8.8, 12.2), -22, 2.8), *[(make_lamp, index, at) for index, at in enumerate(lamps)],
              make_flags, (make_fence, "prop_fence_0", (-9.5, 13.2), 8, 11), (make_fence, "prop_fence_1", (17.6, 11.2), 62, 10), (make_fence, "prop_fence_2", (-16.8, -4.6), 74, 9),
-             make_piles, make_litter, make_library]
+             make_piles, make_litter, make_library, make_mist]
     for index, step in enumerate(steps):
         action, *values = step if isinstance(step, tuple) else (step,)
         random.seed(f"{action.__name__} {index}")

@@ -41,6 +41,8 @@ Frame_Data :: struct {
   occlusion:       [4]f32,
   cut:             [4]f32,
   cut_size:        [4]f32,
+  mist:            [4]f32,
+  mist_bounds:     [4]f32,
   counts:          [4]u32,
   look:            [shared.LOOK_VALUES]f32,
   palette:         [shared.MAX_PALETTE]u32,
@@ -103,7 +105,7 @@ frame_data :: proc(
   data.size = {pixels.x, pixels.y, 1 / pixels.x, 1 / pixels.y}
   data.output = {f32(output.x), f32(output.y), f32(grid.step), shadow_size}
   data.grid = {corner.x, corner.y, samples, grid.unit}
-  data.clock = {stage.time, stage.beat, stage.fade, 0}
+  data.clock = {stage.time, stage.beat, stage.fade, shared.MIST_DENSEST}
   sun := linalg.normalize(stage.sun)
   data.sun_projection = sun_projection(sun, center, stage.shadow_radius, shadow_size)
   data.sun = extend(sun, 0)
@@ -118,6 +120,11 @@ frame_data :: proc(
     data.cut = {place.x, place.y, linalg.dot(offset.xz, forward.xz), 1}
     data.cut_size.xy = stage.cut.radius / grid.unit
   }
+  mist := &stage.mist
+  data.mist = {mist.amount, mist.height, mist.drift.x, mist.drift.y}
+  mist_size := [2]f32{f32(shared.MIST_SIZE.x), f32(shared.MIST_SIZE.y)} * shared.MIST_CELL
+  data.mist_bounds.xy = -shared.mist_corner() / mist_size
+  data.mist_bounds.zw = 1 / mist_size
   data.counts = {
     transmute(u32)stage.features,
     u32(len(stage.lights)),

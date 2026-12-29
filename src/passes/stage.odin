@@ -18,9 +18,11 @@ OCCLUSION_FORMAT :: sdl.GPUTextureFormat.R8_UNORM
 @(private = "file")
 DEPTH_FORMAT :: sdl.GPUTextureFormat.D32_FLOAT
 @(private = "file")
-SCREEN_TEXTURES :: 7
+SCREEN_TEXTURES :: 8
 @(private = "file")
 OCCLUSION_SLOT :: 6
+@(private = "file")
+MIST_SLOT :: 7
 
 @(private = "file")
 Targets :: struct {
@@ -55,6 +57,7 @@ Stage_Pass :: struct {
   caster_firsts:    [MAX_MESHES]u32,
   models:           [shared.Scene_Id]Model_Set,
   targets:          Targets,
+  mist:             Mist_Map,
 }
 
 @(private = "file")
@@ -70,6 +73,7 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
   pass.instances = renderer.stream_create(base, {.VERTEX}, size) or_return
   pass.nearest = sampler_create(base, .NEAREST, .CLAMP_TO_EDGE) or_return
   pass.repeat = sampler_create(base, .LINEAR, .REPEAT) or_return
+  mist_map_init(&pass.mist, base) or_return
   pass.empty = renderer.texture_create(base, {1, 1}, {.SAMPLER, .COLOR_TARGET}) or_return
   shadow_size := [2]int{SHADOW_SIZE, SHADOW_SIZE}
   pass.shadow = renderer.texture_create(
@@ -165,6 +169,7 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
     gpu.ReleaseSampler(base.device, sampler)
   }
   gpu.ReleaseTexture(base.device, pass.empty)
+  mist_map_destroy(&pass.mist, base)
   gpu.ReleaseTexture(base.device, pass.shadow)
   gpu.ReleaseTexture(base.device, pass.shadow_depth)
   targets_destroy(&pass.targets, base)
@@ -182,6 +187,7 @@ stage_pass_draw :: proc(
   grid := shared.stage_grid(output_size, stage.resolution)
   targets_resize(&pass.targets, base, grid.visible, stage.samples) or_return
   upload_instances(pass, base, commands, stage) or_return
+  mist_map_upload(&pass.mist, base, commands, &stage.mist) or_return
   frame: Frame_Data
   frame_data(&frame, stage, grid, output_size, SHADOW_SIZE)
   if .Shadows in stage.features {
@@ -319,6 +325,7 @@ screen_textures :: proc(
     targets.distance,
     pass.shadow,
     targets.occlusion,
+    pass.mist.texture,
   }
   for texture, index in textures {
     bindings[index] = {
@@ -326,6 +333,7 @@ screen_textures :: proc(
       sampler = pass.nearest,
     }
   }
+  bindings[MIST_SLOT].sampler = pass.mist.sampler
   return bindings
 }
 
@@ -472,7 +480,7 @@ targets_destroy :: proc(targets: ^Targets, base: ^renderer.Renderer) {
   targets^ = {}
 }
 
-@(private = "file")
+@(private)
 sampler_create :: proc(
   base: ^renderer.Renderer,
   filter: sdl.GPUFilter,
@@ -573,7 +581,12 @@ screen_pipeline :: proc(
   return renderer.pipeline_create(
     base,
     {code = SCREEN_VERTEX},
-    {code = fragment, samplers = SCREEN_TEXTURES, uniform_buffers = 1},
+    {
+      code = fragment,
+      samplers = SCREEN_TEXTURES,
+      uniform_buffers = 1,
+      slots = {linear = {MIST_SLOT}},
+    },
     {
       primitive_type = .TRIANGLELIST,
       target_info = {color_target_descriptions = &target, num_color_targets = 1},

@@ -69,6 +69,7 @@ Stage :: struct {
   occlusion_radius: f32,
   occlusion:        f32,
   cut:              Cut,
+  mist:             Mist,
   features:         Features,
   look:             [LOOK_VALUES]f32,
   palette_fixed:    int,
@@ -104,6 +105,7 @@ stage_clear :: proc(stage: ^Stage) {
   stage.occlusion_radius = 0.6
   stage.occlusion = 0.8
   stage.cut = {}
+  stage.mist.amount = 0
   stage.features = {}
   stage.look = {}
   stage.palette_fixed = 0

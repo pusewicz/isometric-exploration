@@ -46,6 +46,14 @@ MOOD_LIGHTS := [shared.Mood]Mood_Light {
     lamps = 1.25,
     shadow = 0.35,
   },
+  .Morning = {
+    sun = {0.92, 0.62, 0.34},
+    sun_color = {1.30, 0.96, 0.66},
+    ambient_up = {0.31, 0.35, 0.45},
+    ambient_down = {0.23, 0.22, 0.27},
+    lamps = 0.6,
+    shadow = 0.44,
+  },
 }
 
 @(private)

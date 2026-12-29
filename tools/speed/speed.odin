@@ -33,17 +33,39 @@ main :: proc() {
       api.game_step(game, api.game_bot(game))
     }
     middle := time.tick_now()
-    shared.frame_clear(frame, shared.picture_layout(shared.CANVAS_SMALLEST))
-    input := shared.View_Input {
-      seconds = shared.TICK_SECONDS,
-      scenes  = &api.assets.picture.scenes,
-    }
-    api.view_update(view, game, input, &settings, frame)
     rules_times[sample] = time.tick_diff(start, middle) / TICKS_PER_SAMPLE
-    frame_times[sample] = time.tick_since(middle)
+    frame_times[sample] = frame_time(&api, view, game, &settings, frame)
   }
   report("rules", rules_times)
   report("frame", frame_times)
+  api.game_init(game, seed)
+  for _ in 0 ..< int(shared.Mood.Morning) {
+    api.game_step(game, {pressed = {.Mood}})
+  }
+  for &spent in frame_times {
+    for _ in 0 ..< TICKS_PER_SAMPLE {
+      api.game_step(game, {})
+    }
+    spent = frame_time(&api, view, game, &settings, frame)
+  }
+  report("morning", frame_times)
+}
+
+@(private = "file")
+frame_time :: proc(
+  api: ^shared.Api,
+  view, game: rawptr,
+  settings: ^shared.Settings,
+  frame: ^shared.Frame,
+) -> time.Duration {
+  start := time.tick_now()
+  shared.frame_clear(frame, shared.picture_layout(shared.CANVAS_SMALLEST))
+  input := shared.View_Input {
+    seconds = shared.TICK_SECONDS,
+    scenes  = &api.assets.picture.scenes,
+  }
+  api.view_update(view, game, input, settings, frame)
+  return time.tick_since(start)
 }
 
 @(private = "file")

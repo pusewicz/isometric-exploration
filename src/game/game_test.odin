@@ -145,7 +145,10 @@ a_new_time_of_day_is_saved :: proc(t: ^testing.T) {
 a_pinned_seed_sets_the_look :: proc(t: ^testing.T) {
   state := new(State)
   defer free(state)
-  state_init(state, PINNED_SEEDS + 2 + 3 * (1 + 3 * (3 + 4 * (1 + 3 * (0b0010 + 16 * 4)))))
+  state_init(
+    state,
+    PINNED_SEEDS + 2 + len(shared.Mood) * (1 + 3 * (3 + 4 * (1 + 3 * (0b0010 + 16 * 4)))),
+  )
   testing.expect_value(t, state.mood, shared.Mood.Night)
   testing.expect_value(t, state.palette, shared.Palette_Choice.Small)
   testing.expect_value(t, state.rate, shared.Rate_Choice.Rate_30)

@@ -128,7 +128,8 @@ draw_lamps :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
     }
     rows := shared.pack_rows(&c.pack.nodes[node])
     place := [3]f32{rows[0].w, rows[1].w, rows[2].w}
-    light(c, place, 6.5, [3]f32{1.1, 1.7, 1.4} * lamps, shadow = index < 3)
+    shadow := index < 3 && rules.mood != .Morning
+    light(c, place, 6.5, [3]f32{1.1, 1.7, 1.4} * lamps, shadow = shadow)
   }
 }
 

@@ -12,10 +12,17 @@ def reference_hash(*command)
   output[/hash (\h+)/i, 1] || abort("The output has no state hash:\n#{output}")
 end
 
+def reference_scenes
+  looks = REFERENCE_LOOKS.transform_values do |look|
+    ["-seed:#{pinned_seed(**look.except(:at))}", "-from:#{look.fetch(:at)}"]
+  end
+  REFERENCE_SCENES.merge(looks)
+end
+
 def reference_results
   rm_rf REFERENCE_WORK_DIR, verbose: false
   results = { "bot state" => reference_hash(build_tool("playtest"), "-seeds:#{REFERENCE_SEEDS}") }
-  REFERENCE_SCENES.each do |name, arguments|
+  reference_scenes.each do |name, arguments|
     directory = "#{REFERENCE_WORK_DIR}/#{name}"
     results["#{name} state"] = reference_hash(host_binary(:release), "-record:#{directory}", "-bot", *arguments, *REFERENCE_SIZE)
     results["#{name} sound"] = Digest::SHA256.file("#{directory}/sound.wav").hexdigest
@@ -25,7 +32,7 @@ end
 
 def different_pictures
   tool = build_tool("reference")
-  REFERENCE_SCENES.keys.filter_map do |name|
+  reference_scenes.keys.filter_map do |name|
     directory = "#{REFERENCE_WORK_DIR}/#{name}"
     output, status = Open3.capture2e(tool, "#{REFERENCE_DIR}/#{name}.png", "#{directory}/picture.png",
                                      "#{directory}/difference.png")
@@ -44,7 +51,7 @@ namespace :reference do
     if differences.any?
       abort "Different from the references:\n  #{differences.join("\n  ")}\nIf this is intended, run `rake reference:update`"
     end
-    puts "#{results.size} results and #{REFERENCE_SCENES.size} pictures are equal to the references"
+    puts "#{results.size} results and #{reference_scenes.size} pictures are equal to the references"
   end
 
   desc "Replace the references with the results of this version, after you looked at them"
@@ -52,7 +59,7 @@ namespace :reference do
     results = reference_results
     rm_rf REFERENCE_DIR, verbose: false
     mkdir_p REFERENCE_DIR, verbose: false
-    REFERENCE_SCENES.each_key do |name|
+    reference_scenes.each_key do |name|
       cp "#{REFERENCE_WORK_DIR}/#{name}/picture.png", "#{REFERENCE_DIR}/#{name}.png", verbose: false
     end
     File.write(REFERENCE_RESULTS, results.map { |name, value| "#{name}: #{value}\n" }.join)

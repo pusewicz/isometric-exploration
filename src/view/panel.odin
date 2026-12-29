@@ -27,9 +27,10 @@ ROW_TEXTS := [game.Row]Text {
 
 @(private = "file", rodata)
 MOOD_TEXTS := [shared.Mood]Text {
-  .Day   = .Mood_Day,
-  .Dusk  = .Mood_Dusk,
-  .Night = .Mood_Night,
+  .Day     = .Mood_Day,
+  .Dusk    = .Mood_Dusk,
+  .Night   = .Mood_Night,
+  .Morning = .Mood_Morning,
 }
 
 @(private = "file", rodata)

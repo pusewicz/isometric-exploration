@@ -1,16 +1,5 @@
 #include "screen.slang"
 
-float sun_tap(float3 world, float3 normal) {
-  float texel = frame.sun_color.w;
-  float3 moved = world + normal * texel * 2.5 + frame.sun.xyz * texel * 2.0;
-  float4 clip = mul(frame.sun_projection, float4(moved, 1.0));
-  float2 uv = clip.xy * float2(0.5, -0.5) + 0.5;
-  if (any(uv < 0.0) || any(uv > 1.0)) {
-    return 1.0;
-  }
-  return shadow_texture.SampleLevel(uv, 0.0) < clip.z ? 0.0 : 1.0;
-}
-
 float sun_visibility(Pixel p) {
   if (!has(SHADOWS)) {
     return 1.0;

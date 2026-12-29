@@ -8,6 +8,7 @@ Mood :: enum u8 {
   Day,
   Dusk,
   Night,
+  Morning,
 }
 
 Palette_Choice :: enum u8 {

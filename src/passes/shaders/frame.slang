@@ -43,6 +43,8 @@ struct Frame {
   float4 occlusion;
   float4 cut;
   float4 cut_size;
+  float4 mist;
+  float4 mist_bounds;
   uint4 counts;
   float4 look[4];
   uint4 palette[PALETTE_WORDS];

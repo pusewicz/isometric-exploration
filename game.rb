@@ -13,4 +13,8 @@ REFERENCE_SCENES = {
   "menu" => %w[-seed:7 -paused]
 }.freeze
 
-SPEED_LIMITS = { "rules" => 5.0, "frame" => 300.0 }.freeze
+REFERENCE_LOOKS = {
+  "morning" => { mood: "morning", place: 4, at: 8 }
+}.freeze
+
+SPEED_LIMITS = { "rules" => 5.0, "frame" => 300.0, "morning" => 300.0 }.freeze

@@ -75,6 +75,17 @@ int2 middle_of(int2 at) {
   return native_of(at) * samples() + samples() / 2;
 }
 
+float sun_tap(float3 world, float3 normal) {
+  float texel = frame.sun_color.w;
+  float3 moved = world + normal * texel * 2.5 + frame.sun.xyz * texel * 2.0;
+  float4 clip = mul(frame.sun_projection, float4(moved, 1.0));
+  float2 uv = clip.xy * float2(0.5, -0.5) + 0.5;
+  if (any(uv < 0.0) || any(uv > 1.0)) {
+    return 1.0;
+  }
+  return shadow_texture.SampleLevel(uv, 0.0) < clip.z ? 0.0 : 1.0;
+}
+
 Pixel pixel_at(int2 at) {
   at = limit(at);
   float2 uv = uv_of(at);

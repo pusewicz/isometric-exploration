@@ -1,0 +1,135 @@
+#+build !js
+#+build !freestanding
+package view
+
+import "core:math"
+import "core:slice"
+import "core:strings"
+import "core:testing"
+
+import "../game"
+import "../shared"
+
+@(private = "file")
+morning_create :: proc() -> ^Fixture {
+  fixture := fixture_create()
+  for fixture.rules.mood != .Morning {
+    game.state_step(&fixture.rules, {pressed = {.Mood}})
+  }
+  return fixture
+}
+
+@(private = "file")
+morning_run :: proc(fixture: ^Fixture, frames, ticks: int, order := shared.NO_ORDER) {
+  order := order
+  for _ in 0 ..< frames {
+    for _ in 0 ..< ticks {
+      game.state_step(&fixture.rules, {order = order})
+      order = shared.NO_ORDER
+    }
+    fixture_update(fixture)
+  }
+}
+
+@(private = "file")
+area_place :: proc(name: string) -> [2]f32 {
+  assets := SCENE_ASSETS
+  pack, opened := shared.pack_open(assets[.Camp].models)
+  index, found := shared.pack_node(&pack, name)
+  assert(opened && found)
+  rows := shared.pack_rows(&pack.nodes[index])
+  return {rows[0].w, rows[2].w}
+}
+
+@(test)
+mist_comes_only_in_the_morning :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  for _ in shared.Mood {
+    fixture_update(fixture)
+    morning := fixture.rules.mood == .Morning
+    testing.expectf(
+      t,
+      (fixture.frame.stage.mist.amount > 0) == morning,
+      "%v has the wrong mist",
+      fixture.rules.mood,
+    )
+    game.state_step(&fixture.rules, {pressed = {.Mood}})
+  }
+}
+
+@(test)
+mist_lies_in_its_areas_from_the_first_frame :: proc(t: ^testing.T) {
+  fixture := morning_create()
+  defer free(fixture)
+  fixture_update(fixture)
+  mist := &fixture.view.mist
+  assets := SCENE_ASSETS
+  pack, _ := shared.pack_open(assets[.Camp].models)
+  for _ in 0 ..< 2 {
+    areas := 0
+    for &node in pack.nodes {
+      name := shared.pack_text(&node.name)
+      if !strings.has_prefix(name, "zone_mist_") {
+        continue
+      }
+      areas += 1
+      density := mist_at(mist, area_place(name))
+      testing.expectf(t, density > 0.4, "%s has only %.2f", name, density)
+    }
+    testing.expect(t, areas > 0)
+    testing.expect(t, mist_at(mist, area_place("mark_fire")) < 0.05)
+    testing.expect(t, mist_at(mist, area_place("mark_shop_lamp")) < 0.05)
+    morning_run(fixture, 30, 60)
+  }
+}
+
+@(test)
+mist_stays_in_its_limits :: proc(t: ^testing.T) {
+  fixture := morning_create()
+  defer free(fixture)
+  for _ in 0 ..< 120 {
+    morning_run(fixture, 1, 60)
+    mist := &fixture.view.mist
+    for cell in mist.cells[mist.now] {
+      if !(cell.density >= 0 && cell.density <= shared.MIST_DENSEST) ||
+         math.is_nan(cell.flow.x + cell.flow.y) {
+        testing.expectf(t, false, "A cell has %v", cell)
+        return
+      }
+    }
+  }
+}
+
+@(test)
+mist_does_not_depend_on_the_frame_rate :: proc(t: ^testing.T) {
+  slow, fast := morning_create(), morning_create()
+  defer free(slow)
+  defer free(fast)
+  fixture_update(slow)
+  fixture_update(fast)
+  morning_run(slow, 60, 6)
+  morning_run(fast, 360, 1)
+  testing.expect(t, slice.equal(slow.frame.stage.mist.cells[:], fast.frame.stage.mist.cells[:]))
+}
+
+@(test)
+a_person_opens_the_mist :: proc(t: ^testing.T) {
+  still, walking := morning_create(), morning_create()
+  defer free(still)
+  defer free(walking)
+  goal := game.hex_from_place(area_place("zone_mist_2"))
+  fixture_update(still)
+  fixture_update(walking)
+  morning_run(walking, 1, 1, game.order_of(goal))
+  morning_run(still, 1, 1)
+  opened: f32
+  for _ in 0 ..< 200 {
+    morning_run(walking, 1, 6)
+    morning_run(still, 1, 6)
+    place := game.actor_place(&walking.rules.actors[game.PLAYER])
+    opened = max(opened, mist_at(&still.view.mist, place) - mist_at(&walking.view.mist, place))
+  }
+  testing.expect_value(t, walking.rules.actors[game.PLAYER].hex, goal)
+  testing.expectf(t, opened > 0.2, "The mist lost only %.2f", opened)
+}

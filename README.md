@@ -32,7 +32,9 @@ Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Bl
 4. Ten colors of the palette move for the fire: five at 5 Hz and five at 7 Hz.
 5. The people are real meshes. The rules give them one of six directions and one of the baked poses, ten times a second. Position and
    pose change in the same step.
-6. The roof goes when the drifter is in the shop. Walls and other high things open around the drifter.
+6. In the morning, mist lies in some areas. A grid of cells simulates it ten times a second: areas feed it, wind and its own weight move it, walls stop
+   it, the fire dries it, and people open it when they walk. `finish` draws it as a volume with the shadows of the sun.
+7. The roof goes when the drifter is in the shop. Walls and other high things open around the drifter.
 
 ## Change the world
 
@@ -43,6 +45,7 @@ Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Bl
 | `tools/blender/camp/people.py` | the three people and their walk, use and idle clips |
 | `tools/blender/camp/tiles.py` | the textures |
 | `tools/sounds.rb` | the sounds |
+| `src/view/mist.odin` | the simulation of the morning mist. `MIST` in `world.py` has its areas |
 | `src/view/look.odin` | light of each time of day, and all look values |
 | `src/passes/shaders` | the shaders |
 

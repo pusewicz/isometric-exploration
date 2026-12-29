@@ -33,7 +33,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `rake app`, `rake package:macos`, `package:windows`, `package:linux`: make the packages. `app:release` notarizes.
 - The binary takes `-help`. `-data:<folder>` uses other files for settings, save and logs. `-paused` starts in the menu.
 
-- `rake web:build`, `web:serve`, `web:check`: the browser version. `web:check` compares 12 pictures with the native ones.
+- `rake web:build`, `web:serve`, `web:check`: the browser version. `web:check` compares 15 pictures with the native ones.
 - `rake look`, `look:places`, `look:sheet`, `look:video`, `look:palette`, `gpu`, `speed:gpu`, `flicker`: see `rakelib/look.rake`. A pinned seed holds the choice. `pin` in `src/game/state.odin` reads the digits in the same order.
 
 ## Skills
@@ -59,7 +59,9 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - One unit is one hexagon: 32 pixels in the Classic mode, 64 in the picture with 720 lines. `src/shared/grid.odin` owns this. A figure has 2.2 units, about 68 Classic pixels.
 - Time in the rules has two clocks: 60 ticks a second for input and camera, and 5, 10, 15 or 30 steps a second for people. Never move a person between two steps.
 - `tools/blender/camp` makes models, textures, people and `src/game/level_data.odin`. Do not edit the level file. Names of nodes select the drawing:
-  `ground`, `prop`, `tall` and `wall` (open around the player), `roof`, `lantern`, `shoplamp`, `mark_`.
+  `ground`, `prop`, `tall` and `wall` (open around the player), `roof`, `lantern`, `shoplamp`, `mark_`, `zone_`.
+- The order of the names gives the sway of flags and grass. A new name before `prop`, `tall` or `wall` changes all pictures, so the mist areas are `zone_mist_*`.
+- The mist is in the view, not in the rules: `src/view/mist.odin` steps it by `rules.tick`. It must be complete in the first frame, because a shot can start there.
 - The number of samples must be even. With an odd number, the pairs of the shader derivatives change when the camera moves one pixel, and the ground flickers.
 - Colors: pale salt for the ground, verdigris, coral rust, and indigo in cracks and shadows. The plain ground stays in a narrow range of middle values. Figures and
   landmarks have the darkest and lightest values.
