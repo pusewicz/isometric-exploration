@@ -4,6 +4,7 @@ MAX_INSTANCES :: 4096
 MAX_LIGHTS :: 24
 MAX_PALETTE :: 256
 FIRE_COLORS :: 5
+FLAME_SHADES :: 10
 LOOK_VALUES :: 16
 MAX_SAMPLES :: 4
 
@@ -70,6 +71,7 @@ Stage :: struct {
   occlusion:        f32,
   cut:              Cut,
   mist:             Mist,
+  fire:             Fire,
   features:         Features,
   look:             [LOOK_VALUES]f32,
   palette_fixed:    int,
@@ -106,6 +108,7 @@ stage_clear :: proc(stage: ^Stage) {
   stage.occlusion = 0.8
   stage.cut = {}
   stage.mist.amount = 0
+  stage.fire.lit = false
   stage.features = {}
   stage.look = {}
   stage.palette_fixed = 0

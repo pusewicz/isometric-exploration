@@ -5,7 +5,7 @@ import "../shared"
 SLOW_FIRE :: 0
 FAST_FIRE :: SLOW_FIRE + shared.FIRE_COLORS
 FLAME_COLORS :: FAST_FIRE + shared.FIRE_COLORS
-FIXED_COLORS :: FLAME_COLORS + shared.FIRE_COLORS
+FIXED_COLORS :: FLAME_COLORS + shared.FLAME_SHADES
 SLOW_STEPS_PER_SECOND :: 5
 FAST_STEPS_PER_SECOND :: 7
 SMALL_PALETTE :: 64
@@ -22,11 +22,16 @@ FIXED := [FIXED_COLORS]u32 {
   0x9c3410,
   0x66200e,
   0x3a120c,
-  0x7c1c0c,
-  0xc2440e,
-  0xee8420,
-  0xfac458,
-  0xffeeb4,
+  0x6a1c0c,
+  0x942a0c,
+  0xbb3c0c,
+  0xd85210,
+  0xee6e18,
+  0xf88c26,
+  0xfca83a,
+  0xfdc45a,
+  0xfee08a,
+  0xfff4cc,
 }
 
 #assert(len(PALETTE_COLORS) == shared.MAX_PALETTE - FIXED_COLORS)

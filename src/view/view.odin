@@ -18,6 +18,7 @@ State :: struct {
   uses:    [game.Spot_Kind]int,
   strides: [game.Actor_Id]int,
   mist:    Mist,
+  fire:    Fire,
 }
 
 state_init :: proc(state: ^State, rules: ^game.State) {
@@ -103,7 +104,8 @@ build_stage :: proc(
   }
   stage.focus = {stage.center.x, 0, stage.center.y}
   flight_draw(&c, rules, input.tick_fraction)
-  scene_draw(&c, rules, lamps)
+  fire_follow(&state.fire, rules)
+  scene_draw(&c, rules, &state.fire, lamps)
   mist_draw(&c, &state.mist, rules)
   if stage.perspective == 0 && input.pointer.inside && state.menu.page == .Closed {
     grid := shared.stage_grid(frame.layout.pixels, stage.resolution)

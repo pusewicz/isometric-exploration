@@ -67,7 +67,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   landmarks have the darkest and lightest values.
 - After a change of the look, run `rake flicker`. It fails above 0.6 %.
 - Patterns in a shader must move with the ground: use `pattern_at` or `grid`, never the bare position on the screen.
-- After a change of light, textures or models, run `rake look:palette`. The first 15 colors are for the fire, and no other surface gets them.
+- After a change of light, textures or models, run `rake look:palette`. The first 20 colors are for the fire, and no other surface gets them.
 - An actor in the way of an order leaves its place. See `ask_to_leave`.
 
 ## Hot reload

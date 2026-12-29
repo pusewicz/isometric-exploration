@@ -6,8 +6,9 @@ OUTPUT = File.expand_path("../src/view/palette_colors.odin", __dir__)
 VIEW = File.read(File.expand_path("../src/view/palette.odin", __dir__))
 STAGE = File.read(File.expand_path("../src/shared/stage.odin", __dir__))
 FIRE_COLORS = STAGE[/FIRE_COLORS :: (\d+)/, 1].to_i
-FULL = STAGE[/MAX_PALETTE :: (\d+)/, 1].to_i - 3 * FIRE_COLORS
-SMALL = VIEW[/SMALL_PALETTE :: (\d+)/, 1].to_i - 3 * FIRE_COLORS
+FIXED = 2 * FIRE_COLORS + STAGE[/FLAME_SHADES :: (\d+)/, 1].to_i
+FULL = STAGE[/MAX_PALETTE :: (\d+)/, 1].to_i - FIXED
+SMALL = VIEW[/SMALL_PALETTE :: (\d+)/, 1].to_i - FIXED
 WEIGHTS = [2.0, 4.0, 2.6].freeze
 ROUNDS = 14
 

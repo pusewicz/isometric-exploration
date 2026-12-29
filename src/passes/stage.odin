@@ -20,6 +20,8 @@ DEPTH_FORMAT :: sdl.GPUTextureFormat.D32_FLOAT
 @(private = "file")
 SCREEN_TEXTURES :: 8
 @(private = "file")
+SCENE_TEXTURES :: 2
+@(private = "file")
 OCCLUSION_SLOT :: 6
 @(private = "file")
 MIST_SLOT :: 7
@@ -57,7 +59,8 @@ Stage_Pass :: struct {
   caster_firsts:    [MAX_MESHES]u32,
   models:           [shared.Scene_Id]Model_Set,
   targets:          Targets,
-  mist:             Mist_Map,
+  mist:             Cell_Map,
+  fire:             Cell_Map,
 }
 
 @(private = "file")
@@ -73,7 +76,8 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
   pass.instances = renderer.stream_create(base, {.VERTEX}, size) or_return
   pass.nearest = sampler_create(base, .NEAREST, .CLAMP_TO_EDGE) or_return
   pass.repeat = sampler_create(base, .LINEAR, .REPEAT) or_return
-  mist_map_init(&pass.mist, base) or_return
+  cell_map_init(&pass.mist, base, shared.MIST_SIZE) or_return
+  cell_map_init(&pass.fire, base, shared.FIRE_SIZE) or_return
   pass.empty = renderer.texture_create(base, {1, 1}, {.SAMPLER, .COLOR_TARGET}) or_return
   shadow_size := [2]int{SHADOW_SIZE, SHADOW_SIZE}
   pass.shadow = renderer.texture_create(
@@ -169,7 +173,8 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
     gpu.ReleaseSampler(base.device, sampler)
   }
   gpu.ReleaseTexture(base.device, pass.empty)
-  mist_map_destroy(&pass.mist, base)
+  cell_map_destroy(&pass.mist, base)
+  cell_map_destroy(&pass.fire, base)
   gpu.ReleaseTexture(base.device, pass.shadow)
   gpu.ReleaseTexture(base.device, pass.shadow_depth)
   targets_destroy(&pass.targets, base)
@@ -187,7 +192,12 @@ stage_pass_draw :: proc(
   grid := shared.stage_grid(output_size, stage.resolution)
   targets_resize(&pass.targets, base, grid.visible, stage.samples) or_return
   upload_instances(pass, base, commands, stage) or_return
-  mist_map_upload(&pass.mist, base, commands, &stage.mist) or_return
+  if stage.mist.amount > 0 {
+    cell_map_upload(&pass.mist, base, commands, stage.mist.cells[:]) or_return
+  }
+  if stage.fire.lit {
+    cell_map_upload(&pass.fire, base, commands, stage.fire.cells[:]) or_return
+  }
   frame: Frame_Data
   frame_data(&frame, stage, grid, output_size, SHADOW_SIZE)
   if .Shadows in stage.features {
@@ -289,11 +299,11 @@ draw_surfaces :: proc(
   buffers := [?]sdl.GPUBufferBinding{{buffer = models.vertices}, {buffer = pass.instances.buffer}}
   gpu.BindVertexBuffers(render, 0, raw_data(buffers[:]), len(buffers))
   gpu.BindIndexBuffer(render, {buffer = models.indices}, ._32BIT)
-  tiles := sdl.GPUTextureSamplerBinding {
-    texture = models.tiles,
-    sampler = pass.repeat,
+  textures := [SCENE_TEXTURES]sdl.GPUTextureSamplerBinding {
+    {texture = models.tiles, sampler = pass.repeat},
+    {texture = pass.fire.texture, sampler = pass.fire.sampler},
   }
-  gpu.BindFragmentSamplers(render, 0, &tiles, 1)
+  gpu.BindFragmentSamplers(render, 0, raw_data(textures[:]), len(textures))
   for mesh, index in models.meshes {
     if counts[index] > 0 {
       gpu.DrawIndexedPrimitives(
@@ -541,7 +551,12 @@ surface_pipeline :: proc(
   return renderer.pipeline_create(
     base,
     {code = vertex, uniform_buffers = 1},
-    {code = fragment, samplers = 1, uniform_buffers = 1, slots = {arrays = {0}, linear = {0}}},
+    {
+      code = fragment,
+      samplers = SCENE_TEXTURES,
+      uniform_buffers = 1,
+      slots = {arrays = {0}, linear = {0, 1}},
+    },
     {
       vertex_input_state = {
         vertex_buffer_descriptions = raw_data(buffers[:]),

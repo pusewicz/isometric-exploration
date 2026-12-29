@@ -29,7 +29,8 @@ Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Bl
 3. `finish` makes one pixel from the samples that belong to the same object as the middle one. So a figure is smooth inside and
    has the hard edge of a sprite. Then it selects the nearest of 256 colors. Only slow
    gradients get a dither pattern.
-4. Ten colors of the palette move for the fire: five at 5 Hz and five at 7 Hz.
+4. Ten colors of the palette move for the embers: five at 5 Hz and five at 7 Hz. The flames are a small simulation of hot gas, drawn 15 times a second
+   in ten more colors.
 5. The people are real meshes. The rules give them one of six directions and one of the baked poses, ten times a second. Position and
    pose change in the same step.
 6. In the morning, mist lies in some areas. A grid of cells simulates it ten times a second: areas feed it, wind and its own weight move it, walls stop
@@ -46,6 +47,7 @@ Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Bl
 | `tools/blender/camp/tiles.py` | the textures |
 | `tools/sounds.rb` | the sounds |
 | `src/view/mist.odin` | the simulation of the morning mist. `MIST` in `world.py` has its areas |
+| `src/view/fire.odin` | the simulation of the flames and sparks |
 | `src/view/look.odin` | light of each time of day, and all look values |
 | `src/passes/shaders` | the shaders |
 

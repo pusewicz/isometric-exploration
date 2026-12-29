@@ -37,19 +37,23 @@ void ground_surface(inout Surface s, Fragment_Input input) {
   s.kind = GROUND;
 }
 
+[[vk::binding(TEXTURE_SLOT(1), 2)]]
+Sampler2D<float4> fire_texture;
+
+static const float FLAME_FIRST = 10.0;
+static const float FLAME_SHADES = 10.0;
+
 void flame_surface(inout Surface s, Fragment_Input input) {
-  float2 at = float2(input.uv.x * 2.0 - 1.0, 1.0 - input.uv.y);
-  float step = floor(time() * 10.0) + input.params.y * 91.0;
-  float strength = input.params.z;
-  float bend = (noise2(float2(at.y * 2.2 - step * 0.33, step * 0.17)) - 0.5) * at.y * 1.1;
-  float ragged = noise2(float2(at.x * 3.4 + 7.0, at.y * 3.0 - step * 0.62)) * 0.62
-               + noise2(float2(at.x * 7.0, at.y * 6.0 - step * 1.1)) * 0.38;
-  float width = 0.78 * pow(saturate(1.0 - at.y * 0.92), 0.65) * saturate(at.y * 5.0 + 0.55);
-  float inside = 1.0 - abs(at.x + bend) / max(width, 0.001);
-  float heat = inside * 0.9 + (ragged - 0.5) * 1.5 - at.y * (1.35 - 0.55 * strength) + 0.28;
-  s.alpha = heat > 0.06 ? 1.0 : 0.0;
-  int level = heat > 1.08 ? 4 : (heat > 0.76 ? 3 : (heat > 0.45 ? 2 : (heat > 0.22 ? 1 : 0)));
-  s.albedo = float3(float(10 + level) / 255.0, 0.0, 0.0);
+  float4 fire = fire_texture.SampleLevel(float2(input.uv.x, 1.0 - input.uv.y), 0.0);
+  int2 cell = int2(floor(input.clip.xy / frame.grid.z)) + int2(frame.grid.xy);
+  float pattern = bayer4(cell);
+  float heat = fire.r;
+  if (fire.g > 0.30) {
+    heat = max(heat, 0.45 + 0.4 * fire.g);
+  }
+  s.alpha = heat > 0.10 + 0.16 * pattern ? 1.0 : 0.0;
+  float shade = saturate((heat - 0.10) / 0.86) * (FLAME_SHADES - 1.0) + pattern;
+  s.albedo = float3((FLAME_FIRST + min(floor(shade), FLAME_SHADES - 1.0)) / 255.0, 0.0, 0.0);
 }
 
 void ember_surface(inout Surface s, Fragment_Input input) {

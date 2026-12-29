@@ -1,7 +1,5 @@
 package view
 
-import "core:math/linalg"
-
 import "../game"
 import "../shared"
 
@@ -88,10 +86,4 @@ look_prepare :: proc(c: ^Context, rules: ^game.State) -> (lamps: f32) {
   stage.resolution = rules.resolution
   palette_fill(c, rules.palette)
   return mood.lamps * knob(c, look, "Lamps", 1, 0, 3)
-}
-
-@(private)
-flicker :: proc(c: ^Context, index: int) -> f32 {
-  step := c.tick * SLOW_STEPS_PER_SECOND / shared.TICKS_PER_SECOND
-  return linalg.lerp(f32(0.82), 1.08, random(step, index))
 }
