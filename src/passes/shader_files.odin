@@ -1,33 +1,32 @@
 package passes
 
 import "../shared"
-import "engine:renderer"
 
 @(private = "file")
 SHADERS :: "../../build/shaders/"
 
 @(private)
-SCREEN_VERTEX :: #load(SHADERS + "screen.vert" + renderer.SHADER_EXTENSION)
+SCREEN_VERTEX :: #load(SHADERS + "screen.vert.wgsl")
 @(private)
-OCCLUSION_FRAGMENT :: #load(SHADERS + "occlusion.frag" + renderer.SHADER_EXTENSION)
+OCCLUSION_FRAGMENT :: #load(SHADERS + "occlusion.frag.wgsl")
 @(private)
-LIGHT_FRAGMENT :: #load(SHADERS + "light.frag" + renderer.SHADER_EXTENSION)
+LIGHT_FRAGMENT :: #load(SHADERS + "light.frag.wgsl")
 @(private)
-FINISH_FRAGMENT :: #load(SHADERS + "finish.frag" + renderer.SHADER_EXTENSION)
+FINISH_FRAGMENT :: #load(SHADERS + "finish.frag.wgsl")
 @(private)
-PRESENT_FRAGMENT :: #load(SHADERS + "present.frag" + renderer.SHADER_EXTENSION)
+PRESENT_FRAGMENT :: #load(SHADERS + "present.frag.wgsl")
 
 @(private, rodata)
 SCENE_VERTEX := [shared.Scene_Id][]u8 {
-  .Camp = #load(SHADERS + "scene_camp.vert" + renderer.SHADER_EXTENSION),
+  .Camp = #load(SHADERS + "scene_camp.vert.wgsl"),
 }
 
 @(private, rodata)
 SCENE_FRAGMENT := [shared.Scene_Id][]u8 {
-  .Camp = #load(SHADERS + "scene_camp.frag" + renderer.SHADER_EXTENSION),
+  .Camp = #load(SHADERS + "scene_camp.frag.wgsl"),
 }
 
 @(private, rodata)
 SHADOW_FRAGMENT := [shared.Scene_Id][]u8 {
-  .Camp = #load(SHADERS + "shadow_camp.frag" + renderer.SHADER_EXTENSION),
+  .Camp = #load(SHADERS + "shadow_camp.frag.wgsl"),
 }

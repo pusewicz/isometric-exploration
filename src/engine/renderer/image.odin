@@ -1,23 +1,21 @@
 #+build !js
 package renderer
 
+import "core:log"
 import "core:strings"
 import sdl "vendor:sdl3"
-
-Image :: struct {
-  size:   [2]int,
-  pixels: [][4]u8,
-}
 
 image_decode :: proc(png: []u8, allocator := context.allocator) -> (image: Image, ok: bool) {
   decoded := sdl.LoadPNG_IO(sdl.IOFromConstMem(raw_data(png), len(png)), true)
   if decoded == nil {
-    return {}, report("Cannot read a PNG picture")
+    log.errorf("Cannot read a PNG picture: %s", sdl.GetError())
+    return {}, false
   }
   defer sdl.DestroySurface(decoded)
   surface := sdl.ConvertSurface(decoded, .RGBA32)
   if surface == nil {
-    return {}, report("Cannot convert a PNG picture")
+    log.errorf("Cannot convert a PNG picture: %s", sdl.GetError())
+    return {}, false
   }
   defer sdl.DestroySurface(surface)
 
@@ -41,7 +39,8 @@ image_save :: proc(image: Image, path: string) -> bool {
   )
   defer sdl.DestroySurface(surface)
   if !sdl.SavePNG(surface, strings.clone_to_cstring(path, context.temp_allocator)) {
-    return report("Cannot save the picture")
+    log.errorf("Cannot save the picture: %s", sdl.GetError())
+    return false
   }
   return true
 }

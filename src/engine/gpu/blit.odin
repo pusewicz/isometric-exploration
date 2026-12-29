@@ -1,8 +1,8 @@
-#+build js
 package gpu
 
+import "core:log"
 import sdl "vendor:sdl3"
-import "vendor:wgpu"
+import "webgpu:wgpu"
 
 @(private)
 Blit :: struct {
@@ -10,7 +10,7 @@ Blit :: struct {
   pipeline_layout: wgpu.PipelineLayout,
   module:          wgpu.ShaderModule,
   surface:         wgpu.RenderPipeline,
-  mipmap:          wgpu.RenderPipeline,
+  picture:         wgpu.RenderPipeline,
   nearest:         wgpu.Sampler,
   linear:          wgpu.Sampler,
 }
@@ -36,18 +36,18 @@ blit_create :: proc(blit: ^Blit) {
     {binding = 2, visibility = {.Fragment}, sampler = {type = .Filtering}},
   }
   blit.layout = wgpu.DeviceCreateBindGroupLayout(
-    web.device,
+    graphics.device,
     &{entryCount = len(entries), entries = raw_data(entries[:])},
   )
   blit.pipeline_layout = wgpu.DeviceCreatePipelineLayout(
-    web.device,
+    graphics.device,
     &{bindGroupLayoutCount = 1, bindGroupLayouts = &blit.layout},
   )
   blit.module = module_create(CODE)
-  blit.surface = blit_pipeline(blit, web.surface_format)
-  blit.mipmap = blit_pipeline(blit, .RGBA8Unorm)
+  blit.surface = blit_pipeline(blit, graphics.surface_format)
+  blit.picture = blit_pipeline(blit, .RGBA8Unorm)
   blit.nearest = wgpu.DeviceCreateSampler(
-    web.device,
+    graphics.device,
     &{
       addressModeU = .ClampToEdge,
       addressModeV = .ClampToEdge,
@@ -59,7 +59,7 @@ blit_create :: proc(blit: ^Blit) {
     },
   )
   blit.linear = wgpu.DeviceCreateSampler(
-    web.device,
+    graphics.device,
     &{
       addressModeU = .ClampToEdge,
       addressModeV = .ClampToEdge,
@@ -72,35 +72,90 @@ blit_create :: proc(blit: ^Blit) {
   )
 }
 
-surface_begin :: proc(size: [2]int) -> ^sdl.GPUCommandBuffer {
-  if web.surface_size != size {
-    wgpu.SurfaceConfigure(
-      web.surface,
-      &{
-        device = web.device,
-        format = web.surface_format,
-        usage = {.RenderAttachment},
-        width = u32(size.x),
-        height = u32(size.y),
-        alphaMode = .Opaque,
-        presentMode = .Fifo,
-      },
-    )
-    web.surface_size = size
-  }
-  return AcquireCommandBuffer(device_handle())
+@(private)
+blit_destroy :: proc(blit: ^Blit) {
+  wgpu.SamplerRelease(blit.nearest)
+  wgpu.SamplerRelease(blit.linear)
+  wgpu.RenderPipelineRelease(blit.surface)
+  wgpu.RenderPipelineRelease(blit.picture)
+  wgpu.ShaderModuleRelease(blit.module)
+  wgpu.PipelineLayoutRelease(blit.pipeline_layout)
+  wgpu.BindGroupLayoutRelease(blit.layout)
 }
 
-surface_show :: proc(
+Surface_Result :: enum {
+  Ready,
+  Skipped,
+  Failed,
+}
+
+surface_acquire :: proc(size: [2]int) -> Surface_Result {
+  if graphics.state == .Failed {
+    return .Failed
+  }
+  if graphics.surface_size != size {
+    surface_configure(size)
+  }
+  current := wgpu.SurfaceGetCurrentTexture(graphics.surface)
+  when ODIN_OS == .JS {
+    current.status = .SuccessOptimal if current.texture != nil else .Error
+  }
+  switch current.status {
+  case .SuccessOptimal, .SuccessSuboptimal:
+    graphics.window_texture = current.texture
+    graphics.window_view = wgpu.TextureCreateView(current.texture)
+    return .Ready
+  case .Outdated, .Lost:
+    graphics.surface_size = {}
+  case .Timeout, .Occluded:
+  case .Error:
+    log.error("WebGPU cannot get a window picture")
+    return .Failed
+  }
+  if current.texture != nil {
+    wgpu.TextureRelease(current.texture)
+  }
+  return .Skipped
+}
+
+surface_present :: proc() -> bool {
+  presented := wgpu.SurfacePresent(graphics.surface) == .Success when ODIN_OS != .JS else true
+  wgpu.TextureViewRelease(graphics.window_view)
+  wgpu.TextureRelease(graphics.window_texture)
+  graphics.window_view = nil
+  graphics.window_texture = nil
+  return presented
+}
+
+@(private = "file")
+surface_configure :: proc(size: [2]int) {
+  wgpu.SurfaceConfigure(
+    graphics.surface,
+    &{
+      device = graphics.device,
+      format = graphics.surface_format,
+      usage = {.RenderAttachment},
+      width = u32(size.x),
+      height = u32(size.y),
+      alphaMode = .Opaque when ODIN_OS == .JS else .Auto,
+      presentMode = .Fifo,
+    },
+  )
+  graphics.surface_size = size
+}
+
+picture_show :: proc(
   handle: ^sdl.GPUCommandBuffer,
-  picture: ^sdl.GPUTexture,
+  picture, target: ^sdl.GPUTexture,
   source, output: sdl.Rect,
   background: [4]f32,
 ) {
-  target := wgpu.SurfaceGetCurrentTexture(web.surface)
-  view := wgpu.TextureCreateView(target.texture)
-  defer wgpu.TextureRelease(target.texture)
-  defer wgpu.TextureViewRelease(view)
+  pipeline := graphics.blit.surface
+  view := graphics.window_view
+  if target != nil {
+    pipeline = graphics.blit.picture
+    view = (^Texture)(target).view
+  }
   texture := (^Texture)(picture)
   size := [2]f32{f32(texture.size.x), f32(texture.size.y)}
   area := Area {
@@ -109,10 +164,10 @@ surface_show :: proc(
   }
   blit_draw(
     (^Commands)(handle),
-    web.blit.surface,
+    pipeline,
     texture.view,
     view,
-    web.blit.nearest,
+    graphics.blit.nearest,
     area,
     output,
     background,
@@ -128,10 +183,10 @@ mipmaps_draw :: proc(commands: ^Commands, texture: ^Texture) {
       size := i32(max(texture.size.x >> uint(level), 1))
       blit_draw(
         commands,
-        web.blit.mipmap,
+        graphics.blit.picture,
         source,
         target,
-        web.blit.linear,
+        graphics.blit.linear,
         {scale = {1, 1}},
         {0, 0, size, size},
         {},
@@ -170,13 +225,13 @@ blit_draw :: proc(
   area := area
   offset := uniform_push(commands, (cast([^]u8)&area)[:size_of(Area)])
   entries := [?]wgpu.BindGroupEntry {
-    {binding = 0, buffer = web.uniforms, size = size_of(Area)},
+    {binding = 0, buffer = graphics.uniforms, size = size_of(Area)},
     {binding = 1, textureView = source},
     {binding = 2, sampler = sampler},
   }
   group := wgpu.DeviceCreateBindGroup(
-    web.device,
-    &{layout = web.blit.layout, entryCount = len(entries), entries = raw_data(entries[:])},
+    graphics.device,
+    &{layout = graphics.blit.layout, entryCount = len(entries), entries = raw_data(entries[:])},
   )
   defer wgpu.BindGroupRelease(group)
   attachment := wgpu.RenderPassColorAttachment {
@@ -213,7 +268,7 @@ blit_pipeline :: proc(blit: ^Blit, format: wgpu.TextureFormat) -> wgpu.RenderPip
     writeMask = wgpu.ColorWriteMaskFlags_All,
   }
   return wgpu.DeviceCreateRenderPipeline(
-    web.device,
+    graphics.device,
     &{
       layout = blit.pipeline_layout,
       vertex = {module = blit.module, entryPoint = "vertex_main"},

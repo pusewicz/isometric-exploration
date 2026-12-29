@@ -158,6 +158,24 @@ class Builder:
         return made
 
 
+def creased(stations, tones, bend, amount=0.075):
+    made, shades = [], []
+    for index, ((center, wide, deep), tone) in enumerate(zip(stations, tones)):
+        made.append((center, wide, deep))
+        shades.append(tone)
+        if index + 1 == len(stations):
+            break
+        following, next_wide, next_deep = stations[index + 1]
+        near = 1.0 if index in bend or index + 1 in bend else 0.45
+        for part, sign in ((0.33, 1), (0.66, -1)):
+            grow = 1 + sign * amount * near
+            made.append((center * (1 - part) + following * part, (wide * (1 - part) + next_wide * part) * grow,
+                         (deep * (1 - part) + next_deep * part) * grow))
+            shades.append((tone * (1 - part) + tones[index + 1] * part) * (1 + sign * 0.14 * near))
+    return made, shades
+
+
+
 def foot_path(phase):
     phase %= 1.0
     front, travel = 0.43, STANCE * CYCLE
@@ -329,10 +347,11 @@ def build(body, table, pose):
         k = wide * look.get("trousers_width", 1.0)
         lower = knee + (ankle - knee) * 0.45
         cuff = knee + (ankle - knee) * 0.80
-        b.limb([(hip + vec(0, 0, 0.05), 0.094 * k, 0.108 * k), (hip * 0.6 + knee * 0.4, 0.084 * k, 0.092 * k),
+        leg, shades = creased([(hip + vec(0, 0, 0.05), 0.094 * k, 0.108 * k), (hip * 0.6 + knee * 0.4, 0.084 * k, 0.092 * k),
                 (hip * 0.12 + knee * 0.88, 0.066 * k, 0.070 * k), (knee, 0.062 * k, 0.068 * k),
                 (lower, 0.060 * k, 0.070 * k), (cuff, 0.055 * k, 0.062 * k)],
-               look["trousers"], tones=[0.75, 0.9, 1, 1.05, 0.95, 0.8], shift=0.3 * side)
+                              [0.75, 0.9, 1, 1.05, 0.95, 0.8], (0, 3, 5))
+        b.limb(leg, look["trousers"], tones=shades, shift=0.3 * side)
         shaft = knee + (ankle - knee) * 0.62
         b.limb([(shaft, 0.066, 0.074), (ankle + (knee - ankle) * 0.1, 0.050, 0.058), (ankle - vec(0, 0, 0.02), 0.046, 0.055)],
                look["boots"], tile=0.6, tones=[1.1, 0.95, 0.85])
@@ -350,15 +369,18 @@ def build(body, table, pose):
         shoulder = breast + chest @ vec(sign * 0.186 * slim * wide, 0.012, 0.150)
         elbow, wrist = bend_joint(shoulder, pose.hands[side], UPPER, FORE, chest @ pose.elbows[side])
         k = wide * look.get("sleeve", 1.0)
-        b.limb([(shoulder + vec(0, 0, 0.012) - vec(sign * 0.03, 0, 0), 0.058 * k, 0.062 * k), (shoulder * 0.7 + elbow * 0.3, 0.064 * k, 0.064 * k),
+        arm, shades = creased([(shoulder + vec(0, 0, 0.012) - vec(sign * 0.03, 0, 0), 0.058 * k, 0.062 * k), (shoulder * 0.7 + elbow * 0.3, 0.064 * k, 0.064 * k),
                 (shoulder * 0.12 + elbow * 0.88, 0.052 * k, 0.054 * k), (elbow, 0.051 * k, 0.054 * k),
                 (elbow * 0.6 + wrist * 0.4, 0.050 * k, 0.050 * k), (elbow * 0.1 + wrist * 0.9, 0.046 * k, 0.044 * k)],
-               look["sleeves"], tones=[1.08, 1, 0.92, 1, 0.95, 0.85], side=chest[:, 1])
+                              [1.08, 1, 0.92, 1, 0.95, 0.85], (3,))
+        b.limb(arm, look["sleeves"], tones=shades, side=chest[:, 1])
         ahead = unit(wrist - elbow)
         palm = wrist + ahead * 0.045
         across = unit(np.cross(ahead, vec(sign, 0, 0.2)))
         b.limb([(wrist - ahead * 0.02, 0.028, 0.026), (wrist + ahead * 0.02, 0.042, 0.026), (palm + ahead * 0.02, 0.043, 0.028),
                 (palm + ahead * 0.075, 0.026, 0.020)], look["hands"], sides=6, side=across, tile=0.5)
+        thumb = palm + FRONT * 0.03
+        b.limb([(thumb - ahead * 0.02, 0.013, 0.013), (thumb + FRONT * 0.012 + ahead * 0.035, 0.010, 0.010)], look["hands"], sides=5, tile=0.5)
         if side == 0 and body.get("holds") == "hammer":
             top = palm + unit(np.cross(ahead, vec(1, 0, 0))) * -0.0
             haft = unit(turn(vec(1, 0, 0), 62) @ ahead)
@@ -573,23 +595,23 @@ def dress_keeper(b, look, p):
 
 MATERIALS = {
     "skin": ("#d09a76", "leather", 0.05),
-    "coat": ("#8b7a5e", "cloth", 0.0),
-    "trousers": ("#5a4a3f", "cloth", 0.0),
+    "coat": ("#6b5468", "cloth", 0.0),
+    "trousers": ("#5d5663", "cloth", 0.0),
     "boots": ("#4a3226", "leather", 0.15),
     "belt": ("#5b3a26", "leather", 0.15),
-    "canvas": ("#8a7650", "canvas", 0.0),
+    "canvas": ("#a9a48f", "canvas", 0.0),
     "blanket": ("#4f6660", "cloth", 0.0),
     "rope": ("#a58c62", "rope", 0.0),
-    "hat": ("#7d5a3e", "leather", 0.0),
-    "scarf": ("#93402b", "cloth", 0.0),
+    "hat": ("#b08d5c", "leather", 0.0),
+    "scarf": ("#c9523a", "cloth", 0.0),
     "shirt": ("#8d8069", "cloth", 0.0),
     "shirt_dark": ("#54564f", "cloth", 0.0),
-    "apron": ("#7d5233", "leather", 0.08),
+    "apron": ("#8e4f38", "leather", 0.08),
     "hair": ("#33241c", "leather", 0.0),
     "metal": ("#8b8279", "stone", 0.5),
     "wood": ("#9a7a55", "leather", 0.0),
-    "poncho": ("#a38a5b", "cloth", 0.0),
-    "poncho_edge": ("#47686a", "cloth", 0.0),
+    "poncho": ("#d2c08e", "cloth", 0.0),
+    "poncho_edge": ("#2f6f6c", "cloth", 0.0),
     "cap": ("#5c6b52", "cloth", 0.0),
     "tank": ("#8a9a90", "paint", 0.2),
 }

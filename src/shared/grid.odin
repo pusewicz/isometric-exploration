@@ -22,7 +22,7 @@ stage_grid :: proc(output: [2]int, resolution: Resolution) -> (grid: Stage_Grid)
   case .Normal:
     grid.step = normal
   case .Fine:
-    grid.step = max(normal / 2, 1)
+    grid.step = (normal + 1) / 2
   case .Coarse:
     grid.step = normal * 2
   }

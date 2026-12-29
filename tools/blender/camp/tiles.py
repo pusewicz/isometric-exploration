@@ -6,7 +6,7 @@ import pixel
 
 SIZE = 512
 NAMES = ["clay", "dust", "salt", "gravel", "plate", "plank", "cloth", "canvas", "leather", "corrugated", "iron", "net",
-         "grass", "stone", "paint", "rope", "stain"]
+         "grass", "stone", "paint", "rope", "stain", "timber", "rust"]
 LAYER = {name: index for index, name in enumerate(NAMES)}
 
 _axis = np.arange(SIZE)
@@ -80,32 +80,32 @@ def shaded(colors, amount):
 
 def clay():
     first, second, tone = cells(3, 9, 5)
-    small_first, small_second, small_tone = cells(4, 26, 3)
+    small_first, small_second, small_tone = cells(4, 21, 8)
     edge = second - first
     lumps = noise(14, (16, 8, 4), (1, 0.8, 0.5))
     open_plates = step(0.0, 1.1, noise(8, (128, 64), (1, 0.7)))
     crack = (1 - step(1.2, 5.0, edge)) * open_plates
-    fine = (1 - step(0.4, 2.2, small_second - small_first)) * step(0.0, 1.0, noise(12, (64, 32), (1, 1))) * 0.55
-    colors = mix(flat("#57433a"), flat("#644e43"), step(-1.2, 1.2, noise(1)))
-    colors = shaded(colors, (tone - 0.5) * 0.16 * open_plates + noise(21, (8, 4, 2), (0.5, 0.7, 1)) * 0.045 + lumps * 0.05)
+    fine = (1 - step(0.4, 2.2, small_second - small_first)) * step(0.0, 1.0, noise(12, (64, 32), (1, 1))) * 0.3
+    colors = mix(flat("#665f5e"), flat("#706967"), step(-1.2, 1.2, noise(1)))
+    colors = shaded(colors, (tone - 0.5) * 0.16 * open_plates + noise(21, (8, 4, 2), (0.5, 0.7, 1)) * 0.03 + lumps * 0.025)
     colors = shaded(colors, step(5, 12, edge) * 0.05 * open_plates)
-    colors = mix(colors, flat("#2a1c17"), crack * 0.72 + fine * 0.5)
-    return pack(colors, 0.62 + noise(30, (32, 8, 4), (1, 0.5, 0.4)) * 0.05 + lumps * 0.035 - crack * 0.5 - fine * 0.2)
+    colors = mix(colors, flat("#292735"), crack * 0.7 + fine * 0.22)
+    return pack(colors, 0.62 + noise(30, (32, 8, 4), (1, 0.5, 0.4)) * 0.05 + lumps * 0.02 - crack * 0.5 - fine * 0.08)
 
 
 def dust():
-    colors = mix(flat("#5f493e"), flat("#6d5548"), step(-1.5, 1.5, noise(41, (128, 64, 32, 16), (1, 0.8, 0.6, 0.5))))
-    colors = shaded(colors, noise(42, (4, 2), (0.7, 1)) * 0.05)
+    colors = mix(flat("#6d6663"), flat("#78716b"), step(-1.5, 1.5, noise(41, (128, 64, 32, 16), (1, 0.8, 0.6, 0.5))))
+    colors = shaded(colors, noise(42, (4, 2), (0.7, 1)) * 0.035)
     first, _, tone = cells(43, 40)
     pebbles = (1 - step(1.0, 2.6, first)) * (tone > 0.72)
-    colors = mix(colors, flat("#a08874"), pebbles * 0.55)
-    return pack(colors, 0.55 + noise(44, (32, 16, 4), (1, 0.7, 0.4)) * 0.05 + pebbles * 0.25)
+    colors = mix(colors, flat("#b3aa9d"), pebbles * 0.25)
+    return pack(colors, 0.55 + noise(44, (32, 16, 4), (1, 0.7, 0.4)) * 0.05 + pebbles * 0.1)
 
 
 def salt():
     _, second, tone = cells(51, 14, 7)
     crust = noise(52, (64, 32, 16, 8, 4), (1, 0.9, 0.8, 0.6, 0.5))
-    colors = mix(flat("#6d5c50"), flat("#8f8074"), step(-0.8, 1.4, crust))
+    colors = mix(flat("#7b7572"), flat("#a5a099"), step(-0.8, 1.4, crust))
     colors = shaded(colors, noise(53, (4, 2), (1, 1)) * 0.06 + (tone - 0.5) * 0.08)
     return pack(colors, 0.5 + crust * 0.17)
 
@@ -117,8 +117,8 @@ def gravel():
     rocks = step(1.5, 9, big_second - big_first) * (big_tone > 0.72)
     height = np.maximum(stones * (0.4 + 0.3 * tone), rocks)
     light = even(np.roll(height, (1, 2), (0, 1)) - np.roll(height, (-1, -2), (0, 1)))
-    colors = mix(flat("#46362e"), flat("#6d594d"), stones * (0.35 + tone * 0.6))
-    colors = mix(colors, mix(flat("#5f5148"), flat("#83726a"), big_tone), rocks)
+    colors = mix(flat("#45424a"), flat("#77716e"), stones * (0.35 + tone * 0.6))
+    colors = mix(colors, mix(flat("#66646a"), flat("#949089"), big_tone), rocks)
     colors = shaded(colors, light * -0.09 + noise(63, (8, 4, 2), (0.5, 0.7, 1)) * 0.08)
     return pack(colors, 0.2 + height * 0.8)
 
@@ -150,15 +150,15 @@ def seam_plate(seed, base, dark, bright, streak, wide=256, tall=170, dots=26):
 
 
 def plate():
-    return pack(*seam_plate(71, "#74503a", "#4a3227", "#95623d", 0.12))
+    return pack(*seam_plate(71, "#8a4f3d", "#4b2f32", "#bd6d50", 0.14))
 
 
 def iron():
-    colors, height = seam_plate(81, "#5b483e", "#362a25", "#7f5538", 0.14, 256, 256, 32)
+    colors, height = seam_plate(81, "#5f5550", "#33303a", "#a85c43", 0.16, 256, 256, 32)
     growth = step(0.9, 1.7, noise(88, (64, 32, 16, 8, 4), (1, 1, 0.9, 0.8, 0.6)))
-    colors = mix(colors, flat("#8b8072"), growth * 0.75)
+    colors = mix(colors, flat("#b1aa9c"), growth * 0.75)
     green = step(0.7, 2.0, noise(89, (128, 64, 16), (1, 1, 0.6)))
-    colors = mix(colors, flat("#4d5f55"), green * 0.6)
+    colors = mix(colors, flat("#5d8a7c"), green * 0.75)
     return pack(colors, height + growth * 0.25)
 
 
@@ -169,14 +169,14 @@ def plank():
     tones, offsets = random.random(8), random.integers(0, SIZE, 8)
     wood = stretched(92, 4, 128) * 0.7 + stretched(93, 8, 64) * 0.5
     wood = wood[(Y + offsets[board]) % SIZE, X]
-    colors = mix(flat("#5a4536"), flat("#8b7763"), step(-1.8, 2.0, wood + (tones[board] - 0.5) * 2.2))
+    colors = mix(flat("#584d49"), flat("#9c9080"), step(-1.8, 2.0, wood + (tones[board] - 0.5) * 2.2))
     colors = shaded(colors, noise(94, (4, 2), (1, 1)) * 0.06 + (tones[board] - 0.5) * 0.2)
     u = X % width
     ends = random.integers(0, SIZE, 8)[board]
     gap = np.maximum(1 - step(1.0, 3.4, np.minimum(u, width - u)), 1 - step(1.0, 2.5, np.abs(Y - ends)))
     nail = 1 - step(1.6, 3.2, np.minimum(np.hypot(np.minimum(u, width - u) - 13, (np.abs(Y - ends) - 13)), 99))
     knots = 1 - step(3, 9, cells(95, 7)[0] * np.where(cells(95, 7)[2] > 0.6, 1, 9))
-    colors = mix(colors, flat("#241812"), gap * 0.92 + nail * 0.7 + knots * 0.5)
+    colors = mix(colors, flat("#211d28"), gap * 0.92 + nail * 0.7 + knots * 0.5)
     return pack(colors, 0.6 + wood * 0.07 - gap * 0.5 - knots * 0.1)
 
 
@@ -184,8 +184,9 @@ def cloth():
     weave = np.sin(X * math.tau / 16) * np.sin(Y * math.tau / 16)
     thread = stretched(101, 8, 64) * 0.5 + stretched(102, 64, 8) * 0.5
     dirt = noise(103, (128, 64, 32, 16), (1, 0.8, 0.8, 0.6))
-    values = 0.80 + weave * 0.04 + thread * 0.045 + dirt * 0.035 + noise(104, (16, 8), (1, 1)) * 0.03
-    return pack(flat("#ffffff") * values[..., None], 0.5 + weave * 0.12 + thread * 0.08)
+    folds = stretched(105, 64, 128) * 0.7 + stretched(106, 32, 128) * 0.4
+    values = 0.80 + weave * 0.012 + thread * 0.03 + folds * 0.045 + dirt * 0.035 + noise(104, (16, 8), (1, 1)) * 0.015
+    return pack(flat("#ffffff") * values[..., None], 0.5 + weave * 0.02 + thread * 0.02 + folds * 0.14)
 
 
 def canvas():
@@ -197,7 +198,7 @@ def canvas():
     near = np.minimum(np.minimum(u, 171 - u), np.minimum(v, 128 - v))
     stitch = (np.abs(near - 7) < 1.6) & (((X + Y) // 5) % 2 == 0)
     seam = 1 - step(0.5, 2.5, near)
-    colors = mix(flat("#a89b8c"), flat("#d8cdbd"), step(-1.6, 1.6, dirt))
+    colors = mix(flat("#b3aa9e"), flat("#e8e0d2"), step(-1.6, 1.6, dirt))
     colors = mix(colors, flat("#8d6f58"), step(0.6, 2.2, noise(115, (64, 32, 16), (1, 1, 0.7))) * 0.6)
     colors = shaded(colors, thread * 0.06 + (tones - 0.5) * 0.3 - seam * 0.45 - stitch * 0.3)
     return pack(colors, 0.5 + thread * 0.08 - seam * 0.25 + dirt * 0.04)
@@ -213,9 +214,9 @@ def leather():
 def corrugated():
     wave = np.cos(X * math.tau / 32)
     rust = noise(131, (128, 64, 32, 16, 8), (1, 1, 0.8, 0.6, 0.5)) + stretched(132, 16, 256) * 0.7
-    colors = mix(flat("#8a8077"), flat("#73675e"), step(-1, 1, noise(133)))
-    colors = mix(colors, flat("#7e5136"), step(-0.3, 0.7, rust))
-    colors = mix(colors, flat("#4a2d20"), step(1.0, 2.2, rust))
+    colors = mix(flat("#b3b0a8"), flat("#8f8d8b"), step(-1, 1, noise(133)))
+    colors = mix(colors, flat("#ad5b42"), step(0.1, 1.0, rust))
+    colors = mix(colors, flat("#5a3030"), step(1.2, 2.3, rust))
     v = Y % 256
     lap = 1 - step(1, 4, np.minimum(v, 256 - v))
     colors = shaded(colors, wave * 0.17 + noise(134, (4, 2), (1, 1)) * 0.06 + stretched(135, 4, 128) * 0.06 - lap * 0.5)
@@ -255,7 +256,7 @@ def stone():
 
 
 def paint():
-    colors, height = seam_plate(171, "#6b4530", "#39251d", "#8a5433", 0.12, 256, 256, 32)
+    colors, height = seam_plate(171, "#7c4637", "#37272c", "#b2624a", 0.12, 256, 256, 32)
     flake = noise(172, (128, 64, 32, 16, 8, 4), (1, 0.8, 0.7, 0.6, 0.5, 0.4)) + stretched(173, 8, 64) * 0.35
     kept = step(-0.35, -0.15, flake)
     coat = shaded(flat("#b9b5a8"), noise(174, (32, 8, 4), (1, 0.6, 0.6)) * 0.08 + stretched(175, 4, 128) * 0.07)
@@ -272,9 +273,26 @@ def stain():
     radius = np.hypot(X - 256, Y - 256) / 256
     edge = radius + noise(191, (128, 64, 32, 16), (1, 0.8, 0.5, 0.3)) * 0.10
     alpha = (edge < 0.70) | ((edge < 0.88) & (noise(192, (8, 4), (1, 1)) > 0.55 + (edge - 0.7) * 6))
-    colors = shaded(flat("#3d2c24"), noise(193, (32, 8, 4, 2), (1, 0.7, 0.7, 0.7)) * 0.10)
-    colors = mix(colors, flat("#54402f"), step(0.45, 0.8, edge))
+    colors = shaded(flat("#35323c"), noise(193, (32, 8, 4, 2), (1, 0.7, 0.7, 0.7)) * 0.10)
+    colors = mix(colors, flat("#56504f"), step(0.45, 0.8, edge))
     return pack(colors, alpha.astype(float))
+
+
+def timber():
+    wood = stretched(201, 8, 256) * 0.7 + stretched(202, 4, 128) * 0.4
+    split = step(1.5, 2.1, stretched(203, 8, 128))
+    colors = mix(flat("#5d534e"), flat("#8f8375"), step(-1.8, 2.0, wood + noise(204, (128, 64), (1, 1)) * 0.5))
+    colors = mix(colors, flat("#2a2530"), split * 0.7)
+    return pack(colors, 0.55 + wood * 0.05 - split * 0.25)
+
+
+def rust():
+    patches = noise(211, (128, 64, 32), (1, 0.8, 0.4))
+    colors = mix(flat("#5a3a37"), flat("#8f5140"), step(-1.2, 1.2, patches))
+    colors = mix(colors, flat("#b5694f"), step(1.0, 2.2, patches) * 0.7)
+    colors = shaded(colors, noise(212, (16, 8), (1, 0.6)) * 0.05)
+    return pack(colors, 0.55 + patches * 0.05)
+
 
 
 def make():

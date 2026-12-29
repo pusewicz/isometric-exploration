@@ -4,7 +4,7 @@ ASSET_SCRIPT = "assets/draw.rb"
 
 if File.exist?(ASSET_SCRIPT)
   namespace :assets do
-    desc "Draw the font and the icon again"
+    desc "Draw the font again"
     task :draw do
       ruby ASSET_SCRIPT
     end
@@ -14,6 +14,16 @@ end
 MODEL_SCRIPTS = FileList["tools/blender/*.py"].exclude("tools/blender/pixel.py")
 
 namespace :assets do
+  desc "Make the icon from the diving bell of the camp"
+  task icon: "build:release" do
+    mkdir_p LOOK_DIR, verbose: false
+    bell = look_shot("#{LOOK_DIR}/icon.png", place: 2)
+    round = "roundrectangle 0,0 1023,1023 200,200"
+    sh "magick", bell, "-crop", "256x256+590+24", "+repage", "-filter", "point", "-resize", "1024x1024",
+       "(", "-size", "1024x1024", "xc:none", "-fill", "white", "-draw", round, ")", "-compose", "DstIn", "-composite",
+       "-strip", "assets/icon.png", verbose: false
+  end
+
   desc "Make all sounds again"
   task :sounds do
     ruby "tools/sounds.rb"

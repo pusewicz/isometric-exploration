@@ -5,8 +5,6 @@ import sdl "vendor:sdl3"
 import "../shared"
 import "engine:gpu"
 import "engine:renderer"
-
-// GAME: add your passes here and in the procedures below. passes_draw is the list, in the order of drawing.
 Passes :: struct {
   picture:      ^sdl.GPUTexture,
   picture_size: [2]int,

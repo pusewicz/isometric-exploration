@@ -36,11 +36,12 @@ def link_flags(*arguments, linker: LINKER)
 end
 
 def engine_flags(platform)
-  [*ENGINE_FLAGS, "-collection:libraries=#{libraries_directory(platform)}", *MATH_FLAGS]
+  [*ENGINE_FLAGS, "-collection:libraries=#{libraries_directory(platform)}", *wgpu_flags(platform), *MATH_FLAGS]
 end
 
 def engine_link_arguments
   abort "miniaudio is missing or old. Run `rake miniaudio:install`" unless miniaudio_current?(HOST_PLATFORM)
+  check_wgpu HOST_PLATFORM
   sdl_link_arguments
 end
 

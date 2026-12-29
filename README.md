@@ -1,6 +1,6 @@
 # Dry Fathom
 
-A salvage camp on a dry seabed. All of it is 3D and drawn live, but it looks like a pre-rendered isometric game of the late 1990s:
+An original isometric scene in the tradition of late-1990s pre-rendered role-playing games: a salvage camp on a dry seabed. All of it is 3D and drawn live, but it looks like a pre-rendered isometric game of the late 1990s:
 a fixed camera, a grid of hexagons, figures with six directions and stepped frames, and a small palette of colors.
 
 **Play it in the browser: https://pusewicz.github.io/isometric-exploration/** It needs WebGPU, so use a current Chrome, Edge or Safari.
@@ -18,6 +18,70 @@ It needs Odin `dev-2026-12a`, Ruby with Rake, CMake, Ninja and `mold`.
 - `rake run` starts the game, and loads changes while it runs.
 - `rake web:build` and `rake web:serve` build and show the browser version. A push to `main` publishes it.
 - `rake` runs lint, tests and build. `rake -T` lists all tasks.
+
+Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Blender 5. The Linux and Windows builds need Docker.
+
+## How the look is made
+
+1. The camera is orthographic with a pitch of 25.66 degrees. In the Classic mode one hexagon is 32 x 16 pixels, and rows are 12 pixels apart.
+2. The picture has 720 lines with 2 x 2 samples for each pixel, or 360 lines with 4 x 4 samples in the Classic mode. Both show the same area, and grow in
+   whole steps. A screen with 1080 lines uses 540, because 720 does not fit in whole steps.
+3. `finish` makes one pixel from the samples that belong to the same object as the middle one. So a figure is smooth inside and
+   has the hard edge of a sprite. Then it selects the nearest of 256 colors. Only slow
+   gradients get a dither pattern.
+4. Ten colors of the palette move for the fire: five at 5 Hz and five at 7 Hz.
+5. The people are real meshes. The rules give them one of six directions and one of the baked poses, ten times a second. Position and
+   pose change in the same step.
+6. The roof goes when the drifter is in the shop. Walls and other high things open around the drifter.
+
+## Change the world
+
+| File | Content |
+|---|---|
+| `tools/blender/camp/world.py` | the camp, and which hexagons are closed. It writes `src/game/level_data.odin` |
+| `tools/blender/camp/people.py` | the three people and their walk, use and idle clips |
+| `tools/blender/camp/tiles.py` | the textures |
+| `tools/sounds.rb` | the sounds |
+| `src/view/look.odin` | light of each time of day, and all look values |
+| `src/passes/shaders` | the shaders |
+
+After a change of the world or the light, run `rake assets:models look:palette`. The second task makes the 256 colors again from pictures of the camp.
+
+## Pictures
+
+- `rake look MOOD=dusk PLACE=2`, `rake look:places`, `rake look:video SECONDS=60`.
+- `rake look:sheet PERSON=drifter CLIP=walk`: the frames in columns, the six directions in rows.
+- `rake gpu`: all moods with GPU validation. `rake speed:gpu`: the time of a picture.
+
+## Files of the player
+
+The folder is `~/Library/Application Support/<id>` on macOS, `~/.local/share/<id>` on Linux and `%APPDATA%\<id>` on Windows.
+
+- `settings.txt`: a wrong value gets its default.
+- `save.dat`: `save.dat.backup` is the last good file before it.
+- `log.txt` and three older logs.
+- `crash.txt`: the last crash. The next start renames it to `crash.1.txt`. `rake crash REPORT=crash.txt` adds the names of the procedures.
+  Keep the folder `build` of each release for this.
+
+- `replay-*.dat`: the last five sessions, with the seed, the save and the actions, but no typed text. `crash.txt` names its file.
+  `rake replay FILE=<file>` plays one again.
+
+Nothing goes over the network.
+
+## Release
+
+- macOS: `rake app` makes a local signature. macOS blocks such a download. `rake app:release` signs, notarizes and packs the app. Set
+  `SIGN_IDENTITY` to your Developer ID certificate, and `NOTARY_PROFILE` to a profile of `xcrun notarytool store-credentials`.
+- Windows: `rake package:windows`. Without a code certificate, Windows shows a warning for a download.
+- Linux: `rake package:linux` builds in the Steam Runtime 4 SDK, and the binary needs glibc 2.38 or later. In Steamworks, select
+  "Steam Linux Runtime 4.0" under Installation, Linux Runtime. The default for native games is an older runtime. The runtime
+  does not help a download outside Steam.
+
+## Limits
+
+- The game needs Metal on macOS, and Vulkan on Linux and Windows. The browser needs WebGPU.
+
+## Sources and license
 
 `docs/RESEARCH.md` has the facts about the old technique. The place, the figures, the models, the textures and the sounds are original,
 and scripts in `tools` make them. No file of another game is in this repository.

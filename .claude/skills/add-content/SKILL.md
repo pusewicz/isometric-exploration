@@ -7,11 +7,12 @@ description: Lists the files that change together for a new sprite, sound, loop,
 
 `rake` finds each missing part marked "found by". Prove the result with the skill `verify-change`.
 
-## Sprite
+## Prop or person
 
-1. Draw it in `assets/atlas.png`: 16 x 16 pixels in the first row, after the last picture. The example makes the atlas with `rake assets:draw`: change `assets/draw.rb`, or delete it and draw by hand.
-2. Add a value at the end of `Picture` in `src/view/atlas.odin`. An empty place in the atlas is found by a test.
-3. Call `draw_picture` in `src/view/view.odin`. `mirrored` turns it to the left. No check finds a picture that is never drawn: look at `rake shot`.
+1. Make it in `tools/blender/camp/world.py` or `people.py`. Close its hexagons with `block_circle` or `block_box`.
+2. Run `rake assets:models look:palette`. The script fails if the shop has no way in, and a test fails if a place cannot be reached.
+3. A place to use is a value in `Spot_Kind` in `src/game/level.odin`, a line in `spots` of `write_level`, and a sound in `src/view/sounds.odin`.
+4. Look at `rake look:places`.
 
 ## Sound or loop
 
@@ -49,8 +50,8 @@ The type `Input` changes, so stop `rake run` and start it again.
 ## Shader or pass
 
 1. Add `<name>.vert.slang` or `<name>.frag.slang` in `src/passes/shaders`. Rake compiles it. A mistake is found by the shader compiler.
-2. SDL_GPU needs fixed binding sets in SPIR-V: vertex textures 0, vertex uniforms 1, fragment textures 2, fragment uniforms 3. Write them with
-   `vk::binding(slot, set)`, and declare uniforms before storage buffers for Metal.
+2. `src/engine/gpu` has fixed binding sets: vertex uniforms 1, fragment textures 2, fragment uniforms 3. Write them with `vk::binding(slot, set)`, and
+   use `TEXTURE_SLOT(n)` for the slot of a texture.
 3. Write the pass in its own file in `src/passes`, with the same procedures as `sprite.odin`: `init`, `load`, `draw`, `destroy`. Load the shaders with their resource
    counts in `renderer.pipeline_create`. Wrong counts are found only by `rake smoke` and `rake smoke:linux`.
 4. Call it in `src/passes/passes.odin`. Only the first pass that draws in a texture uses `.CLEAR`, the next ones `.LOAD`. A depth target

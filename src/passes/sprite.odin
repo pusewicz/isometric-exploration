@@ -10,9 +10,9 @@ import "engine:renderer"
 @(private = "file")
 SHADERS :: "../../build/shaders/"
 @(private = "file")
-VERTEX_SHADER :: #load(SHADERS + "sprite.vert" + renderer.SHADER_EXTENSION)
+VERTEX_SHADER :: #load(SHADERS + "sprite.vert.wgsl")
 @(private = "file")
-FRAGMENT_SHADER :: #load(SHADERS + "sprite.frag" + renderer.SHADER_EXTENSION)
+FRAGMENT_SHADER :: #load(SHADERS + "sprite.frag.wgsl")
 @(private = "file")
 VERTICES_PER_SPRITE :: 6
 

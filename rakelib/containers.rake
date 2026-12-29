@@ -6,7 +6,9 @@ VIRTUAL_DISPLAY = ["xvfb-run", "-a", "-s", "-screen 0 1600x900x24"].freeze
 WINDOWS_WORK_DIR = "#{BUILD_DIR}/work/windows".freeze
 WINDOWS_BINARY = "#{BUILD_DIR}/#{WINDOWS_PLATFORM}/release/#{GAME.fetch(:id)}.exe".freeze
 WINDOWS_SYMBOLS = "#{WINDOWS_WORK_DIR}/#{GAME.fetch(:id)}.exe".freeze
-WINDOWS_SYSTEM_LIBRARIES = %w[ntdll bcrypt userenv ws2_32 winmm synchronization].freeze
+WINDOWS_SYSTEM_LIBRARIES = %w[
+  ntdll bcrypt userenv ws2_32 winmm synchronization d3dcompiler opengl32 gdi32 ole32 oleaut32 propsys runtimeobject stdc++
+].freeze
 START_ATTEMPTS = 3
 SMOKE_FAILURE = /\[ERROR|\[FATAL|panic|validation (error|warning)|VUID-/i
 
@@ -53,6 +55,7 @@ def build_container(system, directory)
 end
 
 def install_in_container(system, platform)
+  install_wgpu platform
   commands = File.directory?(sdl_directory(platform)) ? [] : sdl_build_commands(platform)
   commands += miniaudio_build_commands(platform) unless miniaudio_current?(platform)
   commands.each { |command| run_in_container system, *command }
@@ -99,6 +102,7 @@ namespace :build do
     run_in_container :windows, "x86_64-w64-mingw32-gcc", "-municode", "-static", "-Wl,--subsystem,windows",
                      "-o", WINDOWS_SYMBOLS, object, resource, "packaging/windows/chkstk.s",
                      "#{sdl_directory(WINDOWS_PLATFORM)}/lib/libSDL3.a", miniaudio_library(WINDOWS_PLATFORM),
+                     wgpu_library(WINDOWS_PLATFORM),
                      *sdl_system_libraries(WINDOWS_PLATFORM),
                      *WINDOWS_SYSTEM_LIBRARIES.map { |library| "-l#{library}" }
     run_in_container :windows, "x86_64-w64-mingw32-strip", "-o", WINDOWS_BINARY, WINDOWS_SYMBOLS

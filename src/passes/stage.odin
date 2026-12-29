@@ -69,7 +69,7 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
   size := shared.MAX_INSTANCES * size_of(Instance_Data)
   pass.instances = renderer.stream_create(base, {.VERTEX}, size) or_return
   pass.nearest = sampler_create(base, .NEAREST, .CLAMP_TO_EDGE) or_return
-  pass.repeat = sampler_create(base, .NEAREST, .REPEAT) or_return
+  pass.repeat = sampler_create(base, .LINEAR, .REPEAT) or_return
   pass.empty = renderer.texture_create(base, {1, 1}, {.SAMPLER, .COLOR_TARGET}) or_return
   shadow_size := [2]int{SHADOW_SIZE, SHADOW_SIZE}
   pass.shadow = renderer.texture_create(
@@ -533,7 +533,7 @@ surface_pipeline :: proc(
   return renderer.pipeline_create(
     base,
     {code = vertex, uniform_buffers = 1},
-    {code = fragment, samplers = 1, uniform_buffers = 1, slots = {arrays = {0}}},
+    {code = fragment, samplers = 1, uniform_buffers = 1, slots = {arrays = {0}, linear = {0}}},
     {
       vertex_input_state = {
         vertex_buffer_descriptions = raw_data(buffers[:]),

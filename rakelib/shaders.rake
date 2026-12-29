@@ -16,14 +16,10 @@ SHADER_STAGES = {
   ".vert" => %w[-stage vertex -entry vertex_main],
   ".frag" => %w[-stage fragment -entry fragment_main]
 }.freeze
-SHADER_TARGETS = {
-  "msl" => %w[-target metal],
-  "spv" => %w[-target spirv -profile spirv_1_3],
-  "wgsl" => %w[-target wgsl -DWEB]
-}.freeze
-SHADER_TASKS = { "wgsl" => "shaders:web" }.freeze
+SHADER_TARGET = %w[-target wgsl].freeze
 WGSL_PREFIX = "diagnostic(off, derivative_uniformity);\n"
 WGSL_USELESS_ATTRIBUTE = /@interpolate\(flat\)(?!\s*@location)/
+WGSL_REFUSED_ARGUMENT = /^fn .*ptr<uniform/
 SHADER_FLAGS = %w[-fvk-use-entrypoint-name -matrix-layout-column-major -warnings-as-errors all].freeze
 
 def shader_includes(source, found = [])
@@ -37,28 +33,25 @@ def shader_includes(source, found = [])
   found
 end
 
-
 SHADER_SOURCES.each do |source|
-  SHADER_TARGETS.each do |extension, target|
-    output = source.pathmap("#{SHADER_DIR}/%n.#{extension}")
-    file output => [__FILE__, source, *shader_includes(source)] do
-      abort "#{SLANG_COMPILER} is missing. Run `rake slang:install`" unless File.exist?(SLANG_COMPILER)
+  output = source.pathmap("#{SHADER_DIR}/%n.wgsl")
+  file output => [__FILE__, source, *shader_includes(source)] do
+    abort "#{SLANG_COMPILER} is missing. Run `rake slang:install`" unless File.exist?(SLANG_COMPILER)
 
-      mkdir_p SHADER_DIR, verbose: false
-      sh SLANG_COMPILER, source, *SHADER_STAGES.fetch(source.pathmap("%n").pathmap("%x")),
-         *target, *SHADER_FLAGS, "-o", output, verbose: false
-      File.write(output, WGSL_PREFIX + File.read(output).gsub(WGSL_USELESS_ATTRIBUTE, "")) if extension == "wgsl"
-      touch output, verbose: false
+    mkdir_p SHADER_DIR, verbose: false
+    sh SLANG_COMPILER, source, *SHADER_STAGES.fetch(source.pathmap("%n").pathmap("%x")),
+       *SHADER_TARGET, *SHADER_FLAGS, "-o", output, verbose: false
+    if File.read(output).match?(WGSL_REFUSED_ARGUMENT)
+      rm output, verbose: false
+      abort "#{source}: give a function the values of a Light, not the Light. The native WebGPU refuses it"
     end
-    multitask SHADER_TASKS.fetch(extension, "shaders") => output
+    File.write(output, WGSL_PREFIX + File.read(output).gsub(WGSL_USELESS_ATTRIBUTE, ""))
   end
+  multitask shaders: output
 end
 
-desc "Compile the shaders to Metal and SPIR-V"
+desc "Compile the shaders to WGSL"
 multitask :shaders
-
-desc "Compile the shaders to WGSL for the browser"
-multitask "shaders:web"
 
 namespace :slang do
   desc "Install the pinned slangc #{SLANG_VERSION}"

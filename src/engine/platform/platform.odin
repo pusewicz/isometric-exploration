@@ -12,6 +12,7 @@ Window_Desc :: struct {
   version: string,
   size:    [2]int,
   minimum: [2]int,
+  on_top:  bool,
 }
 
 window_run :: proc(window: ^Window, desc: Window_Desc, callbacks: Callbacks) -> bool {
@@ -85,12 +86,11 @@ window_create :: proc(window: ^Window, desc: Window_Desc) -> bool {
     log.errorf("Cannot start SDL: %s", sdl.GetError())
     return false
   }
-  window.handle = sdl.CreateWindow(
-    title,
-    c.int(desc.size.x),
-    c.int(desc.size.y),
-    {.HIDDEN, .RESIZABLE, .HIGH_PIXEL_DENSITY},
-  )
+  flags := sdl.WindowFlags{.HIDDEN, .RESIZABLE, .HIGH_PIXEL_DENSITY}
+  if desc.on_top {
+    flags += {.ALWAYS_ON_TOP}
+  }
+  window.handle = sdl.CreateWindow(title, c.int(desc.size.x), c.int(desc.size.y), flags)
   if window.handle == nil {
     log.errorf("Cannot create the window: %s", sdl.GetError())
     return false

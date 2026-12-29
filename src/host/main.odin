@@ -105,6 +105,7 @@ main :: proc() {
     version = game_info.VERSION,
     size    = shared.CANVAS_SMALLEST * 4,
     minimum = shared.CANVAS_SMALLEST,
+    on_top  = app.options.frames > 0,
   }
   callbacks := platform.Callbacks {
     user_data = app,
@@ -147,7 +148,7 @@ app_start :: proc(user_data: rawptr, window: ^platform.Window) -> bool {
   module_init(&app.module, app.options.seed) or_return
   renderer.renderer_init(&app.renderer, window.handle) or_return
   passes.passes_init(&app.passes, &app.renderer) or_return
-  gpu, driver := renderer.renderer_describe(&app.renderer)
+  gpu, driver := renderer.renderer_describe()
   add_fact("GPU", gpu)
   add_fact("Driver", driver)
   audio.audio_init(&app.audio) or_return
@@ -189,7 +190,7 @@ app_stop :: proc(user_data: rawptr) {
 }
 
 destroy_renderer :: proc(app: ^App) {
-  renderer.renderer_wait(&app.renderer)
+  renderer.renderer_wait()
   passes.passes_destroy(&app.passes, &app.renderer)
   renderer.renderer_destroy(&app.renderer)
 }
@@ -306,7 +307,7 @@ app_present :: proc(app: ^App, window: ^platform.Window) {
     time.sleep(HIDDEN_WAIT)
     return
   }
-  target, result := renderer.window_begin(&app.renderer)
+  target, result := renderer.window_begin(&app.renderer, platform.window_size(window))
   switch result {
   case .Ready:
     drawn := passes.passes_draw(
@@ -335,7 +336,7 @@ check_frame_limit :: proc(app: ^App, window: ^platform.Window) {
   }
   if app.presented_frames >= app.options.frames {
     log.infof("Presented %d frames", app.presented_frames)
-    platform.window_quit(window)
+    platform.window_quit(window, failed = renderer.renderer_faults() > 0)
   } else if time.tick_since(app.started) > FRAME_LIMIT_TIMEOUT {
     log.errorf(
       "Presented only %d of %d frames. A locked or sleeping display presents none",

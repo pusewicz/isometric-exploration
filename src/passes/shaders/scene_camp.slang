@@ -26,8 +26,12 @@ void ground_surface(inout Surface s, Fragment_Input input) {
   float4 mixed = lerp(clay, dust, weight.r);
   mixed = lerp(mixed, gravel, saturate(weight.b * 1.6 - (1.0 - gravel.a) * 0.6));
   mixed = lerp(mixed, salt, saturate(weight.g * 1.5 - (1.0 - salt.a) * 0.7));
+  float4 fine = tile(at * 0.47 + 0.13, SALT);
+  float detail = (fine.a - 0.5) * lerp(0.14, 0.4, weight.g);
+  mixed.rgb *= 1.0 + detail;
+  mixed.a += detail * 0.25;
   float broad = fbm2(at * 0.16 + 9.0) - 0.5;
-  s.albedo = mixed.rgb * (1.0 + broad * 0.42) * input.tint.rgb;
+  s.albedo = mixed.rgb * (1.0 + broad * 0.16) * input.tint.rgb;
   s.normal = bumped(s.normal, input.world, mixed.a, look(7) * 0.22);
   s.shine = 0.0;
   s.kind = GROUND;

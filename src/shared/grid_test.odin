@@ -41,6 +41,16 @@ the_size_of_a_figure_is_the_same_at_each_resolution :: proc(t: ^testing.T) {
 }
 
 @(test)
+the_fine_picture_has_720_lines_or_540_on_a_screen_with_1080 :: proc(t: ^testing.T) {
+  cases := [][2]int{{720, 720}, {1080, 540}, {1440, 720}, {2160, 720}}
+  for c in cases {
+    grid := stage_grid({c[0] * 16 / 9, c[0]}, .Fine)
+    testing.expect_value(t, grid.visible.y, c[1])
+    testing.expect_value(t, grid.visible.y * grid.step, c[0])
+  }
+}
+
+@(test)
 a_pixel_finds_its_ground_from_each_side :: proc(t: ^testing.T) {
   grid := stage_grid({1280, 720}, .Normal)
   center := [2]f32{3, -4}

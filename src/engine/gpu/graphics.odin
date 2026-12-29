@@ -1,4 +1,3 @@
-#+build js
 package gpu
 
 import "base:runtime"
@@ -6,7 +5,7 @@ import "core:log"
 import "core:slice"
 import "core:strings"
 import sdl "vendor:sdl3"
-import "vendor:wgpu"
+import "webgpu:wgpu"
 
 UNIFORM_WINDOW :: 4096
 UNIFORM_STEP :: 256
@@ -23,7 +22,7 @@ Device_State :: enum {
 }
 
 @(private)
-Web :: struct {
+Graphics :: struct {
   state:          Device_State,
   failure:        [dynamic; 256]u8,
   ctx:            runtime.Context,
@@ -34,6 +33,8 @@ Web :: struct {
   queue:          wgpu.Queue,
   surface_format: wgpu.TextureFormat,
   surface_size:   [2]int,
+  window_texture: wgpu.Texture,
+  window_view:    wgpu.TextureView,
   uniforms:       wgpu.Buffer,
   uniform_data:   []u8,
   empty_layout:   wgpu.BindGroupLayout,
@@ -42,10 +43,11 @@ Web :: struct {
   uniform_group:  wgpu.BindGroup,
   blit:           Blit,
   errors:         int,
+  closing:        bool,
 }
 
 @(private)
-web: Web
+graphics: Graphics
 
 @(private)
 Texture :: struct {
@@ -73,7 +75,7 @@ Sampler :: struct {
   handle: wgpu.Sampler,
 }
 
-@(private = "file")
+@(private)
 Shader :: struct {
   code:     string,
   entry:    string,
@@ -81,7 +83,7 @@ Shader :: struct {
   slots:    Slots,
 }
 
-@(private = "file")
+@(private)
 Pipeline_State :: enum {
   New,
   Compiling,
@@ -89,20 +91,20 @@ Pipeline_State :: enum {
   Failed,
 }
 
-@(private = "file")
+@(private)
 Input_Buffer :: struct {
   attributes: [dynamic; MAX_ATTRIBUTES]wgpu.VertexAttribute,
   pitch:      u64,
   step:       wgpu.VertexStepMode,
 }
 
-@(private = "file")
+@(private)
 Color :: struct {
   format: wgpu.TextureFormat,
   blends: bool,
 }
 
-@(private = "file")
+@(private)
 Pipeline :: struct {
   state:    Pipeline_State,
   released: bool,
@@ -126,39 +128,20 @@ Commands :: struct {
   fragment:     u32,
 }
 
-device_request :: proc(canvas: string) {
-  web.ctx = context
-  web.instance = wgpu.CreateInstance()
-  if web.instance == nil {
-    device_fail("The browser has no WebGPU")
-    return
-  }
-  selector := wgpu.SurfaceSourceCanvasHTMLSelector {
-    sType    = .SurfaceSourceCanvasHTMLSelector,
-    selector = canvas,
-  }
-  web.surface = wgpu.InstanceCreateSurface(web.instance, &{nextInChain = &selector})
-  wgpu.InstanceRequestAdapter(
-    web.instance,
-    &{compatibleSurface = web.surface, powerPreference = .HighPerformance},
-    {callback = on_adapter},
-  )
-}
-
 device_state :: proc() -> Device_State {
-  return web.state
+  return graphics.state
 }
 
 device_failure :: proc() -> string {
-  return string(web.failure[:])
+  return string(graphics.failure[:])
 }
 
 device_errors :: proc() -> int {
-  return web.errors
+  return graphics.errors
 }
 
 device_name :: proc() -> string {
-  info, status := wgpu.AdapterGetInfo(web.adapter)
+  info, status := wgpu.AdapterGetInfo(graphics.adapter)
   if status != .Success {
     return "unknown"
   }
@@ -167,95 +150,85 @@ device_name :: proc() -> string {
 }
 
 device_handle :: proc() -> ^sdl.GPUDevice {
-  return (^sdl.GPUDevice)(&web)
+  return (^sdl.GPUDevice)(&graphics)
 }
 
-@(private = "file")
+@(private)
 device_fail :: proc(message: string) {
-  clear(&web.failure)
-  append(&web.failure, message[:min(len(message), cap(web.failure))])
-  web.state = .Failed
+  clear(&graphics.failure)
+  append(&graphics.failure, message[:min(len(message), cap(graphics.failure))])
+  graphics.state = .Failed
 }
 
-@(private = "file")
-on_adapter :: proc "c" (
-  status: wgpu.RequestAdapterStatus,
-  adapter: wgpu.Adapter,
-  message: string,
-  _, _: rawptr,
-) {
-  context = web.ctx
-  if status != .Success || adapter == nil {
-    device_fail("The browser found no graphics card for WebGPU")
-    return
-  }
-  web.adapter = adapter
-  wgpu.AdapterRequestDevice(
-    adapter,
-    &{uncapturedErrorCallbackInfo = {callback = on_error}},
-    {callback = on_device},
-  )
-}
-
-@(private = "file")
-on_device :: proc "c" (
-  status: wgpu.RequestDeviceStatus,
-  device: wgpu.Device,
-  message: string,
-  _, _: rawptr,
-) {
-  context = web.ctx
-  if status != .Success || device == nil {
-    device_fail("The browser could not start WebGPU")
-    return
-  }
-  web.device = device
-  web.queue = wgpu.DeviceGetQueue(device)
-  capabilities, _ := wgpu.SurfaceGetCapabilities(web.surface, web.adapter)
-  web.surface_format = capabilities.formats[0]
+@(private)
+device_start :: proc(device: wgpu.Device) {
+  graphics.device = device
+  graphics.queue = wgpu.DeviceGetQueue(device)
+  graphics.surface_format = surface_format_choose()
   shared_objects_create()
-  blit_create(&web.blit)
-  web.state = .Ready
+  blit_create(&graphics.blit)
+  graphics.state = .Ready
 }
 
 @(private = "file")
+surface_format_choose :: proc() -> wgpu.TextureFormat {
+  if graphics.surface == nil {
+    return .RGBA8Unorm
+  }
+  capabilities, _ := wgpu.SurfaceGetCapabilities(graphics.surface, graphics.adapter)
+  defer wgpu.SurfaceCapabilitiesFreeMembers(capabilities)
+  for format in capabilities.formats[:capabilities.formatCount] {
+    if format == .BGRA8Unorm || format == .RGBA8Unorm {
+      return format
+    }
+  }
+  return .BGRA8Unorm
+}
+
+@(private)
 on_error :: proc "c" (device: ^wgpu.Device, type: wgpu.ErrorType, message: string, _, _: rawptr) {
-  context = web.ctx
-  web.errors += 1
+  context = graphics.ctx
+  graphics.errors += 1
   log.errorf("WebGPU: %v: %s", type, message)
 }
 
 @(private = "file")
 shared_objects_create :: proc() {
-  web.uniform_data = make([]u8, UNIFORM_CAPACITY)
-  web.uniforms = wgpu.DeviceCreateBuffer(
-    web.device,
+  graphics.uniform_data = make([]u8, UNIFORM_CAPACITY)
+  graphics.uniforms = wgpu.DeviceCreateBuffer(
+    graphics.device,
     &{usage = {.Uniform, .CopyDst}, size = UNIFORM_CAPACITY},
   )
-  web.empty_layout = wgpu.DeviceCreateBindGroupLayout(web.device, &{})
-  web.empty_group = wgpu.DeviceCreateBindGroup(web.device, &{layout = web.empty_layout})
+  graphics.empty_layout = wgpu.DeviceCreateBindGroupLayout(graphics.device, &{})
+  graphics.empty_group = wgpu.DeviceCreateBindGroup(
+    graphics.device,
+    &{layout = graphics.empty_layout},
+  )
   entry := wgpu.BindGroupLayoutEntry {
     binding = 0,
     visibility = {.Vertex, .Fragment},
     buffer = {type = .Uniform, hasDynamicOffset = true},
   }
-  web.uniform_layout = wgpu.DeviceCreateBindGroupLayout(
-    web.device,
+  graphics.uniform_layout = wgpu.DeviceCreateBindGroupLayout(
+    graphics.device,
     &{entryCount = 1, entries = &entry},
   )
   binding := wgpu.BindGroupEntry {
     binding = 0,
-    buffer  = web.uniforms,
+    buffer  = graphics.uniforms,
     size    = UNIFORM_WINDOW,
   }
-  web.uniform_group = wgpu.DeviceCreateBindGroup(
-    web.device,
-    &{layout = web.uniform_layout, entryCount = 1, entries = &binding},
+  graphics.uniform_group = wgpu.DeviceCreateBindGroup(
+    graphics.device,
+    &{layout = graphics.uniform_layout, entryCount = 1, entries = &binding},
   )
 }
 
 CreateTexture :: proc(device: ^sdl.GPUDevice, info: sdl.GPUTextureCreateInfo) -> ^sdl.GPUTexture {
   usage := wgpu.TextureUsageFlags{.CopyDst}
+  if info.usage == {.COLOR_TARGET} {
+    usage += {.CopySrc}
+  }
   if .SAMPLER in info.usage {
     usage += {.TextureBinding}
   }
@@ -268,7 +241,7 @@ CreateTexture :: proc(device: ^sdl.GPUDevice, info: sdl.GPUTextureCreateInfo) ->
   texture.layers = int(info.layer_count_or_depth)
   texture.levels = int(info.num_levels)
   texture.handle = wgpu.DeviceCreateTexture(
-    web.device,
+    graphics.device,
     &{
       usage = usage,
       dimension = ._2D,
@@ -311,7 +284,10 @@ CreateBuffer :: proc(device: ^sdl.GPUDevice, info: sdl.GPUBufferCreateInfo) -> ^
   }
   buffer := new(Buffer)
   buffer.size = runtime.align_forward_int(int(info.size), 4)
-  buffer.handle = wgpu.DeviceCreateBuffer(web.device, &{usage = usage, size = u64(buffer.size)})
+  buffer.handle = wgpu.DeviceCreateBuffer(
+    graphics.device,
+    &{usage = usage, size = u64(buffer.size)},
+  )
   return (^sdl.GPUBuffer)(buffer)
 }
 
@@ -361,7 +337,7 @@ UnmapTransferBuffer :: proc(device: ^sdl.GPUDevice, handle: ^sdl.GPUTransferBuff
 CreateSampler :: proc(device: ^sdl.GPUDevice, info: sdl.GPUSamplerCreateInfo) -> ^sdl.GPUSampler {
   sampler := new(Sampler)
   sampler.handle = wgpu.DeviceCreateSampler(
-    web.device,
+    graphics.device,
     &{
       addressModeU = address_mode(info.address_mode_u),
       addressModeV = address_mode(info.address_mode_v),
@@ -409,7 +385,7 @@ module_create :: proc(code: string) -> wgpu.ShaderModule {
     sType = .ShaderSourceWGSL,
     code  = code,
   }
-  return wgpu.DeviceCreateShaderModule(web.device, &{nextInChain = &source})
+  return wgpu.DeviceCreateShaderModule(graphics.device, &{nextInChain = &source})
 }
 
 CreateGraphicsPipeline :: proc(
@@ -450,15 +426,21 @@ CreateGraphicsPipeline :: proc(
   }
   pipeline.textures = texture_layout_create(&pipeline.fragment)
   layouts := [GROUP_COUNT]wgpu.BindGroupLayout {
-    web.empty_layout,
-    web.uniform_layout,
+    graphics.empty_layout,
+    graphics.uniform_layout,
     pipeline.textures,
-    web.uniform_layout,
+    graphics.uniform_layout,
   }
   pipeline.layout = wgpu.DeviceCreatePipelineLayout(
-    web.device,
+    graphics.device,
     &{bindGroupLayoutCount = GROUP_COUNT, bindGroupLayouts = raw_data(layouts[:])},
   )
+  when ODIN_OS != .JS {
+    if !PipelineReady((^sdl.GPUGraphicsPipeline)(pipeline)) {
+      ReleaseGraphicsPipeline(device, (^sdl.GPUGraphicsPipeline)(pipeline))
+      return nil
+    }
+  }
   return (^sdl.GPUGraphicsPipeline)(pipeline)
 }
 
@@ -511,8 +493,8 @@ pipeline_compile :: proc(pipeline: ^Pipeline) {
   fragment := module_create(pipeline.fragment.code)
   defer wgpu.ShaderModuleRelease(vertex)
   defer wgpu.ShaderModuleRelease(fragment)
-  wgpu.DeviceCreateRenderPipelineAsync(
-    web.device,
+  pipeline_build(
+    pipeline,
     &{
       layout = pipeline.layout,
       vertex = {
@@ -531,19 +513,16 @@ pipeline_compile :: proc(pipeline: ^Pipeline) {
         targets = raw_data(targets[:]),
       },
     },
-    {callback = on_pipeline, userdata1 = pipeline},
   )
 }
 
-@(private = "file")
-on_pipeline :: proc "c" (
-  status: wgpu.CreatePipelineAsyncStatus,
+@(private)
+pipeline_finish :: proc(
+  pipeline: ^Pipeline,
   handle: wgpu.RenderPipeline,
+  ok: bool,
   message: string,
-  user_data, _: rawptr,
 ) {
-  context = web.ctx
-  pipeline := (^Pipeline)(user_data)
   if pipeline.released {
     if handle != nil {
       wgpu.RenderPipelineRelease(handle)
@@ -551,11 +530,11 @@ on_pipeline :: proc "c" (
     free(pipeline)
     return
   }
-  if status != .Success {
+  if !ok {
     pipeline.state = .Failed
-    web.errors += 1
+    graphics.errors += 1
     log.errorf("WebGPU cannot compile a shader: %s", message)
-    device_fail("The graphics card cannot run a shader of the gallery")
+    device_fail("The graphics card cannot run a shader of the game")
     return
   }
   pipeline.handle = handle
@@ -599,14 +578,14 @@ texture_layout_create :: proc(shader: ^Shader) -> wgpu.BindGroupLayout {
     }
   }
   return wgpu.DeviceCreateBindGroupLayout(
-    web.device,
+    graphics.device,
     &{entryCount = uint(shader.samplers * 2), entries = raw_data(entries[:])},
   )
 }
 
 AcquireCommandBuffer :: proc(device: ^sdl.GPUDevice) -> ^sdl.GPUCommandBuffer {
   commands := new(Commands)
-  commands.encoder = wgpu.DeviceCreateCommandEncoder(web.device)
+  commands.encoder = wgpu.DeviceCreateCommandEncoder(graphics.device)
   return (^sdl.GPUCommandBuffer)(commands)
 }
 
@@ -614,15 +593,15 @@ SubmitCommandBuffer :: proc(handle: ^sdl.GPUCommandBuffer) -> bool {
   commands := (^Commands)(handle)
   if commands.uniform_used > 0 {
     wgpu.QueueWriteBuffer(
-      web.queue,
-      web.uniforms,
+      graphics.queue,
+      graphics.uniforms,
       0,
-      raw_data(web.uniform_data),
+      raw_data(graphics.uniform_data),
       uint(commands.uniform_used),
     )
   }
   finished := wgpu.CommandEncoderFinish(commands.encoder)
-  wgpu.QueueSubmit(web.queue, {finished})
+  wgpu.QueueSubmit(graphics.queue, {finished})
   wgpu.CommandBufferRelease(finished)
   wgpu.CommandEncoderRelease(commands.encoder)
   free(commands)
@@ -648,7 +627,7 @@ UploadToTexture :: proc(
   bytes := (^Transfer)(source.transfer_buffer).bytes[source.offset:][:bytes_per_row *
   destination.h]
   wgpu.QueueWriteTexture(
-    web.queue,
+    graphics.queue,
     &{
       texture = texture.handle,
       mipLevel = destination.mip_level,
@@ -670,7 +649,7 @@ UploadToBuffer :: proc(
   size := runtime.align_forward_int(int(destination.size), 4)
   bytes := (^Transfer)(source.transfer_buffer).bytes[source.offset:][:size]
   wgpu.QueueWriteBuffer(
-    web.queue,
+    graphics.queue,
     (^Buffer)(destination.buffer).handle,
     u64(destination.offset),
     raw_data(bytes),
@@ -710,7 +689,7 @@ uniform_push :: proc(commands: ^Commands, bytes: []u8) -> (offset: u32) {
     "UNIFORM_CAPACITY is too small",
   )
   start := commands.uniform_used
-  copy(web.uniform_data[start:], bytes)
+  copy(graphics.uniform_data[start:], bytes)
   commands.uniform_used += runtime.align_forward_int(len(bytes), UNIFORM_STEP)
   return u32(start)
 }
@@ -766,9 +745,9 @@ BindGraphicsPipeline :: proc(handle: ^sdl.GPURenderPass, pipeline: ^sdl.GPUGraph
   commands := (^Commands)(handle)
   commands.pipeline = (^Pipeline)(pipeline)
   wgpu.RenderPassEncoderSetPipeline(commands.pass, commands.pipeline.handle)
-  wgpu.RenderPassEncoderSetBindGroup(commands.pass, 0, web.empty_group)
-  wgpu.RenderPassEncoderSetBindGroup(commands.pass, 1, web.uniform_group, {commands.vertex})
-  wgpu.RenderPassEncoderSetBindGroup(commands.pass, 3, web.uniform_group, {commands.fragment})
+  wgpu.RenderPassEncoderSetBindGroup(commands.pass, 0, graphics.empty_group)
+  wgpu.RenderPassEncoderSetBindGroup(commands.pass, 1, graphics.uniform_group, {commands.vertex})
+  wgpu.RenderPassEncoderSetBindGroup(commands.pass, 3, graphics.uniform_group, {commands.fragment})
 }
 
 BindVertexBuffers :: proc(
@@ -825,7 +804,7 @@ BindFragmentSamplers :: proc(
     }
   }
   group := wgpu.DeviceCreateBindGroup(
-    web.device,
+    graphics.device,
     &{
       layout = commands.pipeline.textures,
       entryCount = uint(count * 2),
@@ -879,7 +858,7 @@ texture_format :: proc(format: sdl.GPUTextureFormat) -> wgpu.TextureFormat {
   case .D32_FLOAT:
     return .Depth32Float
   }
-  log.panicf("The browser version does not know the texture format %v", format)
+  log.panicf("The renderer does not know the texture format %v", format)
 }
 
 @(private = "file")
@@ -898,7 +877,7 @@ vertex_format :: proc(format: sdl.GPUVertexElementFormat) -> wgpu.VertexFormat {
   case .UINT:
     return .Uint32
   }
-  log.panicf("The browser version does not know the vertex format %v", format)
+  log.panicf("The renderer does not know the vertex format %v", format)
 }
 
 @(private = "file")

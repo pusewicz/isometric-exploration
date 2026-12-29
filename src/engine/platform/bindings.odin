@@ -11,8 +11,6 @@ Captured :: struct {
   action: shared.Action,
   code:   int,
 }
-
-// GAME: choose the default keys, and below them the default buttons.
 @(private, rodata)
 DEFAULT_KEYS := Codes {
   .Up      = int(sdl.Scancode.W),

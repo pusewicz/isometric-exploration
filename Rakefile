@@ -15,6 +15,12 @@ HOST_OS = case RbConfig::CONFIG["host_os"]
 HOST_CPU = RbConfig::CONFIG["host_cpu"].match?(/arm64|aarch64/) ? "aarch64" : "x86_64"
 HOST_PLATFORM = "#{HOST_OS}-#{HOST_CPU}".freeze
 
+def odin_root
+  output, status = Open3.capture2("odin", "root")
+  abort "odin root failed" unless status.success?
+  output.strip
+end
+
 def platform_system(platform)
   platform[/\A[a-z]+/].to_sym
 end
@@ -32,4 +38,4 @@ CLOBBER.include(BUILD_DIR)
 task default: %i[lint test build]
 
 desc "Install the pinned tools and libraries in #{TOOLS_DIR}"
-task setup: %w[slang:install sdl:install miniaudio:install hooks:install]
+task setup: %w[slang:install sdl:install miniaudio:install wgpu:install hooks:install]

@@ -22,7 +22,7 @@ def look_digit(values, name)
   [index, values.size]
 end
 
-def pinned_seed(mood: "day", palette: "full", rate: "rate_10", resolution: "normal", off: [], exhibit: "none", place: 0, turn: 0)
+def pinned_seed(mood: "day", palette: "full", rate: "rate_10", resolution: "fine", off: [], exhibit: "none", place: 0, turn: 0)
   features = look_values("Feature")
   hidden = off.sum { |name| 1 << look_digit(features, name).first }
   digits = [look_digit(look_values("Mood"), mood), look_digit(look_values("Palette_Choice"), palette),
@@ -81,7 +81,7 @@ namespace :look do
     clips = ENV["CLIP"] ? [ENV["CLIP"]] : SHEET_CLIPS.keys
     people.product(clips).each do |person, clip|
       width = SHEET_CLIPS.fetch(clip) * SHEET_COLUMN
-      sheet = look_shot("#{LOOK_DIR}/#{person}_#{clip}.png", at: 0.1, width:, height: SHEET_HEIGHT, **look_choice, exhibit: "#{person}_#{clip}")
+      sheet = look_shot("#{LOOK_DIR}/#{person}_#{clip}.png", at: 0.1, width:, height: SHEET_HEIGHT, resolution: "normal", **look_choice, exhibit: "#{person}_#{clip}")
       sh "magick", sheet, "-filter", "point", "-resize", "200%", sheet, verbose: false
       puts sheet
     end
@@ -101,6 +101,7 @@ namespace :look do
     mkdir_p LOOK_DIR, verbose: false
     shots = look_values("Mood").product((1...CAMERA_PLACES).to_a)
     pictures = shots.map { |mood, place| look_shot("#{LOOK_DIR}/raw_#{mood}_#{place}.png", mood:, place:, palette: "off", off: ["dither"]) }
+    pictures += look_values("Mood").map { |mood| look_shot("#{LOOK_DIR}/raw_#{mood}_flight.png", at: 24, mood:, turn: TURN_POSES - 1, palette: "off", off: ["dither"]) }
     pictures += SHEET_PEOPLE.map { |person| look_shot("#{LOOK_DIR}/raw_#{person}.png", at: 0.1, palette: "off", off: ["dither"], exhibit: "#{person}_walk") }
     ruby "--yjit", "tools/palette.rb", *pictures
     sh "odinfmt", "-w", "src/view/palette_colors.odin", verbose: false

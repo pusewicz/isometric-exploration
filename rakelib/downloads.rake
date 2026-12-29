@@ -3,10 +3,16 @@
 require "digest"
 require "open-uri"
 
+def unpack_command(archive, url, target, tar_flags)
+  return ["unzip", "-q", archive, "-d", target] if url.end_with?(".zip")
+
+  ["tar", "-xzf", archive, "-C", target, *tar_flags]
+end
+
 def install_archive(url, checksum, target, *tar_flags)
   return if File.directory?(target)
 
-  archive = "#{target}.tar.gz"
+  archive = "#{target}.archive"
   staged = "#{target}.staged"
   mkdir_p File.dirname(target), verbose: false
   puts "Downloading #{url}"
@@ -17,7 +23,7 @@ def install_archive(url, checksum, target, *tar_flags)
   end
   rm_rf staged, verbose: false
   mkdir_p staged, verbose: false
-  sh "tar", "-xzf", archive, "-C", staged, *tar_flags
+  sh(*unpack_command(archive, url, staged, tar_flags))
   mv staged, target, verbose: false
   rm archive, verbose: false
 end

@@ -40,6 +40,17 @@ float3 resolve(int2 native, int id) {
   return sum / max(weight, 1.0);
 }
 
+float tone_at(int2 native) {
+  int2 at = native * samples() + samples() / 2;
+  return sqrt(luma(max(color_texture.SampleLevel(uv_of(limit(at)), 0.0).rgb, 0.0)));
+}
+
+float slow_gradient(int2 native) {
+  float here = tone_at(native);
+  float change = max(abs(tone_at(native + int2(2, 0)) - here), abs(tone_at(native + int2(0, 2)) - here));
+  return 1.0 - smoothstep(0.03, 0.09, change);
+}
+
 [shader("fragment")]
 float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
   int2 native = int2(position.xy);
@@ -58,7 +69,7 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
   int2 cell = native + int2(frame.grid.xy);
   color += (hash2(float2(cell)) - 0.5) * look(5);
   if (has(DITHER)) {
-    color += (bayer4(cell) - 0.5) * look(6);
+    color += (bayer4(cell) - 0.5) * look(6) * slow_gradient(native);
   }
   return float4(palette_nearest(saturate(color)), 1.0);
 }

@@ -14,7 +14,7 @@ LAYER_TARGET = "-target:freestanding_arm64"
 EMPTY_VENDOR_DIR = "#{BUILD_DIR}/no_vendor".freeze
 CHECK_TARGETS = %w[darwin_arm64 linux_amd64 windows_amd64 js_wasm32].freeze
 CHECK_LIBRARIES_DIR = "#{BUILD_DIR}/check_libraries".freeze
-CHECK_FLAGS = [*ENGINE_FLAGS, "-collection:libraries=#{CHECK_LIBRARIES_DIR}", *MATH_FLAGS].freeze
+CHECK_FLAGS = [*ENGINE_FLAGS, "-collection:libraries=#{CHECK_LIBRARIES_DIR}", "-collection:webgpu=#{CHECK_LIBRARIES_DIR}", *MATH_FLAGS].freeze
 FORBIDDEN_IMPORTS = {
   "game" => %w[engine:platform ../engine/platform ../view vendor:sdl3 core:os core:time core:math/rand core:sync],
   "view" => %w[engine:renderer ../engine/renderer ../passes ../module vendor:sdl3 vendor:miniaudio libraries:miniaudio core:os
@@ -100,8 +100,10 @@ namespace :lint do
 
   task :check_libraries do
     copy_miniaudio_bindings "#{CHECK_LIBRARIES_DIR}/miniaudio"
-    MINIAUDIO_LIBRARIES.each_value do |library|
-      path = "#{CHECK_LIBRARIES_DIR}/miniaudio/#{library}"
+    copy_wgpu_bindings "#{CHECK_LIBRARIES_DIR}/wgpu"
+    libraries = MINIAUDIO_LIBRARIES.values.map { |library| "miniaudio/#{library}" } + WGPU_LIBRARIES.values.map { |library| "wgpu/#{library}" }
+    libraries.each do |library|
+      path = "#{CHECK_LIBRARIES_DIR}/#{library}"
       mkdir_p File.dirname(path), verbose: false
       touch path, verbose: false
     end
@@ -112,7 +114,7 @@ namespace :lint do
     build_host :debug, output: "#{HOST_BUILD_DIR}/system_linker/#{GAME.fetch(:id)}", linker: "default"
   end
 
-  task targets: [:generated, "shaders:web", :check_libraries] do
+  task targets: %i[generated check_libraries] do
     CHECK_TARGETS.each do |target|
       sh "odin", "check", HOST_PACKAGE, "-target:#{target}", *CHECK_FLAGS, *VET_FLAGS
     end

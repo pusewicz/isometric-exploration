@@ -29,8 +29,6 @@ fit_whole_steps :: proc(picture, output: [2]int) -> (fit: Fit) {
 canvas_scale :: proc(layout: Picture_Layout, output: [2]int) -> int {
   return layout.scale * fit_steps(layout.pixels, output)
 }
-
-// GAME: if your game has a mouse, give the position of each SDL mouse event to this procedure.
 window_to_canvas :: proc(
   point: [2]f32,
   density: f32,

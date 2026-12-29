@@ -84,6 +84,10 @@ record :: proc(app: ^App) -> bool {
   if replay_is_loaded(&app.replay) && !replay_report(&app.replay) {
     return false
   }
+  if faults := renderer.renderer_faults(); faults > 0 {
+    log.errorf("The graphics card reported %d faults", faults)
+    return false
+  }
   return saved
 }
 
@@ -132,9 +136,9 @@ capture :: proc(
 record_measure :: proc(app: ^App, size: [2]int) -> bool {
   times: [MEASURE_ROUNDS]f64
   for &spent in times {
-    target := renderer.capture_begin(&app.renderer, size) or_return
     start := time.tick_now()
     for _ in 0 ..< MEASURE_DRAWS {
+      target := renderer.capture_begin(&app.renderer, size) or_return
       passes.passes_draw(
         &app.passes,
         &app.renderer,
@@ -142,8 +146,9 @@ record_measure :: proc(app: ^App, size: [2]int) -> bool {
         &app.frame.picture,
         app.tweak.sprites[:],
       ) or_return
+      renderer.capture_discard(&app.renderer, &target) or_return
     }
-    renderer.capture_discard(&app.renderer, &target) or_return
+    renderer.renderer_wait()
     spent = time.duration_milliseconds(time.tick_since(start)) / MEASURE_DRAWS
   }
   slice.sort(times[:])

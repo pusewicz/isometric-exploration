@@ -1,6 +1,4 @@
 package shared
-
-// GAME: choose the size of the picture. Fixed is pixel art of this size, Window is the size of the window.
 CANVAS_SMALLEST :: [2]int{320, 180}
 PICTURE_KIND :: Picture_Kind.Window
 MAX_SPRITES :: 4096
@@ -27,8 +25,6 @@ Sprite :: struct {
   extent:   [2]f32,
   color:    Color,
 }
-
-// GAME: add the data that your passes need, for example a camera and models.
 Picture :: struct {
   layout:     Picture_Layout,
   background: Color,

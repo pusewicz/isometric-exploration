@@ -6,6 +6,11 @@ import "../game"
 import "../shared"
 
 @(private = "file")
+SAMPLES :: 4
+@(private = "file")
+FINE_SAMPLES :: 2
+
+@(private = "file")
 Mood_Light :: struct {
   sun:          [3]f32,
   sun_color:    [3]f32,
@@ -18,12 +23,12 @@ Mood_Light :: struct {
 @(private = "file", rodata)
 MOOD_LIGHTS := [shared.Mood]Mood_Light {
   .Day = {
-    sun = {-0.56, 0.98, 0.50},
-    sun_color = {1.10, 1.01, 0.87},
-    ambient_up = {0.52, 0.51, 0.51},
-    ambient_down = {0.42, 0.36, 0.31},
+    sun = {-0.72, 1.40, 0.30},
+    sun_color = {1.42, 1.30, 1.08},
+    ambient_up = {0.33, 0.37, 0.48},
+    ambient_down = {0.27, 0.23, 0.26},
     lamps = 0.35,
-    shadow = 0.62,
+    shadow = 0.48,
   },
   .Dusk = {
     sun = {-0.86, 0.50, 0.34},
@@ -54,18 +59,21 @@ look_prepare :: proc(c: ^Context, rules: ^game.State) -> (lamps: f32) {
   stage.sun_color = mood.sun_color * sun
   stage.ambient_up = mood.ambient_up * ambient
   stage.ambient_down = mood.ambient_down * ambient
-  stage.samples = 2 * int(knob(c, look, "Samples", 4, 2, shared.MAX_SAMPLES) / 2 + 0.5)
+  samples := FINE_SAMPLES if rules.resolution == .Fine else SAMPLES
+  stage.samples =
+    2 * int(knob(c, look, "Sample pairs", f32(samples) / 2, 1, shared.MAX_SAMPLES / 2) + 0.5)
   stage.occlusion_radius = knob(c, look, "Occlusion size", 1.1, 0.1, 3)
   stage.occlusion = knob(c, look, "Occlusion power", 1.5, 0, 4)
   stage.look = {
     0 = knob(c, look, "Shadow depth", mood.shadow, 0, 1),
-    1 = knob(c, look, "Metal shine", 0.5, 0, 2),
+    1 = knob(c, look, "Metal shine", 1.0, 0, 2),
     2 = knob(c, look, "Contrast", 1.05, 0.5, 2),
-    3 = knob(c, look, "Color", 0.92, 0, 2),
+    3 = knob(c, look, "Color", 1.0, 0, 2),
     4 = knob(c, look, "Brightness", 1, 0.5, 2),
     5 = knob(c, look, "Grain", 0.012, 0, 0.2),
-    6 = knob(c, look, "Dither power", 0.012, 0, 0.3),
+    6 = knob(c, look, "Dither power", 0.02, 0, 0.3),
     7 = knob(c, look, "Relief", 1, 0, 4),
+    8 = knob(c, look, "Worn edges", 0.6, 0, 2),
   }
   stage.features = rules.features
   stage.resolution = rules.resolution

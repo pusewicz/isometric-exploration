@@ -17,8 +17,6 @@ Scene :: struct {
   name:    string,
   prepare: proc(fixture: ^Fixture),
 }
-
-// GAME: add a scene for each screen and each full display of your game.
 @(private = "file", rodata)
 SCENES := [?]Scene{{"start", proc(fixture: ^Fixture) {}}, {"open panel", proc(fixture: ^Fixture) {
       fixture.rules.panel = true

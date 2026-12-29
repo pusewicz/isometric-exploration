@@ -37,9 +37,9 @@ FLIGHT := [?]Flight_Point {
 
 @(private = "file", rodata)
 HAZE := [shared.Mood][3]f32 {
-  .Day   = {0.60, 0.50, 0.44},
-  .Dusk  = {0.46, 0.27, 0.22},
-  .Night = {0.13, 0.13, 0.18},
+  .Day   = {0.64, 0.66, 0.69},
+  .Dusk  = {0.50, 0.33, 0.34},
+  .Night = {0.11, 0.13, 0.21},
 }
 
 flight_draw :: proc(c: ^Context, rules: ^game.State, fraction: f32) {

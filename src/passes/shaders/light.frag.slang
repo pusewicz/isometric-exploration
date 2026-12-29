@@ -59,19 +59,39 @@ float lamp_visibility(Pixel p, float3 lamp) {
   return 1.0;
 }
 
-float3 lamp_light(Pixel p, Light light) {
-  float3 offset = light.position_radius.xyz - p.world;
+float3 lamp_light(Pixel p, float4 position_radius, float4 color_shadow) {
+  float3 offset = position_radius.xyz - p.world;
   float distance = length(offset);
-  float reach = saturate(1.0 - distance / light.position_radius.w);
+  float reach = saturate(1.0 - distance / position_radius.w);
   if (reach <= 0.0) {
     return 0.0;
   }
   float facing = saturate(dot(p.normal, offset / max(distance, 0.001)) * 0.8 + 0.2);
   float amount = reach * reach * facing;
-  if (amount > 0.004 && light.color_shadow.w > 0.5 && has(SHADOWS)) {
-    amount *= lamp_visibility(p, light.position_radius.xyz);
+  if (amount > 0.004 && color_shadow.w > 0.5 && has(SHADOWS)) {
+    amount *= lamp_visibility(p, position_radius.xyz);
   }
-  return light.color_shadow.rgb * amount;
+  return color_shadow.rgb * amount;
+}
+
+float edge_turn(Pixel p, int2 along, float3 axis) {
+  float turn = 0.0;
+  for (int side = -1; side <= 1; side += 2) {
+    int2 q = limit(p.at + along * side);
+    if (id_at(q) != p.id || abs(depth_at(q) - p.depth) > 0.35) {
+      continue;
+    }
+    float3 other = normal_texture.SampleLevel(uv_of(q), 0.0).xyz;
+    turn += dot(other - p.normal, axis) * float(side);
+  }
+  return turn;
+}
+
+float worn_edge(Pixel p) {
+  int reach = max(samples() / 2, 1);
+  float turn = edge_turn(p, int2(reach, 0), normalize(frame.axis_x.xyz))
+             - edge_turn(p, int2(0, reach), normalize(frame.axis_y.xyz));
+  return turn > 0.0 ? smoothstep(0.6, 1.3, turn) : -smoothstep(0.55, 1.3, -turn);
 }
 
 [shader("fragment")]
@@ -84,6 +104,10 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
   if (p.kind == UNLIT || p.kind == FLAME || p.kind == EMBER) {
     return float4(albedo, 1.0);
   }
+  if (p.kind == SOLID) {
+    float edge = worn_edge(p);
+    albedo *= edge > 0.0 ? 1.0 + edge * look(8) : 1.0 + edge * 0.45;
+  }
   float facing = dot(p.normal, frame.sun.xyz);
   float visible = sun_visibility(p);
   float hidden = occlusion_here(p.at);
@@ -92,11 +116,11 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
   float direct = saturate(facing) * visible * lerp(1.0, hidden, 0.45);
   light += frame.sun_color.rgb * direct;
   for (int i = 0; i < int(frame.counts.y); i++) {
-    light += lamp_light(p, frame.lights[i]) * lerp(1.0, hidden, 0.7);
+    light += lamp_light(p, frame.lights[i].position_radius, frame.lights[i].color_shadow) * lerp(1.0, hidden, 0.7);
   }
   float3 color = albedo * light;
   float3 middle = normalize(frame.sun.xyz - normalize(view_direction(p.world)));
-  float glint = pow(saturate(dot(p.normal, middle)), lerp(8.0, 40.0, p.shine)) * p.shine * visible * step(0.0, facing);
+  float glint = pow(saturate(dot(p.normal, middle)), lerp(24.0, 110.0, p.shine)) * p.shine * 2.0 * visible * step(0.0, facing);
   color += frame.sun_color.rgb * glint * look(1) * lerp(float3(1.0), p.albedo, 0.5);
   color = lerp(color, albedo * 2.0, p.glow);
   if (frame.outside.w > 0.0) {

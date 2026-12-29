@@ -102,6 +102,7 @@ state_init :: proc(state: ^State, seed: u64) {
   state.seed = seed
   state.random.state = seed
   state.features = shared.ALL_FEATURES
+  state.resolution = .Fine
   state.lamp_on = true
   for &actor, id in state.actors {
     actor.hex = LEVEL_STARTS[id].hex

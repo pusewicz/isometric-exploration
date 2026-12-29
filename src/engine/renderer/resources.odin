@@ -7,24 +7,6 @@ import "engine:gpu"
 
 PICTURE_FORMAT :: sdl.GPUTextureFormat.R8G8B8A8_UNORM
 
-when ODIN_OS == .Darwin {
-  SHADER_EXTENSION :: ".msl"
-  @(private = "file")
-  SHADER_FORMATS :: sdl.GPUShaderFormat{.MSL}
-  @(private)
-  SHADER_PROPERTY :: sdl.PROP_GPU_DEVICE_CREATE_SHADERS_MSL_BOOLEAN
-} else when ODIN_OS == .JS {
-  SHADER_EXTENSION :: ".wgsl"
-  @(private = "file")
-  SHADER_FORMATS :: sdl.GPUShaderFormat{}
-} else {
-  SHADER_EXTENSION :: ".spv"
-  @(private = "file")
-  SHADER_FORMATS :: sdl.GPUShaderFormat{.SPIRV}
-  @(private)
-  SHADER_PROPERTY :: sdl.PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN
-}
-
 Shader :: struct {
   code:            []u8,
   samplers:        u32,
@@ -207,7 +189,6 @@ create_shader :: proc(
       code = raw_data(desc.code),
       code_size = len(desc.code),
       entrypoint = entry,
-      format = SHADER_FORMATS,
       stage = stage,
       num_samplers = desc.samplers,
       num_storage_buffers = desc.storage_buffers,

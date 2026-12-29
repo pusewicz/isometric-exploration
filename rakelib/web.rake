@@ -21,12 +21,6 @@ WEB_TYPES = {
   ".wasm" => "application/wasm", ".png" => "image/png", ".flac" => "audio/flac", ".wav" => "audio/wav"
 }.freeze
 
-def odin_root
-  output, status = Open3.capture2("odin", "root")
-  abort "odin root failed" unless status.success?
-  output.strip
-end
-
 def web_store(name, extension, bytes)
   path = "#{name}-#{Digest::SHA256.hexdigest(bytes)[0, 12]}#{extension}"
   mkdir_p File.dirname("#{WEB_DIR}/#{path}"), verbose: false
@@ -91,10 +85,11 @@ namespace :web do
     install_archive(*pinned_linux_odin, ODIN_DIR, "--strip-components=1")
   end
 
-  task program: %i[game_info shaders:web] do
+  task program: %i[game_info shaders] do
     mkdir_p File.dirname(WEB_PROGRAM), verbose: false
+    copy_wgpu_bindings "#{wgpu_directory("web")}/wgpu"
     sh "odin", "build", HOST_PACKAGE, "-target:js_wasm32", "-out:#{WEB_PROGRAM}", *CONFIG_FLAGS.fetch(:release),
-       *ENGINE_FLAGS, *MATH_FLAGS, *VET_FLAGS, "-extra-linker-flags:#{WEB_LINK_FLAGS}"
+       *ENGINE_FLAGS, *wgpu_flags("web"), *MATH_FLAGS, *VET_FLAGS, "-extra-linker-flags:#{WEB_LINK_FLAGS}"
   end
 
   desc "Build the browser version in #{WEB_DIR}"

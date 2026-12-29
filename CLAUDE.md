@@ -1,17 +1,16 @@
-# Odin Game Template
+# Dry Fathom
 
-A base for one game in Odin on SDL3. `README.md` tells how to start a game and how to update from the template.
+Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, in Odin on SDL3. `README.md` tells how the look is made.
 
 ## Rules
 
 - Do all work through Rake. `rake -T` lists the tasks. Add a task when a command is necessary more than once.
 - Do not write comments in code. The owner writes them by hand: do not remove or change those. If a change makes one wrong, put `// TODO-UPDATE-COMMENT: <reason>` and `// ---` above it.
-- `GAME:` marks a part that a new game replaces. `rake game:todo` lists them. The person removes a mark when the part is done.
 - Use two spaces in all files, never tabs. Write imperative, procedural Odin.
 - Use SDL3 and miniaudio only. Do not add SDL_mixer, SDL_ttf or SDL_image.
 - `build/` and `.tools/` are generated. Do not edit files there.
-- In a game, change `game.rb`, `references`, `assets`, `src/game`, `src/view`, `src/passes` and `src/shared/picture.odin`. A change in other folders can conflict with
-  template updates. If the change is useful for all games, make it in the template.
+- The world is our own. Do not copy characters, costumes, props, names, texts, interface or layouts of another game, and never use its files.
+- Do not change `src/engine/gpu` and `src/engine/renderer`: they are the files of commit e2b50c7 of the template, so that a newer version can replace them.
 - Change the state of an actor in one procedure, which also clears the timers of the old state.
 - Each fact has one owner. If two numbers must fit, calculate one from the other, or test it.
 - Saved enum values have fixed numbers, and saved fields have fixed sizes.
@@ -19,7 +18,7 @@ A base for one game in Odin on SDL3. `README.md` tells how to start a game and h
 
 ## Commands
 
-- `rake setup`: install the pinned SDL, miniaudio and `slangc`. Do this first.
+- `rake setup`: install the pinned SDL, miniaudio, wgpu and `slangc`. Do this first.
 - `rake`: lint, test and build.
 - `rake run`: hot reload. `rake run:release`: full speed.
 - `rake shot SEED=7 AT=4`: save a picture without a window. The same seed and time give the same bytes.
@@ -34,7 +33,8 @@ A base for one game in Odin on SDL3. `README.md` tells how to start a game and h
 - `rake app`, `rake package:macos`, `package:windows`, `package:linux`: make the packages. `app:release` notarizes.
 - The binary takes `-help`. `-data:<folder>` uses other files for settings, save and logs. `-paused` starts in the menu.
 
-- `rake web:build`, `web:serve`, `web:check`: the browser version. `web:check` compares all 144 pictures with the native ones.
+- `rake web:build`, `web:serve`, `web:check`: the browser version. `web:check` compares 12 pictures with the native ones.
+- `rake look`, `look:places`, `look:sheet`, `look:video`, `look:palette`, `gpu`, `speed:gpu`, `flicker`: see `rakelib/look.rake`. A pinned seed holds the choice. `pin` in `src/game/state.odin` reads the digits in the same order.
 
 ## Skills
 
@@ -54,6 +54,20 @@ A base for one game in Odin on SDL3. `README.md` tells how to start a game and h
   Use `f32` for `sin`, `cos` and `tan` in the rules: the `f64` versions differ between ARM and x86 also with this define.
 - Only `src/engine/audio` knows miniaudio. Game and view send requests with the types of `src/shared`.
 
+## Look
+
+- One unit is one hexagon: 32 pixels in the Classic mode, 64 in the picture with 720 lines. `src/shared/grid.odin` owns this. A figure has 2.2 units, about 68 Classic pixels.
+- Time in the rules has two clocks: 60 ticks a second for input and camera, and 5, 10, 15 or 30 steps a second for people. Never move a person between two steps.
+- `tools/blender/camp` makes models, textures, people and `src/game/level_data.odin`. Do not edit the level file. Names of nodes select the drawing:
+  `ground`, `prop`, `tall` and `wall` (open around the player), `roof`, `lantern`, `shoplamp`, `mark_`.
+- The number of samples must be even. With an odd number, the pairs of the shader derivatives change when the camera moves one pixel, and the ground flickers.
+- Colors: pale salt for the ground, verdigris, coral rust, and indigo in cracks and shadows. The plain ground stays in a narrow range of middle values. Figures and
+  landmarks have the darkest and lightest values.
+- After a change of the look, run `rake flicker`. It fails above 0.6 %.
+- Patterns in a shader must move with the ground: use `pattern_at` or `grid`, never the bare position on the screen.
+- After a change of light, textures or models, run `rake look:palette`. The first 15 colors are for the fire, and no other surface gets them.
+- An actor in the way of an order leaves its place. See `ask_to_leave`.
+
 ## Hot reload
 
 - Debug builds load `build/<platform>/debug/module`. Release builds import `src/module` directly.
@@ -71,9 +85,13 @@ A base for one game in Odin on SDL3. `README.md` tells how to start a game and h
 - `picture_layout` in `src/shared/picture.odin` gives the size of the picture. The rules use `CANVAS_SMALLEST`, never the size of the window.
 - `layout_test.odin` checks scenes, menu pages and a bot game in all languages: no text over a text, all in the picture and in the atlas.
 
-- `src/passes` and `src/engine/renderer` use the types of SDL, but call the graphics card only through `engine:gpu`. `native.odin` is a list of names, `web.odin` does the same with WebGPU.
-- If a pass samples with a linear sampler or reads a texture array, put the slot in `slots` of `renderer.Shader`. Only WebGPU needs it.
+- `src/engine/gpu` draws with WebGPU everywhere: wgpu-native on the desktop, the browser on the web. It keeps the names and types of SDL_GPU, but does not call it.
+  Only `device_*.odin` and `surface_*.odin` differ between the systems.
+- wgpu-native uses Metal on macOS, and Vulkan on Linux and Windows. It checks all calls in all builds. A fault goes to the log, and shots, `rake gpu` and
+  `-frames` then fail.
+- If a pass samples with a linear sampler or reads a texture array, put the slot in `slots` of `renderer.Shader`.
 - Give each texture in a shader `TEXTURE_SLOT(n)`. In WGSL a texture and its sampler need two numbers.
+- Give a shader function the values of a `Light`, not the `Light`. Slang makes a pointer of it, and wgpu-native refuses that. Rake checks it.
 - Test files need `#+build !js`: `core:testing` of this Odin release does not compile for the browser.
 
 ## HiDPI
@@ -138,11 +156,10 @@ A base for one game in Odin on SDL3. `README.md` tells how to start a game and h
   its `libSDL3.0.dylib`. `-force_load` and `-dead_strip_dylibs` keep it out of the binary. Each build of the game checks this with `otool -L`.
 - The host and `packaging/linux/Dockerfile` must have the same Odin release. Homebrew has `dev-2026-12a` but prints `dev-2026-12`. The real
   `dev-2026-12` stops with "ODIN_MATH_PURE is unused".
-- Test with a debug build. Only the debug device of SDL_GPU finds wrong texture and buffer usage.
-- Slang makes SPIR-V 1.3 at least. This needs Vulkan 1.1, and SDL asks for 1.0 if `create_device` does not set it.
+- wgpu on macOS draws nothing while other windows cover the game. `-frames` therefore keeps the window on top.
+- The bindings of Odin and the pinned wgpu must have the same version. `rake wgpu:install` checks it. The browser needs only the bindings.
 - `rake build:linux` uses the Steam Runtime 4 SDK, pinned by digest in `packaging/linux/Dockerfile`. On ARM computers it is emulated and slow.
 - Do not read a C variable with `foreign _`. On Windows, Odin reads it as a DLL import, and a static link leaves it empty. Use a C function.
-- SDL_GPU needs the SDL video system, also for `-record`.
 - The colors are not linear. Blending is done on the values of the picture files.
 - Odin evaluates the upper bound of `for _ in 0 ..< f()` before each iteration. If `f` changes state, put the result in a
   variable first.

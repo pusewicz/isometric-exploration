@@ -227,15 +227,22 @@ app_shot :: proc() -> bool {
 
 @(private = "file")
 present :: proc(size: [2]int) {
-  target := renderer.window_begin(&app.renderer, size)
-  drawn := passes.passes_draw(
-    &app.passes,
-    &app.renderer,
-    &target,
-    &app.frame.picture,
-    app.tweak.sprites[:],
-  )
-  if !renderer.window_end(&target) || !drawn {
+  target, result := renderer.window_begin(&app.renderer, size)
+  if result == .Skipped {
+    return
+  }
+  presented := false
+  if result == .Ready {
+    drawn := passes.passes_draw(
+      &app.passes,
+      &app.renderer,
+      &target,
+      &app.frame.picture,
+      app.tweak.sprites[:],
+    )
+    presented = renderer.window_end(&target) && drawn
+  }
+  if !presented {
     app.stopped = true
     page.page_fail("The game cannot draw in this browser.")
   }
