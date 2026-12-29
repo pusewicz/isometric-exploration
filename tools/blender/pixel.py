@@ -8,6 +8,8 @@ import bpy
 import numpy as np
 from mathutils import Euler, Matrix, Vector
 
+import overlap
+
 ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SOLID, FOLIAGE, WATER, UNLIT, ACTOR, GLASS, LEAF = range(7)
 FIRST_OWN_KIND = 8
@@ -152,6 +154,7 @@ def join(name, objects, library_mesh=False):
         if one.data.users > 1:
             one.data = one.data.copy()
         one.select_set(True)
+    overlap.separate(objects)
     bpy.context.view_layer.objects.active = objects[0]
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     bpy.ops.object.join()
@@ -291,6 +294,7 @@ def export(scene):
     markers = {made.name.split(".")[0] for made in bpy.context.scene.objects if made.type == "EMPTY"}
     renamed = [made.name for made in bpy.context.scene.objects if "." in made.name and made.name.split(".")[0] in markers]
     assert not renamed, f"A marker shares its name with another object: {renamed[:8]}"
+    overlap.check([made for made in bpy.context.scene.objects if made.type == "MESH" and not made.get("library") and not made.get("hidden")])
     bpy.context.view_layer.update()
     graph = bpy.context.evaluated_depsgraph_get()
     entries, chunks, index_chunks, nodes, known = [], [], [], [], {}
