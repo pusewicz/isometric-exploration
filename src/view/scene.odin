@@ -10,7 +10,7 @@ import "../shared"
 SEE_THROUGH_RADIUS :: [2]f32{1.45, 1.9}
 CHEST_HEIGHT :: 1.15
 MAX_LAMPS :: 12
-CELL :: [2]f32{2.2, 6.2}
+CELL :: [2]f32{2.2, 5.6}
 FIRE_SINK :: 0.10
 CAT_STRIDES :: 4
 CAT_POSE_UNITS :: 5
