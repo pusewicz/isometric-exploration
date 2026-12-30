@@ -3,6 +3,7 @@
 package game
 
 import "core:math"
+import "core:math/linalg"
 import "core:testing"
 
 import "../shared"
@@ -66,39 +67,52 @@ an_order_keeps_its_hexagon :: proc(t: ^testing.T) {
   for index in 0 ..< COLUMNS * ROWS {
     hex, ok := order_hex(order_of(hex_at(index)))
     testing.expect(t, ok && hex == hex_at(index))
+    running := order_of(hex_at(index), runs = true)
+    hex, ok = order_hex(running)
+    testing.expect(t, ok && hex == hex_at(index))
+    testing.expect(t, order_runs(running) && !order_runs(order_of(hex_at(index))))
+    _, ok = order_row(running)
+    testing.expect(t, !ok)
   }
   _, ok := order_hex(shared.NO_ORDER)
   testing.expect(t, !ok)
   testing.expect_value(t, order_of({-1, 4}), shared.NO_ORDER)
+  testing.expect_value(t, order_of({-1, 4}, runs = true), shared.NO_ORDER)
 }
 
 @(test)
-a_walk_has_whole_steps_at_each_rate :: proc(t: ^testing.T) {
-  for rate in shared.Rate_Choice {
-    state := new(State)
-    defer free(state)
-    state_init(state, 1)
-    state.rate = rate
-    actor := &state.actors[PLAYER]
-    start := actor.hex
-    direction := Direction.East
-    for candidate in Direction {
-      if level_is_open(hex_next(hex_next(start, candidate), candidate)) {
-        direction = candidate
+a_walk_and_a_run_have_whole_steps_at_each_rate :: proc(t: ^testing.T) {
+  for runs in ([?]bool{false, true}) {
+    for rate in shared.Rate_Choice {
+      state := new(State)
+      defer free(state)
+      state_init(state, 1)
+      state.rate = rate
+      actor := &state.actors[PLAYER]
+      start := actor.hex
+      direction := Direction.East
+      for candidate in Direction {
+        if level_is_open(hex_next(hex_next(start, candidate), candidate)) {
+          direction = candidate
+        }
       }
+      goal := hex_next(hex_next(start, direction), direction)
+      testing.expect(t, actor_send(state, PLAYER, goal, nil, runs = runs))
+      steps := 0
+      for (actor.activity in MOVING) && steps < 100 {
+        before := actor_place(actor)
+        people_walk(state, UNITS_PER_SECOND / shared.RATES[rate])
+        moved := actor_place(actor) - before
+        testing.expect(t, moved != {})
+        if actor.activity in MOVING {
+          testing.expect_value(t, actor.activity, Activity.Run if runs else .Walk)
+        }
+        steps += 1
+      }
+      testing.expect_value(t, actor.hex, goal)
+      whole := WALK_UNITS * shared.RATES[rate] / UNITS_PER_SECOND
+      testing.expect_value(t, steps, whole / RUN_PACE if runs else whole)
     }
-    goal := hex_next(hex_next(start, direction), direction)
-    testing.expect(t, actor_send(state, PLAYER, goal, nil))
-    steps := 0
-    for actor.activity == .Walk && steps < 100 {
-      before := actor_place(actor)
-      people_walk(state, UNITS_PER_SECOND / shared.RATES[rate])
-      moved := actor_place(actor) - before
-      testing.expect(t, moved != {})
-      steps += 1
-    }
-    testing.expect_value(t, actor.hex, goal)
-    testing.expect_value(t, steps, WALK_UNITS * shared.RATES[rate] / UNITS_PER_SECOND)
   }
 }
 
@@ -290,4 +304,46 @@ the_edge_does_not_move_the_free_camera :: proc(t: ^testing.T) {
   state_step(state, {pan = {1, 1}})
   testing.expect_value(t, state.camera.value, center)
   testing.expect_value(t, state.turn, turn)
+}
+
+@(test)
+a_new_order_changes_a_walk_to_a_run_without_a_jump :: proc(t: ^testing.T) {
+  state := new(State, context.temp_allocator)
+  state_init(state, 3)
+  actor := &state.actors[PLAYER]
+  goal := order_of(LEVEL_SPOTS[.Pump].at)
+  runs := false
+  state_step(state, {order = goal})
+  testing.expect_value(t, actor.activity, Activity.Walk)
+  for tick in 1 ..= 60 {
+    order := shared.NO_ORDER
+    if tick % 10 == 0 {
+      runs = !runs
+      order = order_of(LEVEL_SPOTS[.Pump].at, runs)
+    }
+    before := actor_place(actor)
+    state_step(state, {order = order})
+    moved := linalg.length(actor_place(actor) - before)
+    units := UNITS_PER_SECOND / shared.RATES[state.rate] * (RUN_PACE if runs else 1)
+    longest := f32(units) / UNITS_PER_HEX
+    testing.expectf(t, moved <= longest + 0.001, "tick %d: %f", tick, moved)
+    testing.expect_value(t, actor.activity, Activity.Run if runs else .Walk)
+    testing.expect(t, state_is_valid(state))
+  }
+}
+
+@(test)
+a_run_ends_with_the_use_of_a_place :: proc(t: ^testing.T) {
+  ticks: [2]int
+  for &count, index in ticks {
+    state := new(State, context.temp_allocator)
+    state_init(state, 3)
+    state_step(state, {order = order_of(LEVEL_SPOTS[.Pump].at, runs = index == 1)})
+    for state.uses[.Pump] == 0 && count < 60 * shared.TICKS_PER_SECOND {
+      state_step(state, {})
+      count += 1
+    }
+    testing.expect_value(t, state.uses[.Pump], 1)
+  }
+  testing.expectf(t, ticks[1] < ticks[0] * 7 / 10, "%v ticks", ticks)
 }

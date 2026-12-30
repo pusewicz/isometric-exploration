@@ -78,6 +78,25 @@ only_the_middle_mouse_button_turns_the_camera :: proc(t: ^testing.T) {
   testing.expect(t, !window_take_input(&window).pointer.turning)
 }
 
+@(test)
+a_click_with_shift_has_shift_until_the_next_click :: proc(t: ^testing.T) {
+  sync.guard(&system_lock)
+  before := sdl.GetModState()
+  defer sdl.SetModState(before)
+  window := window_create_fake()
+  sdl.SetModState(sdl.KMOD_LSHIFT)
+  send_mouse_button(&window, sdl.BUTTON_LEFT, true)
+  testing.expect(t, window_take_input(&window).pointer.shift)
+  sdl.SetModState({})
+  send_mouse_button(&window, sdl.BUTTON_LEFT, false)
+  pointer := window_take_input(&window).pointer
+  testing.expect(t, pointer.released && pointer.shift)
+  send_mouse_button(&window, sdl.BUTTON_LEFT, true)
+  send_mouse_button(&window, sdl.BUTTON_LEFT, false)
+  pointer = window_take_input(&window).pointer
+  testing.expect(t, pointer.released && !pointer.shift)
+}
+
 @(private = "file")
 send_motion :: proc(window: ^Window, x, y: f32) {
   event: sdl.Event

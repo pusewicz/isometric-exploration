@@ -7,6 +7,10 @@ import "../shared"
 
 @(private = "file")
 MAX_GUEST_STEPS :: 8
+@(private = "file")
+STEP_GAIN :: 0.35
+@(private = "file")
+RUN_STEP_GAIN :: 0.5
 
 Sound :: enum {
   Click,
@@ -134,7 +138,8 @@ sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
         guest_steps += 1
       }
       step := Sound.Step_Left if half == 0 else Sound.Step_Right
-      shared.frame_sound(frame, int(step), gain = gain * 0.35, pan = pan)
+      loud: f32 = RUN_STEP_GAIN if actor.activity == .Run else STEP_GAIN
+      shared.frame_sound(frame, int(step), gain = gain * loud, pan = pan)
     }
   }
 }

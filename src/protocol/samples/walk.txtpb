@@ -1,1 +1,1 @@
-walk { hex: 1234 }
+walk { hex: 1234 runs: true }

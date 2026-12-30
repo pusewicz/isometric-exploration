@@ -304,7 +304,7 @@ expect_true_offers :: proc(t: ^testing.T, state: ^State) -> (refusals: bit_set[R
     offer := fight_offer(state, hex)
     refusals += {offer.refusal}
     copy^ = state^
-    fight_order(copy, hex)
+    fight_order(copy, hex, false)
     accepted := copy.changes != state.changes
     if !testing.expectf(t, accepted == (offer.refusal == .None), "%v: %v", hex, offer) {
       return
@@ -330,4 +330,15 @@ an_offer_tells_exactly_what_a_click_does :: proc(t: ^testing.T) {
   state.fight.turn = .Raider
   seen += expect_true_offers(t, state)
   testing.expect_value(t, card(seen), len(Refusal))
+}
+
+@(test)
+a_run_costs_the_points_of_a_walk :: proc(t: ^testing.T) {
+  goal := Hex{OPEN_HEX.column - 2, OPEN_HEX.row}
+  state := fight_create(OPEN_HEX, {OPEN_HEX.column - 6, OPEN_HEX.row})
+  state_step(state, {order = order_of(goal, runs = true)})
+  testing.expect_value(t, state.actors[PLAYER].activity, Activity.Run)
+  wait_while_busy(state)
+  testing.expect_value(t, state.fight.points, ACTION_POINTS - 2 * WALK_COST)
+  testing.expect_value(t, state.actors[PLAYER].hex, goal)
 }

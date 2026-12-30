@@ -30,6 +30,7 @@ Pointer :: struct {
   pressed:  bool,
   released: bool,
   turning:  bool,
+  shift:    bool,
 }
 
 @(private)
@@ -59,6 +60,7 @@ window_take_input :: proc(window: ^Window) -> Window_Input {
       inside = input.pointer.inside,
       down = input.pointer.down,
       turning = input.pointer.turning,
+      shift = input.pointer.shift,
     },
   }
   return input
@@ -100,6 +102,7 @@ input_handle_event :: proc(window: ^Window, event: sdl.Event) {
       pointer := &window.input.pointer
       pointer.position = [2]f32{event.button.x, event.button.y} * pointer_density(window)
       pointer.down = event.button.down
+      pointer.shift = shift_is_held(window) || (pointer.shift && !event.button.down)
       pointer.pressed |= event.button.down
       pointer.released |= !event.button.down
     } else if event.button.button == sdl.BUTTON_MIDDLE {

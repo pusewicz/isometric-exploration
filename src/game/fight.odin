@@ -241,7 +241,7 @@ fight_walk_cost :: proc(state: ^State, id: Actor_Id, hex: Hex) -> (cost: int, ok
 }
 
 @(private)
-fight_order :: proc(state: ^State, hex: Hex) {
+fight_order :: proc(state: ^State, hex: Hex, runs: bool) {
   offer := fight_offer(state, hex)
   if offer.refusal != .None {
     return
@@ -249,7 +249,7 @@ fight_order :: proc(state: ^State, hex: Hex) {
   if offer.kind == .Shoot {
     shoot(state, PLAYER)
     accept(state)
-  } else if actor_send(state, PLAYER, hex, nil) {
+  } else if actor_send(state, PLAYER, hex, nil, runs = runs) {
     accept(state)
   }
 }

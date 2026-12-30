@@ -46,6 +46,7 @@ CLIP_NAMES := [game.Activity]string {
   .Sleep  = "sleep",
   .Play   = "play",
   .Love   = "love",
+  .Run    = "run",
 }
 
 @(private = "file")
@@ -195,6 +196,9 @@ clip_name :: proc(activity: game.Activity, armed: bool) -> string {
   }
   if armed && activity == .Walk {
     return "stalk"
+  }
+  if armed && activity == .Run {
+    return "charge"
   }
   return CLIP_NAMES[activity]
 }
