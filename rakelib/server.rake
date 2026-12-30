@@ -17,7 +17,7 @@ LOAD_LONGEST_GAP_MS = 250
 SERVER_LINUX_FOLDERS = { "arm64" => "linux-aarch64", "amd64" => "linux-x86_64" }.freeze
 TOGETHER_DIR = "#{BUILD_DIR}/together".freeze
 TOGETHER_FRAMES = 1200
-CLIENT_SAMPLES = %w[hello walk].freeze
+CLIENT_SAMPLES = %w[hello walk say].freeze
 TUNNEL_LOG = "#{BUILD_DIR}/tunnel.log".freeze
 TUNNEL_SECONDS = 30
 TUNNEL_NAME_SECONDS = 900
@@ -92,9 +92,10 @@ def run_bots(address, count, seconds)
   mkdir_p LOAD_DIR, verbose: false
   finish = Time.now + seconds + count * BOT_START_SECONDS
   stay = ENV["STAY"] ? ["-stay:#{ENV["STAY"]}"] : []
+  talk = ENV["TALK"] ? ["-talk:#{ENV["TALK"]}"] : []
   bots = Array.new(count) do |index|
     sleep BOT_START_SECONDS
-    Process.spawn(BOT_BINARY, "-join:#{address}", "-name:Bot #{index + 1}", "-seconds:#{(finish - Time.now).ceil}", *stay,
+    Process.spawn(BOT_BINARY, "-join:#{address}", "-name:Bot #{index + 1}", "-seconds:#{(finish - Time.now).ceil}", *stay, *talk,
                   %i[out err] => "#{LOAD_DIR}/bot_#{index + 1}.log")
   end
   failed = bots.each_index.reject { |index| Process.wait2(bots[index]).last.success? }
@@ -104,6 +105,7 @@ def run_bots(address, count, seconds)
   abort "No bot finished" if reports.empty?
   gaps = reports.map { |report| report["longest"] }.sort
   puts format("%d of %d bots finished, %d joins, %d orders, %d steps", reports.size, count, *%w[joins orders moves].map { |key| reports.sum { |report| report[key] } })
+  puts format("%d messages said, each bot heard %.0f", reports.sum { |report| report["says"] }, reports.sum { |report| report["heard"] } / reports.size) if ENV["TALK"]
   puts format("each bot received %.1f KB/s", reports.sum { |report| report["bytes"] } / reports.size / seconds / 1000)
   puts format("longest time between two snapshots: half of the bots below %.0f ms, all below %.0f ms", gaps[gaps.size / 2], gaps.last)
   [failed.size, gaps.last, reports.count { |report| report["moves"] < 2 }]
@@ -122,7 +124,7 @@ namespace :server do
     build_server_tool SERVER_PACKAGE, SERVER_BINARY
   end
 
-  desc "Send bots to a server, one process for each (JOIN, COUNT, SECONDS, STAY: seconds until a bot leaves and joins again)"
+  desc "Send bots to a server, one process for each (JOIN, COUNT, SECONDS, STAY: seconds until a bot leaves and joins again, TALK: seconds until a bot says something again)"
   task bots: "server:bot" do
     failed, = run_bots(ENV.fetch("JOIN", "localhost:#{SERVER_PORT}"), Integer(ENV.fetch("COUNT", "32")), Integer(ENV.fetch("SECONDS", "60")))
     abort "#{failed} bots failed. See #{LOAD_DIR}" if failed.positive?
@@ -137,7 +139,7 @@ namespace :server do
     sh build_tool("crowd")
   end
 
-  desc "Start a server, fill it with bots and measure it (COUNT, SECONDS, STAY)"
+  desc "Start a server, fill it with bots and measure it (COUNT, SECONDS, STAY, TALK)"
   task load: ["server:build", "server:bot"] do
     port = free_port
     log = "#{BUILD_DIR}/load_server.log"

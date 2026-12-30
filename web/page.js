@@ -17,6 +17,9 @@ const join = document.getElementById("join");
 const joinForm = document.getElementById("join-form");
 const joinStatus = document.getElementById("join-status");
 const joinButton = document.getElementById("join-button");
+const sayForm = document.getElementById("say");
+const sayWords = document.getElementById("say-words");
+const sayButton = document.getElementById("say-button");
 const SERVER_PORT = 8020;
 const PUBLIC_SERVER = "dry-fathom.fly.dev";
 const ONLINE = { joining: 1, playing: 2, refused: 3, lost: 4 };
@@ -29,6 +32,7 @@ const REFUSALS = [
   "The server does not know this character.",
   "The camp is full. Try again later.",
 ];
+const saying = { fresh: false };
 const link = { socket: null, state: LINK.closed };
 
 function showTurn() {
@@ -149,6 +153,27 @@ function joinBusy(busy) {
 function joinHide() {
   join.hidden = true;
   canvas.focus();
+}
+
+function sayShow(letters) {
+  saying.fresh = document.activeElement !== sayWords;
+  sayWords.maxLength = letters;
+  sayForm.hidden = false;
+  sayChanged();
+  sayWords.focus();
+}
+
+function sayHide() {
+  if (!sayForm.hidden) {
+    sayWords.value = "";
+    sayForm.hidden = true;
+    canvas.focus();
+  }
+}
+
+function sayChanged() {
+  sayWords.setCustomValidity("");
+  sayButton.textContent = sayWords.value.trim() ? "Send" : "Close";
 }
 
 async function loadScene(scene, name) {
@@ -276,7 +301,11 @@ const page = {
     joinStatus.textContent = "";
     joinShow(memory.loadString(name, nameLength), character, memory.loadString(server, serverLength));
   },
+  page_say_ask: sayShow,
   page_join_result(state, refusal) {
+    if (state !== ONLINE.playing) {
+      sayHide();
+    }
     if (state === ONLINE.playing) {
       joinHide();
     } else if (state === ONLINE.refused || state === ONLINE.lost) {
@@ -324,6 +353,30 @@ joinForm.addEventListener("submit", (event) => {
   const namePointer = copyIn(name);
   const serverPointer = copyIn(server);
   memory.exports.web_join(namePointer, name.length, Number(joinForm.elements.character.value), serverPointer, server.length);
+});
+sayWords.addEventListener("input", sayChanged);
+sayForm.addEventListener("keydown", (event) => {
+  event.stopPropagation();
+  saying.fresh &&= event.repeat;
+  if (saying.fresh) {
+    event.preventDefault();
+  } else if (event.key === "Escape") {
+    sayHide();
+  }
+});
+sayForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const words = new TextEncoder().encode(sayWords.value.trim());
+  if (words.length === 0) {
+    sayHide();
+    return;
+  }
+  if (memory.exports.web_say(copyIn(words), words.length)) {
+    sayHide();
+  } else {
+    sayWords.setCustomValidity("Wait a moment, then send it again.");
+    sayWords.reportValidity();
+  }
 });
 document.getElementById("join-alone").addEventListener("click", () => {
   if (joinButton.disabled) {

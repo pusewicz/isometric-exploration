@@ -201,6 +201,7 @@ app_frame :: proc(seconds: f64) {
   }
   online_request(app)
   window.capture = app.frame.capture
+  window.enter_says = app.frame.enter_says
   audio.audio_set_output_active(&app.audio, window.away == {} && !upright)
   store_game()
   scene := app.frame.stage.scene
@@ -366,6 +367,10 @@ online_ask :: proc(app: ^App) {
   )
 }
 
+online_ask_words :: proc(app: ^App) {
+  page.page_say_ask(protocol.WORDS_LETTERS)
+}
+
 online_begin :: proc(app: ^App) {
 }
 
@@ -392,6 +397,14 @@ web_join :: proc "c" (
   mem.free(server)
   app.told = {}
   online_join(app)
+}
+
+@(export)
+web_say :: proc "c" (words: [^]u8, size: int) -> bool {
+  context = app.ctx
+  defer free_all(context.temp_allocator)
+  defer mem.free(words)
+  return app.module.api.game_say(app.module.game, string(words[:size]))
 }
 
 @(export)

@@ -21,11 +21,21 @@ ORDER_TRIES :: 20
 SPOT_SHARE :: 10
 CONNECT_LIMIT :: 10 * time.Second
 
+@(rodata)
+WORDS := [?]string {
+  "Hello!",
+  "Is it going to rain?",
+  "Who took the good barrel?",
+  "Meet me at the pump.",
+  "I walk to the wreck now. Come with me, but bring a lantern and some dry matches.",
+}
+
 Options :: struct {
   join:    string `usage:"The multiplayer server. The default is localhost:8020."`,
   name:    string `usage:"The name of this bot."`,
   seconds: int `usage:"Leave after this time. 0 stays until the process ends."`,
   stay:    int `usage:"Leave and join again each time after this number of seconds. 0 stays."`,
+  talk:    int `usage:"Say something each time after this number of seconds. 0 is silent."`,
 }
 
 Report :: struct {
@@ -34,6 +44,8 @@ Report :: struct {
   orders:    int,
   joins:     int,
   moves:     int,
+  says:      int,
+  heard:     int,
   longest:   time.Duration,
 }
 
@@ -42,6 +54,8 @@ Visitor :: struct {
   link:     websocket.Connection,
   rules:    game.State,
   order_at: u64,
+  say_at:   u64,
+  hears:    int,
   hex:      game.Hex,
   heard:    time.Tick,
   report:   Report,
@@ -80,12 +94,14 @@ main :: proc() {
   }
   report := &visitor.report
   fmt.printfln(
-    "snapshots %d bytes %d orders %d moves %d joins %d longest %.1f",
+    "snapshots %d bytes %d orders %d moves %d joins %d says %d heard %d longest %.1f",
     report.snapshots,
     report.bytes,
     report.orders,
     report.moves,
     report.joins,
+    report.says,
+    report.heard,
     time.duration_milliseconds(report.longest),
   )
 }
@@ -110,6 +126,8 @@ visit :: proc(visitor: ^Visitor, length: time.Duration) -> bool {
   game.state_init(rules, 1)
   game.online_join(rules, visitor.options.name, u32(rand.int_max(len(game.Character))))
   visitor.order_at = 0
+  visitor.say_at = 0
+  visitor.hears = 0
   visitor.heard = {}
   start := time.tick_now()
   next := start
@@ -163,6 +181,9 @@ visitor_step :: proc(visitor: ^Visitor) -> bool {
     log.error("The server closed the connection")
     return false
   }
+  visitor.report.heard += rules.online.hears - visitor.hears
+  visitor.hears = rules.online.hears
+  visitor_talk(visitor)
   if link.state == .Open {
     data: [protocol.CLIENT_MESSAGE_LIMIT]u8
     for {
@@ -179,6 +200,19 @@ visitor_step :: proc(visitor: ^Visitor) -> bool {
     visitor.report.moves += 1
   }
   return true
+}
+
+@(private = "file")
+visitor_talk :: proc(visitor: ^Visitor) {
+  rules := &visitor.rules
+  if visitor.options.talk <= 0 || !rules.online.shown || rules.tick < visitor.say_at {
+    return
+  }
+  pause := visitor.options.talk * shared.TICKS_PER_SECOND
+  if visitor.say_at > 0 && game.online_say(rules, rand.choice(WORDS[:])) {
+    visitor.report.says += 1
+  }
+  visitor.say_at = rules.tick + u64(pause / 2 + rand.int_max(pause) + 1)
 }
 
 @(private = "file")

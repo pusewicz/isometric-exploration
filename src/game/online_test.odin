@@ -267,3 +267,78 @@ orders_out_of_range_are_ignored :: proc(t: ^testing.T) {
     testing.expect_value(t, guest_at(server, id).hex, hex)
   }
 }
+
+@(test)
+a_client_waits_after_many_messages :: proc(t: ^testing.T) {
+  server := server_make()
+  defer free(server)
+  me := join(t, server, "Ada")
+  client := new(State)
+  defer free(client)
+  state_init(client, 9)
+  testing.expect(t, !online_say(client, "Hello"))
+  online_join(client, "Ada", 0)
+  testing.expect(t, !online_say(client, "Hello"))
+  deliver(t, server, client, protocol.Welcome{protocol.VERSION, u32(me)})
+  testing.expect(t, !online_say(client, "   "))
+  buffer: [protocol.CLIENT_MESSAGE_LIMIT]u8
+  online_send(client, buffer[:])
+  server_say_at: u64
+  say :: proc(t: ^testing.T, server, client: ^State, say_at: ^u64) -> bool {
+    can := online_can_say(client)
+    said := online_say(client, "Hello")
+    testing.expect_value(t, said, can)
+    if !said {
+      return false
+    }
+    buffer: [protocol.CLIENT_MESSAGE_LIMIT]u8
+    message, ok := protocol.client_decode(online_send(client, buffer[:]))
+    testing.expect(t, ok)
+    words := message.(protocol.Say).words
+    testing.expect(t, guest_say(server, &words, say_at))
+    return true
+  }
+  count := 0
+  for say(t, server, client, &server_say_at) {
+    count += 1
+  }
+  testing.expect(t, count > 1 && count < 10)
+  waited := 0
+  for !online_can_say(client) && waited < 600 {
+    state_step(client, {})
+    state_step(server, {})
+    waited += 1
+  }
+  testing.expect(t, waited > 0 && waited < 600)
+  testing.expect(t, say(t, server, client, &server_say_at))
+}
+
+@(test)
+a_client_hears_only_valid_words_of_players :: proc(t: ^testing.T) {
+  server := server_make()
+  defer free(server)
+  me := join(t, server, "Ada")
+  other := join(t, server, "Bo")
+  client := new(State)
+  defer free(client)
+  state_init(client, 9)
+  online_join(client, "Ada", 0)
+  words, _ := protocol.words_make("Hello")
+  early: protocol.Server_Message = protocol.Speech{u32(other), words}
+  buffer: [protocol.SERVER_MESSAGE_LIMIT]u8
+  testing.expect(t, online_receive(client, protocol.server_encode(&early, buffer[:])))
+  testing.expect_value(t, client.online.hears, 0)
+  deliver(t, server, client, protocol.Welcome{protocol.VERSION, u32(me)})
+  deliver(t, server, client, roster_take(server))
+  for _ in 0 ..< SPEECH_LIMIT + 3 {
+    deliver(t, server, client, protocol.Speech{u32(other), words})
+  }
+  testing.expect_value(t, client.online.hears, SPEECH_LIMIT + 3)
+  testing.expect_value(t, string(client.online.heard[2].name[:]), "Bo")
+  bad: protocol.Words
+  append(&bad, "\x01")
+  for speech in ([?]protocol.Speech{{ACTORS, words}, {0, words}, {u32(other), {}}, {u32(other), bad}}) {
+    message: protocol.Server_Message = speech
+    testing.expect(t, !online_receive(client, protocol.server_encode(&message, buffer[:])))
+  }
+}

@@ -79,6 +79,9 @@ module_api :: proc() -> shared.Api {
     game_take = proc(rules: rawptr, data: []u8) -> bool {
       return game.online_receive((^game.State)(rules), data)
     },
+    game_say = proc(rules: rawptr, text: string) -> bool {
+      return game.online_say((^game.State)(rules), text)
+    },
     view_init = proc(state, rules: rawptr) {
       view.state_init((^view.State)(state), (^game.State)(rules))
     },

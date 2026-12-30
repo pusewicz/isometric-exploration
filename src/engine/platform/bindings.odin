@@ -24,6 +24,7 @@ DEFAULT_KEYS := Codes {
   .Turn     = int(sdl.Scancode.V),
   .Reload   = int(sdl.Scancode.E),
   .End_Turn = int(sdl.Scancode.T),
+  .Say      = int(sdl.Scancode.Y),
 }
 
 @(private, rodata)
@@ -39,6 +40,7 @@ DEFAULT_BUTTONS := Codes {
   .Turn     = int(sdl.GamepadButton.NORTH) + BUTTON_OFFSET,
   .Reload   = int(sdl.GamepadButton.LEFT_SHOULDER) + BUTTON_OFFSET,
   .End_Turn = int(sdl.GamepadButton.RIGHT_SHOULDER) + BUTTON_OFFSET,
+  .Say      = int(sdl.GamepadButton.LEFT_STICK) + BUTTON_OFFSET,
 }
 
 @(private = "file", rodata)
@@ -97,9 +99,19 @@ find_action :: proc(codes: ^Codes, code: int) -> (action: shared.Action, ok: boo
 }
 
 @(private)
-find_key_action :: proc(codes: ^Codes, code: sdl.Scancode) -> (action: shared.Action, ok: bool) {
+find_key_action :: proc(
+  codes: ^Codes,
+  code: sdl.Scancode,
+  enter_says: bool,
+) -> (
+  action: shared.Action,
+  ok: bool,
+) {
   if action, ok = find_action(codes, int(code)); ok {
     return action, true
+  }
+  if enter_says && code == .RETURN {
+    return .Say, true
   }
   for entry in EXTRA_KEYS {
     if entry.code == code {

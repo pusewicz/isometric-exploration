@@ -31,6 +31,9 @@ Up to 256 people walk in one camp. The server runs the rules, and there is no fi
 - `rake server:bots JOIN=localhost:8020 COUNT=20` sends bots, one process for each.
 - `rake server:linux` builds the server for 64-bit Linux: `arm64` for a Raspberry Pi or an ODROID, `amd64` for a PC. `ARCH` selects one. It is one file without dependencies.
 
+Enter, Y or the button "Chat" writes a message to all people in the camp. It shows over the head of the player and in the glass of the console. A message has at most 80 letters, and
+after three quick messages a player must wait. The server keeps no messages. It has no word filter, and a player cannot block another one.
+
 On Fly.io, `fly apps create <name>` makes an app, and `rake server:deploy APP=<name>` puts the server there. Fly.io has the certificate, so the browser and the
 desktop game join with `<name>.fly.dev`. `REGION` and `SIZE` select the place and the machine. The machine stops when nobody plays.
 There is only one machine, because the camp is in its memory: a stop or a deploy starts a new camp.
@@ -109,7 +112,7 @@ The folder is `~/Library/Application Support/<id>` on macOS, `~/.local/share/<id
 - `replay-*.dat`: the last five sessions, with the seed, the save and the actions, but no typed text. `crash.txt` names its file.
   `rake replay FILE=<file>` plays one again.
 
-Only "Play together" uses the network. It sends your name, your character and your clicks to the server that you select. The logs do not have the name.
+Only "Play together" uses the network. It sends your name, your character, your clicks and your chat messages to the server that you select, and it sends the messages to all players there. The logs do not have the name or the messages.
 
 ## Release
 
