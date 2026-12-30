@@ -362,7 +362,7 @@ def glide(points, t):
     return values[-1]
 
 
-def run_foot_path(phase):
+def run_foot_path(phase, kick):
     phase %= 1.0
     front, travel = 0.36, RUN_STANCE * RUN_CYCLE
     if phase < RUN_STANCE:
@@ -372,11 +372,11 @@ def run_foot_path(phase):
         ankle = turn(vec(1, 0, 0), pitch * -1) @ (vec(0, 0, ANKLE) - pivot) + pivot
         return vec(0, travel * t - front, 0) + ankle, pitch
     t = (phase - RUN_STANCE) / (1 - RUN_STANCE)
-    start, first_pitch = run_foot_path(RUN_STANCE - 1e-6)
-    end, last_pitch = run_foot_path(0.0)
-    place = glide([(0, start), (0.24, vec(0, 0.52, 0.46)), (0.46, vec(0, 0.14, 0.44)), (0.70, vec(0, -0.34, 0.33)),
+    start, first_pitch = run_foot_path(RUN_STANCE - 1e-6, kick)
+    end, last_pitch = run_foot_path(0.0, kick)
+    place = glide([(0, start), (0.24, vec(0, 0.52 - 0.04 * (1 - kick), 0.28 + 0.18 * kick)), (0.46, vec(0, 0.14, 0.27 + 0.17 * kick)), (0.70, vec(0, -0.34, 0.24 + 0.09 * kick)),
                    (0.88, vec(0, -0.46, 0.18)), (1, end)], t)
-    pitch = float(glide([(0, first_pitch), (0.24, -82), (0.46, -52), (0.70, -6), (0.88, 14), (1, last_pitch)], t))
+    pitch = float(glide([(0, first_pitch), (0.24, -62 - 20 * kick), (0.46, -40 - 12 * kick), (0.70, -6), (0.88, 14), (1, last_pitch)], t))
     return place, pitch
 
 
@@ -396,12 +396,13 @@ def run_pose(index, body):
     pose.chest_tilt = -2.0 * heavy * math.sin(math.tau * phase)
     pose.head_nod = -lean * 0.7 + 2.0 * bounce
     wide = body.get("track", 0.085) * 0.8
+    kick = 0.0 if "skirt" in body["look"] else 1.0
     pose.feet, pose.trail = [], []
     for side, offset in ((-1, 0.0), (1, 0.5)):
-        place, pitch = run_foot_path(phase + offset)
+        place, pitch = run_foot_path(phase + offset, kick)
         place = place + vec(side * wide, 0, 0)
         pose.feet.append((place, pitch, side * 4.0))
-        old, _ = run_foot_path(phase + offset - 0.07)
+        old, _ = run_foot_path(phase + offset - 0.07, kick)
         pose.trail.append(old - place + vec(side * wide, 0, 0))
     reach = body.get("arms", 0.27) / 0.27
     pose.hands = []
@@ -626,19 +627,21 @@ def skirt(b, look, pose, hips, waist, legs, k):
             reach = np.dot(base, d) + 0.012 + 0.035 * t
             for sign, (knee, ankle, trail) in zip((-1, 1), legs):
                 hip = pose.pelvis + (hips @ vec(sign * 0.092, 0, -0.03) if pose.lifts else 0)
-                if height > knee[2]:
-                    part = (hip[2] - height) / max(hip[2] - knee[2], 0.01)
-                    center = hip + (knee - hip) * min(max(part, 0), 1)
-                    slope = np.linalg.norm(knee - hip) / max(hip[2] - knee[2], 0.01)
-                else:
-                    part = (knee[2] - height) / max(knee[2] - ankle[2], 0.01)
-                    center = knee + (ankle - knee) * min(part, 1)
-                    slope = 1.0
-                center = center + trail * t * 0.35
-                room = 0.112 * min(slope, 1.7) if pose.lifts else 0.098
-                pushed = np.dot(center, d) + room + 0.015 * t
-                share = smooth(t / 0.30) if pose.lifts else 1.0
-                reach = max(reach, pushed * share + reach * (1 - share))
+                for under in ((0.0, 0.05) if pose.lifts else (0.0,)):
+                    level = height - under
+                    if level > knee[2]:
+                        part = (hip[2] - level) / max(hip[2] - knee[2], 0.01)
+                        center = hip + (knee - hip) * min(max(part, 0), 1)
+                        slope = np.linalg.norm(knee - hip) / max(hip[2] - knee[2], 0.01)
+                    else:
+                        part = (knee[2] - level) / max(knee[2] - ankle[2], 0.01)
+                        center = knee + (ankle - knee) * min(part, 1)
+                        slope = 1.0
+                    center = center + trail * t * 0.35
+                    room = 0.112 * min(slope, 1.7) if pose.lifts else 0.098
+                    pushed = np.dot(center, d) + room + 0.015 * t
+                    share = smooth(t / 0.30) if pose.lifts else 1.0
+                    reach = max(reach, pushed * share + reach * (1 - share))
             fold = math.cos(a * 7 + math.sin(a * 3) * 1.4)
             reach += fold * 0.022 * t * options.get("folds", 1.0) + options.get("flare", 0.05) * t * t
             point = d * reach
