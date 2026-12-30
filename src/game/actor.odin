@@ -64,15 +64,28 @@ actor_place :: proc(actor: ^Actor) -> [2]f32 {
   return place
 }
 
+actor_way :: proc(
+  state: ^State,
+  id: Actor_Id,
+  wanted: Hex,
+  spot: Maybe(Spot_Kind),
+  path: ^Path,
+) -> (
+  goal: Hex,
+  ok: bool,
+) {
+  from := actor_next(&state.actors[id])
+  goal = path_goal(state, from, wanted, id) or_return
+  if spot != nil && goal != wanted {
+    return goal, false
+  }
+  return goal, path_find(state, from, goal, id, path)
+}
+
 actor_send :: proc(state: ^State, id: Actor_Id, wanted: Hex, spot: Maybe(Spot_Kind)) -> bool {
   actor := &state.actors[id]
-  from := actor_next(actor)
-  goal := path_goal(state, from, wanted, id) or_return
-  if spot != nil && goal != wanted {
-    return false
-  }
   path: Path
-  path_find(state, from, goal, id, &path) or_return
+  goal := actor_way(state, id, wanted, spot, &path) or_return
   actor.goal = goal
   actor.spot = spot
   if actor.activity == .Walk {

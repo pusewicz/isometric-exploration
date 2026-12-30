@@ -200,6 +200,16 @@ order_target :: proc(state: ^State, hex: Hex) -> (wanted: Hex, spot: Maybe(Spot_
   return LEVEL_SPOTS[kind].hex, kind, true
 }
 
+order_is_possible :: proc(state: ^State, hex: Hex) -> bool {
+  wanted, spot := order_target(state, hex) or_return
+  path: Path
+  _, ok := actor_way(state, PLAYER, wanted, spot, &path)
+  if !ok && spot != nil {
+    _, ok = actor_way(state, PLAYER, wanted, nil, &path)
+  }
+  return ok
+}
+
 @(private = "file")
 order :: proc(state: ^State, hex: Hex) {
   if state.fight.phase != .Quiet {
