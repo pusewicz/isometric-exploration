@@ -99,7 +99,7 @@ state_update :: proc(
     offer = game.fight_offer(rules, hex)
   }
   build_stage(state, rules, &input, &eye, hover, frame)
-  cursor_draw(rules, &eye, hover, frame)
+  cursor_draw(rules, &eye, hover, &input, frame)
   if !menu_open {
     areas: Areas
     saying_draw(&state.saying, &areas, language, frame)
