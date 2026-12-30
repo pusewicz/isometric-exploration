@@ -81,6 +81,9 @@ def out_of_pond(x, z):
     return POND[0] + dx * grow, POND[1] + dz * grow
 
 
+RADIO = shop_place(-1.45, 2.3)
+
+
 def make_materials(layers):
     material("ground", "#ffffff", 0, kind=GROUND_KIND, smooth=True)
     material("plate", "#ffffff", layers["plate"], 4.0, shine=0.10)
@@ -1221,7 +1224,8 @@ def write_level(root):
     lamp = shop_place(2.95, -0.3)
     bell_edge = (BELL[0] - 1.2, BELL[1] + 3.0)
     spots = {"Brazier": (BRAZIER, (BRAZIER[0] - 0.7, BRAZIER[1] + 1.0), 1), "Pump": (PUMP, (PUMP[0] + 0.3, PUMP[1] + 1.1), 1),
-             "Bench": (BENCH, (BENCH[0] + 0.9, BENCH[1] + 1.1), 1), "Lamp": (lamp, shop_place(1.8, 0.3), 1), "Bell": (bell_edge, (BELL[0] - 1.6, BELL[1] + 4.3), 2)}
+             "Bench": (BENCH, (BENCH[0] + 0.9, BENCH[1] + 1.1), 1), "Lamp": (lamp, shop_place(1.8, 0.3), 1), "Bell": (bell_edge, (BELL[0] - 1.6, BELL[1] + 4.3), 2),
+             "Radio": (RADIO, shop_place(-1.5, 1.1), 1)}
     lines = ["package game", "", "@(rodata)", "LEVEL_CELLS := [?]string {"]
     lines += [f"  \"{''.join(cells[c, r] for c in range(COLUMNS))}\"," for r in range(ROWS)]
     lines += ["}", "", "@(rodata)", "LEVEL_SPOTS := [Spot_Kind]Spot {"]
@@ -1233,12 +1237,12 @@ def write_level(root):
         print(f"NOTE {name}: stands {math.hypot(hex_place(*stand_hex)[0] - at[0], hex_place(*stand_hex)[1] - at[1]):.2f} units away")
         lines.append(f"  .{name} = {{hex = {code(stand_hex)}, facing = .{facing(stand_hex, at)}, at = {code(at_hex)}, reach = {reach}}},")
     lines += ["}", "", "@(rodata)", "LEVEL_STARTS := [Actor_Id]Start {"]
-    for name, place, way in (("Drifter", (0.4, 6.6), "South_West"), ("Tinker", (-8.9, 7.0), "South_East"), ("Keeper", (6.6, 5.6), "West"), ("Raider", ENTRIES[0], "East")):
+    for name, place, way in (("Drifter", (0.4, 6.6), "South_West"), ("Tinker", (-8.9, 7.0), "South_East"), ("Keeper", (6.6, 5.6), "West"), ("Raider", ENTRIES[0], "East"), ("Cat", (-0.6, 3.6), "South_East")):
         lines.append(f"  .{name} = {{hex = {code(nearest(*place, lambda h: h in reached and h not in used.values()))}, facing = .{way}}},")
     entries = [nearest(x, z, lambda h: h in reached) for x, z in ENTRIES]
     behind = nearest(*shop_place(-0.5, -5.6), lambda h: h in reached and cells[h] == ".")
     views = [(-3.5, 0.0), (8.0, -4.0), (-10.5, 4.0), (9.5, 4.0), (-9.0, -11.0), (4.0, 11.0), (1.0, 1.0)]
-    lines += ["}", "", f"LEVEL_BEHIND :: Hex{code(behind)}", "", "@(rodata)", "LEVEL_VIEWS := [?]Hex {"]
+    lines += ["}", "", f"LEVEL_BEHIND :: Hex{code(behind)}", f"LEVEL_CAT_SHELTER :: Hex{code(nearest(*shop_place(-1.7, -0.2), lambda h: h in reached and h not in used.values()))}", "", "@(rodata)", "LEVEL_VIEWS := [?]Hex {"]
     lines += [f"  {code(nearest(x, z, lambda h: True))}," for x, z in views]
     lines += ["}", "", "@(rodata)", "LEVEL_ENTRIES := [?]Hex {"]
     lines += [f"  {code(h)}," for h in entries]
@@ -1248,13 +1252,18 @@ def write_level(root):
     print(f"NOTE level: {len(reached)} of {COLUMNS * ROWS} cells are open")
 
 
+def make_radio():
+    x, z = RADIO
+    pixel.marker("mark_radio", ground(x, z, 1.03))
+
+
 def make(layers):
     make_materials(layers)
     lamps = ((-1.0, 2.2), (7.9, 8.7), (-6.6, 11.4), (3.2, -3.8), (13.6, -1.6), (0.6, 14.4))
     steps = [make_ground, make_shop, make_bell, make_chain, make_brazier, make_pump, make_bench, make_ribs, (make_skiff, (-14.6, 9.6), 38),
              (make_rack, "prop_rack_0", (4.6, 11.4), 14), (make_rack, "prop_rack_1", (8.8, 12.2), -22, 2.8), *[(make_lamp, index, at) for index, at in enumerate(lamps)],
              make_flags, (make_fence, "prop_fence_0", (-9.5, 13.2), 8, 11), (make_fence, "prop_fence_1", (17.6, 11.2), 62, 10), (make_fence, "prop_fence_2", (-16.8, -4.6), 74, 9),
-             make_piles, make_litter, make_library, make_mist, make_pond]
+             make_piles, make_litter, make_library, make_mist, make_pond, make_radio]
     for index, step in enumerate(steps):
         action, *values = step if isinstance(step, tuple) else (step,)
         random.seed(f"{action.__name__} {index}")

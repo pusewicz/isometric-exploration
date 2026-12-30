@@ -26,6 +26,11 @@ Sound :: enum {
   Thunder,
   Thunder_Far,
   Music,
+  Cat_Meow,
+  Cat_Purr,
+  Radio_Static,
+  Radio_Voice,
+  Radio_Tune,
 }
 
 when ODIN_OS == .JS {
@@ -34,26 +39,31 @@ when ODIN_OS == .JS {
 } else {
   @(rodata)
   SOUNDS := [Sound][]u8 {
-    .Click       = #load("../../assets/sounds/click.wav"),
-    .Step_Left   = #load("../../assets/sounds/step_left.wav"),
-    .Step_Right  = #load("../../assets/sounds/step_right.wav"),
-    .Flare       = #load("../../assets/sounds/flare.wav"),
-    .Pump        = #load("../../assets/sounds/pump.wav"),
-    .Hammer      = #load("../../assets/sounds/hammer.wav"),
-    .Switch      = #load("../../assets/sounds/switch.wav"),
-    .Bell        = #load("../../assets/sounds/bell.wav"),
-    .Wind        = #load("../../assets/sounds/wind.wav"),
-    .Fire        = #load("../../assets/sounds/fire.wav"),
-    .Shot        = #load("../../assets/sounds/shot.wav"),
-    .Reload      = #load("../../assets/sounds/reload.wav"),
-    .Hit         = #load("../../assets/sounds/hit.wav"),
-    .Fall        = #load("../../assets/sounds/fall.wav"),
-    .Rain        = #load("../../assets/sounds/rain.wav"),
-    .Downpour    = #load("../../assets/sounds/downpour.wav"),
-    .Rain_Metal  = #load("../../assets/sounds/rain_metal.wav"),
-    .Thunder     = #load("../../assets/sounds/thunder.wav"),
-    .Thunder_Far = #load("../../assets/sounds/thunder_far.wav"),
-    .Music       = #load("../../assets/sounds/music.flac"),
+    .Click        = #load("../../assets/sounds/click.wav"),
+    .Step_Left    = #load("../../assets/sounds/step_left.wav"),
+    .Step_Right   = #load("../../assets/sounds/step_right.wav"),
+    .Flare        = #load("../../assets/sounds/flare.wav"),
+    .Pump         = #load("../../assets/sounds/pump.wav"),
+    .Hammer       = #load("../../assets/sounds/hammer.wav"),
+    .Switch       = #load("../../assets/sounds/switch.wav"),
+    .Bell         = #load("../../assets/sounds/bell.wav"),
+    .Wind         = #load("../../assets/sounds/wind.wav"),
+    .Fire         = #load("../../assets/sounds/fire.wav"),
+    .Shot         = #load("../../assets/sounds/shot.wav"),
+    .Reload       = #load("../../assets/sounds/reload.wav"),
+    .Hit          = #load("../../assets/sounds/hit.wav"),
+    .Fall         = #load("../../assets/sounds/fall.wav"),
+    .Rain         = #load("../../assets/sounds/rain.wav"),
+    .Downpour     = #load("../../assets/sounds/downpour.wav"),
+    .Rain_Metal   = #load("../../assets/sounds/rain_metal.wav"),
+    .Thunder      = #load("../../assets/sounds/thunder.wav"),
+    .Thunder_Far  = #load("../../assets/sounds/thunder_far.wav"),
+    .Music        = #load("../../assets/sounds/music.flac"),
+    .Cat_Meow     = #load("../../assets/sounds/cat_meow.wav"),
+    .Cat_Purr     = #load("../../assets/sounds/cat_purr.wav"),
+    .Radio_Static = #load("../../assets/sounds/radio_static.wav"),
+    .Radio_Voice  = #load("../../assets/sounds/radio_voice.wav"),
+    .Radio_Tune   = #load("../../assets/sounds/radio_tune.wav"),
   }
 }
 
@@ -64,6 +74,7 @@ SPOT_SOUNDS := [game.Spot_Kind]Sound {
   .Bench   = .Hammer,
   .Lamp    = .Switch,
   .Bell    = .Bell,
+  .Radio   = .Switch,
 }
 
 @(private = "file")
@@ -72,6 +83,16 @@ HEARING :: 15
 WIDTH :: 12
 @(private = "file")
 SHOT_LEAST_GAIN :: 0.35
+@(private = "file", rodata)
+STATION_SOUNDS := [game.Station]Maybe(Sound) {
+  .Off    = nil,
+  .Static = .Radio_Static,
+  .Voice  = .Radio_Voice,
+  .Tune   = .Radio_Tune,
+}
+
+@(private = "file")
+RADIO_LOOP :: 6
 @(private = "file")
 THUNDER_NEAR :: 0.35
 @(private = "file")
@@ -95,13 +116,38 @@ sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
     }
   }
   fight_sounds(state, rules, frame)
+  radio_sounds(rules, frame)
+  cat_sounds(state, rules, frame)
   for &actor, id in rules.actors {
     half := stride_half(&actor)
-    if half >= 0 && half != state.strides[id] {
+    if id != .Cat && half >= 0 && half != state.strides[id] {
       gain, pan = hear(rules, game.actor_place(&actor))
       step := Sound.Step_Left if half == 0 else Sound.Step_Right
       shared.frame_sound(frame, int(step), gain = gain * 0.35, pan = pan)
     }
+  }
+}
+
+@(private = "file")
+radio_sounds :: proc(rules: ^game.State, frame: ^shared.Frame) {
+  sound, on := STATION_SOUNDS[rules.station].?
+  if !on {
+    return
+  }
+  gain, pan := hear(rules, game.hex_place(game.LEVEL_SPOTS[.Radio].at))
+  handle := RADIO_LOOP + int(rules.station)
+  shared.frame_loop(frame, handle, int(sound), group = .Effects, gain = gain * 0.4, pan = pan)
+}
+
+@(private = "file")
+cat_sounds :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
+  cat := &rules.actors[.Cat]
+  gain, pan := hear(rules, game.actor_place(cat))
+  if rules.cat.pets > state.pets {
+    shared.frame_sound(frame, int(Sound.Cat_Meow), gain = gain * 0.6, pan = pan)
+    shared.frame_sound(frame, int(Sound.Cat_Purr), gain = gain * 0.7, pan = pan)
+  } else if state.asleep && cat.activity != .Sleep {
+    shared.frame_sound(frame, int(Sound.Cat_Meow), gain = gain * 0.25, pan = pan, pitch = 1.1)
   }
 }
 

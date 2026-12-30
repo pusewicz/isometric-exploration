@@ -17,6 +17,7 @@ DEBRIS_ID :: 13
 WATER_ID :: 14
 FIRST_PROP_ID :: 20
 PROP_IDS :: 230
+RADIO_ID :: FIRST_PROP_ID + PROP_IDS
 DEGREE :: math.PI / 180
 
 Context :: struct {

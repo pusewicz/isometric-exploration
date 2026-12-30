@@ -1,0 +1,314 @@
+# frozen_string_literal: true
+
+require "etc"
+require "zlib"
+require_relative "synth"
+
+
+def curve(seconds, points)
+  part = 0
+  Array.new((seconds * RATE).round) do |index|
+    t = index.fdiv(RATE)
+    part += 1 while part < points.size - 2 && t >= points[part + 1][0]
+    (from, first), (to, last) = points[part], points[part + 1]
+    place = ((t - from) / (to - from)).clamp(0.0, 1.0)
+    first + (last - first) * (0.5 - 0.5 * Math.cos(Math::PI * place))
+  end
+end
+
+def shape(samples, gains) = samples.each_with_index.map { |sample, index| sample * gains[index] }
+
+def swell(seconds, turns, phase, low, high)
+  Array.new((seconds * RATE).round) do |index|
+    low + (high - low) * (0.5 + 0.5 * Math.sin(TAU * (turns * index.fdiv(RATE) / seconds + phase)))
+  end
+end
+
+def circular(samples) = yield(samples + samples).last(samples.size)
+
+def resonate(samples, hertz, sharpness, low: false)
+  moving = hertz.is_a?(Array)
+  damping = 1.0 / sharpness
+  first = second = 0.0
+  a1 = a2 = a3 = 0.0
+  samples.each_with_index.map do |sample, index|
+    if index.zero? || (moving && index % 8 == 0)
+      value = moving ? hertz[index % hertz.size] : hertz
+      warp = Math.tan(Math::PI * value.clamp(10, RATE * 0.45) / RATE)
+      a1 = 1 / (1 + warp * (warp + damping))
+      a2 = warp * a1
+      a3 = warp * a2
+    end
+    rest = sample - second
+    band = a1 * first + a2 * rest
+    deep = second + a2 * first + a3 * rest
+    first = 2 * band - first
+    second = 2 * deep - second
+    low ? deep : band * damping
+  end
+end
+
+def voice(hertz, partials)
+  phase = 0.0
+  hertz.map do |value|
+    phase += value / RATE
+    partials.sum { |multiple, gain| value * multiple < 16_000 ? Math.sin(TAU * phase * multiple) * gain : 0.0 }
+  end
+end
+
+ROOM_LINES = [1433, 1601, 1867, 2053, 2251, 2399, 2617, 2797].freeze
+ROOM_SPREAD = [241, 557, 797].freeze
+
+def spread(samples, delay, amount)
+  line = Array.new(delay, 0.0)
+  samples.each_with_index.map do |sample, index|
+    place = index % delay
+    old = line[place]
+    value = sample + old * amount
+    line[place] = value
+    old - value * amount
+  end
+end
+
+def room(samples, fall, size: 1.0, bright: 4000, around: false, right: false)
+  return circular(samples) { |twice| room(twice, fall, size:, bright:, right:) } if around
+
+  input = high_pass(samples, 70)
+  ROOM_SPREAD.each { |delay| input = spread(input, (delay * size).round, 0.6) }
+  delays = ROOM_LINES.map { |delay| (delay * size).round }
+  gains = delays.map { |delay| 10**(-3.0 * delay / RATE / fall) }
+  signs = Array.new(8) { |line| (right ? line / 2 : line).even? ? 1 : -1 }
+  lines = delays.map { |delay| Array.new(delay + 16, 0.0) }
+  sizes = lines.map(&:size)
+  damp = 1 - Math.exp(-TAU * bright / RATE)
+  soft = Array.new(8, 0.0)
+  reach = Array.new(8, 0)
+  parts = Array.new(8, 0.0)
+  input.each_with_index.map do |sample, index|
+    if index % 16 == 0
+      line = 0
+      while line < 8
+        offset = delays[line] + 6 * Math.sin(TAU * (index.fdiv(RATE) * (3 + line) / 8 + line * 0.13))
+        reach[line] = offset.floor
+        parts[line] = offset - reach[line]
+        line += 1
+      end
+    end
+    sum = out = 0.0
+    line = 0
+    while line < 8
+      place = index - reach[line]
+      buffer = lines[line]
+      length = sizes[line]
+      near = buffer[place % length]
+      value = near + (buffer[(place - 1) % length] - near) * parts[line]
+      value = soft[line] += (value - soft[line]) * damp
+      sum += value
+      out += value * signs[line]
+      line += 1
+    end
+    sum *= 0.25
+    line = 0
+    while line < 8
+      lines[line][index % sizes[line]] = sample + (soft[line] - sum) * gains[line]
+      line += 1
+    end
+    out * 0.35
+  end
+end
+
+def mix(*layers) = layers.first.each_index.map { |index| layers.sum { |layer| layer[index] || 0.0 } }
+
+def loud(samples, gain) = samples.map { |sample| sample * gain }
+
+RubyVM::YJIT.enable
+
+SOUNDS = {}
+
+def sound(name, seconds, level, loop: false, stereo: false, &make) = SOUNDS[name] = { seconds:, level:, loop:, stereo:, make: }
+
+STEPS = { "D" => 0, "E" => 2, "F#" => 4, "A" => 7, "B" => 9 }.freeze
+
+DEEP_SONG = %w[D5 F#5 E5 B5 A5].freeze
+
+def pitch(name) = 587.33 * 2**(STEPS.fetch(name[0..-2]) / 12.0 + name[-1].to_i - 5)
+
+def whistle(hertz, seconds, gains, breath)
+  body = voice(hertz, [[1, 1.0], [2, 0.13], [3, 0.07], [4, 0.015]])
+  air = noise((seconds * RATE).round)
+  tuned = resonate(air, hertz, 14)
+  over = resonate(air, hertz.map { |value| value * 2 }, 10)
+  open = high_pass(low_pass(low_pass(air, 5000), 5000), 900)
+  shape(body.each_index.map { |index| body[index] + (tuned[index] * 2.6 + over[index] * 0.8 + open[index] * 0.16) * breath }, gains)
+end
+
+VOWELS = {
+  "a" => [730, 1150, 2500], "e" => [480, 1850, 2550], "i" => [300, 2200, 2950],
+  "o" => [500, 880, 2450], "u" => [330, 800, 2300], "m" => [250, 950, 2100]
+}.freeze
+
+def formants(samples, vowels, sharpness, gains: [1.0, 0.6, 0.3])
+  seconds = samples.size.fdiv(RATE)
+  layers = gains.each_with_index.map do |gain, index|
+    path = curve(seconds, vowels.map { |at, vowel| [at, VOWELS.fetch(vowel)[index]] })
+    loud(resonate(samples, path, sharpness * (1 + index * 0.4)), gain)
+  end
+  mix(*layers)
+end
+
+def speaker(samples, low: 420, high: 2900, drive: 1.6)
+  peak = samples.map(&:abs).max
+  circular(samples) do |twice|
+    body = high_pass(high_pass(twice, low), low)
+    body = body.map { |sample| Math.tanh(sample / peak * drive * 2) }
+    horn = resonate(body, 1150, 1.8)
+    nose = resonate(body, 2050, 3.0)
+    body = body.each_index.map { |index| body[index] * 0.6 + horn[index] * 0.7 + nose[index] * 0.3 }
+    high_pass(low_pass(low_pass(low_pass(body, high), high), high * 1.4), low * 0.7)
+  end
+end
+
+def static(seconds, crackles)
+  hiss = noise((seconds * RATE).round)
+  bed = circular(hiss) { |twice| high_pass(low_pass(low_pass(twice, 3400), 3400), 500) }
+  bed = shape(bed, swell(seconds, 1, RANDOM.rand, 0.7, 1.0))
+  bed = shape(bed, swell(seconds, 3, RANDOM.rand, 0.75, 1.0))
+  crackles.times do
+    hertz = RANDOM.rand(1200..4200)
+    add(bed, RANDOM.rand(0.0..seconds), burst(0.02, RANDOM.rand(0.0006..0.0025), hertz, hertz * 0.3), RANDOM.rand(0.1..1.1)**2, around: true)
+  end
+  bed
+end
+
+sound("cat_meow", 0.8, 0.5) do
+  path = curve(0.8, [[0, 430], [0.18, 640], [0.36, 690], [0.8, 430]])
+  path = path.each_with_index.map { |hertz, index| hertz * (1 + 0.008 * Math.sin(TAU * 7 * index / RATE)) }
+  throat = voice(path, (1..16).map { |multiple| [multiple, 1.0 / multiple**1.1] })
+  air = noise(throat.size)
+  throat = throat.each_index.map { |index| throat[index] + air[index] * 0.12 }
+  first = resonate(throat, curve(0.8, [[0, 420], [0.12, 650], [0.34, 1150], [0.8, 560]]), 2.5)
+  second = resonate(throat, curve(0.8, [[0, 1500], [0.14, 2600], [0.36, 2000], [0.8, 1100]]), 4)
+  body = throat.each_index.map { |index| throat[index] * 0.10 + first[index] * 0.8 + second[index] * 0.55 }
+  body = low_pass(body, 6000)
+  body = shape(body, curve(0.8, [[0, 0], [0.10, 0.45], [0.30, 1], [0.48, 0.7], [0.76, 0], [0.8, 0]]))
+  mix(body, loud(room(body, 0.25, size: 0.4, bright: 3000), 0.15)).then { |out| shape(out, curve(0.8, [[0, 1], [0.7, 1], [0.79, 0], [0.8, 0]])) }
+end
+
+sound("cat_purr", 3, 0.6, loop: true) do
+  out = silence(3)
+  [[0.0, 1.62, 25.5, 1.0, 1.0], [1.68, 1.26, 28.0, 0.62, 1.25]].each do |start, seconds, rate, gain, bright|
+    count = (seconds * rate).floor
+    count.times do |index|
+      place = index.fdiv(count - 1)
+      level = gain * (0.25 + 0.75 * Math.sin(Math::PI * place)**0.7)
+      at = start + index / rate + RANDOM.rand(0.0..0.003)
+      thump = ring(0.09, [[88 * bright, 0.7, 0.014], [172 * bright, 0.5, 0.010], [335 * bright, 0.22, 0.006]])
+      add(out, at, thump, level * RANDOM.rand(0.8..1.0), around: true)
+      add(out, at, burst(0.05, 0.009, 850 * bright, 120), level * RANDOM.rand(0.8..1.3), around: true)
+    end
+  end
+  air = circular(noise(3 * RATE)) { |twice| resonate(twice, 520, 0.8) }
+  breath = curve(3, [[0, 0.1], [0.8, 1], [1.62, 0.1], [2.3, 0.8], [3, 0.1]])
+  mix(circular(out) { |twice| high_pass(low_pass(twice, 1300), 55) }, loud(shape(air, breath), 0.05))
+end
+
+sound("radio_static", 5, 0.5, loop: true) do
+  bed = static(5, 90)
+  whine = swell(5, 2, 0.3, 940, 1080)
+  turns = whine.sum / RATE
+  whine = whine.map { |hertz| hertz * turns.round / turns }
+  tone = shape(voice(whine, [[1, 1.0]]), swell(5, 1, 0.1, 0.0, 0.05))
+  hum = voice(Array.new(5 * RATE, 100.0), [[1, 0.3], [2, 0.5], [3, 0.25], [6, 0.1]])
+  mix(bed, tone, loud(hum, 0.03))
+end
+
+def speech(seconds, base)
+  syllables = []
+  at = 0.0
+  while at < seconds - 0.12
+    length = [RANDOM.rand(0.11..0.24), seconds - at].min
+    syllables << [at, length, VOWELS.keys.first(5).sample(random: RANDOM), RANDOM.rand(0.55..1.0)]
+    at += length
+  end
+  gains = [[0, 0]]
+  vowels = [[0, "m"]]
+  tune = [[0, base * 1.08]]
+  syllables.each do |start, length, vowel, level|
+    gains << [start + length * 0.35, level] << [start + length * 0.92, level * RANDOM.rand(0.08..0.35)]
+    vowels << [start + length * 0.4, vowel]
+    tune << [start + length * 0.4, base * (1.16 - 0.30 * start / seconds) * RANDOM.rand(0.93..1.09)]
+  end
+  gains[-1] = [seconds, 0]
+  vowels << [seconds, "m"]
+  tune << [seconds, base * 0.78]
+  throat = voice(curve(seconds, tune), (1..26).map { |multiple| [multiple, 1.0 / multiple**0.9] })
+  air = noise(throat.size)
+  body = formants(throat.each_index.map { |index| throat[index] + air[index] * 0.10 }, vowels, 5)
+  body = shape(body, curve(seconds, gains))
+  syllables.each do |start, _length, _vowel, level|
+    next if RANDOM.rand < 0.45
+
+    hiss = resonate(noise((0.07 * RATE).round), RANDOM.rand(1700..3200), 1.6)
+    add(body, start, shape(hiss, curve(0.07, [[0, 0], [0.03, 1], [0.07, 0]])), level * 0.35)
+  end
+  body
+end
+
+sound("radio_voice", 8, 0.6, loop: true) do
+  talk = silence(8)
+  [[0.3, 1.9], [2.6, 1.2], [4.3, 2.4], [7.0, 0.7]].each { |at, seconds| add(talk, at, speech(seconds, 118), 1.0, around: true) }
+  talk = circular(talk) { |twice| low_pass(twice, 1500) }
+  heard = shape(speaker(talk), swell(8, 3, 0.2, 0.7, 1.0))
+  mix(heard, loud(static(8, 110), 0.20))
+end
+
+sound("radio_tune", 10, 0.4, loop: true) do
+  song = silence(10)
+  DEEP_SONG.each_with_index do |name, index|
+    seconds = index == 4 ? 2.6 : 1.7
+    hertz = curve(seconds, [[0, pitch(name) * 0.997], [0.2, pitch(name)], [seconds, pitch(name)]])
+    hertz = hertz.each_with_index.map { |value, place| value * (1 + 0.003 * Math.sin(TAU * 4.8 * place / RATE)) }
+    gains = curve(seconds, [[0, 0], [0.14, 1], [seconds * 0.55, 0.75], [seconds, 0]])
+    add(song, 0.6 + index * 1.3, whistle(hertz, seconds, gains, 0.35), 1.0, around: true)
+    add(song, 0.6 + index * 1.3, shape(voice(hertz.map { |value| value / 2 }, [[1, 0.5], [2, 0.2], [3, 0.2]]), gains), 0.5, around: true)
+  end
+  song = mix(song, loud(room(song, 1.6, bright: 2500, around: true), 0.35))
+  mix(shape(speaker(song, drive: 0.8), swell(10, 4, 0.3, 0.75, 1.0)), loud(static(10, 110), 0.17))
+end
+
+def finish(name, samples)
+  make = SOUNDS.fetch(name)
+  abort "#{name} has #{samples.size.fdiv(RATE)} s, not #{make[:seconds]} s" unless samples.size == (make[:seconds] * RATE).round
+  return samples unless make[:loop]
+
+  middle = samples.sum / samples.size
+  samples.map { |sample| sample - middle }
+end
+
+def render(name)
+  make = SOUNDS.fetch(name)
+  if make[:stereo]
+    left, right = make[:make].call.map { |side| finish(name, side) }
+    save_stereo(name, left, right, make[:level])
+  else
+    save(name, finish(name, make[:make].call), make[:level], fade: !make[:loop])
+  end
+end
+
+names = ARGV.empty? ? SOUNDS.keys.sort_by { |name| -SOUNDS[name][:seconds] } : ARGV
+running = 0
+failed = false
+names.each do |name|
+  if running == Etc.nprocessors
+    failed |= !Process.wait2[1].success?
+    running -= 1
+  end
+  fork do
+    Object.send(:remove_const, :RANDOM)
+    RANDOM = Random.new(Zlib.crc32(name))
+    render(name)
+  end
+  running += 1
+end
+Process.waitall.each { |_, status| failed |= !status.success? }
+abort "A sound failed" if failed

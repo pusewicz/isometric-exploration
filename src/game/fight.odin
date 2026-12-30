@@ -43,7 +43,7 @@ FAR :: max(int)
 
 FIGHTERS :: bit_set[Actor_Id;u8]{PLAYER, .Raider}
 OUT_OF_PLAY :: bit_set[Activity;u16]{.Away, .Down}
-RESTING :: bit_set[Activity;u16]{.Stand, .Fidget, .Away, .Down}
+RESTING :: bit_set[Activity;u16]{.Stand, .Fidget, .Away, .Down, .Sleep, .Play, .Love}
 
 Fight_Phase :: enum u8 {
   Quiet,

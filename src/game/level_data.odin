@@ -75,6 +75,7 @@ LEVEL_SPOTS := [Spot_Kind]Spot {
   .Bench = {hex = {13, 39}, facing = .North_West, at = {12, 38}, reach = 1},
   .Lamp = {hex = {20, 25}, facing = .North_East, at = {21, 24}, reach = 1},
   .Bell = {hex = {31, 27}, facing = .North_East, at = {32, 26}, reach = 2},
+  .Radio = {hex = {18, 28}, facing = .South_East, at = {18, 29}, reach = 1},
 }
 
 @(rodata)
@@ -83,9 +84,11 @@ LEVEL_STARTS := [Actor_Id]Start {
   .Tinker = {hex = {15, 40}, facing = .South_East},
   .Keeper = {hex = {30, 39}, facing = .West},
   .Raider = {hex = {2, 39}, facing = .East},
+  .Cat = {hex = {23, 36}, facing = .South_East},
 }
 
 LEVEL_BEHIND :: Hex{15, 20}
+LEVEL_CAT_SHELTER :: Hex{17, 26}
 
 @(rodata)
 LEVEL_VIEWS := [?]Hex{{20, 32}, {32, 28}, {13, 37}, {33, 37}, {14, 19}, {27, 45}, {24, 33}}

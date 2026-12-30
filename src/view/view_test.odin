@@ -84,10 +84,16 @@ each_clip_has_a_pose_for_each_step_of_the_rules :: proc(t: ^testing.T) {
     .Fall   = game.FALL_UNITS / game.POSE_UNITS,
     .Down   = game.FALL_UNITS / game.POSE_UNITS,
     .Away   = 1,
+    .Sleep  = 1,
+    .Play   = 1,
+    .Love   = 1,
   }
   PEACEFUL :: bit_set[game.Activity]{.Stand, .Fidget, .Walk, .Use}
   FIGHTING :: bit_set[game.Activity]{.Stand, .Walk, .Shoot, .Reload, .Hurt, .Fall, .Down}
   for id in game.Actor_Id {
+    if id == .Cat {
+      continue
+    }
     for armed in ([?]bool{false, true}) {
       if armed ? id not_in game.FIGHTERS : id == .Raider {
         continue

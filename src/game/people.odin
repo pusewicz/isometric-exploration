@@ -14,6 +14,7 @@ ERRANDS := [Actor_Id]bit_set[Spot_Kind;u8] {
   .Tinker  = {.Bench, .Brazier, .Lamp},
   .Keeper  = {.Pump, .Bell, .Brazier},
   .Raider  = {},
+  .Cat     = {},
 }
 
 fidget_step :: proc(state: ^State) {
@@ -22,7 +23,7 @@ fidget_step :: proc(state: ^State) {
   }
   standing: [dynamic; len(Actor_Id)]Actor_Id
   for &actor, id in state.actors {
-    if actor.activity == .Stand && is_near_camera(state, actor.hex) {
+    if id != .Cat && actor.activity == .Stand && is_near_camera(state, actor.hex) {
       append(&standing, id)
     }
   }
@@ -72,6 +73,9 @@ is_near_camera :: proc(state: ^State, hex: Hex) -> bool {
 ask_to_leave :: proc(state: ^State, hex: Hex) {
   for &actor, id in state.actors {
     if id != PLAYER && actor.hex == hex {
+      if id == .Cat {
+        cat_wake(state)
+      }
       actor.wait = 0
     }
   }

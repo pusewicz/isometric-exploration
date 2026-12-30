@@ -11,6 +11,9 @@ CHEST_HEIGHT :: 1.15
 MAX_LAMPS :: 12
 CELL :: [2]f32{2.2, 6.2}
 FIRE_SINK :: 0.10
+CAT_STRIDES :: 4
+CAT_POSE_UNITS :: 5
+RADIO_TURN :: 0.4
 
 @(private = "file", rodata)
 ACTOR_NAMES := [game.Actor_Id]string {
@@ -18,6 +21,7 @@ ACTOR_NAMES := [game.Actor_Id]string {
   .Tinker  = "tinker",
   .Keeper  = "keeper",
   .Raider  = "raider",
+  .Cat     = "cat",
 }
 
 @(private = "file", rodata)
@@ -32,6 +36,9 @@ CLIP_NAMES := [game.Activity]string {
   .Fall   = "fall",
   .Down   = "fall",
   .Away   = "ready",
+  .Sleep  = "sleep",
+  .Play   = "play",
+  .Love   = "love",
 }
 
 @(private = "file")
@@ -100,7 +107,11 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
     buffer: [shared.PACK_NAME]u8
     armed := id == .Raider || (id == game.PLAYER && rules.fight.phase != .Quiet)
     mesh := actor_mesh(buffer[:], id, actor.activity, armed)
-    draw_actor(c, id, mesh, actor.facing, game.pose_index(&actor), place)
+    pose := game.pose_index(&actor)
+    if id == .Cat {
+      pose = cat_pose(&actor, mesh_frames(c, mesh_index(c, mesh)))
+    }
+    draw_actor(c, id, mesh, actor.facing, pose, place)
   }
   player := game.actor_place(&rules.actors[game.PLAYER])
   c.stage.cut = {
@@ -112,6 +123,15 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
   shot_draw(c, rules)
   impact_draw(c, rules)
   draw_lamps(c, rules, lamps)
+  draw(c, "radio", {at = node_place(c, "mark_radio"), turn = {0, RADIO_TURN, 0}, id = RADIO_ID})
+}
+
+@(private = "file")
+cat_pose :: proc(actor: ^game.Actor, frames: int) -> int {
+  if actor.activity == .Walk {
+    return actor.stride * CAT_STRIDES * frames / game.WALK_UNITS
+  }
+  return actor.units / CAT_POSE_UNITS
 }
 
 @(private = "file")
@@ -134,6 +154,9 @@ actor_mesh :: proc(
   activity: game.Activity,
   armed: bool,
 ) -> string {
+  if id == .Cat && activity == .Stand {
+    return "cat_sit"
+  }
   return fmt.bprintf(buffer, "%s_%s", ACTOR_NAMES[id], clip_name(activity, armed))
 }
 
