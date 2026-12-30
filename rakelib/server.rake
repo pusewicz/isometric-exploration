@@ -16,6 +16,7 @@ BOT_BINARY = "#{HOST_BUILD_DIR}/release/#{GAME.fetch(:id)}-bot#{EXECUTABLE}".fre
 BOT_START_SECONDS = 0.01
 LOAD_DIR = "#{BUILD_DIR}/load".freeze
 LOAD_LONGEST_GAP_MS = 250
+LOAD_PLAYERS = HOST_OS == :windows ? 255 : 256
 SERVER_LINUX_FOLDERS = { "arm64" => "linux-aarch64", "amd64" => "linux-x86_64" }.freeze
 TOGETHER_DIR = "#{BUILD_DIR}/together".freeze
 TOGETHER_FRAMES = 1200
@@ -126,6 +127,10 @@ def build_server_tool(package, output)
   sh "odin", "build", package, "-out:#{output}", *CONFIG_FLAGS.fetch(:release), *ENGINE_FLAGS, *MATH_FLAGS, *VET_FLAGS, *HOST_FLAGS, *link_flags
 end
 
+def stop_process(pid)
+  Process.kill(HOST_OS == :windows ? "KILL" : "TERM", pid)
+end
+
 def free_port
   TCPServer.open("127.0.0.1", 0) { |socket| socket.addr[1] }
 end
@@ -154,9 +159,10 @@ def run_bots(address, count, seconds)
   [failed.size, gaps.last, reports.count { |report| report["moves"] < 2 }]
 end
 
-desc "Build the multiplayer server and run it (PORT, SEED)"
+desc "Build the multiplayer server and run it (PORT, SEED, HOUR)"
 task server: "server:build" do
-  sh SERVER_BINARY, "-port:#{SERVER_PORT}", "-seed:#{ENV.fetch("SEED", "0")}"
+  hour = ENV["HOUR"] ? ["-hour:#{ENV["HOUR"]}"] : []
+  sh SERVER_BINARY, "-port:#{SERVER_PORT}", "-seed:#{ENV.fetch("SEED", "0")}", *hour
 rescue Interrupt
   puts
 end
@@ -188,7 +194,7 @@ namespace :server do
     log = "#{BUILD_DIR}/load_server.log"
     server = Process.spawn(SERVER_BINARY, "-port:#{port}", "-seed:3", %i[out err] => log)
     sleep 0.5
-    failed, gap, idle = run_bots("localhost:#{port}", Integer(ENV.fetch("COUNT", "256")), Integer(ENV.fetch("SECONDS", "40")))
+    failed, gap, idle = run_bots("localhost:#{port}", Integer(ENV.fetch("COUNT", LOAD_PLAYERS)), Integer(ENV.fetch("SECONDS", "40")))
     puts File.readlines(log).grep(/ tick /).map { |line| line[/\d+ players.*/] }
     faults = []
     faults << "#{failed} bots failed" if failed.positive?
@@ -196,7 +202,7 @@ namespace :server do
     faults << "A bot waited #{gap.round} ms for a snapshot. The limit is #{LOAD_LONGEST_GAP_MS} ms" if gap > LOAD_LONGEST_GAP_MS
     abort faults.join("\n") if faults.any?
   ensure
-    Process.kill("TERM", server) if server
+    stop_process server if server
   end
 
   desc "Build the multiplayer server for Linux, as one file without dependencies (ARCH=arm64 or amd64, default both); needs Docker"
@@ -261,7 +267,7 @@ namespace :server do
   rescue Interrupt
     puts
   ensure
-    [server, tunnel].compact.each { |process| Process.kill("TERM", process) rescue nil }
+    [server, tunnel].compact.each { |process| stop_process process rescue nil }
   end
 
   desc "Write the sample messages of the protocol again; needs protoc"
@@ -295,6 +301,6 @@ namespace :server do
     abort faults.join("\n") if faults.any?
     puts "Three players met. See the pictures in #{TOGETHER_DIR}"
   ensure
-    Process.kill("TERM", server) if server
+    stop_process server if server
   end
 end

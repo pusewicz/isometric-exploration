@@ -72,7 +72,7 @@ message Camp {
 }
 
 message Sky {
-  uint32 mood = 1;
+  uint32 day_start = 1;
   uint32 weather = 2;
   uint32 next = 3;
   uint32 clouds = 4;

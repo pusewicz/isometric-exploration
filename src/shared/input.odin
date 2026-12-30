@@ -10,7 +10,7 @@ Action :: enum u8 {
   Primary,
   Menu,
   Center,
-  Mood,
+  Time,
   Turn,
   Reload,
   End_Turn,

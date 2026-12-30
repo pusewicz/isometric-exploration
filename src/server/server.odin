@@ -7,7 +7,6 @@ import "core:math/rand"
 import "core:mem"
 import "core:net"
 import "core:os"
-import "core:sys/posix"
 import "core:time"
 
 import "../game"
@@ -26,6 +25,7 @@ TICK :: time.Second / shared.TICKS_PER_SECOND
 Options :: struct {
   port: int `usage:"Listen on this port. The default is 8020."`,
   seed: u64 `usage:"Start the camp with this seed. 0 selects a random one."`,
+  hour: int `usage:"Start the camp at this hour of the day, from 0 to 23. The default is 10."`,
 }
 
 Seat :: struct {
@@ -56,6 +56,7 @@ main :: proc() {
   defer log.destroy_console_logger(context.logger)
   options := Options {
     port = 8020,
+    hour = game.START_HOUR,
   }
   flags.parse_or_exit(&options, os.args)
   if options.seed == 0 {
@@ -68,22 +69,11 @@ main :: proc() {
   }
   allow_connections()
   game.server_init(&server.rules, options.seed)
+  game.time_set(&server.rules, clamp(options.hour, 0, game.DAY_HOURS - 1) * game.HOUR_TICKS)
   if !server_listen(server, options.port) {
     os.exit(1)
   }
   server_run(server)
-}
-
-@(private = "file")
-allow_connections :: proc() {
-  limit: posix.rlimit
-  if posix.getrlimit(.NOFILE, &limit) != .OK {
-    return
-  }
-  limit.rlim_cur = max(limit.rlim_cur, min(limit.rlim_max, MAX_CONNECTIONS + OTHER_FILES))
-  if posix.setrlimit(.NOFILE, &limit) != .OK {
-    log.warn("The system may refuse some connections: the limit of open files is low")
-  }
 }
 
 server_listen :: proc(server: ^Server, port: int) -> bool {
@@ -188,24 +178,6 @@ take_visitors :: proc(server: ^Server) {
     seat.leaving = false
     websocket.accept(&seat.link, socket)
   }
-}
-
-@(private = "file")
-seats_ready :: proc(server: ^Server) -> (readable: [MAX_CONNECTIONS]bool) {
-  polls: [MAX_CONNECTIONS]posix.pollfd
-  for &seat, index in server.seats {
-    polls[index] = {
-      fd     = posix.FD(seat.link.socket) if seat.link.state != .Closed else -1,
-      events = {.IN},
-    }
-  }
-  if posix.poll(raw_data(polls[:]), len(polls), 0) <= 0 {
-    return {}
-  }
-  for poll, index in polls {
-    readable[index] = poll.fd >= 0 && poll.revents != {}
-  }
-  return readable
 }
 
 @(private = "file")

@@ -30,7 +30,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   `reference:results` leaves out the pictures. GitHub runs it, because its virtual Macs draw most models wrong.
 - `rake speed`: measure the rules and the building of the frame. It warns above the limits in `game.rb`.
 - On Windows, the tasks to build, run, test and pack the game work without Docker, see `rakelib/windows.rake`. The platform is `windows-x86_64-msvc`, so its files stay apart from the Docker build.
-  `src/server` needs POSIX, so it does not build there. `rake crash` on Windows reads the names from the `.map` file of the linker next to the release binary. `reference:check` gives equal states and sounds, but different pixels, because the references come from Metal.
+  `src/server` waits for its sockets with `poll`, and on Windows with `WSAPoll`: see `connections_*.odin`. Ruby on Windows starts at most 256 processes, so `server:load` uses 255 bots there. `rake crash` on Windows reads the names from the `.map` file of the linker next to the release binary. `reference:check` gives equal states and sounds, but different pixels, because the references come from Metal.
 - `rake smoke`: present frames with Metal validation. It needs an unlocked display. `smoke:linux` and `smoke:windows` use Docker, and are on hold.
 - `rake smoke:crash`: crash in four ways and check the reports. `-crash` ends with code 86 after the report. `-crash-to-system` gives the crash to the system,
   as a real crash does, and macOS opens a window. No task uses it.
@@ -88,7 +88,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 - `src/server` runs the real rules of `src/game` and decides everything. A client sends only its name, its character and the hexagon of a click.
   It has no fight and no raider. Camera and look belong to each client.
-- The server owns the sky: weather, wetness, lightning, forecast and time of day. `MOOD_TICKS` is the length of each time of day on the server.
+- The server owns the sky: weather, wetness, lightning, forecast and time of day (`day_start`, see "Time of day").
   `Sky` in a snapshot has the values when `weather_change` cannot find them. `row_works` tells which rows of the look panel a client can change.
 - `clock_follow` gives a client the tick of the server. All that the view calculates from `rules.tick` is then the same for all players:
   gusts, fire, clouds and the talk of the villagers. Do not make a shared thing from the seed or the history of a client.
@@ -149,6 +149,16 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The dust has no state: `dust.vert.slang` calculates each grain and wisp from the time. It shows only in a gust, on dry ground, and more in overcast weather.
 - `src/view/footsteps.odin` keeps the last steps of the people, and draws a puff of dust for each one outdoors on dry ground. The sound of a step uses the same `foot_landed`.
 - `rake look:weathers PLACE=1` shows all weathers in all times of day. `WEATHER` works in all tasks that take `MOOD`.
+
+## Time of day
+
+- `src/game/clock.odin` owns the clock. One tick is one second in the game, so an hour takes one minute and a day 24 minutes. `day_start` is the time at tick 0, and
+  `time_of_day` adds the ticks. A client has the tick of the server, so the same `day_start` gives the same time.
+- A pinned seed stops the clock. `MOOD_HOURS` gives the hour that shows each `Mood` without a mixture, and `HOUR` in `rake look` selects another one.
+- `src/view/daylight.odin` mixes the light of two moods. Between night and day the sun goes to zero in the middle, and there its direction changes. A test permits only small steps.
+- F3 moves the time by one hour. It is for tests, and does nothing while a player is online. `rake server HOUR=18` starts a server at another hour.
+- The save has the time, and each new hour writes it.
+- The clock of the console is in the place of a button, but takes no click.
 
 ## Console
 

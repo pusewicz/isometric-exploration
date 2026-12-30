@@ -7,7 +7,7 @@ SAVE_VERSION :: 1
 SAVE_WORDS :: 32
 
 Save :: struct {
-  mood:    u32,
+  clock:   u64,
   weather: u32,
 }
 
@@ -15,6 +15,12 @@ Save :: struct {
 
 @(private = "file", rodata)
 SAVE_STEPS := [SAVE_VERSION]shared.Save_Step{{size = size_of(Save)}}
+
+@(private)
+save_change :: proc(state: ^State) {
+  state.save.clock = u64(time_of_day(state))
+  state.save_revision += 1
+}
 
 save_write :: proc(state: ^State, data: []u8) {
   copy(data, ([^]u8)(&state.save)[:size_of(Save)])
@@ -24,8 +30,8 @@ save_read :: proc(state: ^State, version: u32, data: []u8) -> bool {
   words: [SAVE_WORDS]u64
   shared.save_upgrade(SAVE_STEPS[:], version, data, words[:]) or_return
   state.save = (^Save)(&words)^
-  if !state.pinned && state.save.mood < len(shared.Mood) {
-    state.mood = shared.Mood(state.save.mood)
+  if !state.pinned && state.save.clock < DAY_TICKS {
+    time_set(state, int(state.save.clock))
   }
   if !state.pinned && state.save.weather < len(shared.Weather_Choice) {
     state.sky.choice = shared.Weather_Choice(state.save.weather)

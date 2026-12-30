@@ -5,11 +5,14 @@ import "core:mem"
 import "core:slice"
 import "core:time"
 
+import "../../src/game"
 import "../../src/module"
 import "../../src/shared"
 
 SAMPLES :: 5000
 TICKS_PER_SAMPLE :: 10
+MORNING_HOUR :: 7
+MORNING_HOURS :: game.DAY_HOURS + MORNING_HOUR - game.START_HOUR
 
 main :: proc() {
   api := module.module_api()
@@ -39,8 +42,8 @@ main :: proc() {
   report("rules", rules_times)
   report("frame", frame_times)
   api.game_init(game, seed)
-  for _ in 0 ..< int(shared.Mood.Morning) {
-    api.game_step(game, {pressed = {.Mood}})
+  for _ in 0 ..< MORNING_HOURS {
+    api.game_step(game, {pressed = {.Time}})
   }
   for &spent in frame_times {
     for _ in 0 ..< TICKS_PER_SAMPLE {

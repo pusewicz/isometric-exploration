@@ -36,6 +36,20 @@ LINE_COLOR :: shared.Color{LIGHT.r, LIGHT.g, LIGHT.b, 0.18}
 @(private = "file")
 LOG_COLOR :: shared.Color{0.62, 0.72, 0.76, 1}
 
+@(private = "file")
+CLOCK_HOUR :: 2
+@(private = "file")
+CLOCK_EDGE :: shared.Color{0.36, 0.55, 0.52, 0.7}
+@(private = "file")
+CLOCK_GROUND :: shared.Color{0.05, 0.07, 0.12, 1}
+@(private = "file", rodata)
+MOOD_COLORS := [shared.Mood]shared.Color {
+  .Day     = {0.90, 0.80, 0.52, 1},
+  .Dusk    = {0.84, 0.42, 0.28, 1},
+  .Night   = {0.24, 0.28, 0.48, 1},
+  .Morning = {0.62, 0.76, 0.78, 1},
+}
+
 #assert(len(CONSOLE_LAMPS) == game.ACTION_POINTS)
 #assert(len(CONSOLE_SHELLS) == game.FULL_SHELLS)
 #assert(len(CONSOLE_BUTTONS) == len(Button))
@@ -49,14 +63,14 @@ Button :: enum {
   End_Turn,
   Center,
   Turn,
-  Mood,
+  Clock,
   Primary,
   Menu,
   Full_Screen,
 }
 
 @(private = "file")
-OPEN_FIRST_BUTTON :: Button.Mood
+OPEN_FIRST_BUTTON :: Button.Clock
 @(private = "file")
 OPEN_BUTTON_ROOM :: 4
 
@@ -66,19 +80,18 @@ BUTTON_ACTIONS := [Button]Maybe(shared.Action) {
   .End_Turn    = .End_Turn,
   .Center      = .Center,
   .Turn        = .Turn,
-  .Mood        = .Mood,
+  .Clock       = nil,
   .Primary     = .Primary,
   .Menu        = .Menu,
   .Full_Screen = nil,
 }
 
 @(private = "file", rodata)
-BUTTON_TEXTS := [Button]Text {
+BUTTON_TEXTS := #partial [Button]Text {
   .Reload      = .Action_Reload,
   .End_Turn    = .Action_End_Turn,
   .Center      = .Action_Center,
   .Turn        = .Action_Turn,
-  .Mood        = .Action_Mood,
   .Primary     = .Action_Primary,
   .Menu        = .Action_Menu,
   .Full_Screen = .Full_Screen,
@@ -222,6 +235,10 @@ console_draw :: proc(
     if box.size.x <= 0 {
       continue
     }
+    if button == .Clock {
+      clock_draw(frame, box, rules)
+      continue
+    }
     works := button_works(console, rules, button, menu_open)
     down := works && console.down && console_points_at(console, box)
     source := CONSOLE_BUTTON_STATES[int(down)]
@@ -253,7 +270,7 @@ glass_draw :: proc(
   chosen, _ := offer.?
   switch rules.fight.phase {
   case .Quiet:
-    glass_write(&glass, texts[MOOD_TEXTS[rules.mood]], ACCENT)
+    glass_write(&glass, texts[MOOD_TEXTS[game.time_mood(rules)]], ACCENT)
   case .Fighting:
     if rules.fight.turn == game.PLAYER {
       glass_write(&glass, texts[REFUSAL_TEXTS[chosen.refusal]], ACCENT)
@@ -514,6 +531,8 @@ button_works :: proc(
   menu_open: bool,
 ) -> bool {
   #partial switch button {
+  case .Clock:
+    return false
   case .Menu:
     return true
   case .Full_Screen:
@@ -530,12 +549,30 @@ button_works :: proc(
     return game.fight_can_reload(rules, game.PLAYER)
   case .End_Turn:
     return game.fight_may_act(rules, game.PLAYER)
-  case .Mood:
-    return game.row_works(rules, .Mood)
   case .Primary:
     return !rules.panel || panel_shows(console, rules)
   }
   return true
+}
+
+@(private = "file")
+clock_draw :: proc(frame: ^shared.Frame, box: Box, rules: ^game.State) {
+  draw_box(frame, box.position, box.size, CLOCK_EDGE)
+  draw_box(frame, box.position + 1, box.size - 2, CLOCK_GROUND)
+  time := game.time_of_day(rules)
+  minute := time * 60 / game.HOUR_TICKS
+  buffer: [8]u8
+  text := fmt.bprintf(buffer[:], "%02d:%02d", minute / 60, minute % 60)
+  left := math.floor((box.size.x - text_width(text)) / 2)
+  draw_text(frame, text, box.position + {left, 3}, LIGHT)
+  start := box.position + {math.floor((box.size.x - game.DAY_HOURS * CLOCK_HOUR) / 2), 15}
+  for hour in 0 ..< game.DAY_HOURS {
+    color := MOOD_COLORS[game.mood_at(hour * game.HOUR_TICKS)]
+    draw_box(frame, start + {f32(hour) * CLOCK_HOUR, 0}, {CLOCK_HOUR, 3}, color)
+  }
+  mark := math.floor(f32(time) * CLOCK_HOUR / game.HOUR_TICKS)
+  draw_box(frame, start + {mark - 1, -1}, {3, 5}, CLOCK_GROUND)
+  draw_box(frame, start + {mark, -1}, {1, 5}, LIGHT)
 }
 
 @(private = "file")

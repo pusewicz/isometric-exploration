@@ -73,7 +73,7 @@ a_flash_is_short_and_has_at_most_two_pulses :: proc(t: ^testing.T) {
     fixture.rules.tick += 1
   }
   testing.expect_value(t, pulses, 2)
-  testing.expect_value(t, before, dark)
+  testing.expect(t, abs(before - dark) < 0.001)
 }
 
 @(test)

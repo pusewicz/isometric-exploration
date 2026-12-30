@@ -23,14 +23,12 @@ TILT_LOW :: -0.20
 TILT_HIGH :: 0.94
 ZOOM_LIMIT :: [2]f32{-1, 1.6}
 ZOOM_STEP :: 0.12
-MOOD_TICKS :: 5 * 60 * shared.TICKS_PER_SECOND
 RETURN_SPEED :: 0.09
 RETURN_END :: 0.004
 FLIGHT_BLEND_TICKS :: 3 * shared.TICKS_PER_SECOND
 FLIGHT_POINT_TICKS :: 3 * shared.TICKS_PER_SECOND
 
 Row :: enum u8 {
-  Mood,
   Weather,
   Palette,
   Dither,
@@ -80,7 +78,7 @@ State :: struct {
   random:          Random,
   pinned:          bool,
   exhibit:         Exhibit,
-  mood:            shared.Mood,
+  day_start:       int,
   palette:         shared.Palette_Choice,
   rate:            shared.Rate_Choice,
   resolution:      shared.Resolution,
@@ -128,6 +126,7 @@ state_init :: proc(state: ^State, seed: u64) {
   state.features = shared.ALL_FEATURES
   state.resolution = .Fine
   state.lamp_on = true
+  state.day_start = START_HOUR * HOUR_TICKS
   for &actor, id in state.actors {
     actor.hex = LEVEL_STARTS[id].hex
     actor.facing = LEVEL_STARTS[id].facing
@@ -153,8 +152,9 @@ state_step :: proc(state: ^State, input: shared.Input) {
     state.panel = !state.panel
     state.changes += 1
   }
-  if .Mood in input.pressed {
-    change(state, .Mood, 1)
+  if .Time in input.pressed && state.online.role == .Alone {
+    time_skip(state)
+    state.changes += 1
   }
   if state.panel {
     step := int(.Down in input.pressed) - int(.Up in input.pressed)
@@ -179,8 +179,8 @@ state_step :: proc(state: ^State, input: shared.Input) {
   if state.online.role != .Client {
     weather_step(state)
   }
-  if state.online.role == .Server {
-    state.mood = shared.Mood(state.tick / MOOD_TICKS % len(shared.Mood))
+  if state.online.role == .Alone {
+    time_step(state)
   }
   step_turn(state, input)
   step_camera(state, input)
@@ -420,14 +420,10 @@ change :: proc(state: ^State, row: Row, step: int) {
     return
   }
   switch row {
-  case .Mood:
-    state.mood = wrap(state.mood, step)
-    state.save.mood = u32(state.mood)
-    state.save_revision += 1
   case .Weather:
     weather_choose(state, wrap(state.sky.choice, step))
     state.save.weather = u32(state.sky.choice)
-    state.save_revision += 1
+    save_change(state)
   case .Palette:
     state.palette = wrap(state.palette, step)
   case .Rate:
@@ -449,7 +445,7 @@ change :: proc(state: ^State, row: Row, step: int) {
 
 row_works :: proc(state: ^State, row: Row) -> bool {
   #partial switch row {
-  case .Mood, .Weather, .Raider:
+  case .Weather, .Raider:
     return state.online.role == .Alone
   }
   return true
@@ -482,7 +478,7 @@ pin :: proc(state: ^State, code: u64) {
     return value
   }
   state.pinned = true
-  state.mood = shared.Mood(digit(&code, len(shared.Mood)))
+  mood := shared.Mood(digit(&code, len(shared.Mood)))
   state.palette = shared.Palette_Choice(digit(&code, len(shared.Palette_Choice)))
   state.rate = shared.Rate_Choice(digit(&code, len(shared.Rate_Choice)))
   state.resolution = shared.Resolution(digit(&code, len(shared.Resolution)))
@@ -511,6 +507,8 @@ pin :: proc(state: ^State, code: u64) {
   }
   state.sky.choice = weather_held(shared.Weather(digit(&code, len(shared.Weather))))
   state.actors[PLAYER].character = Character(digit(&code, len(Character)))
+  hour := digit(&code, DAY_HOURS + 1)
+  state.day_start = (hour - 1 if hour > 0 else MOOD_HOURS[mood]) * HOUR_TICKS
 }
 
 state_is_valid :: proc(state: ^State) -> bool {

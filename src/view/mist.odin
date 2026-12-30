@@ -92,13 +92,13 @@ Mist :: struct {
 
 @(private)
 mist_draw :: proc(c: ^Context, mist: ^Mist, rules: ^game.State) {
-  if rules.mood != .Morning {
+  if c.day.mist <= 0 {
     mist.ready = false
     return
   }
   mist_follow(c, mist, rules)
   target := &c.stage.mist
-  target.amount = knob(c, "Mist", "Amount", 1, 0, 3)
+  target.amount = knob(c, "Mist", "Amount", 1, 0, 3) * c.day.mist
   target.height = knob(c, "Mist", "Height", 1.9, 0.2, 5)
   target.drift = WIND * c.stage.beat
   for &cell, index in mist.cells[mist.now] {

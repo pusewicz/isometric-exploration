@@ -83,7 +83,7 @@ two_players_see_each_other_walk :: proc(t: ^testing.T) {
   testing.expect(t, ada.rules.online.status.state == .Playing)
   testing.expect(t, bo.rules.online.status.state == .Playing)
 
-  server.rules.tick += 2 * game.MOOD_TICKS
+  game.time_set(&server.rules, 22 * game.HOUR_TICKS)
   server.rules.sky.kind = .Storm
   server.rules.sky.change_at = max(u64)
   server.rules.sky.now = game.WEATHERS[.Storm]
@@ -92,7 +92,7 @@ two_players_see_each_other_walk :: proc(t: ^testing.T) {
   server.rules.sky.strike_at = server.rules.tick + 1
   run(t, server, players[:], 60)
   for player in players {
-    testing.expect_value(t, player.rules.mood, server.rules.mood)
+    testing.expect_value(t, player.rules.day_start, server.rules.day_start)
     testing.expect_value(t, player.rules.sky.kind, server.rules.sky.kind)
     testing.expect_value(t, player.rules.sky.now, server.rules.sky.now)
     testing.expect_value(t, player.rules.sky.strikes, 1)

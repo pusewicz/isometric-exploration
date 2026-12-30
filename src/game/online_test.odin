@@ -198,7 +198,7 @@ a_client_refuses_numbers_out_of_range :: proc(t: ^testing.T) {
     proc(snapshot: ^protocol.Snapshot) {snapshot.actors[0].units = 127},
     proc(snapshot: ^protocol.Snapshot) {camp := &snapshot.camp.?; camp.station = 99},
     proc(snapshot: ^protocol.Snapshot) {camp := &snapshot.camp.?; clear(&camp.uses)},
-    proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.mood = len(shared.Mood)},
+    proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.day_start = DAY_TICKS},
     proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.weather = len(shared.Weather)},
     proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.next = len(shared.Weather)},
     proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.rain =
@@ -329,6 +329,9 @@ all_clients_have_the_sky_of_the_server :: proc(t: ^testing.T) {
   moods: bit_set[shared.Mood]
   strikes := 0
   for tick in 0 ..< 30 * 60 * shared.TICKS_PER_SECOND {
+    if tick == 5 * HOUR_TICKS {
+      time_set(server, 1 * HOUR_TICKS)
+    }
     if tick == 10 * 60 * shared.TICKS_PER_SECOND + 1 {
       bo = client_make(t, server, "Bo", .Clear)
     }
@@ -341,9 +344,9 @@ all_clients_have_the_sky_of_the_server :: proc(t: ^testing.T) {
       }
     }
     kinds += {server.sky.kind}
-    moods += {server.mood}
+    moods += {time_mood(server)}
     strikes = max(strikes, server.sky.strikes)
-    state_step(ada, {pressed = {.Mood}})
+    state_step(ada, {pressed = {.Time}})
     late := tick % (5 * STALL_TICKS)
     if bo == nil || late < STALL_TICKS {
       continue
@@ -361,7 +364,7 @@ all_clients_have_the_sky_of_the_server :: proc(t: ^testing.T) {
         continue
       }
       same :=
-        client.mood == server.mood &&
+        client.day_start == server.day_start &&
         client.sky.kind == server.sky.kind &&
         client.sky.strikes == server.sky.strikes &&
         weather_forecast(client) == weather_forecast(server) &&
@@ -389,15 +392,13 @@ a_client_cannot_change_the_shared_sky :: proc(t: ^testing.T) {
   client := client_make(t, server, "Ada", .Automatic)
   defer free(client)
   state_step(client, {})
-  revision, mood, choice := client.save_revision, client.mood, client.sky.choice
+  revision, start, choice := client.save_revision, client.day_start, client.sky.choice
   client.panel = true
-  for row in ([?]Row{.Mood, .Weather}) {
-    client.row = row
-    state_step(client, {pressed = {.Right}})
-  }
-  state_step(client, {pressed = {.Mood}})
+  client.row = .Weather
+  state_step(client, {pressed = {.Right}})
+  state_step(client, {pressed = {.Time}})
   testing.expect_value(t, client.save_revision, revision)
-  testing.expect_value(t, client.mood, mood)
+  testing.expect_value(t, client.day_start, start)
   testing.expect_value(t, client.sky.choice, choice)
 }
 
