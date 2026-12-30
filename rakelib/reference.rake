@@ -40,18 +40,30 @@ def different_pictures
   end
 end
 
+def different_results
+  expected = File.readlines(REFERENCE_RESULTS, chomp: true).to_h { |line| line.split(": ") }
+  results = reference_results
+  names = (expected.keys | results.keys).reject { |name| expected[name] == results[name] }
+  names.map { |name| "#{name}: #{results[name] || "missing"}, not #{expected[name] || "in the references"}" }
+end
+
+def check_references(differences)
+  return if differences.empty?
+
+  abort "Different from the references:\n  #{differences.join("\n  ")}\nIf this is intended, run `rake reference:update`"
+end
+
 namespace :reference do
   desc "Compare pictures, sound and states of the bot with #{REFERENCE_DIR}"
   task check: "build:release" do
-    expected = File.readlines(REFERENCE_RESULTS, chomp: true).to_h { |line| line.split(": ") }
-    results = reference_results
-    names = (expected.keys | results.keys).reject { |name| expected[name] == results[name] }
-    differences = names.map { |name| "#{name}: #{results[name] || "missing"}, not #{expected[name] || "in the references"}" }
-    differences += different_pictures
-    if differences.any?
-      abort "Different from the references:\n  #{differences.join("\n  ")}\nIf this is intended, run `rake reference:update`"
-    end
-    puts "#{results.size} results and #{reference_scenes.size} pictures are equal to the references"
+    check_references different_results + different_pictures
+    puts "All results and #{reference_scenes.size} pictures are equal to the references"
+  end
+
+  desc "Compare only sound and states with #{REFERENCE_DIR}, for a computer that draws other pictures, as on GitHub"
+  task results: "build:release" do
+    check_references different_results
+    puts "All results are equal to the references"
   end
 
   desc "Replace the references with the results of this version, after you looked at them"

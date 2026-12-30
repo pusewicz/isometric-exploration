@@ -1,0 +1,54 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: ${{ matrix.task }}
+    runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [test, "reference:results"]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .tools/*
+            !.tools/*-source
+          key: tools-xcode-27-${{ hashFiles('packaging/linux/Dockerfile', 'src/engine/audio/miniaudio.c', 'rakelib/build.rake', 'rakelib/downloads.rake', 'rakelib/miniaudio.rake', 'rakelib/mold.rake', 'rakelib/sdl.rake', 'rakelib/shaders.rake', 'rakelib/odin.rake', 'rakelib/wgpu.rake') }}
+      - run: touch -t 202001010000 src/engine/audio/miniaudio.c
+      - if: steps.tools.outputs.cache-hit != 'true'
+        run: rake odin:install mold:install
+      - run: printf '%s\n' "$PWD/.tools/odin" "$PWD/.tools/mold/bin" >> "$GITHUB_PATH"
+      - if: steps.tools.outputs.cache-hit != 'true'
+        run: rake slang:install sdl:install miniaudio:install wgpu:install
+      - run: rake ${{ matrix.task }}
+
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ruby rake
+      - run: /usr/bin/rake odin:install
+      - run: echo "$PWD/.tools/odin" >> "$GITHUB_PATH"
+      - run: /usr/bin/rake server:image

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-MACOS_MINIMUM_VERSION = "14.0"
+MACOS_MINIMUM_VERSION = "27.0"
 HOST_FLAGS = HOST_OS == :macos ? ["-minimum-os-version:#{MACOS_MINIMUM_VERSION}"] : []
 VET_FLAGS = %w[-vet -strict-style -disallow-do -warnings-as-errors].freeze
 MATH_FLAGS = %w[-define:ODIN_MATH_PURE=true].freeze

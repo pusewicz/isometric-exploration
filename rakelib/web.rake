@@ -95,18 +95,7 @@ ensure
   client.close
 end
 
-def pinned_linux_odin
-  text = File.read("packaging/linux/Dockerfile")
-  %w[ODIN_URL ODIN_CHECKSUM].map { |name| text[/^ARG #{name}=(\S+)/, 1] || abort("The Dockerfile has no #{name}") }
-end
-
 namespace :web do
-  desc "Install the pinned Odin for Linux in #{ODIN_DIR}, for a computer without Odin"
-  task :odin do
-    abort "This Odin is for linux-x86_64" unless HOST_PLATFORM == "linux-x86_64"
-    install_archive(*pinned_linux_odin, ODIN_DIR, "--strip-components=1")
-  end
-
   task program: %i[game_info shaders] do
     mkdir_p File.dirname(WEB_PROGRAM), verbose: false
     copy_wgpu_bindings "#{wgpu_directory("web")}/wgpu"

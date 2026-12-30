@@ -5,7 +5,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 ## Rules
 
 - Test only on macOS and in the browser. Linux and Windows are on hold: do not build, test or package for them, unless the owner asks. The multiplayer server is an exception: it also runs on Linux.
-  Keep their code and tasks. `packaging/linux/Dockerfile` also pins Odin for the web build on GitHub.
+  Keep their code and tasks. `packaging/linux/Dockerfile` also pins Odin for GitHub. A new release also needs a new `ODIN_MACOS_CHECKSUM` in `rakelib/odin.rake`, for the tests of pull requests.
 - Do all work through Rake. `rake -T` lists the tasks. Add a task when a command is necessary more than once.
 - Do not write comments in code. The owner writes them by hand: do not remove or change those. If a change makes one wrong, put `// TODO-UPDATE-COMMENT: <reason>` and `// ---` above it.
 - Use two spaces in all files, never tabs. Write imperative, procedural Odin.
@@ -26,6 +26,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `rake record SEED=7 SECONDS=10`: save a video with sound. Without ffmpeg it fails, but `sound.wav` is complete. A shot also saves `sound.wav`, and needs no ffmpeg.
 - `rake playtest SEEDS=500`: the bot must finish each seed, and `state_is_valid` must accept each state. It prints a hash of the last states.
 - `rake reference:check`: compare pictures, sound and states with `references`. Only a person decides about `reference:update`.
+  `reference:results` leaves out the pictures. GitHub runs it, because its virtual Macs draw most models wrong.
 - `rake speed`: measure the rules and the building of the frame. It warns above the limits in `game.rb`.
 - On Windows, the tasks to build, run, test and pack the game work without Docker, see `rakelib/windows.rake`. The platform is `windows-x86_64-msvc`, so its files stay apart from the Docker build.
   `src/server` needs POSIX, so it does not build there. `rake crash` on Windows reads the names from the `.map` file of the linker next to the release binary. `reference:check` gives equal states and sounds, but different pixels, because the references come from Metal.
