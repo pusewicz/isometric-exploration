@@ -150,6 +150,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   both read the same waves, so keep the two formulas equal. The flags, the grass, the dust, the fire and the smoke of a shot use it. The mist has its own gusts.
 - The dust has no state: `dust.vert.slang` calculates each grain and wisp from the time. It shows only in a gust, on dry ground, and more in overcast weather.
 - `src/view/footsteps.odin` keeps the last steps of the people, and draws a puff of dust for each one outdoors on dry ground. The sound of a step uses the same `foot_landed`.
+- `src/view/tracks.odin` keeps the last four prints of each hexagon, and wears one row of hexagons in each tick. `tracks.slang` finds the hexagon of a place and draws the
+  prints into the height of the ground, so light and water use them. Its `track_hex` and `hex_from_place` must agree. Prints are in the view: a client has only those since it joined.
 - `rake look:weathers PLACE=1` shows all weathers in all times of day. `WEATHER` works in all tasks that take `MOOD`.
 
 ## Time of day
