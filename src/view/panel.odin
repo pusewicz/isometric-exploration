@@ -8,7 +8,6 @@ import "../shared"
 
 @(private = "file", rodata)
 ROW_TEXTS := [game.Row]Text {
-  .Mood        = .Row_Mood,
   .Weather     = .Row_Weather,
   .Palette     = .Row_Palette,
   .Dither      = .Row_Dither,
@@ -110,8 +109,6 @@ row_value :: proc(
 ) -> string {
   texts := &TEXTS[language]
   switch row {
-  case .Mood:
-    return texts[MOOD_TEXTS[rules.mood]]
   case .Weather:
     return texts[WEATHER_TEXTS[rules.sky.choice]]
   case .Palette:

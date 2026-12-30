@@ -35,14 +35,6 @@ FLIGHT := [?]Flight_Point {
   {{9, 6.5, 16.5}, {1, 1, 6}},
 }
 
-@(private, rodata)
-HAZE := [shared.Mood][3]f32 {
-  .Day     = {0.64, 0.66, 0.69},
-  .Dusk    = {0.50, 0.33, 0.34},
-  .Night   = {0.11, 0.13, 0.21},
-  .Morning = {0.70, 0.67, 0.66},
-}
-
 flight_draw :: proc(c: ^Context, rules: ^game.State, fraction: f32) {
   stage := c.stage
   blend := math.lerp(rules.flight_previous, rules.flight, fraction)
@@ -69,7 +61,7 @@ flight_draw :: proc(c: ^Context, rules: ^game.State, fraction: f32) {
   stage.focus = linalg.lerp(center, eye + forward * FLIGHT_FOCUS, blend)
   stage.distance = math.pow(FAR_AWAY, 1 - blend) * math.pow(FLIGHT_FOCUS, blend)
   stage.perspective = blend
-  stage.outside = clouds_haze(c, HAZE[c.mood])
+  stage.outside = clouds_haze(c, c.day.haze)
   stage.haze = blend
 }
 

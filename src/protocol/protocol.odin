@@ -3,7 +3,7 @@ package protocol
 import "core:strings"
 import "core:unicode/utf8"
 
-VERSION :: 3
+VERSION :: 4
 MAX_PLAYERS :: 256
 MAX_ACTORS :: 8 + MAX_PLAYERS
 MAX_USES :: 16
@@ -93,7 +93,7 @@ Camp :: struct {
 }
 
 Sky :: struct {
-  mood:        u32,
+  day_start:   u32,
   weather:     u32,
   next:        u32,
   clouds:      u32,
@@ -431,7 +431,7 @@ camp_encode :: proc(w: ^Writer, camp: ^Camp) {
 
 @(private = "file")
 sky_encode :: proc(w: ^Writer, sky: ^Sky) {
-  put_number(w, 1, u64(sky.mood))
+  put_number(w, 1, u64(sky.day_start))
   put_number(w, 2, u64(sky.weather))
   put_number(w, 3, u64(sky.next))
   put_number(w, 4, u64(sky.clouds))
@@ -668,7 +668,7 @@ sky_decode :: proc(outer: Field) -> (sky: Sky, ok: bool) {
     field := take_field(&r) or_return
     switch field.number {
     case 1:
-      sky.mood = number(field) or_return
+      sky.day_start = number(field) or_return
     case 2:
       sky.weather = number(field) or_return
     case 3:

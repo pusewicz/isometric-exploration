@@ -26,6 +26,7 @@ TICK :: time.Second / shared.TICKS_PER_SECOND
 Options :: struct {
   port: int `usage:"Listen on this port. The default is 8020."`,
   seed: u64 `usage:"Start the camp with this seed. 0 selects a random one."`,
+  hour: int `usage:"Start the camp at this hour of the day, from 0 to 23. The default is 10."`,
 }
 
 Seat :: struct {
@@ -56,6 +57,7 @@ main :: proc() {
   defer log.destroy_console_logger(context.logger)
   options := Options {
     port = 8020,
+    hour = game.START_HOUR,
   }
   flags.parse_or_exit(&options, os.args)
   if options.seed == 0 {
@@ -68,6 +70,7 @@ main :: proc() {
   }
   allow_connections()
   game.server_init(&server.rules, options.seed)
+  game.time_set(&server.rules, clamp(options.hour, 0, game.DAY_HOURS - 1) * game.HOUR_TICKS)
   if !server_listen(server, options.port) {
     os.exit(1)
   }

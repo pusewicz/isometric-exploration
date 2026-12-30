@@ -241,7 +241,7 @@ draw_water :: proc(c: ^Context) {
     water.low[axis] = place[axis] + f32(mesh.low[axis])
     water.high[axis] = place[axis] + f32(mesh.high[axis])
   }
-  water.sky = clouds_haze(c, HAZE[c.mood])
+  water.sky = clouds_haze(c, c.day.haze)
 }
 
 @(private = "file")
@@ -275,8 +275,8 @@ draw_lamps :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
     light(c, shop, 7.5, [3]f32{2.5, 1.65, 0.85} * max(lamps, 0.8), shadow = true)
   }
   draw_nodes(c, "shoplamp", {.No_Shadow}, glow = 0.9 if rules.lamp_on else 0)
-  draw_nodes(c, "lantern", {.No_Shadow}, glow = 0 if rules.mood == .Day else 0.85)
-  if rules.mood == .Day {
+  draw_nodes(c, "lantern", {.No_Shadow}, glow = 0.85 * c.day.lit)
+  if c.day.lit <= 0 {
     return
   }
   for index in 0 ..< MAX_LAMPS {
@@ -287,8 +287,8 @@ draw_lamps :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
     }
     rows := shared.pack_rows(&c.pack.nodes[node])
     place := [3]f32{rows[0].w, rows[1].w, rows[2].w}
-    shadow := index < 3 && rules.mood != .Morning
-    light(c, place, 6.5, [3]f32{1.1, 1.7, 1.4} * lamps, shadow = shadow)
+    shadow := index < 3 && c.day.lamp_shadows
+    light(c, place, 6.5, [3]f32{1.1, 1.7, 1.4} * lamps * c.day.lit, shadow = shadow)
   }
 }
 

@@ -183,7 +183,7 @@ build_stage :: proc(
     pack   = pack,
     time   = f32(tick) * shared.TICK_SECONDS,
     tick   = tick,
-    mood   = rules.mood,
+    day    = daylight_at(rules),
   }
   rate := shared.RATES[rules.rate]
   stage.time = c.time

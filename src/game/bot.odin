@@ -17,7 +17,9 @@ SHOW_START :: 5 * shared.TICKS_PER_SECOND
 @(private = "file")
 SHOW_TICKS :: 11 * shared.TICKS_PER_SECOND
 @(private = "file", rodata)
-SHOW_MOODS := [?]u64{34 * shared.TICKS_PER_SECOND, 56 * shared.TICKS_PER_SECOND}
+SHOW_SKIPS := [?][2]u64{{34 * shared.TICKS_PER_SECOND, 6}, {56 * shared.TICKS_PER_SECOND, 4}}
+@(private = "file")
+SHOW_SKIP_TICKS :: 20
 @(private = "file")
 SHOW_LANDING :: 52 * shared.TICKS_PER_SECOND
 
@@ -37,9 +39,10 @@ show_camera :: proc(state: ^State, input: ^shared.Input) {
   case SHOW_START + SHOW_TICKS, SHOW_START + SHOW_TICKS + 1:
     input.pressed += {.Center}
   }
-  for tick in SHOW_MOODS {
-    if state.tick == tick {
-      input.pressed += {.Mood}
+  for skip in SHOW_SKIPS {
+    since := state.tick - skip[0]
+    if state.tick >= skip[0] && since % SHOW_SKIP_TICKS == 0 && since / SHOW_SKIP_TICKS < skip[1] {
+      input.pressed += {.Time}
     }
   }
   if state.tick <= SHOW_START || state.tick >= SHOW_START + SHOW_TICKS {
@@ -68,7 +71,7 @@ tour_input :: proc(state: ^State) -> shared.Input {
     if misses_cat(state) {
       return {order = order_of(state.actors[.Cat].hex)}
     }
-    return {pressed = {.Mood}} if state.save_revision == 0 else {}
+    return {pressed = {.Time}} if state.save_revision == 0 else {}
   }
   if spot, ok := TOUR[state.orders].?; ok {
     return {order = order_of(LEVEL_SPOTS[spot].at)}

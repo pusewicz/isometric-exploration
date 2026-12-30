@@ -43,7 +43,7 @@ old_save :: proc(t: ^testing.T, app: ^App) -> Loaded_Save {
   m := &app.module
   before := m.api.game_status(m.game).hash
   for _ in 0 ..< 2 {
-    m.api.game_step(m.game, {pressed = {.Mood}})
+    m.api.game_step(m.game, {pressed = {.Time}})
   }
   bytes := make([]u8, m.api.save.size, context.temp_allocator)
   m.api.game_save(m.game, bytes)
@@ -58,8 +58,8 @@ app_input :: proc(step: int) -> (input: platform.Window_Input) {
   directions := [?][2]f32{{1, 0}, {0.3, -0.7}, {}, {-1, 0}, {0, 1}}
   input.move = directions[step / 40 % len(directions)]
   if step % 45 == 0 {
-    input.held = {.Mood}
-    input.pressed = {.Mood}
+    input.held = {.Time}
+    input.pressed = {.Time}
   }
   input.interrupted = step % 300 == 150
   if step % 300 == 170 {
@@ -181,7 +181,7 @@ a_replay_reports_the_first_different_hash :: proc(t: ^testing.T) {
   changed: u64
   for &entry in replay.entries {
     if Session_Entry_Kind(entry.kind) == .Input && u32(entry.tick) > 200 {
-      entry.pressed ~= u32le(transmute(u32)shared.Actions{.Mood})
+      entry.pressed ~= u32le(transmute(u32)shared.Actions{.Time})
       changed = u64(entry.tick)
       break
     }

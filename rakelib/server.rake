@@ -154,9 +154,10 @@ def run_bots(address, count, seconds)
   [failed.size, gaps.last, reports.count { |report| report["moves"] < 2 }]
 end
 
-desc "Build the multiplayer server and run it (PORT, SEED)"
+desc "Build the multiplayer server and run it (PORT, SEED, HOUR)"
 task server: "server:build" do
-  sh SERVER_BINARY, "-port:#{SERVER_PORT}", "-seed:#{ENV.fetch("SEED", "0")}"
+  hour = ENV["HOUR"] ? ["-hour:#{ENV["HOUR"]}"] : []
+  sh SERVER_BINARY, "-port:#{SERVER_PORT}", "-seed:#{ENV.fetch("SEED", "0")}", *hour
 rescue Interrupt
   puts
 end
