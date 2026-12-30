@@ -29,7 +29,7 @@ Context :: struct {
   pack:   shared.Pack,
   time:   f32,
   tick:   int,
-  mood:   shared.Mood,
+  day:    Daylight,
 }
 
 Draw :: struct {

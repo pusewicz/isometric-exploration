@@ -129,13 +129,45 @@ a_new_time_of_day_is_saved :: proc(t: ^testing.T) {
   state := new(State)
   defer free(state)
   state_init(state, 1)
-  state_step(state, {pressed = {.Mood}})
-  testing.expect_value(t, state.mood, shared.Mood.Dusk)
+  testing.expect_value(t, time_mood(state), shared.Mood.Day)
+  testing.expect_value(t, time_of_day(state), START_HOUR * HOUR_TICKS)
+  state_step(state, {pressed = {.Time}})
+  testing.expect_value(t, time_of_day(state), (START_HOUR + 1) * HOUR_TICKS + 1)
   testing.expect_value(t, state.save_revision, 1)
-  for _ in 1 ..< len(shared.Mood) {
-    state_step(state, {pressed = {.Mood}})
+  seen: bit_set[shared.Mood]
+  for _ in 0 ..< DAY_HOURS - 1 {
+    state_step(state, {pressed = {.Time}})
+    seen += {time_mood(state)}
   }
-  testing.expect_value(t, state.mood, shared.Mood.Day)
+  testing.expect_value(t, seen, ~bit_set[shared.Mood]{})
+  testing.expect_value(t, time_of_day(state), START_HOUR * HOUR_TICKS + DAY_HOURS)
+  loaded := new(State)
+  defer free(loaded)
+  data: [size_of(Save)]u8
+  save_write(state, data[:])
+  state_init(loaded, 2)
+  loaded.tick = 3 * DAY_TICKS + 7
+  testing.expect(t, save_read(loaded, SAVE_VERSION, data[:]))
+  testing.expect(t, abs(time_of_day(loaded) - time_of_day(state)) <= 1)
+}
+
+@(test)
+time_passes_and_each_hour_is_saved :: proc(t: ^testing.T) {
+  state := new(State)
+  defer free(state)
+  state_init(state, 1)
+  for _ in 0 ..< 2 * HOUR_TICKS {
+    state_step(state, {})
+  }
+  testing.expect_value(t, time_of_day(state), (START_HOUR + 2) * HOUR_TICKS)
+  testing.expect_value(t, state.save_revision, 2)
+  testing.expect_value(t, state.save.clock, u64(time_of_day(state)))
+  state_init(state, PINNED_SEEDS)
+  for _ in 0 ..< 2 * HOUR_TICKS {
+    state_step(state, {})
+  }
+  testing.expect_value(t, time_of_day(state), MOOD_HOURS[.Day] * HOUR_TICKS)
+  testing.expect_value(t, state.save_revision, 0)
 }
 
 @(test)
@@ -146,7 +178,7 @@ a_pinned_seed_sets_the_look :: proc(t: ^testing.T) {
     state,
     PINNED_SEEDS + 2 + len(shared.Mood) * (1 + 3 * (3 + 4 * (1 + 3 * (0b0010 + 16 * 4)))),
   )
-  testing.expect_value(t, state.mood, shared.Mood.Night)
+  testing.expect_value(t, time_mood(state), shared.Mood.Night)
   testing.expect_value(t, state.palette, shared.Palette_Choice.Small)
   testing.expect_value(t, state.rate, shared.Rate_Choice.Rate_30)
   testing.expect_value(t, state.resolution, shared.Resolution.Fine)

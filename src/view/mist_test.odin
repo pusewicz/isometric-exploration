@@ -13,9 +13,7 @@ import "../shared"
 @(private = "file")
 morning_create :: proc() -> ^Fixture {
   fixture := fixture_create()
-  for fixture.rules.mood != .Morning {
-    game.state_step(&fixture.rules, {pressed = {.Mood}})
-  }
+  game.time_set(&fixture.rules, game.MOOD_HOURS[.Morning] * game.HOUR_TICKS)
   return fixture
 }
 
@@ -45,16 +43,16 @@ area_place :: proc(name: string) -> [2]f32 {
 mist_comes_only_in_the_morning :: proc(t: ^testing.T) {
   fixture := fixture_create()
   defer free(fixture)
-  for _ in shared.Mood {
+  for hour, mood in game.MOOD_HOURS {
+    game.time_set(&fixture.rules, hour * game.HOUR_TICKS)
     fixture_update(fixture)
-    morning := fixture.rules.mood == .Morning
+    morning := mood == .Morning
     testing.expectf(
       t,
       (fixture.frame.stage.mist.amount > 0) == morning,
       "%v has the wrong mist",
-      fixture.rules.mood,
+      mood,
     )
-    game.state_step(&fixture.rules, {pressed = {.Mood}})
   }
 }
 

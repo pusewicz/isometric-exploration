@@ -22,7 +22,7 @@ one_change_makes_one_click :: proc(t: ^testing.T) {
   defer free(fixture)
   fixture_update(fixture)
   testing.expect_value(t, clicks(fixture), 0)
-  game.state_step(&fixture.rules, {pressed = {.Mood}})
+  game.state_step(&fixture.rules, {pressed = {.Time}})
   fixture_update(fixture)
   testing.expect_value(t, clicks(fixture), 1)
   fixture_update(fixture)

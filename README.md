@@ -7,7 +7,7 @@ a fixed camera, a grid of hexagons, figures with six directions and stepped fram
 
 ![The camp by day](web/preview.png)
 
-The console on the right shows the state and the last events, and its buttons and menus take clicks. Click the ground to walk. After some time a raider comes, and a fight in turns starts: click the ground to walk, click the raider to shoot, E reloads and T ends the turn. The row "Raider" of the panel switches this off. Hold the middle or right mouse button and drag to turn the camera, and use the wheel to zoom. V also starts this mode and goes back, C makes a slow turn, and C again starts a flight through the camp. Space opens the panel with the time of day, the palette, the resolution and the effects. Escape opens the menu,
+The console on the right shows the state, the time of day and the last events, and its buttons and menus take clicks. Click the ground to walk. After some time a raider comes, and a fight in turns starts: click the ground to walk, click the raider to shoot, E reloads and T ends the turn. The row "Raider" of the panel switches this off. Hold the middle or right mouse button and drag to turn the camera, and use the wheel to zoom. V also starts this mode and goes back, C makes a slow turn, and C again starts a flight through the camp. Space opens the panel with the weather, the palette, the resolution and the effects. F3 moves the time by one hour, for tests: a day takes 24 minutes. Escape opens the menu,
 which also shows and changes all keys. F1 shows sliders for all values, and F2 shows the time of each part of a frame, with graphs of the last 120 frames.
 
 ## Build
@@ -24,7 +24,7 @@ Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Bl
 ## Play together
 
 Up to 256 people walk in one camp. The server runs the rules, and there is no fight.
-All players have the same weather, lightning and time of day. The server changes them, so the panel cannot. Each time of day takes 5 minutes.
+All players have the same weather, lightning and time of day. The server changes them, so the panel cannot.
 
 - `rake server` starts a server on port 8020. `PORT` and `SEED` change it.
 - Browser: `rake web:serve`, then write a name, select a character and give the address of the server.
@@ -91,7 +91,9 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 | `src/view/wind.odin` | direction of the wind, gusts and dust |
 | `tools/fire.rb` | the frames of the flames. `rake assets:fire` makes them |
 | `src/view/talk.odin` | who says which lines and when. The texts are in `src/view/text.odin` |
-| `src/view/look.odin` | light of each time of day, and all look values |
+| `src/game/clock.odin` | the time of day, and how fast it passes |
+| `src/view/daylight.odin` | light of each time of day |
+| `src/view/look.odin` | all look values |
 | `src/game/weather.odin` | kinds of weather, and how they change |
 | `src/view/clouds.odin` | light under clouds |
 | `src/view/lightning.odin` | lightning, and the delay of the thunder |

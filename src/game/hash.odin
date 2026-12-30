@@ -10,7 +10,7 @@ state_hash :: proc(state: ^State) -> u64 {
   add(&hash, state.tick)
   add(&hash, state.random.state)
   add(&hash, u64(state.exhibit))
-  add(&hash, u64(state.mood))
+  add(&hash, u64(state.day_start))
   add(&hash, u64(state.palette))
   add(&hash, u64(state.rate))
   add(&hash, u64(state.resolution))
@@ -35,7 +35,7 @@ state_hash :: proc(state: ^State) -> u64 {
   }
   add_fight(&hash, &state.fight)
   add_sky(&hash, &state.sky)
-  add(&hash, u64(state.save.mood))
+  add(&hash, state.save.clock)
   add(&hash, u64(state.save.weather))
   add(&hash, state.cat.random.state)
   add(&hash, state.cat.follow_until)

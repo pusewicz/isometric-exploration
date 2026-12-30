@@ -198,7 +198,6 @@ the_console_has_room_for_its_texts :: proc(t: ^testing.T) {
       .Action_End_Turn,
       .Action_Center,
       .Action_Turn,
-      .Action_Mood,
       .Action_Primary,
       .Action_Menu,
     }

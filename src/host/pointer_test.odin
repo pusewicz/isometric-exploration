@@ -95,12 +95,12 @@ a_button_of_the_console_reaches_the_rules :: proc(t: ^testing.T) {
   app := app_create(t, 7)
   defer app_destroy(app)
   pointer_step(app, {position = MIDDLE})
-  mood := app.frame.stage.sun_color
-  daylight := [2]f32{480 + 20, 360 - 112 + 60 + 10}
-  pointer_step(app, {position = daylight, pressed = true, down = true})
-  pointer_step(app, {position = daylight, released = true})
-  testing.expect_value(t, app.clock.pressed, shared.Actions{.Mood})
+  sprites := len(app.frame.sprites)
+  panel := [2]f32{480 + 82 + 20, 360 - 112 + 60 + 10}
+  pointer_step(app, {position = panel, pressed = true, down = true})
+  pointer_step(app, {position = panel, released = true})
+  testing.expect_value(t, app.clock.pressed, shared.Actions{.Primary})
   pointer_step(app, {position = MIDDLE})
   testing.expect_value(t, app.clock.pressed, shared.Actions{})
-  testing.expect(t, app.frame.stage.sun_color != mood)
+  testing.expect(t, len(app.frame.sprites) > sprites + 20)
 }
