@@ -71,9 +71,13 @@ gust_at_tick :: proc(rules: ^game.State, tick: u64, place: [2]f32) -> f32 {
 }
 
 @(private)
+dust_dry :: proc(sky: ^game.Sky) -> f32 {
+  return 1 - math.smoothstep(f32(0), DUST_WETNESS, max(sky.wetness, sky.rain))
+}
+
+@(private)
 dust_prepare :: proc(c: ^Context, rules: ^game.State) {
   sky := &rules.sky
-  dry := 1 - math.smoothstep(f32(0), DUST_WETNESS, max(sky.wetness, sky.rain))
   strong := math.lerp(f32(DUST_CALM), 1, min(sky.wind / DUST_WIND, 1))
-  c.stage.dust = knob(c, "Weather", "Blown dust", strong * dry, 0, 2)
+  c.stage.dust = knob(c, "Weather", "Blown dust", strong * dust_dry(sky), 0, 2)
 }

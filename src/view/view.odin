@@ -11,23 +11,24 @@ TIME_WRAP :: 3600 * shared.TICKS_PER_SECOND
 STEP_UNITS :: game.WALK_UNITS / 2
 
 State :: struct {
-  menu:     Menu,
-  changes:  int,
-  orders:   int,
-  uses:     [game.Spot_Kind]int,
-  pets:     int,
-  asleep:   bool,
-  strides:  [game.Actor_Id]int,
-  shots:    int,
-  reloads:  int,
-  thunders: int,
-  wins:     int,
-  losses:   int,
-  phase:    game.Fight_Phase,
-  events:   Events,
-  fallen:   bit_set[game.Actor_Id;u8],
-  mist:     Mist,
-  talk:     Talk,
+  menu:      Menu,
+  changes:   int,
+  orders:    int,
+  uses:      [game.Spot_Kind]int,
+  pets:      int,
+  asleep:    bool,
+  strides:   [game.Actor_Id]int,
+  shots:     int,
+  reloads:   int,
+  thunders:  int,
+  wins:      int,
+  losses:    int,
+  phase:     game.Fight_Phase,
+  events:    Events,
+  fallen:    bit_set[game.Actor_Id;u8],
+  mist:      Mist,
+  talk:      Talk,
+  footsteps: Footsteps,
 }
 
 state_init :: proc(state: ^State, rules: ^game.State) {
@@ -47,6 +48,7 @@ state_update :: proc(
   sounds_update(state, rules, frame)
   events_update(state, rules)
   talk_update(state, rules)
+  footsteps_update(state, rules)
   remember(state, rules)
   frame.background = {0, 0, 0, 1}
   if !rules.pinned || rules.panel || state.menu.page != .Closed {
@@ -168,6 +170,7 @@ build_stage :: proc(
   flight_draw(&c, rules, input.tick_fraction)
   dust_prepare(&c, rules)
   scene_draw(&c, rules, lamps)
+  footsteps_draw(&c, &state.footsteps, rules)
   mist_draw(&c, &state.mist, rules)
   if hex, ok := hover.?; ok && input.pointer.clicked {
     frame.order = game.order_of(hex)

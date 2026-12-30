@@ -43,7 +43,7 @@ WALL_HEIGHT :: 1.2
 LOW_HEIGHT :: 0.7
 @(private = "file")
 GROUND_HEIGHT :: 0.05
-@(private = "file")
+@(private)
 DUST_TINT :: [3]f32{0.96, 0.92, 0.86}
 @(private = "file")
 LEATHER :: [3]f32{0.86, 0.68, 0.48}

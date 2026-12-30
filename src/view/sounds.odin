@@ -119,8 +119,7 @@ sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
   radio_sounds(rules, frame)
   cat_sounds(state, rules, frame)
   for &actor, id in rules.actors {
-    half := stride_half(&actor)
-    if id != .Cat && half >= 0 && half != state.strides[id] {
+    if half, landed := foot_landed(state, &actor, id); landed {
       gain, pan = hear(rules, game.actor_place(&actor))
       step := Sound.Step_Left if half == 0 else Sound.Step_Right
       shared.frame_sound(frame, int(step), gain = gain * 0.35, pan = pan)

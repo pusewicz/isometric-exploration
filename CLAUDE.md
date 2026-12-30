@@ -104,6 +104,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `src/view/wind.odin` owns the direction of the wind and the gusts. A gust is a sum of waves that travel with the wind. `gust_at` is there and in `frame.slang`:
   both read the same waves, so keep the two formulas equal. The flags, the grass, the dust, the fire and the smoke of a shot use it. The mist has its own gusts.
 - The dust has no state: `dust.vert.slang` calculates each grain and wisp from the time. It shows only in a gust, on dry ground, and more in overcast weather.
+- `src/view/footsteps.odin` keeps the last steps of the people, and draws a puff of dust for each one outdoors on dry ground. The sound of a step uses the same `foot_landed`.
 - `rake look:weathers PLACE=1` shows all weathers in all times of day. `WEATHER` works in all tasks that take `MOOD`.
 
 ## Console
