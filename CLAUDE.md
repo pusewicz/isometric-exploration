@@ -118,6 +118,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   of the look panel. `console_arrange` owns the glass, and `button_box` is empty for a hidden button.
 - The button for full screen changes the setting and is not an `Action`. Safari on the iPhone has no full screen for a page, so `web/page.js` shows how to add the
   game to the Home Screen. `View_Input.screen_fixed` turns the button off when the game started from there.
+- A phone held upright shows `#turn` of `web/index.html` over the game. `upright` in `web/page.js` owns the rule. The time, the sound and the drawing then stop, but the
+  scenes load, and the menu does not open. Android can lock the orientation in full screen. The iPhone cannot, so the player must turn it.
 - `src/view/events.odin` keeps the last events for the glass. They are in the view, not in the rules or the save.
 
 ## Look

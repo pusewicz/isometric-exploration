@@ -6,10 +6,26 @@ const canvas = document.getElementById("picture");
 const loading = document.getElementById("loading");
 const failure = document.getElementById("failure");
 const install = document.getElementById("install");
+const turn = document.getElementById("turn");
+const turnButton = document.getElementById("turn-button");
 const touch = matchMedia("(pointer: coarse)");
+const upright = matchMedia("(pointer: coarse) and (orientation: portrait) and (max-width: 600px)");
 const installed = matchMedia("(display-mode: standalone)");
 const options = new URLSearchParams(location.search);
 const STORAGE = "dry-fathom.";
+
+function showTurn() {
+  turn.hidden = !upright.matches;
+}
+
+async function enterFullScreen() {
+  await document.documentElement.requestFullscreen();
+  try {
+    await screen.orientation.lock("landscape");
+  } catch (error) {
+    console.info("The browser cannot lock the orientation", error);
+  }
+}
 
 function showFailure(message) {
   loading.hidden = true;
@@ -72,11 +88,14 @@ const page = {
       setTimeout(() => memory.exports.web_full_screen(false));
       return;
     }
-    const change = on ? document.documentElement.requestFullscreen() : document.exitFullscreen();
+    const change = on ? enterFullScreen() : document.exitFullscreen();
     change.catch(() => memory.exports.web_full_screen(document.fullscreenElement !== null));
   },
   page_touch() {
     return touch.matches;
+  },
+  page_upright() {
+    return upright.matches;
   },
   page_screen_fixed() {
     return installed.matches && !document.fullscreenEnabled;
@@ -154,11 +173,18 @@ canvas.addEventListener("mousedown", (event) => {
   }
 });
 document.addEventListener("fullscreenchange", () => {
-  memory.exports.web_full_screen(document.fullscreenElement !== null);
+  memory.exports?.web_full_screen(document.fullscreenElement !== null);
 });
 document.getElementById("install-close").addEventListener("click", () => {
   install.hidden = true;
 });
+
+turnButton.hidden = !document.fullscreenEnabled || !screen.orientation?.lock;
+turnButton.addEventListener("click", () => {
+  enterFullScreen().catch((error) => console.warn("The browser refused the full screen", error));
+});
+upright.addEventListener("change", showTurn);
+showTurn();
 
 let files;
 
@@ -170,6 +196,9 @@ async function start() {
   files = await (await fetch("files.json", { cache: "no-cache" })).json();
   sound.files = files.sounds;
   await odin.runWasm(files.program, null, { page, wgpu: gpu.getInterface() }, memory);
+  if (document.fullscreenElement) {
+    memory.exports.web_full_screen(true);
+  }
 }
 
 start().catch((error) => {

@@ -29,6 +29,7 @@ body {
 }
 
 #loading[hidden],
+#turn[hidden],
 #failure[hidden],
 #install[hidden] {
   display: none;
@@ -74,7 +75,7 @@ body {
   font-size: 20px;
 }
 
-#install button {
+button {
   min-width: 88px;
   min-height: 44px;
   border: 2px solid #f4ead8;
@@ -83,6 +84,57 @@ body {
   color: inherit;
   font: inherit;
   touch-action: manipulation;
+}
+
+button[hidden] {
+  display: none;
+}
+
+#turn {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  padding: 24px;
+  background: #14111f;
+  text-align: center;
+  touch-action: none;
+  user-select: none;
+}
+
+#turn p {
+  margin: 0;
+}
+
+#phone {
+  box-sizing: border-box;
+  width: 64px;
+  height: 112px;
+  border: 4px solid #f4ead8;
+  border-bottom-width: 16px;
+  transform: rotate(-90deg);
+  animation: turn 3s steps(6) infinite;
+}
+
+@keyframes turn {
+  0%,
+  20% {
+    transform: rotate(0deg);
+  }
+
+  50%,
+  100% {
+    transform: rotate(-90deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #phone {
+    animation: none;
+  }
 }
 
 @media (orientation: portrait) {

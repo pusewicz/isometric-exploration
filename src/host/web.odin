@@ -165,6 +165,10 @@ app_frame :: proc(seconds: f64) {
     app.tweak.timing.open = !app.tweak.timing.open
   }
   drag_update(&app.drag, app.tweak.hovered, is_on_console(app, input.pointer), &input)
+  upright := page.page_upright()
+  if upright {
+    input.pressed = {}
+  }
   previous := app.settings
   size := platform.window_size(window)
   if size.x <= 0 || size.y <= 0 {
@@ -174,7 +178,7 @@ app_frame :: proc(seconds: f64) {
     app,
     input,
     platform.window_prompts(window),
-    0 if app.waiting else seconds,
+    0 if app.waiting || upright else seconds,
     shared.picture_layout(size, touch_density = platform.window_touch_density()),
   )
   if app.settings != previous {
@@ -185,7 +189,7 @@ app_frame :: proc(seconds: f64) {
     store_settings()
   }
   window.capture = app.frame.capture
-  audio.audio_set_output_active(&app.audio, window.away == {})
+  audio.audio_set_output_active(&app.audio, window.away == {} && !upright)
   store_game()
   scene := app.frame.stage.scene
   request_scene(scene)
@@ -195,7 +199,7 @@ app_frame :: proc(seconds: f64) {
     app.loading_shown = app.waiting
     page.page_show_loading(app.waiting)
   }
-  if app.waiting {
+  if app.waiting || upright {
     return
   }
   present(size)
