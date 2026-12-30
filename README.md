@@ -18,7 +18,7 @@ It needs Odin `dev-2026-12a`, Ruby with Rake, CMake, Ninja and `mold`.
 - `rake run` starts the game, and loads changes while it runs.
 - `rake web:build` and `rake web:serve` build and show the browser version. A push to `main` publishes it.
 - `rake` runs lint, tests and build. `rake -T` lists all tasks.
-- GitHub runs `rake test` on macOS for each pull request, see `.github/workflows/tests.yml`. It also runs on `main`, because all pull requests can use the cached tools of `main`.
+- GitHub runs `rake test` and `rake reference:results` on macOS and builds the server for Linux, for each pull request. See `.github/workflows/tests.yml`. It also runs on `main`, because all pull requests can use the cached tools of `main`.
 
 Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Blender 5. The Linux and Windows builds need Docker.
 

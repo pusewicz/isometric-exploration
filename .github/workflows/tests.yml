@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [test, "reference:check"]
+        task: [test, "reference:results"]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,15 +40,6 @@ jobs:
       - if: steps.tools.outputs.cache-hit != 'true'
         run: rake slang:install sdl:install miniaudio:install wgpu:install
       - run: rake ${{ matrix.task }}
-      - if: failure() && matrix.task == 'reference:check'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: references
-          path: build/references
-      - if: failure() && matrix.task == 'reference:check'
-        run: |
-          system_profiler SPDisplaysDataType
-          for name in play morning; do echo "PNG $name"; base64 -b 200 -i build/references/$name/picture.png; echo "END"; done
 
   server:
     runs-on: ubuntu-24.04

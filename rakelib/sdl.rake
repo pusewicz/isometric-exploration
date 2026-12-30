@@ -8,6 +8,7 @@ SDL_CMAKE_FLAGS = %w[
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=OFF
   -DSDL_CAMERA=OFF -DSDL_SENSOR=OFF -DSDL_RENDER=OFF
 ].freeze
+ODIN_MACOS_LIBRARIES = %w[-lm].freeze
 SDL_PLATFORM_FLAGS = {
   macos: ["-DCMAKE_OSX_DEPLOYMENT_TARGET=#{MACOS_MINIMUM_VERSION}"],
   linux: [],
@@ -44,13 +45,11 @@ def sdl_link_arguments
   library = File.expand_path("#{sdl_directory(HOST_PLATFORM)}/lib/libSDL3.a")
   abort "#{library} is missing. Run `rake sdl:install`" unless File.exist?(library)
 
-  library_arguments = if HOST_OS == :macos
-                        ["-Wl,-force_load,#{library}", "-L#{File.dirname(library)}", "-Wl,-dead_strip",
-                         "-Wl,-dead_strip_dylibs"]
-                      else
-                        ["-L#{File.dirname(library)}", library]
-                      end
-  [*library_arguments, *sdl_system_libraries(HOST_PLATFORM)]
+  system_libraries = sdl_system_libraries(HOST_PLATFORM)
+  return ["-L#{File.dirname(library)}", library, *system_libraries] unless HOST_OS == :macos
+
+  ["-Wl,-force_load,#{library}", "-L#{File.dirname(library)}", "-Wl,-dead_strip", "-Wl,-dead_strip_dylibs",
+   *(system_libraries - ODIN_MACOS_LIBRARIES)]
 end
 
 namespace :sdl do
