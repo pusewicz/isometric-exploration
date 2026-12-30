@@ -32,12 +32,11 @@ jobs:
           path: |
             .tools/*
             !.tools/*-source
-          key: tools-macos-26-${{ hashFiles('packaging/linux/Dockerfile', 'src/engine/audio/miniaudio.c', 'rakelib/build.rake', 'rakelib/downloads.rake', 'rakelib/miniaudio.rake', 'rakelib/sdl.rake', 'rakelib/shaders.rake', 'rakelib/odin.rake', 'rakelib/wgpu.rake') }}
-      - run: brew install mold
+          key: tools-macos-26-${{ hashFiles('packaging/linux/Dockerfile', 'src/engine/audio/miniaudio.c', 'rakelib/build.rake', 'rakelib/downloads.rake', 'rakelib/miniaudio.rake', 'rakelib/mold.rake', 'rakelib/sdl.rake', 'rakelib/shaders.rake', 'rakelib/odin.rake', 'rakelib/wgpu.rake') }}
       - run: touch -t 202001010000 src/engine/audio/miniaudio.c
       - if: steps.tools.outputs.cache-hit != 'true'
-        run: rake odin:install
-      - run: echo "$PWD/.tools/odin" >> "$GITHUB_PATH"
+        run: rake odin:install mold:install
+      - run: printf '%s\n' "$PWD/.tools/odin" "$PWD/.tools/mold/bin" >> "$GITHUB_PATH"
       - if: steps.tools.outputs.cache-hit != 'true'
         run: rake slang:install sdl:install miniaudio:install wgpu:install
       - run: rake ${{ matrix.task }}
