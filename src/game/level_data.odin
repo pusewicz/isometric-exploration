@@ -75,7 +75,7 @@ LEVEL_SPOTS := [Spot_Kind]Spot {
   .Bench = {hex = {13, 39}, facing = .North_West, at = {12, 38}, reach = 1},
   .Lamp = {hex = {20, 25}, facing = .North_East, at = {21, 24}, reach = 1},
   .Bell = {hex = {31, 27}, facing = .North_East, at = {32, 26}, reach = 2},
-  .Radio = {hex = {18, 28}, facing = .South_East, at = {18, 29}, reach = 1},
+  .Radio = {hex = {20, 21}, facing = .East, at = {21, 21}, reach = 1},
 }
 
 @(rodata)

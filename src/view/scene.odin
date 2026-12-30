@@ -14,7 +14,6 @@ CELL :: [2]f32{2.2, 6.2}
 FIRE_SINK :: 0.10
 CAT_STRIDES :: 4
 CAT_POSE_UNITS :: 5
-RADIO_TURN :: 0.4
 
 @(private = "file", rodata)
 ACTOR_NAMES := #partial [game.Actor_Id]string {
@@ -142,7 +141,8 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
   shot_draw(c, rules)
   impact_draw(c, rules)
   draw_lamps(c, rules, lamps)
-  draw(c, "radio", {at = node_place(c, "mark_radio"), turn = {0, RADIO_TURN, 0}, id = RADIO_ID})
+  radio_turn := [3]f32{0, node_yaw(c, "mark_radio"), 0}
+  draw(c, "radio", {at = node_place(c, "mark_radio"), turn = radio_turn, id = RADIO_ID})
 }
 
 @(private = "file")
