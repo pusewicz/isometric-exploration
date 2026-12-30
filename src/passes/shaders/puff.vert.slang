@@ -3,7 +3,7 @@
 #include "surface.slang"
 
 static const float PUFF_CUSTOM = 2.0;
-static const float BRIGHTEST_LAMPS = 0.6;
+static const float BRIGHTEST_LAMPS = 0.3;
 
 float3 lamp_part(float3 at, float4 position_radius, float4 color_shadow) {
   float reach = saturate(1.0 - length(position_radius.xyz - at) / position_radius.w);
