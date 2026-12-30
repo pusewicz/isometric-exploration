@@ -98,7 +98,7 @@ many_players_walk_and_the_camp_stays_valid :: proc(t: ^testing.T) {
     id := join(t, server, fmt.tprintf("Player %d", index))
     starts[index] = guest_at(server, id).hex
   }
-  for tick in 0 ..< 20 * 60 {
+  for tick in 0 ..< 40 * 60 {
     index := random_below(&random, COLUMNS * ROWS + 50)
     if index >= COLUMNS * ROWS || level_is_open(hex_at(index)) {
       guest_order(server, Actor_Id(len(Actor_Id) + tick % protocol.MAX_PLAYERS), u32(index))

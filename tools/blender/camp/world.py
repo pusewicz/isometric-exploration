@@ -34,6 +34,7 @@ ENTRIES = ((-21.0, 6.0), (21.0, -10.0), (-20.0, -14.0), (19.0, 21.0), (-12.0, 24
 TALL, LOW, WATER, INDOOR, OPEN = "#x~o."
 CLOSED = TALL + LOW + WATER
 blocked = []
+barriers = []
 indoor = []
 
 
@@ -49,7 +50,10 @@ def block_box(x, z, wide, deep, turn=0.0, room=ACTOR_ROOM, low=False):
         dx, dz = px - x, pz - z
         return abs(dx * u[0] + dz * u[1]) < wide / 2 + room and abs(dx * v[0] + dz * v[1]) < deep / 2 + room
 
-    blocked.append((test, LOW if low else TALL))
+    kind = LOW if low else TALL
+    blocked.append((test, kind))
+    along, across = (u, v) if wide >= deep else (v, u)
+    barriers.append(((x, z), along, across, max(wide, deep) / 2, kind))
 
 
 def shop_place(u, v):
@@ -1186,6 +1190,29 @@ def neighbours(column, row):
     return [(column + odd, row - 1), (column + 1, row), (column + odd, row + 1), (column + odd - 1, row + 1), (column - 1, row), (column + odd - 1, row - 1)]
 
 
+def barrier_sides(barrier, a, b):
+    (x, z), along, across, half, _ = barrier
+    (au, av), (bu, bv) = [((px - x) * along[0] + (pz - z) * along[1], (px - x) * across[0] + (pz - z) * across[1]) for px, pz in (a, b)]
+    if av * bv >= 0 or abs(au + (bu - au) * av / (av - bv)) > half:
+        return None
+    return abs(av), abs(bv)
+
+
+def close_barriers(cells):
+    count = 0
+    for barrier in barriers:
+        stops = TALL if barrier[-1] == TALL else CLOSED
+        for cell in cells:
+            for other in neighbours(*cell):
+                if cells[cell] in stops or cells.get(other, TALL) in stops:
+                    continue
+                sides = barrier_sides(barrier, hex_place(*cell), hex_place(*other))
+                if sides:
+                    cells[cell if sides[0] <= sides[1] else other] = barrier[-1]
+                    count += 1
+    return count
+
+
 def write_level(root):
     names = ["North_East", "East", "South_East", "South_West", "West", "North_West"]
     cells = {}
@@ -1196,6 +1223,7 @@ def write_level(root):
             hits = {kind for test, kind in blocked if test(x, z)} | ({TALL} if border else set())
             inside = INDOOR if any(test(x, z) for test in indoor) else OPEN
             cells[column, row] = min(hits, key=CLOSED.index) if hits else inside
+    print(f"NOTE barriers: closed {close_barriers(cells)} more cells")
 
     def nearest(x, z, wanted):
         return min((h for h in cells if wanted(h)), key=lambda h: math.hypot(hex_place(*h)[0] - x, hex_place(*h)[1] - z))

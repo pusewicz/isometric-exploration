@@ -115,6 +115,27 @@ each_place_can_be_reached :: proc(t: ^testing.T) {
 }
 
 @(test)
+the_shop_opens_only_at_its_door :: proc(t: ^testing.T) {
+  door: Maybe(Hex)
+  for index in 0 ..< COLUMNS * ROWS {
+    hex := hex_at(index)
+    if !level_is_indoor(hex) {
+      continue
+    }
+    for direction in Direction {
+      next := hex_next(hex, direction)
+      if !level_is_open(next) || level_is_indoor(next) {
+        continue
+      }
+      first := door.? or_else next
+      door = first
+      testing.expectf(t, hex_distance(first, next) <= 1, "%v to %v goes through a wall", hex, next)
+    }
+  }
+  testing.expect(t, door != nil, "The shop has no door")
+}
+
+@(test)
 the_roof_opens_only_inside :: proc(t: ^testing.T) {
   state := new(State)
   defer free(state)
