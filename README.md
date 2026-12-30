@@ -35,6 +35,8 @@ On Fly.io, `fly apps create <name>` makes an app, and `rake server:deploy APP=<n
 `<name>.fly.dev`, and the desktop game with `<name>.fly.dev:80`. `REGION` and `SIZE` select the place and the machine. The machine stops when nobody plays.
 There is only one machine, because the camp is in its memory: a stop or a deploy starts a new camp.
 
+`PUBLIC_SERVER` in `web/page.js` is the server that the public page suggests, for example `<name>.fly.dev`. A player can write another one, and the page keeps it.
+
 A page from `https` can only connect to `wss`. The server has no TLS, so put a proxy with a certificate in front of it. The desktop game knows only `ws`.
 
 ## How the look is made

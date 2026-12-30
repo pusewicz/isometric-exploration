@@ -18,6 +18,7 @@ const joinForm = document.getElementById("join-form");
 const joinStatus = document.getElementById("join-status");
 const joinButton = document.getElementById("join-button");
 const SERVER_PORT = 8020;
+const PUBLIC_SERVER = "";
 const ONLINE = { joining: 1, playing: 2, refused: 3, lost: 4 };
 const LINK = { closed: 0, opening: 1, open: 2 };
 const REFUSALS = [
@@ -112,14 +113,19 @@ function linkOpen(server) {
   return true;
 }
 
+function serverSuggested(saved) {
+  const home = ["localhost", "127.0.0.1", ""].includes(location.hostname);
+  if (home || !/^(localhost|127\.0\.0\.1)?(:|$)/.test(saved)) {
+    return saved;
+  }
+  return location.protocol === "https:" ? PUBLIC_SERVER : `${location.hostname}:${SERVER_PORT}`;
+}
+
 function joinShow(name, character, server) {
   joinForm.elements.name.value ||= name;
   joinForm.elements.character.value = String(character);
   joinForm.elements.server.value = options.get("server") ?? joinForm.elements.server.value;
-  if (!joinForm.elements.server.value) {
-    const home = ["localhost", "127.0.0.1", ""].includes(location.hostname);
-    joinForm.elements.server.value = home ? server : `${location.hostname}:${SERVER_PORT}`;
-  }
+  joinForm.elements.server.value ||= serverSuggested(server);
   joinBusy(false);
   join.hidden = false;
   joinForm.elements.name.focus();
