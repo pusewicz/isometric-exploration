@@ -29,10 +29,10 @@ jobs:
           path: |
             .tools/*
             !.tools/*-source
-          key: tools-macos-26-${{ hashFiles('packaging/linux/Dockerfile', 'src/engine/audio/miniaudio.c', 'rakelib/build.rake', 'rakelib/downloads.rake', 'rakelib/miniaudio.rake', 'rakelib/sdl.rake', 'rakelib/shaders.rake', 'rakelib/web.rake', 'rakelib/wgpu.rake') }}
+          key: tools-macos-26-${{ hashFiles('packaging/linux/Dockerfile', 'src/engine/audio/miniaudio.c', 'rakelib/build.rake', 'rakelib/downloads.rake', 'rakelib/miniaudio.rake', 'rakelib/sdl.rake', 'rakelib/shaders.rake', 'rakelib/odin.rake', 'rakelib/wgpu.rake') }}
       - run: touch -t 202001010000 src/engine/audio/miniaudio.c
       - if: steps.tools.outputs.cache-hit != 'true'
-        run: rake web:odin
+        run: rake odin:install
       - run: echo "$PWD/.tools/odin" >> "$GITHUB_PATH"
       - if: steps.tools.outputs.cache-hit != 'true'
         run: rake slang:install sdl:install miniaudio:install wgpu:install
