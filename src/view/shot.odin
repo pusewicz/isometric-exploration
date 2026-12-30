@@ -99,7 +99,13 @@ puff_drift :: proc(rules: ^game.State, tick: u64, place: [2]f32) -> [2]f32 {
 }
 
 @(private)
-puff_draw :: proc(c: ^Context, center: [3]f32, size, custom, phase: f32, tint := [3]f32{1, 1, 1}) {
+puff_draw :: proc(
+  c: ^Context,
+  center: [3]f32,
+  size, custom, phase: f32,
+  tint := [3]f32{1, 1, 1},
+  flags := shared.Instance_Flags{},
+) {
   mesh := mesh_index(c, "flame")
   card := &c.pack.meshes[mesh]
   wide := f32(card.high.x) - f32(card.low.x)
@@ -114,7 +120,7 @@ puff_draw :: proc(c: ^Context, center: [3]f32, size, custom, phase: f32, tint :=
       tint = tint,
       phase = phase,
       custom = custom,
-      flags = {.Billboard, .No_Shadow},
+      flags = {.Billboard, .No_Shadow} + flags,
     },
   )
 }

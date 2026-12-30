@@ -12,7 +12,6 @@ static const float MUD_HEIGHT = 0.75;
 static const float HEM_HEIGHT = 0.6;
 static const float LIQUID_SHINE = 0.8;
 static const float FIGURE_METAL = 0.4;
-static const float GROUND_BOUNCE = 0.17;
 
 struct Material {
   float3 albedo;
@@ -122,10 +121,6 @@ float3 sun_mirror(Material m, float3 normal, float3 toward) {
   float shape = square / (3.14159 * spread * spread);
   float reach = 0.25 / lerp(1.0, saturate(dot(toward, middle)), 0.8);
   return m.mirror * min(shape * reach, 6.0) * across;
-}
-
-float3 bounce_light() {
-  return frame.sun_color.rgb * saturate(frame.sun.y) * GROUND_BOUNCE;
 }
 
 float3 sky_mirror(Material m, float3 normal, float3 toward, float3 bounce) {

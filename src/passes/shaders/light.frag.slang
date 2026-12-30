@@ -65,25 +65,6 @@ float occlusion_here(int2 at) {
   return pow(sum / weight, frame.occlusion.y);
 }
 
-float lamp_visibility(Pixel p, float3 lamp) {
-  float3 start = p.world + p.normal * 0.06;
-  float3 path = lamp - start;
-  static const int STEPS = 20;
-  float jitter = pattern_at(p.at);
-  for (int i = 0; i < STEPS; i++) {
-    float t = (float(i) + 0.2 + 0.7 * jitter) / float(STEPS);
-    float3 q = screen_of(start + path * t * 0.92);
-    if (any(q.xy < 0.0) || any(q.xy > 1.0)) {
-      return 1.0;
-    }
-    float behind = q.z - depth_at(int2(q.xy * frame.size.xy));
-    if (behind > 0.07 && behind < 1.1) {
-      return 0.0;
-    }
-  }
-  return 1.0;
-}
-
 float3 lamp_light(Pixel p, Wet wet, float4 position_radius, float4 color_shadow, inout float3 mirrored) {
   float3 offset = position_radius.xyz - p.world;
   float distance = length(offset);
@@ -94,7 +75,7 @@ float3 lamp_light(Pixel p, Wet wet, float4 position_radius, float4 color_shadow,
   float facing = saturate(dot(p.normal, offset / max(distance, 0.001)) * 0.8 + 0.2);
   float amount = reach * reach * facing;
   if (amount > 0.004 && color_shadow.w > 0.5 && has(SHADOWS)) {
-    amount *= lamp_visibility(p, position_radius.xyz);
+    amount *= lamp_visibility(p.world + p.normal * 0.06, position_radius.xyz, pattern_at(p.at));
   }
   if (wet.film > 0.0) {
     mirrored += color_shadow.rgb * wet_mirror(p, wet, offset / max(distance, 0.001)) * amount / max(facing, 0.05);
@@ -160,9 +141,5 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
     color += mirrored + wet_sky(p, wet, hidden);
   }
   color = lerp(color, p.albedo * p.albedo * 2.0, p.glow);
-  if (frame.outside.w > 0.0) {
-    float far = smoothstep(14.0, 52.0, length(p.world - frame.eye.xyz)) * frame.outside.w;
-    color = lerp(color, frame.outside.rgb * frame.outside.rgb, far);
-  }
-  return float4(color, 1.0);
+  return float4(hazed(color, p.world), 1.0);
 }

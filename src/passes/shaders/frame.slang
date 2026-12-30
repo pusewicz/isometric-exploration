@@ -182,6 +182,20 @@ float gust_at(float2 place) {
   return smoothstep(frame.gust_edges.x, frame.gust_edges.y, sum);
 }
 
+static const float GROUND_BOUNCE = 0.17;
+
+float3 bounce_light() {
+  return frame.sun_color.rgb * saturate(frame.sun.y) * GROUND_BOUNCE;
+}
+
+float3 hazed(float3 color, float3 world) {
+  if (frame.outside.w <= 0.0) {
+    return color;
+  }
+  float far = smoothstep(14.0, 52.0, length(world - frame.eye.xyz)) * frame.outside.w;
+  return lerp(color, frame.outside.rgb * frame.outside.rgb, far);
+}
+
 float3 lamp_glow(float3 at) {
   float3 sum = 0.0;
   for (int i = 0; i < int(frame.counts.y); i++) {

@@ -22,6 +22,7 @@ Instance_Flag :: enum u32 {
   Only_Shadow,
   Cut,
   Only_Rain,
+  Blended,
 }
 
 Instance_Flags :: bit_set[Instance_Flag;u32]

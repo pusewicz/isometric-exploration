@@ -60,6 +60,7 @@ Stage_Pass :: struct {
   light:            ^sdl.GPUGraphicsPipeline,
   rain:             ^sdl.GPUGraphicsPipeline,
   dust:             ^sdl.GPUGraphicsPipeline,
+  puffs:            ^sdl.GPUGraphicsPipeline,
   palette:          ^sdl.GPUGraphicsPipeline,
   finish:           ^sdl.GPUGraphicsPipeline,
   present:          ^sdl.GPUGraphicsPipeline,
@@ -74,6 +75,8 @@ Stage_Pass :: struct {
   casters:          [MAX_MESHES]u32,
   caster_firsts:    [MAX_MESHES]u32,
   shelters:         [MAX_MESHES]u32,
+  blended:          [MAX_MESHES]u32,
+  blended_firsts:   [MAX_MESHES]u32,
   models:           [shared.Scene_Id]Model_Set,
   targets:          Targets,
   mist:             Cell_Map,
@@ -140,6 +143,7 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
   pass.light = screen_pipeline(base, LIGHT_FRAGMENT, LIT_FORMAT) or_return
   pass.rain = particle_pipeline(base, RAIN_VERTEX, RAIN_FRAGMENT) or_return
   pass.dust = particle_pipeline(base, DUST_VERTEX, DUST_FRAGMENT) or_return
+  pass.puffs = particle_pipeline(base, PUFF_VERTEX, PUFF_FRAGMENT, surface_input()) or_return
   pass.palette = screen_pipeline(base, PALETTE_FRAGMENT, renderer.PICTURE_FORMAT) or_return
   table_size := [2]int{PALETTE_TABLE_SIZE, PALETTE_TABLE_SIZE}
   usage := sdl.GPUTextureUsageFlags{.SAMPLER, .COLOR_TARGET}
@@ -203,6 +207,7 @@ stage_pass_ready :: proc(pass: ^Stage_Pass, scene: shared.Scene_Id) -> bool {
     pass.light,
     pass.rain,
     pass.dust,
+    pass.puffs,
     pass.palette,
     pass.finish,
     pass.present,
@@ -220,7 +225,7 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
     gpu.ReleaseGraphicsPipeline(base.device, pass.scene_pipelines[scene])
     gpu.ReleaseGraphicsPipeline(base.device, pass.shadow_pipelines[scene])
   }
-  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.occlusion, pass.light, pass.rain, pass.dust, pass.palette, pass.finish, pass.present}) {
+  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.occlusion, pass.light, pass.rain, pass.dust, pass.puffs, pass.palette, pass.finish, pass.present}) {
     gpu.ReleaseGraphicsPipeline(base.device, pipeline)
   }
   for sampler in ([?]^sdl.GPUSampler{pass.nearest, pass.repeat, pass.smooth}) {
@@ -295,6 +300,7 @@ stage_pass_draw :: proc(
       textures := screen_textures(pass, pass.empty)
       gpu.TimePass(commands, "Mirror light")
       draw_screen(pass, commands, pass.light, targets.mirror, textures[:], &mirrored, area)
+      draw_puffs(pass, commands, stage, targets.mirror, textures[:], &mirrored, area)
       mirror = targets.mirror
     }
   }
@@ -319,6 +325,7 @@ stage_pass_draw :: proc(
   textures := screen_textures(pass, mirror)
   gpu.TimePass(commands, "Light")
   draw_screen(pass, commands, pass.light, targets.lit, textures[:], &frame)
+  draw_puffs(pass, commands, stage, targets.lit, textures[:], &frame)
   if stage.dust > 0 {
     gpu.TimePass(commands, "Dust")
     count := frame.dust_counts.x + frame.dust_counts.y
@@ -421,14 +428,25 @@ draw_surfaces :: proc(
   if area, limited := area.?; limited {
     gpu.SetScissor(render, area)
   }
-  buffers := [?]sdl.GPUBufferBinding{{buffer = models.vertices}, {buffer = pass.instances.buffer}}
-  gpu.BindVertexBuffers(render, 0, raw_data(buffers[:]), len(buffers))
-  gpu.BindIndexBuffer(render, {buffer = models.indices}, ._32BIT)
   textures := [SCENE_TEXTURES]sdl.GPUTextureSamplerBinding {
     {texture = models.tiles, sampler = pass.repeat},
     {texture = pass.fire, sampler = pass.smooth},
   }
   gpu.BindFragmentSamplers(render, 0, raw_data(textures[:]), len(textures))
+  draw_meshes(pass, render, models, counts, firsts)
+  gpu.EndRenderPass(render)
+}
+
+@(private = "file")
+draw_meshes :: proc(
+  pass: ^Stage_Pass,
+  render: ^sdl.GPURenderPass,
+  models: ^Model_Set,
+  counts, firsts: ^[MAX_MESHES]u32,
+) {
+  buffers := [?]sdl.GPUBufferBinding{{buffer = models.vertices}, {buffer = pass.instances.buffer}}
+  gpu.BindVertexBuffers(render, 0, raw_data(buffers[:]), len(buffers))
+  gpu.BindIndexBuffer(render, {buffer = models.indices}, ._32BIT)
   for mesh, index in models.meshes {
     if counts[index] > 0 {
       gpu.DrawIndexedPrimitives(
@@ -441,7 +459,6 @@ draw_surfaces :: proc(
       )
     }
   }
-  gpu.EndRenderPass(render)
 }
 
 @(private = "file")
@@ -504,6 +521,37 @@ draw_screen :: proc(
 }
 
 @(private = "file")
+draw_puffs :: proc(
+  pass: ^Stage_Pass,
+  commands: ^sdl.GPUCommandBuffer,
+  stage: ^shared.Stage,
+  output: ^sdl.GPUTexture,
+  textures: []sdl.GPUTextureSamplerBinding,
+  frame: ^Frame_Data,
+  area: Maybe(sdl.Rect) = nil,
+) {
+  if pass.blended == {} {
+    return
+  }
+  gpu.TimePass(commands, "Puffs")
+  target := sdl.GPUColorTargetInfo {
+    texture  = output,
+    load_op  = .LOAD,
+    store_op = .STORE,
+  }
+  gpu.PushVertexUniformData(commands, 0, frame, size_of(Frame_Data))
+  gpu.PushFragmentUniformData(commands, 0, frame, size_of(Frame_Data))
+  render := gpu.BeginRenderPass(commands, &target, 1, nil)
+  gpu.BindGraphicsPipeline(render, pass.puffs)
+  if area, limited := area.?; limited {
+    gpu.SetScissor(render, area)
+  }
+  gpu.BindFragmentSamplers(render, 0, raw_data(textures), u32(len(textures)))
+  draw_meshes(pass, render, &pass.models[stage.scene], &pass.blended, &pass.blended_firsts)
+  gpu.EndRenderPass(render)
+}
+
+@(private = "file")
 draw_particles :: proc(
   pass: ^Stage_Pass,
   commands: ^sdl.GPUCommandBuffer,
@@ -539,6 +587,7 @@ upload_instances :: proc(
   pass.counts = {}
   pass.casters = {}
   pass.shelters = {}
+  pass.blended = {}
   if len(stage.instances) == 0 {
     return true
   }
@@ -546,6 +595,10 @@ upload_instances :: proc(
   for instance in stage.instances {
     if .Only_Rain in instance.flags {
       pass.shelters[instance.mesh] += 1
+      continue
+    }
+    if .Blended in instance.flags {
+      pass.blended[instance.mesh] += 1
       continue
     }
     if .Only_Shadow in instance.flags {
@@ -569,6 +622,9 @@ upload_instances :: proc(
     places[.Hidden][index] = next + pass.counts[index]
     places[.Rain][index] = next + total
     next += total + pass.shelters[index]
+    pass.blended_firsts[index] = next
+    places[.Blended][index] = next
+    next += pass.blended[index]
     pass.shelters[index] += pass.casters[index]
   }
   bytes := renderer.stream_map(base, &pass.instances) or_return
@@ -577,6 +633,8 @@ upload_instances :: proc(
     order := Order.Both
     if .Only_Rain in instance.flags {
       order = .Rain
+    } else if .Blended in instance.flags {
+      order = .Blended
     } else if .Only_Shadow in instance.flags {
       order = .Hidden
     } else if .No_Shadow in instance.flags {
@@ -606,6 +664,7 @@ Order :: enum {
   Both,
   Hidden,
   Rain,
+  Blended,
 }
 
 @(private = "file")
@@ -687,6 +746,40 @@ sampler_create :: proc(
 }
 
 @(private = "file")
+ROW :: u32(size_of([4]f32))
+
+@(private = "file", rodata)
+SURFACE_BUFFERS := [?]sdl.GPUVertexBufferDescription {
+  {slot = 0, pitch = size_of(shared.Pack_Vertex), input_rate = .VERTEX},
+  {slot = 1, pitch = size_of(Instance_Data), input_rate = .INSTANCE},
+}
+
+@(private = "file", rodata)
+SURFACE_ATTRIBUTES := [?]sdl.GPUVertexAttribute {
+  {0, 0, .FLOAT3, u32(offset_of(shared.Pack_Vertex, position))},
+  {1, 0, .BYTE4_NORM, u32(offset_of(shared.Pack_Vertex, normal))},
+  {2, 0, .FLOAT2, u32(offset_of(shared.Pack_Vertex, uv))},
+  {3, 0, .UBYTE4_NORM, u32(offset_of(shared.Pack_Vertex, color))},
+  {4, 0, .UBYTE4_NORM, u32(offset_of(shared.Pack_Vertex, layer))},
+  {5, 1, .FLOAT4, 0},
+  {6, 1, .FLOAT4, ROW},
+  {7, 1, .FLOAT4, 2 * ROW},
+  {8, 1, .FLOAT4, u32(offset_of(Instance_Data, tint))},
+  {9, 1, .FLOAT4, u32(offset_of(Instance_Data, params))},
+  {10, 1, .UINT, u32(offset_of(Instance_Data, flags))},
+}
+
+@(private = "file")
+surface_input :: proc() -> sdl.GPUVertexInputState {
+  return {
+    vertex_buffer_descriptions = raw_data(SURFACE_BUFFERS[:]),
+    num_vertex_buffers = len(SURFACE_BUFFERS),
+    vertex_attributes = raw_data(SURFACE_ATTRIBUTES[:]),
+    num_vertex_attributes = len(SURFACE_ATTRIBUTES),
+  }
+}
+
+@(private = "file")
 surface_pipeline :: proc(
   base: ^renderer.Renderer,
   vertex, fragment: []u8,
@@ -695,24 +788,6 @@ surface_pipeline :: proc(
   pipeline: ^sdl.GPUGraphicsPipeline,
   ok: bool,
 ) {
-  buffers := [?]sdl.GPUVertexBufferDescription {
-    {slot = 0, pitch = size_of(shared.Pack_Vertex), input_rate = .VERTEX},
-    {slot = 1, pitch = size_of(Instance_Data), input_rate = .INSTANCE},
-  }
-  row := u32(size_of([4]f32))
-  attributes := [?]sdl.GPUVertexAttribute {
-    {0, 0, .FLOAT3, u32(offset_of(shared.Pack_Vertex, position))},
-    {1, 0, .BYTE4_NORM, u32(offset_of(shared.Pack_Vertex, normal))},
-    {2, 0, .FLOAT2, u32(offset_of(shared.Pack_Vertex, uv))},
-    {3, 0, .UBYTE4_NORM, u32(offset_of(shared.Pack_Vertex, color))},
-    {4, 0, .UBYTE4_NORM, u32(offset_of(shared.Pack_Vertex, layer))},
-    {5, 1, .FLOAT4, 0},
-    {6, 1, .FLOAT4, row},
-    {7, 1, .FLOAT4, 2 * row},
-    {8, 1, .FLOAT4, u32(offset_of(Instance_Data, tint))},
-    {9, 1, .FLOAT4, u32(offset_of(Instance_Data, params))},
-    {10, 1, .UINT, u32(offset_of(Instance_Data, flags))},
-  }
   targets: [4]sdl.GPUColorTargetDescription
   for format, index in formats {
     targets[index].format = format
@@ -727,12 +802,7 @@ surface_pipeline :: proc(
       slots = {arrays = {0}, linear = {0, 1}},
     },
     {
-      vertex_input_state = {
-        vertex_buffer_descriptions = raw_data(buffers[:]),
-        num_vertex_buffers = len(buffers),
-        vertex_attributes = raw_data(attributes[:]),
-        num_vertex_attributes = len(attributes),
-      },
+      vertex_input_state = surface_input(),
       primitive_type = .TRIANGLELIST,
       rasterizer_state = {cull_mode = .NONE, enable_depth_clip = true},
       depth_stencil_state = {
@@ -782,6 +852,7 @@ screen_pipeline :: proc(
 particle_pipeline :: proc(
   base: ^renderer.Renderer,
   vertex, fragment: []u8,
+  input := sdl.GPUVertexInputState{},
 ) -> (
   pipeline: ^sdl.GPUGraphicsPipeline,
   ok: bool,
@@ -811,6 +882,7 @@ particle_pipeline :: proc(
       },
     },
     {
+      vertex_input_state = input,
       primitive_type = .TRIANGLELIST,
       target_info = {color_target_descriptions = &target, num_color_targets = 1},
     },

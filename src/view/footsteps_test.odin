@@ -21,7 +21,11 @@ walk :: proc(fixture: ^Fixture, wetness: f32) -> (steps: int, most_puffs: int) {
     fixture_update(fixture)
     puffs := 0
     for instance in fixture.frame.stage.instances {
-      puffs += int(instance.custom >= SMOKE_KIND && instance.custom < SMOKE_KIND + 1)
+      puffs += int(
+        .Blended in instance.flags &&
+        instance.custom >= SMOKE_KIND &&
+        instance.custom < SMOKE_KIND + 1,
+      )
     }
     most_puffs = max(most_puffs, puffs)
   }

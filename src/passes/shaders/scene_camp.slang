@@ -1,5 +1,6 @@
 #include "surface.slang"
 #include "fire_data.slang"
+#include "puff_shape.slang"
 
 #ifndef VERTEX_STAGE
 
@@ -67,16 +68,10 @@ void flash_surface(inout Surface s, Fragment_Input input, float age, float patte
 
 void smoke_surface(inout Surface s, Fragment_Input input, float age, float pattern) {
   float2 p = input.uv * 2.0 - 1.0;
-  float lump = fbm2(p * 1.5 + input.params.y * 31.0 + 20.0 + float2(0.0, age * 0.8));
-  float edge = 1.0 - length(p) - (lump - 0.35) * 0.9;
-  float density = saturate(edge * 2.8) * saturate((1.0 - age) * 1.7);
-  s.alpha = density > 0.04 + 0.9 * pattern ? 1.0 : 0.0;
-  float3 right = normalize(frame.axis_x.xyz);
-  float3 toward = -normalize(view_direction(input.world));
-  float3 up = normalize(cross(toward, right));
-  float2 round = p + (lump - 0.5) * 0.8;
-  s.normal = normalize(right * round.x - up * round.y + toward * sqrt(max(1.0 - dot(round, round), 0.1)));
-  s.albedo = float3(0.64, 0.62, 0.60) * input.tint.rgb;
+  float lump = puff_lump(p, input.params.y, age);
+  s.alpha = puff_density(p, lump, age) > 0.04 + 0.9 * pattern ? 1.0 : 0.0;
+  s.normal = puff_normal(p, lump, input.world);
+  s.albedo = PUFF_COLOR * input.tint.rgb;
   s.shine = 0.0;
   s.kind = CUTOUT;
 }

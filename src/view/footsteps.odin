@@ -106,7 +106,7 @@ footsteps_draw :: proc(c: ^Context, footsteps: ^Footsteps, rules: ^game.State) {
       place := step.place + (aside - step.way * (0.1 + 0.2 * values[2])) * spread + drift * time
       size := (0.14 + 0.08 * values[3] + 0.26 * spread) * power
       at := [3]f32{place.x, size / 2 + 0.10 * spread, place.y}
-      puff_draw(c, at, size, SMOKE_KIND + age, values[0], DUST_TINT)
+      puff_draw(c, at, size, SMOKE_KIND + age, values[0], DUST_TINT, {.Blended})
     }
   }
 }
