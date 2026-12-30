@@ -403,7 +403,7 @@ online_receive :: proc(state: ^State, data: []u8) -> bool {
   switch &body in message {
   case protocol.Welcome:
     if body.version != protocol.VERSION {
-      online_refuse(state, .Version)
+      online_refuse(state, .Version, body.version)
       return true
     }
     if body.you >= ACTORS || !is_guest(Actor_Id(body.you)) {
@@ -412,7 +412,7 @@ online_receive :: proc(state: ^State, data: []u8) -> bool {
     online.me = Actor_Id(body.you)
     online.status.state = .Playing
   case protocol.Refusal:
-    online_refuse(state, body.reason)
+    online_refuse(state, body.reason, body.version)
   case protocol.Roster:
     return roster_apply(state, &body)
   case protocol.Snapshot:
@@ -457,11 +457,15 @@ speech_hear :: proc(state: ^State, speech: ^protocol.Speech) -> bool {
 }
 
 @(private = "file")
-online_refuse :: proc(state: ^State, reason: protocol.Reason) {
-  state.online.status = {.Refused, shared.Online_Refusal(reason)}
+online_refuse :: proc(state: ^State, reason: protocol.Reason, server_version: u32 = 0) {
+  refusal := shared.Online_Refusal(reason)
+  if reason == .Version && server_version < protocol.VERSION {
+    refusal = .Server_Old
+  }
+  state.online.status = {.Refused, refusal}
 }
 
-#assert(len(shared.Online_Refusal) == len(protocol.Reason))
+#assert(int(shared.Online_Refusal.Server_Old) == len(protocol.Reason))
 
 @(private = "file")
 moment_apply :: proc(state: ^State) {
