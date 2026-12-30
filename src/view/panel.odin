@@ -79,6 +79,9 @@ panel_draw :: proc(
     }
     top := math.floor((box.size.y - GLYPH_EXTENT.y) / 2)
     color := ACCENT if selected else LIGHT
+    if !game.row_works(rules, row) {
+      color = OFF_TEXT_COLOR
+    }
     buffer: [32]u8
     draw_text(glass.frame, texts[ROW_TEXTS[row]], box.position + {1, top}, color)
     value := row_value(rules, row, language, buffer[:])

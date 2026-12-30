@@ -3,4 +3,5 @@ snapshot {
   actors: [1651675063105541, 102401]
   turns: [2068]
   camp { uses: [0, 1, 300] lamp_on: true station: 2 flare_ticks: 90 pets: 4 }
+  sky { mood: 2 weather: 3 next: 2 clouds: 10000 rain: 9500 wind: 10000 wetness: 4000 strikes: 7 strike_age: 5 strike_away: 2500 strike_side: 10000 }
 }

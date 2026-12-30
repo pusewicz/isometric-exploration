@@ -95,6 +95,40 @@ a_defeat_ends_the_talk_and_the_next_try_has_no_shout :: proc(t: ^testing.T) {
 }
 
 @(test)
+players_together_hear_the_same_talk :: proc(t: ^testing.T) {
+  first, second := fixture_create(), fixture_create()
+  defer free(first)
+  defer free(second)
+  scripts: bit_set[Script]
+  for fixture in ([?]^Fixture{first, second}) {
+    fixture.rules.online.role = .Client
+    fixture.rules.online.shown = true
+  }
+  first.view.talk.told = 3
+  spoken := 0
+  for tick in u64(0) ..< 200 * shared.TICKS_PER_SECOND {
+    for fixture in ([?]^Fixture{first, second}) {
+      fixture.rules.tick = tick * 3
+      if fixture == first || tick % 7 == 0 {
+        fixture_update(fixture, layout = LAYOUT, staged = false)
+      }
+    }
+    if tick % 7 != 0 {
+      continue
+    }
+    one, one_ok := said(first)
+    two, two_ok := said(second)
+    testing.expect_value(t, one_ok, two_ok)
+    testing.expect_value(t, one, two)
+    if one_ok {
+      scripts += {first.view.talk.script}
+      spoken += 1
+    }
+  }
+  testing.expect(t, spoken > 0 && card(scripts) == 4)
+}
+
+@(test)
 each_line_fits_the_picture :: proc(t: ^testing.T) {
   atlas := atlas_size(t)
   fixture := fixture_create()

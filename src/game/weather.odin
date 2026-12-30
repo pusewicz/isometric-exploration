@@ -100,7 +100,20 @@ weather_choose :: proc(state: ^State, choice: shared.Weather_Choice) {
   }
 }
 
+@(private)
+weather_held :: proc(kind: shared.Weather) -> shared.Weather_Choice {
+  for held, choice in HELD_WEATHERS {
+    if held == kind {
+      return choice
+    }
+  }
+  return .Automatic
+}
+
 weather_forecast :: proc(state: ^State) -> shared.Weather {
+  if state.online.role == .Client {
+    return state.online.next
+  }
   sky := state.sky
   return weather_next(&sky)
 }
@@ -112,6 +125,12 @@ weather_step :: proc(state: ^State) {
     sky.kind = weather_next(sky)
     sky.change_at = state.tick + stay_ticks(sky, STAY_SECONDS)
   }
+  weather_change(sky)
+  strikes_step(state)
+}
+
+@(private)
+weather_change :: proc(sky: ^Sky) {
   wanted := WEATHERS[sky.kind]
   if sky.clouds < RAIN_CLOUDS {
     wanted.rain = 0
@@ -127,7 +146,6 @@ weather_step :: proc(state: ^State) {
   } else {
     sky.wetness = approach(sky.wetness, 0, DRY_SECONDS)
   }
-  strikes_step(state)
 }
 
 @(private = "file")

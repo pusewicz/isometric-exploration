@@ -198,6 +198,13 @@ a_client_refuses_numbers_out_of_range :: proc(t: ^testing.T) {
     proc(snapshot: ^protocol.Snapshot) {snapshot.actors[0].units = 127},
     proc(snapshot: ^protocol.Snapshot) {camp := &snapshot.camp.?; camp.station = 99},
     proc(snapshot: ^protocol.Snapshot) {camp := &snapshot.camp.?; clear(&camp.uses)},
+    proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.mood = len(shared.Mood)},
+    proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.weather = len(shared.Weather)},
+    proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.next = len(shared.Weather)},
+    proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.rain =
+        protocol.WHOLE_SHARE + 1},
+    proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.strikes = max(u32)},
+    proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.strike_age = max(u32)},
   }
   buffer: [protocol.SERVER_MESSAGE_LIMIT]u8
   for change in changes {
@@ -291,6 +298,141 @@ orders_out_of_range_are_ignored :: proc(t: ^testing.T) {
     }
     testing.expect_value(t, guest_at(server, id).hex, hex)
   }
+}
+
+@(private = "file")
+client_make :: proc(
+  t: ^testing.T,
+  server: ^State,
+  name: string,
+  choice: shared.Weather_Choice,
+) -> ^State {
+  client := new(State)
+  state_init(client, 9)
+  weather_choose(client, choice)
+  online_join(client, name, 0)
+  deliver(t, server, client, protocol.Welcome{protocol.VERSION, u32(join(t, server, name))})
+  deliver(t, server, client, snapshot_full(server))
+  return client
+}
+
+@(test)
+all_clients_have_the_sky_of_the_server :: proc(t: ^testing.T) {
+  STALL_TICKS :: 20 * shared.TICKS_PER_SECOND
+  server := server_make()
+  defer free(server)
+  ada := client_make(t, server, "Ada", .Storm)
+  defer free(ada)
+  bo: ^State
+  defer free(bo)
+  kinds: bit_set[shared.Weather]
+  moods: bit_set[shared.Mood]
+  strikes := 0
+  for tick in 0 ..< 30 * 60 * shared.TICKS_PER_SECOND {
+    if tick == 10 * 60 * shared.TICKS_PER_SECOND + 1 {
+      bo = client_make(t, server, "Bo", .Clear)
+    }
+    state_step(server, {})
+    if is_people_step(server) {
+      snapshot := snapshot_take(server)
+      deliver(t, server, ada, snapshot)
+      if bo != nil {
+        deliver(t, server, bo, snapshot)
+      }
+    }
+    kinds += {server.sky.kind}
+    moods += {server.mood}
+    strikes = max(strikes, server.sky.strikes)
+    state_step(ada, {pressed = {.Mood}})
+    late := tick % (5 * STALL_TICKS)
+    if bo == nil || late < STALL_TICKS {
+      continue
+    }
+    state_step(bo, {})
+    if late < STALL_TICKS + shared.TICKS_PER_SECOND {
+      continue
+    }
+    for client in ([?]^State{ada, bo}) {
+      gap := abs(int(server.tick) - int(client.tick))
+      if !testing.expectf(t, gap <= shared.TICKS_PER_SECOND / 2, "tick %d, gap %d", tick, gap) {
+        return
+      }
+      if client.online.tick != server.tick || client.online.count > 0 {
+        continue
+      }
+      same :=
+        client.mood == server.mood &&
+        client.sky.kind == server.sky.kind &&
+        client.sky.strikes == server.sky.strikes &&
+        weather_forecast(client) == weather_forecast(server) &&
+        abs(client.sky.clouds - server.sky.clouds) < 0.003 &&
+        abs(client.sky.rain - server.sky.rain) < 0.003 &&
+        abs(client.sky.wind - server.sky.wind) < 0.003 &&
+        abs(client.sky.wetness - server.sky.wetness) < 0.003 &&
+        abs(client.sky.strike.side - server.sky.strike.side) < 0.001 &&
+        abs(client.sky.strike.away - server.sky.strike.away) < 0.001
+      if !testing.expectf(t, same, "tick %d: %v and %v", tick, client.sky, server.sky) {
+        return
+      }
+      testing.expect(t, state_is_valid(client))
+    }
+  }
+  testing.expect_value(t, kinds, ~bit_set[shared.Weather]{})
+  testing.expect_value(t, moods, ~bit_set[shared.Mood]{})
+  testing.expect(t, strikes > 0)
+}
+
+@(test)
+a_client_cannot_change_the_shared_sky :: proc(t: ^testing.T) {
+  server := server_make()
+  defer free(server)
+  client := client_make(t, server, "Ada", .Automatic)
+  defer free(client)
+  state_step(client, {})
+  revision, mood, choice := client.save_revision, client.mood, client.sky.choice
+  client.panel = true
+  for row in ([?]Row{.Mood, .Weather}) {
+    client.row = row
+    state_step(client, {pressed = {.Right}})
+  }
+  state_step(client, {pressed = {.Mood}})
+  testing.expect_value(t, client.save_revision, revision)
+  testing.expect_value(t, client.mood, mood)
+  testing.expect_value(t, client.sky.choice, choice)
+}
+
+@(test)
+time_never_goes_back_on_a_client :: proc(t: ^testing.T) {
+  server := server_make()
+  defer free(server)
+  state_step(server, {})
+  client := client_make(t, server, "Ada", .Automatic)
+  defer free(client)
+  buffer: [protocol.SERVER_MESSAGE_LIMIT]u8
+  message: protocol.Server_Message = protocol.Snapshot{}
+  testing.expect(t, !online_receive(client, protocol.server_encode(&message, buffer[:])))
+}
+
+@(test)
+messages_keep_their_age_when_the_clock_changes :: proc(t: ^testing.T) {
+  server := server_make()
+  defer free(server)
+  server.tick = 1_000_000
+  other := join(t, server, "Bo")
+  client := client_make(t, server, "Ada", .Automatic)
+  defer free(client)
+  deliver(t, server, client, roster_take(server))
+  words, _ := protocol.words_make("Hello")
+  deliver(t, server, client, protocol.Speech{u32(other), words})
+  for online_say(client, "Hello") {
+    client.online.said = nil
+  }
+  heard := client.tick - client.online.heard[0].tick
+  wait := client.online.say_at - client.tick
+  state_step(client, {})
+  testing.expect_value(t, client.tick, server.tick)
+  testing.expect_value(t, client.tick - client.online.heard[0].tick, heard + 1)
+  testing.expect_value(t, client.online.say_at - client.tick, wait - 1)
 }
 
 @(test)

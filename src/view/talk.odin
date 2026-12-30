@@ -10,6 +10,8 @@ PAUSE_TICKS :: 14 * shared.TICKS_PER_SECOND
 @(private = "file")
 PAUSE_JITTER_TICKS :: 12 * shared.TICKS_PER_SECOND
 @(private = "file")
+TOGETHER_TICKS :: MOST_LINES * LINE_TICKS + PAUSE_TICKS + PAUSE_JITTER_TICKS
+@(private = "file")
 TALK_SALT :: 611
 @(private = "file")
 MOST_LINES :: 3
@@ -92,6 +94,10 @@ talk_update :: proc(state: ^State, rules: ^game.State) {
     talk.script = .None
     return
   }
+  if rules.online.role == .Client {
+    talk_together(talk, rules)
+    return
+  }
   near_tinker := nearest_villager(rules) == .Tinker
   if rules.fight.phase == .Fighting && state.phase == .Quiet {
     talk_start(talk, rules, .Raid_Tinker if near_tinker else .Raid_Keeper)
@@ -121,6 +127,20 @@ talk_update :: proc(state: ^State, rules: ^game.State) {
   choices := GOSSIP_BEFORE[:] if rules.fight.wins == 0 else GOSSIP_AFTER[:]
   talk_start(talk, rules, choices[talk.told % len(choices)])
   talk.told += 1
+}
+
+@(private = "file")
+talk_together :: proc(talk: ^Talk, rules: ^game.State) {
+  turn := rules.tick / TOGETHER_TICKS
+  choice := int(turn % len(GOSSIP_BEFORE))
+  start :=
+    turn * TOGETHER_TICKS + u64(random(int(turn % TIME_WRAP), TALK_SALT) * PAUSE_JITTER_TICKS)
+  if !rules.online.shown || rules.tick < start {
+    talk.script = .None
+    return
+  }
+  talk.script = GOSSIP_BEFORE[choice]
+  talk.start = start
 }
 
 @(private)

@@ -83,7 +83,11 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 ## Multiplayer
 
 - `src/server` runs the real rules of `src/game` and decides everything. A client sends only its name, its character and the hexagon of a click.
-  It has no fight and no raider. Weather, daylight, camera and look belong to each client.
+  It has no fight and no raider. Camera and look belong to each client.
+- The server owns the sky: weather, wetness, lightning, forecast and time of day. `MOOD_TICKS` is the length of each time of day on the server.
+  `Sky` in a snapshot has the values when `weather_change` cannot find them. `row_works` tells which rows of the look panel a client can change.
+- `clock_follow` gives a client the tick of the server. All that the view calculates from `rules.tick` is then the same for all players:
+  gusts, fire, clouds and the talk of the villagers. Do not make a shared thing from the seed or the history of a client.
 - `src/game/online.odin` has both sides: `guest_*`, `roster_*` and `snapshot_*` for the server, `online_*` for the client. A client shows itself
   as `PLAYER`, and all other players as guests.
 - `Actor_Id` names only the people of the camp. The guests come after them: use `actor_at` and `actor_count` when a loop must include them.

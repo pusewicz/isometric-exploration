@@ -9,6 +9,8 @@ import "../shared"
 MOMENT_LIMIT :: 8
 @(private = "file")
 MOMENTS_LATE :: 3
+@(private = "file")
+CLOCK_SLACK_TICKS :: shared.TICKS_PER_SECOND / 4
 SPEECH_LIMIT :: 32
 @(private = "file")
 SPEECH_TICKS :: 2 * shared.TICKS_PER_SECOND
@@ -39,6 +41,10 @@ Online :: struct {
   known:   [ACTORS]protocol.Actor,
   camp:    protocol.Camp,
   flare:   u64,
+  sky:     protocol.Sky,
+  next:    shared.Weather,
+  tick:    u64,
+  newest:  u64,
   moments: [MOMENT_LIMIT]protocol.Snapshot,
   first:   int,
   count:   int,
@@ -230,6 +236,42 @@ camp_is_same :: proc(a, b: ^protocol.Camp) -> bool {
 }
 
 @(private = "file")
+share_of :: proc(value: f32) -> u32 {
+  return u32(value * protocol.WHOLE_SHARE + 0.5)
+}
+
+@(private = "file")
+value_of :: proc(share: u32) -> f32 {
+  return f32(share) / protocol.WHOLE_SHARE
+}
+
+@(private = "file")
+sky_take :: proc(state: ^State) -> protocol.Sky {
+  sky := &state.sky
+  taken := protocol.Sky {
+    mood    = u32(state.mood),
+    weather = u32(sky.kind),
+    next    = u32(weather_forecast(state)),
+    clouds  = share_of(sky.clouds),
+    rain    = share_of(sky.rain),
+    wind    = share_of(sky.wind),
+    wetness = share_of(sky.wetness),
+    strikes = u32(sky.strikes),
+  }
+  if sky.strikes > 0 {
+    taken.strike_age = u32(min(state.tick - sky.strike.tick, u64(max(u32))))
+    taken.strike_away = share_of(sky.strike.away)
+    taken.strike_side = share_of((sky.strike.side + 1) / 2)
+  }
+  return taken
+}
+
+@(private = "file")
+sky_is_same :: proc(a, b: ^protocol.Sky) -> bool {
+  return a.mood == b.mood && a.weather == b.weather && a.next == b.next && a.strikes == b.strikes
+}
+
+@(private = "file")
 flare_left :: proc(state: ^State) -> u32 {
   return u32(state.flare_until - state.tick) if is_flaring(state) else 0
 }
@@ -260,6 +302,7 @@ snapshot_full :: proc(state: ^State) -> protocol.Snapshot {
   snapshot := protocol.Snapshot {
     tick = state.tick,
     camp = camp,
+    sky  = sky_take(state),
   }
   for &known in state.online.known {
     if Activity(known.activity) != .Away {
@@ -280,6 +323,11 @@ snapshot_take :: proc(state: ^State) -> protocol.Snapshot {
     online.flare = state.flare_until
     camp.flare_ticks = flare_left(state)
     snapshot.camp = camp
+  }
+  sky := sky_take(state)
+  if !sky_is_same(&sky, &online.sky) {
+    online.sky = sky
+    snapshot.sky = sky
   }
   known_predict(state)
   for index in 0 ..< actor_count(state) {
@@ -420,6 +468,10 @@ online_receive :: proc(state: ^State, data: []u8) -> bool {
       return true
     }
     snapshot_is_valid(&body) or_return
+    if body.tick < online.newest {
+      return false
+    }
+    online.newest = body.tick
     if online.count == MOMENT_LIMIT {
       moment_apply(state)
     }
@@ -538,6 +590,9 @@ snapshot_is_valid :: proc(snapshot: ^protocol.Snapshot) -> bool {
       return false
     }
   }
+  if sky, has_sky := &snapshot.sky.?; has_sky {
+    sky_is_valid(sky, snapshot.tick) or_return
+  }
   camp, given := &snapshot.camp.?
   if !given {
     return true
@@ -549,7 +604,70 @@ snapshot_is_valid :: proc(snapshot: ^protocol.Snapshot) -> bool {
 }
 
 @(private = "file")
+sky_is_valid :: proc(sky: ^protocol.Sky, tick: u64) -> bool {
+  if sky.mood >= len(shared.Mood) {
+    return false
+  }
+  if sky.weather >= len(shared.Weather) || sky.next >= len(shared.Weather) {
+    return false
+  }
+  shares := [?]u32{sky.clouds, sky.rain, sky.wind, sky.wetness, sky.strike_away, sky.strike_side}
+  for share in shares {
+    if share > protocol.WHOLE_SHARE {
+      return false
+    }
+  }
+  return sky.strikes <= u32(max(i32)) && u64(sky.strike_age) <= tick
+}
+
+@(private = "file")
+clock_follow :: proc(state: ^State, tick: u64) {
+  gap := max(tick, state.tick) - min(tick, state.tick)
+  if state.online.shown && gap <= CLOCK_SLACK_TICKS {
+    return
+  }
+  flare := state.flare_until - state.tick if is_flaring(state) else 0
+  age := min(state.tick - state.sky.strike.tick, tick)
+  for &speech in state.online.heard {
+    speech.tick = tick - min(state.tick - speech.tick, tick)
+  }
+  state.online.say_at = tick + max(state.online.say_at, state.tick) - state.tick
+  state.tick = tick
+  state.flare_until = tick + flare if flare > 0 else 0
+  state.sky.strike.tick = tick - age
+}
+
+@(private = "file")
+sky_show :: proc(state: ^State, shown: ^protocol.Sky) {
+  sky := &state.sky
+  state.mood = shared.Mood(shown.mood)
+  state.online.next = shared.Weather(shown.next)
+  sky.kind = shared.Weather(shown.weather)
+  sky.choice = weather_held(sky.kind)
+  sky.clouds = value_of(shown.clouds)
+  sky.rain = value_of(shown.rain)
+  sky.wind = value_of(shown.wind)
+  sky.wetness = value_of(shown.wetness)
+  sky.strikes = int(shown.strikes)
+  sky.strike = {
+    tick = state.tick - min(u64(shown.strike_age), state.tick),
+    away = value_of(shown.strike_away),
+    side = value_of(shown.strike_side) * 2 - 1,
+  }
+}
+
+@(private = "file")
 snapshot_apply :: proc(state: ^State, snapshot: ^protocol.Snapshot) {
+  clock_follow(state, snapshot.tick)
+  if sky, changed := &snapshot.sky.?; changed {
+    sky_show(state, sky)
+  } else {
+    passed := min(snapshot.tick - state.online.tick, shared.TICKS_PER_SECOND)
+    for _ in 0 ..< passed {
+      weather_change(&state.sky)
+    }
+  }
+  state.online.tick = snapshot.tick
   known_predict(state)
   for moment in snapshot.actors {
     state.online.known[moment.id] = moment

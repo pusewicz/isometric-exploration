@@ -71,11 +71,26 @@ message Camp {
   uint32 pets = 5;
 }
 
+message Sky {
+  uint32 mood = 1;
+  uint32 weather = 2;
+  uint32 next = 3;
+  uint32 clouds = 4;
+  uint32 rain = 5;
+  uint32 wind = 6;
+  uint32 wetness = 7;
+  uint32 strikes = 8;
+  uint32 strike_age = 9;
+  uint32 strike_away = 10;
+  uint32 strike_side = 11;
+}
+
 message Snapshot {
   uint64 tick = 1;
   repeated uint64 actors = 2;
   repeated uint32 turns = 3;
   Camp camp = 4;
+  Sky sky = 5;
 }
 
 message Speech {

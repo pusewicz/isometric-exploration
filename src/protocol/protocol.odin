@@ -3,7 +3,7 @@ package protocol
 import "core:strings"
 import "core:unicode/utf8"
 
-VERSION :: 2
+VERSION :: 3
 MAX_PLAYERS :: 256
 MAX_ACTORS :: 8 + MAX_PLAYERS
 MAX_USES :: 16
@@ -13,6 +13,7 @@ WORDS_LETTERS :: 80
 WORDS_BYTES :: WORDS_LETTERS * 2
 CLIENT_MESSAGE_LIMIT :: 256
 SERVER_MESSAGE_LIMIT :: 16 * 1024
+WHOLE_SHARE :: 10_000
 NAME_EXTRA :: "äöüÄÖÜßąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
 WORDS_EXTRA :: NAME_EXTRA + "ß"
 
@@ -91,11 +92,26 @@ Camp :: struct {
   pets:        u32,
 }
 
+Sky :: struct {
+  mood:        u32,
+  weather:     u32,
+  next:        u32,
+  clouds:      u32,
+  rain:        u32,
+  wind:        u32,
+  wetness:     u32,
+  strikes:     u32,
+  strike_age:  u32,
+  strike_away: u32,
+  strike_side: u32,
+}
+
 Snapshot :: struct {
   tick:   u64,
   actors: [dynamic; MAX_ACTORS]Actor,
   turns:  [dynamic; MAX_ACTORS]Turn,
   camp:   Maybe(Camp),
+  sky:    Maybe(Sky),
 }
 
 MAX_HEXES :: 1 << 12
@@ -391,6 +407,11 @@ snapshot_encode :: proc(w: ^Writer, snapshot: ^Snapshot) {
     camp_encode(w, camp)
     message_end(w, inner)
   }
+  if sky, ok := &snapshot.sky.?; ok {
+    inner := message_begin(w, 5)
+    sky_encode(w, sky)
+    message_end(w, inner)
+  }
 }
 
 @(private = "file")
@@ -406,6 +427,21 @@ camp_encode :: proc(w: ^Writer, camp: ^Camp) {
   put_number(w, 3, u64(camp.station))
   put_number(w, 4, u64(camp.flare_ticks))
   put_number(w, 5, u64(camp.pets))
+}
+
+@(private = "file")
+sky_encode :: proc(w: ^Writer, sky: ^Sky) {
+  put_number(w, 1, u64(sky.mood))
+  put_number(w, 2, u64(sky.weather))
+  put_number(w, 3, u64(sky.next))
+  put_number(w, 4, u64(sky.clouds))
+  put_number(w, 5, u64(sky.rain))
+  put_number(w, 6, u64(sky.wind))
+  put_number(w, 7, u64(sky.wetness))
+  put_number(w, 8, u64(sky.strikes))
+  put_number(w, 9, u64(sky.strike_age))
+  put_number(w, 10, u64(sky.strike_away))
+  put_number(w, 11, u64(sky.strike_side))
 }
 
 server_decode :: proc(data: []u8, message: ^Server_Message) -> bool {
@@ -526,6 +562,8 @@ snapshot_decode :: proc(data: []u8) -> (snapshot: Snapshot, ok: bool) {
       numbers_decode(field, &snapshot, field.number == 2) or_return
     case 4:
       snapshot.camp = camp_decode(field) or_return
+    case 5:
+      snapshot.sky = sky_decode(field) or_return
     }
   }
   return snapshot, true
@@ -616,6 +654,44 @@ camp_decode :: proc(outer: Field) -> (camp: Camp, ok: bool) {
     }
   }
   return camp, true
+}
+
+@(private = "file")
+sky_decode :: proc(outer: Field) -> (sky: Sky, ok: bool) {
+  if outer.wire != .Bytes {
+    return {}, false
+  }
+  r := Reader {
+    data = outer.bytes,
+  }
+  for has_field(&r) {
+    field := take_field(&r) or_return
+    switch field.number {
+    case 1:
+      sky.mood = number(field) or_return
+    case 2:
+      sky.weather = number(field) or_return
+    case 3:
+      sky.next = number(field) or_return
+    case 4:
+      sky.clouds = number(field) or_return
+    case 5:
+      sky.rain = number(field) or_return
+    case 6:
+      sky.wind = number(field) or_return
+    case 7:
+      sky.wetness = number(field) or_return
+    case 8:
+      sky.strikes = number(field) or_return
+    case 9:
+      sky.strike_age = number(field) or_return
+    case 10:
+      sky.strike_away = number(field) or_return
+    case 11:
+      sky.strike_side = number(field) or_return
+    }
+  }
+  return sky, true
 }
 
 @(private = "file")
