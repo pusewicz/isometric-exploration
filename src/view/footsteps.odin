@@ -58,12 +58,23 @@ footsteps_update :: proc(state: ^State, rules: ^game.State) {
     if !dusty || game.level_is_indoor(game.hex_from_place(place)) {
       continue
     }
+    if game.is_guest(id) &&
+       (!game.is_near_camera(rules, actor.hex) || is_full(state, rules.tick)) {
+      continue
+    }
     way := linalg.normalize(game.direction_step(actor.facing))
     side := [2]f32{-way.y, way.x} * (FOOT_SIDE if half == 0 else -FOOT_SIDE)
     footsteps := &state.footsteps
     footsteps.steps[footsteps.count % MAX_FOOTSTEPS] = {rules.tick, place + side, way}
     footsteps.count += 1
   }
+}
+
+@(private = "file")
+is_full :: proc(state: ^State, tick: u64) -> bool {
+  footsteps := &state.footsteps
+  oldest := &footsteps.steps[footsteps.count % MAX_FOOTSTEPS]
+  return footsteps.count >= MAX_FOOTSTEPS && tick - oldest.tick < u64(LIFE_TICKS)
 }
 
 @(private)
