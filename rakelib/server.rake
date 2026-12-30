@@ -51,6 +51,14 @@ def write_fly_files
   File.write("#{FLY_DIR}/fly.toml", ERB.new(File.read("packaging/fly/fly.toml.erb")).result_with_hash(values))
 end
 
+def docker_address
+  return ENV["DOCKER_HOST"] unless ENV["DOCKER_HOST"].to_s.empty?
+
+  address, status = Open3.capture2("docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}")
+  abort "Docker does not tell its address. Set DOCKER_HOST" unless status.success? && !address.strip.empty?
+  address.strip
+end
+
 def wait_for_name(host)
   servers = Resolv::DNS.open { |dns| dns.getresources(host[/[^.]+\.com\z/], Resolv::DNS::Resource::IN::NS).flat_map { |server| dns.getresources(server.name, Resolv::DNS::Resource::IN::A).map { |record| record.address.to_s } } }
   finish = Time.now + TUNNEL_NAME_SECONDS
@@ -163,7 +171,7 @@ namespace :server do
     app = ENV["APP"] or abort "Set APP to the name of your Fly.io app. `fly apps create <name>` makes one"
     region = ENV["REGION"] ? ["--primary-region", ENV["REGION"]] : []
     write_fly_files
-    sh "fly", "deploy", "--app", app, *region, "--ha=false", "--local-only", chdir: FLY_DIR
+    sh({ "DOCKER_HOST" => docker_address }, "fly", "deploy", "--app", app, *region, "--ha=false", "--local-only", chdir: FLY_DIR)
     puts "Join with #{app}.fly.dev"
   end
 
