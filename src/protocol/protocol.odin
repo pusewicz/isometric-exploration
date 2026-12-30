@@ -2,7 +2,7 @@ package protocol
 
 import "core:unicode/utf8"
 
-VERSION :: 2
+VERSION :: 3
 MAX_PLAYERS :: 256
 MAX_ACTORS :: 8 + MAX_PLAYERS
 MAX_USES :: 16
