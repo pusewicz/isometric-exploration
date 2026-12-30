@@ -99,6 +99,8 @@ app_update :: proc(
     captured      = input.captured != nil,
     interrupted   = input.interrupted && !playing,
     online        = app.online.status,
+    starting      = app.starting,
+    asking        = app.online.asking,
     typed         = input.typed,
     erased        = input.erased,
     pasted        = input.pasted,
@@ -111,6 +113,7 @@ app_update :: proc(
   shared.frame_clear(&app.frame, layout)
   start := time.tick_now()
   m.api.view_update(m.view, m.game, view_input, &app.settings, &app.frame)
+  app.starting = false
   timing_add_since(&app.tweak.timing, "View", start)
   timing_add(&app.tweak.timing, .Processor, FRAME_ROW, seconds * 1000)
   timing_take_graphics(&app.tweak.timing)

@@ -7,7 +7,7 @@ a fixed camera, a grid of hexagons, figures with six directions and stepped fram
 
 ![The camp by day](web/preview.png)
 
-The console on the right shows the state and the last events, and its buttons and menus take clicks. Click the ground to walk. After some time a raider comes, and a fight in turns starts: click the ground to walk, click the raider to shoot, E reloads and T ends the turn. The row "Raider" of the panel switches this off. Hold the middle or right mouse button and drag to turn the camera, and use the wheel to zoom. V also starts this mode and goes back, C makes a slow turn, and C again starts a flight through the camp. Space opens the panel with the time of day, the palette, the resolution and the effects. Escape opens the menu,
+The game starts with a choice: play alone, or play together on a server. The console on the right shows the state and the last events, and its buttons and menus take clicks. Click the ground to walk. After some time a raider comes, and a fight in turns starts: click the ground to walk, click the raider to shoot, E reloads and T ends the turn. The row "Raider" of the panel switches this off. Hold the middle or right mouse button and drag to turn the camera, and use the wheel to zoom. V also starts this mode and goes back, C makes a slow turn, and C again starts a flight through the camp. Space opens the panel with the time of day, the palette, the resolution and the effects. Escape opens the menu,
 which also shows and changes all keys. F1 shows sliders for all values, and F2 shows the time of each part of a frame, with graphs of the last 120 frames.
 
 ## Build
@@ -28,8 +28,8 @@ Up to 256 people walk in one camp. The server runs the rules, and there is no fi
 All players have the same weather, lightning and time of day. The server changes them, so the panel cannot. Each time of day takes 5 minutes.
 
 - `rake server` starts a server on port 8020. `PORT` and `SEED` change it.
-- Browser: `rake web:serve`, then write a name, select a character and give the address of the server.
-- Desktop: "Play together" in the menu, or `-join:localhost:8020 -name:Ada -person:Diver`.
+- Browser: `rake web:serve`, select "Play together", then write a name, select a character and give the address of the server.
+- Desktop: "Play together" on the start page or in the menu, or `-join:localhost:8020 -name:Ada -person:Diver`.
 - `rake server:bots JOIN=localhost:8020 COUNT=20` sends bots, one process for each.
 - `rake server:linux` builds the server for 64-bit Linux: `arm64` for a Raspberry Pi or an ODROID, `amd64` for a PC. `ARCH` selects one. It is one file without dependencies.
 

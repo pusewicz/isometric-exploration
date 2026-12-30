@@ -67,6 +67,7 @@ App :: struct {
   told:          shared.Online_Status,
   message:       [protocol.SERVER_MESSAGE_LIMIT]u8,
   started:       bool,
+  starting:      bool,
   stopped:       bool,
 }
 
@@ -128,7 +129,11 @@ app_start :: proc() -> bool {
     load_game()
     platform.window_open(&app.window, CANVAS)
     if !app.options.bot && page.page_option("alone", 0) == 0 {
-      online_ask(app)
+      if page.page_invited() {
+        online_ask(app)
+      } else {
+        app.starting = true
+      }
     }
   }
   app_apply_settings(app, &app.window)
@@ -185,6 +190,7 @@ app_frame :: proc(seconds: f64) {
   }
   online_update(app)
   tell_page()
+  app.online.asking = page.page_join_asking()
   app_update(
     app,
     input,
