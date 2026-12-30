@@ -68,7 +68,8 @@ Stage_Pass :: struct {
   models:           [shared.Scene_Id]Model_Set,
   targets:          Targets,
   mist:             Cell_Map,
-  fire:             Cell_Map,
+  fire:             ^sdl.GPUTexture,
+  smooth:           ^sdl.GPUSampler,
 }
 
 @(private = "file")
@@ -91,7 +92,7 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
   pass.nearest = sampler_create(base, .NEAREST, .CLAMP_TO_EDGE) or_return
   pass.repeat = sampler_create(base, .LINEAR, .REPEAT) or_return
   cell_map_init(&pass.mist, base, shared.MIST_SIZE) or_return
-  cell_map_init(&pass.fire, base, shared.FIRE_SIZE) or_return
+  pass.smooth = sampler_create(base, .LINEAR, .CLAMP_TO_EDGE) or_return
   pass.empty = renderer.texture_create(base, {1, 1}, {.SAMPLER, .COLOR_TARGET}) or_return
   height_map_create(&pass.shadow, base, SHADOW_SIZE) or_return
   height_map_create(&pass.rain_map, base, RAIN_MAP_SIZE) or_return
@@ -150,7 +151,11 @@ stage_pass_load :: proc(
   pass: ^Stage_Pass,
   base: ^renderer.Renderer,
   assets: ^[shared.Scene_Id]shared.Scene_Assets,
+  fire: []u8,
 ) -> bool {
+  loaded := renderer.texture_load(base, fire) or_return
+  gpu.ReleaseTexture(base.device, pass.fire)
+  pass.fire = loaded
   for scene in shared.Scene_Id {
     if len(assets[scene].models) > 0 {
       model_set_load(&pass.models[scene], base, assets[scene]) or_return
@@ -194,12 +199,12 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
   for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.occlusion, pass.light, pass.rain, pass.finish, pass.present}) {
     gpu.ReleaseGraphicsPipeline(base.device, pipeline)
   }
-  for sampler in ([?]^sdl.GPUSampler{pass.nearest, pass.repeat}) {
+  for sampler in ([?]^sdl.GPUSampler{pass.nearest, pass.repeat, pass.smooth}) {
     gpu.ReleaseSampler(base.device, sampler)
   }
   gpu.ReleaseTexture(base.device, pass.empty)
   cell_map_destroy(&pass.mist, base)
-  cell_map_destroy(&pass.fire, base)
+  gpu.ReleaseTexture(base.device, pass.fire)
   height_map_destroy(&pass.shadow, base)
   height_map_destroy(&pass.rain_map, base)
   targets_destroy(&pass.targets, base)
@@ -219,9 +224,6 @@ stage_pass_draw :: proc(
   upload_instances(pass, base, commands, stage) or_return
   if stage.mist.amount > 0 {
     cell_map_upload(&pass.mist, base, commands, stage.mist.cells[:]) or_return
-  }
-  if stage.fire.lit {
-    cell_map_upload(&pass.fire, base, commands, stage.fire.cells[:]) or_return
   }
   frame: Frame_Data
   frame_data(&frame, stage, grid, output_size, SHADOW_SIZE)
@@ -343,7 +345,7 @@ draw_surfaces :: proc(
   gpu.BindIndexBuffer(render, {buffer = models.indices}, ._32BIT)
   textures := [SCENE_TEXTURES]sdl.GPUTextureSamplerBinding {
     {texture = models.tiles, sampler = pass.repeat},
-    {texture = pass.fire.texture, sampler = pass.fire.sampler},
+    {texture = pass.fire, sampler = pass.smooth},
   }
   gpu.BindFragmentSamplers(render, 0, raw_data(textures[:]), len(textures))
   for mesh, index in models.meshes {

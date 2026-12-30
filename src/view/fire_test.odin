@@ -2,69 +2,82 @@
 #+build !freestanding
 package view
 
+import "core:image/png"
 import "core:math"
-import "core:slice"
 import "core:testing"
 
 import "../game"
+import "../shared"
 
 @(private = "file")
-fire_run :: proc(
-  fixture: ^Fixture,
-  frames, ticks: int,
-  strong := false,
-) -> (
-  glow, least, most: f32,
-) {
-  least = max(f32)
-  for _ in 0 ..< frames {
-    for _ in 0 ..< ticks {
-      game.state_step(&fixture.rules, {})
-    }
-    if strong {
-      fixture.rules.flare_until = fixture.rules.tick + 1
-    }
-    fixture_update(fixture)
-    here := fixture.view.fire.glow
-    glow += here / f32(frames)
-    least, most = min(least, here), max(most, here)
+fire_glow :: proc(rules: ^game.State, ticks: int) -> (middle: f32) {
+  for _ in 0 ..< ticks {
+    game.state_step(rules, {})
+    middle += fire_at(rules).glow / f32(ticks)
   }
-  return glow, least, most
+  return middle
 }
 
 @(test)
-the_fire_burns_from_the_first_frame_and_never_dies :: proc(t: ^testing.T) {
-  fixture := fixture_create()
-  defer free(fixture)
-  fixture_update(fixture)
-  testing.expect(t, fixture.frame.stage.fire.lit)
-  testing.expect(t, fixture.view.fire.glow > FIRE_USUAL_GLOW / 3)
-  glow, least, most := fire_run(fixture, 900, 4)
-  testing.expectf(t, abs(glow / FIRE_USUAL_GLOW - 1) < 0.15, "The usual glow is %.4f", glow)
-  testing.expectf(t, least > glow * 0.4, "The glow falls to %.4f of %.4f", least, glow)
-  testing.expectf(t, most < glow * 2, "The glow goes to %.4f of %.4f", most, glow)
-  for cell in fixture.view.fire.cells[fixture.view.fire.now] {
-    testing.expect(t, cell.heat >= 0 && cell.heat < 2 && !math.is_nan(cell.flow.x + cell.flow.y))
+the_light_of_the_fire_moves_around_its_usual_value :: proc(t: ^testing.T) {
+  sum: f32
+  for glow in shared.FIRE_GLOW {
+    sum += glow
+    testing.expectf(t, glow > 0.6 && glow < 1.7, "The glow is %.3f", glow)
   }
+  testing.expect(t, math.abs(sum / shared.FIRE_FRAMES - 1) < 0.01)
 }
 
 @(test)
-a_flare_is_brighter :: proc(t: ^testing.T) {
+a_flare_is_brighter_and_ends :: proc(t: ^testing.T) {
   fixture := fixture_create()
   defer free(fixture)
-  usual, _, _ := fire_run(fixture, 300, 4)
-  strong, _, _ := fire_run(fixture, 300, 4, true)
+  rules := &fixture.rules
+  usual := fire_glow(rules, game.FLARE_TICKS)
+  rules.flare_until = rules.tick + game.FLARE_TICKS
+  before := fire_at(rules)
+  strong := fire_glow(rules, game.FLARE_TICKS)
   testing.expectf(t, strong > usual * 1.3, "The flare has %.4f, usual is %.4f", strong, usual)
+  testing.expect_value(t, fire_at(rules).size, before.size)
 }
 
 @(test)
-the_fire_does_not_depend_on_the_frame_rate :: proc(t: ^testing.T) {
-  slow, fast := fixture_create(), fixture_create()
-  defer free(slow)
-  defer free(fast)
-  fixture_update(slow)
-  fixture_update(fast)
-  fire_run(slow, 60, 8)
-  fire_run(fast, 480, 1)
-  testing.expect(t, slice.equal(slow.frame.stage.fire.cells[:], fast.frame.stage.fire.cells[:]))
+rain_makes_the_fire_lower_and_wind_bends_it :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  rules := &fixture.rules
+  rules.sky = {}
+  dry := fire_at(rules)
+  rules.sky.rain, rules.sky.wind = 1, 1
+  wet := fire_at(rules)
+  testing.expect(t, wet.size.y < dry.size.y && wet.size.x == dry.size.x)
+  testing.expect(t, wet.glow < dry.glow)
+  testing.expect(t, wet.lean < dry.lean)
+}
+
+@(test)
+the_fire_sheet_has_a_flame_in_each_frame :: proc(t: ^testing.T) {
+  sheet, error := png.load_from_bytes(FIRE, {.alpha_add_if_missing})
+  testing.expect_value(t, error, nil)
+  defer png.destroy(sheet)
+  columns, rows := shared.FIRE_COLUMNS, shared.FIRE_FRAMES / shared.FIRE_COLUMNS
+  cell := shared.FIRE_CELL
+  testing.expect_value(t, [2]int{sheet.width, sheet.height}, cell * [2]int{columns, rows})
+  testing.expect_value(t, sheet.channels, 4)
+  pixels := sheet.pixels[:]
+  for frame in 0 ..< shared.FIRE_FRAMES {
+    corner := cell * [2]int{frame % columns, frame / columns}
+    hottest, edge: u8
+    for y in 0 ..< cell.y {
+      for x in 0 ..< cell.x {
+        heat := pixels[((corner.y + y) * sheet.width + corner.x + x) * 4]
+        hottest = max(hottest, heat)
+        if y == 0 || x == 0 || x == cell.x - 1 {
+          edge = max(edge, heat)
+        }
+      }
+    }
+    testing.expectf(t, hottest > 200, "The hottest value of frame %d is %d", frame, hottest)
+    testing.expectf(t, edge == 0, "Frame %d touches its edge with %d", frame, edge)
+  }
 }

@@ -46,6 +46,7 @@ Scene_Assets :: struct {
 
 Picture_Assets :: struct {
   atlas:  []u8,
+  fire:   []u8,
   scenes: [Scene_Id]Scene_Assets,
 }
 

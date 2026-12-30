@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require "digest"
-require "open-uri"
 
 def unpack_command(archive, url, target, tar_flags)
   return ["unzip", "-q", archive, "-d", target] if url.end_with?(".zip")
@@ -16,7 +15,7 @@ def install_archive(url, checksum, target, *tar_flags)
   staged = "#{target}.staged"
   mkdir_p File.dirname(target), verbose: false
   puts "Downloading #{url}"
-  URI(url).open("rb") { |response| IO.copy_stream(response, archive) }
+  sh "curl", "--fail", "--silent", "--show-error", "--location", "--output", archive, url, verbose: false
   if Digest::SHA256.file(archive).hexdigest != checksum
     rm archive, verbose: false
     abort "The checksum of #{url} is wrong"

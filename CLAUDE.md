@@ -88,6 +88,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - Only the rules decide when lightning strikes (`Sky.strike`). `src/view/lightning.odin` draws it from the tick of the strike: for a moment
   it replaces the sun, so the shadow map gives its shadows. A flash has at most two pulses, and strikes have at least 6 seconds between them:
   more than three flashes in a second can cause seizures. In a pinned storm, the first strike comes after 2 seconds. The thunder comes later when the strike is far, and always before the next strike.
+- The fire has no state: `src/view/fire.odin` takes the frame, the size and the lean from the rules. `rake assets:fire` writes `assets/fire.png`,
+  `src/shared/fire_data.odin` and `src/passes/shaders/fire_data.slang`. Do not edit these files.
 - The wind and the rain change the fire, the smoke, the mist, the flags and the grass. With clear weather, pictures and sounds are the same as before.
 - `rake flicker` counts falling rain as flicker. Measure with `WEATHER=overcast`.
 - `rake look:weathers PLACE=1` shows all weathers in all times of day. `WEATHER` works in all tasks that take `MOOD`.

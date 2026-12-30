@@ -26,7 +26,7 @@ passes_load :: proc(
 ) -> bool {
   overlay_load(&passes.overlay, base) or_return
   scenes := assets.scenes
-  stage_pass_load(&passes.stage, base, &scenes) or_return
+  stage_pass_load(&passes.stage, base, &scenes, assets.fire) or_return
   return sprite_pass_load(&passes.sprites, base, assets.atlas)
 }
 
