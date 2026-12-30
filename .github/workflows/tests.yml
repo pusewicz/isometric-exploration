@@ -1,0 +1,27 @@
+name: Tests
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      LINKER: default
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rake web:odin
+      - run: echo "$PWD/.tools/odin" >> "$GITHUB_PATH"
+      - run: rake slang:install sdl:install miniaudio:install wgpu:install
+      - run: rake test

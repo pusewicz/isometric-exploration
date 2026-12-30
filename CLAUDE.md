@@ -5,7 +5,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 ## Rules
 
 - Test only on macOS and in the browser. Linux and Windows are on hold: do not build, test or package for them, unless the owner asks. The multiplayer server is an exception: it also runs on Linux.
-  Keep their code and tasks. `packaging/linux/Dockerfile` also pins Odin for the web build on GitHub.
+  Keep their code and tasks. `packaging/linux/Dockerfile` also pins Odin for GitHub. A new release also needs a new `ODIN_MACOS_CHECKSUM` in `rakelib/web.rake`, for the tests of pull requests.
 - Do all work through Rake. `rake -T` lists the tasks. Add a task when a command is necessary more than once.
 - Do not write comments in code. The owner writes them by hand: do not remove or change those. If a change makes one wrong, put `// TODO-UPDATE-COMMENT: <reason>` and `// ---` above it.
 - Use two spaces in all files, never tabs. Write imperative, procedural Odin.
