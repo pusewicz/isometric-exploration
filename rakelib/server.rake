@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "resolv"
+
 SERVER_PACKAGE = "src/server"
 SERVER_BINARY = "#{HOST_BUILD_DIR}/release/#{GAME.fetch(:id)}-server".freeze
 SERVER_TARGETS = %w[darwin_arm64 linux_arm64 linux_amd64].freeze
@@ -16,6 +18,9 @@ SERVER_LINUX_FOLDERS = { "arm64" => "linux-aarch64", "amd64" => "linux-x86_64" }
 TOGETHER_DIR = "#{BUILD_DIR}/together".freeze
 TOGETHER_FRAMES = 1200
 CLIENT_SAMPLES = %w[hello walk].freeze
+TUNNEL_LOG = "#{BUILD_DIR}/tunnel.log".freeze
+TUNNEL_SECONDS = 30
+TUNNEL_NAME_SECONDS = 900
 FLY_DIR = "#{BUILD_DIR}/fly".freeze
 FLY_SIZE = "shared-cpu-1x"
 
@@ -44,6 +49,18 @@ def write_fly_files
   cp "#{BUILD_DIR}/#{SERVER_LINUX_FOLDERS.fetch("amd64")}/release/#{GAME.fetch(:id)}-server", "#{FLY_DIR}/server", verbose: false
   cp "packaging/fly/Dockerfile", FLY_DIR, verbose: false
   File.write("#{FLY_DIR}/fly.toml", ERB.new(File.read("packaging/fly/fly.toml.erb")).result_with_hash(values))
+end
+
+def wait_for_name(host)
+  servers = Resolv::DNS.open { |dns| dns.getresources(host[/[^.]+\.com\z/], Resolv::DNS::Resource::IN::NS).flat_map { |server| dns.getresources(server.name, Resolv::DNS::Resource::IN::A).map { |record| record.address.to_s } } }
+  finish = Time.now + TUNNEL_NAME_SECONDS
+  Resolv::DNS.open(nameserver: servers) do |dns|
+    until dns.getresources(host, Resolv::DNS::Resource::IN::A).any?
+      return false if Time.now > finish
+      sleep 2
+    end
+  end
+  true
 end
 
 def protocol_bytes(sample)
@@ -147,7 +164,32 @@ namespace :server do
     region = ENV["REGION"] ? ["--primary-region", ENV["REGION"]] : []
     write_fly_files
     sh "fly", "deploy", "--app", app, *region, "--ha=false", "--local-only", chdir: FLY_DIR
-    puts "Browser: #{app}.fly.dev", "Desktop: #{app}.fly.dev:80"
+    puts "Join with #{app}.fly.dev"
+  end
+
+  desc "Start a server and the page, and open both to the internet with a Cloudflare quick tunnel until Ctrl-C (SEED); needs cloudflared"
+  task tunnel: ["server:build", "web:build"] do
+    $stdout.sync = true
+    abort "cloudflared is missing. Install it with `brew install cloudflared`" unless system("cloudflared", "--version", out: File::NULL)
+    port = free_port
+    pages = TCPServer.new("127.0.0.1", 0)
+    Thread.new { loop { Thread.new(pages.accept) { |client| web_answer(client, port) } } }
+    server = Process.spawn(SERVER_BINARY, "-port:#{port}", "-seed:#{ENV.fetch("SEED", "0")}")
+    tunnel = Process.spawn("cloudflared", "--config", File::NULL, "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:#{pages.addr[1]}", %i[out err] => TUNNEL_LOG)
+    finish = Time.now + TUNNEL_SECONDS
+    until (text = File.read(TUNNEL_LOG)).include?("Registered tunnel connection")
+      abort "The tunnel did not open. See #{TUNNEL_LOG}" if Time.now > finish || Process.wait(tunnel, Process::WNOHANG)
+      sleep 0.2
+    end
+    host = text[%r{https://([a-z0-9-]+\.trycloudflare\.com)}, 1] or abort "The tunnel has no address. See #{TUNNEL_LOG}"
+    puts "The tunnel is open. Cloudflare needs up to some minutes to publish its name"
+    wait_for_name(host) or abort "Cloudflare did not publish #{host} in #{TUNNEL_NAME_SECONDS} seconds. Try again"
+    puts "", "Open this link in a browser, or paste it as the server in the desktop game:", "https://#{host}/?server=#{host}", ""
+    Process.wait server
+  rescue Interrupt
+    puts
+  ensure
+    [server, tunnel].compact.each { |process| Process.kill("TERM", process) rescue nil }
   end
 
   desc "Write the sample messages of the protocol again; needs protoc"
@@ -163,13 +205,13 @@ namespace :server do
     mkdir_p TOGETHER_DIR, verbose: false
     port = free_port
     pages = TCPServer.new("127.0.0.1", 0)
-    Thread.new { loop { Thread.new(pages.accept) { |client| web_answer(client) } } }
+    Thread.new { loop { Thread.new(pages.accept) { |client| web_answer(client, port) } } }
     log = "#{TOGETHER_DIR}/server.log"
     server = Process.spawn(SERVER_BINARY, "-port:#{port}", "-seed:3", %i[out err] => log)
     sleep 0.5
     window = Process.spawn(host_binary(:release), "-join:localhost:#{port}", "-name:Cy", "-person:Lamplighter", "-mute",
                            "-data:#{TOGETHER_DIR}/data", "-frames:#{TOGETHER_FRAMES}", %i[out err] => "#{TOGETHER_DIR}/window.log")
-    browser = system("node", "tools/web/together.mjs", library, "http://localhost:#{pages.addr[1]}", "localhost:#{port}", TOGETHER_DIR)
+    browser = system("node", "tools/web/together.mjs", library, "http://localhost:#{pages.addr[1]}", "http://localhost:#{pages.addr[1]}", TOGETHER_DIR)
     desktop = Process.wait2(window).last.success?
     sleep 0.5
     text = File.read(log)

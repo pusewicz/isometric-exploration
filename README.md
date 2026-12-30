@@ -31,13 +31,17 @@ Up to 256 people walk in one camp. The server runs the rules, and there is no fi
 - `rake server:bots JOIN=localhost:8020 COUNT=20` sends bots, one process for each.
 - `rake server:linux` builds the server for 64-bit Linux: `arm64` for a Raspberry Pi or an ODROID, `amd64` for a PC. `ARCH` selects one. It is one file without dependencies.
 
-On Fly.io, `fly apps create <name>` makes an app, and `rake server:deploy APP=<name>` puts the server there. Fly.io has the certificate, so the browser joins with
-`<name>.fly.dev`, and the desktop game with `<name>.fly.dev:80`. `REGION` and `SIZE` select the place and the machine. The machine stops when nobody plays.
+On Fly.io, `fly apps create <name>` makes an app, and `rake server:deploy APP=<name>` puts the server there. Fly.io has the certificate, so the browser and the
+desktop game join with `<name>.fly.dev`. `REGION` and `SIZE` select the place and the machine. The machine stops when nobody plays.
 There is only one machine, because the camp is in its memory: a stop or a deploy starts a new camp.
 
 `PUBLIC_SERVER` in `web/page.js` is the server that the public page suggests, for example `<name>.fly.dev`. A player can write another one, and the page keeps it.
 
-A page from `https` can only connect to `wss`. The server has no TLS, so put a proxy with a certificate in front of it. The desktop game knows only `ws`.
+To play with others over the internet from this computer, run `rake server:tunnel`. It needs `cloudflared` and no account. It prints one link: open it in a browser, or paste it
+as the server in the desktop game. Anyone with the link can join. The link works until Ctrl-C, and is new each time.
+
+The address can be `host:port`, or start with `https://`, `wss://`, `http://` or `ws://`. An address without a port uses TLS. A page from `https` can only connect with TLS. The server has
+no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends game connections on to a server on port 8020.
 
 ## How the look is made
 

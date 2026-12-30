@@ -37,7 +37,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `rake web:build`, `web:serve`, `web:check`, `web:publish`: the browser version. `web:publish` uploads a public page for the current branch.
   Its host blocks scripts, so the page runs only after an exception for `/dry-fathom/` in Cloudflare. `web:check` compares 19 pictures with the native ones.
 - `rake server`: build and run the multiplayer server (PORT, SEED). `server:linux` builds it for Linux on ARM and x86 with Docker (ARCH).
-  `server:image` builds the image for Fly.io. `server:deploy APP=name` deploys it: only the owner does this, because it costs money.
+  `server:image` builds the image for Fly.io. `server:tunnel` opens a server and the page to the internet with `cloudflared`. `server:deploy APP=name` deploys it: only the owner does this, because it costs money.
 - `rake server:check`: two pages in Chrome and one desktop window play on a real server. `server:load COUNT=256` fills a server with bots and measures it,
   `server:bots JOIN=host:port` sends bots to a running one, and `server:speed` measures a full camp without a network.
 - `rake look`, `look:places`, `look:sheet`, `look:video`, `look:palette`, `gpu`, `speed:gpu`, `flicker`: see `rakelib/look.rake`. A pinned seed holds the choice. `pin` in `src/game/state.odin` reads the digits in the same order.
@@ -90,7 +90,9 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   A person who starts to move in a new way needs a case in it, or each step is sent.
 - `src/protocol/camp.proto` is the protocol, and `protocol.odin` writes it by hand. `Actor_Bits` and `Turn_Bits` give the bits of `actors` and `turns`.
   After a change, increase `VERSION`, change the samples, and run `rake server:samples`: a test compares our bytes with those of `protoc`.
-- `src/engine/websocket` is for the desktop, the server and the bots. The browser uses its own, see `web/page.js`. The desktop game knows `ws://`, not `wss://`.
+- `src/engine/websocket` is for the desktop, the server and the bots. The browser uses its own, see `web/page.js`. 
+  `address_parse` and `serverAddress` in `web/page.js` have the same rules for an address. `secure.odin` adds TLS with `core:crypto/tls`: two threads copy between
+  the TLS socket and a local one, so a `Connection` never waits.
 - `src/visitor` is the bot: one process for each player, with the same client rules.
 - Paths and occupied places are `Board`: one 64-bit number for each row. `path_search` moves whole rows at once with SIMD.
   `actor_step` gets the board of all other people, and `people_walk` keeps it correct.

@@ -53,11 +53,34 @@ def web_sounds
   end
 end
 
-def web_answer(client)
+def web_copy(from, to)
+  loop { to.write(from.readpartial(16 * 1024)) }
+rescue IOError, SystemCallError
+  [from, to].each { |socket| socket.shutdown rescue nil }
+end
+
+def web_relay(client, head, port)
+  server = TCPSocket.new("127.0.0.1", port)
+  [client, server].each { |socket| socket.setsockopt(Socket::IPPROTO_TCP, Socket::TCP_NODELAY, 1) }
+  server.write head
+  back = Thread.new { web_copy(server, client) }
+  web_copy(client, server)
+  back.join
+rescue Errno::ECONNREFUSED
+  puts "No game server answers on port #{port}. Start one with `rake server`"
+  client.write "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+ensure
+  server&.close
+end
+
+def web_answer(client, server_port = SERVER_DEFAULT_PORT)
   request = client.gets
+  head = request.to_s.dup
   while (line = client.gets) && line != "\r\n"
+    head << line
   end
   return unless request
+  return web_relay(client, "#{head}\r\n", server_port) if head.match?(/^Upgrade: *websocket\r$/i)
 
   path = request.split[1].to_s.split("?").first.to_s
   path = "/index.html" if path == "/"

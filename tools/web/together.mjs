@@ -4,6 +4,7 @@ import path from "node:path";
 const [library, address, server, folder] = process.argv.slice(2);
 const { chromium } = await import(library);
 const TIMEOUT = 60000;
+const pasted = `${server}/?padding=${"x".repeat(80)}`;
 const WALK_MS = 4000;
 const PLAYERS = [
   { name: "Ada", character: 1, click: [420, 470] },
@@ -18,12 +19,14 @@ async function open(player) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
   page.on("console", (message) => message.type() === "error" && faults.push(`${player.name}: ${message.text()}`));
   page.on("pageerror", (error) => faults.push(`${player.name}: ${error}`));
-  await page.goto(`${address}/?mute=1&server=${server}`);
+  await page.goto(`${address}/?mute=1&server=old:1`);
   await page.waitForSelector("#join:not([hidden])", { timeout: TIMEOUT });
   return page;
 }
 
 async function enter(page, name, character) {
+  await page.click("#join-server");
+  await page.keyboard.insertText(pasted);
   await page.fill("#join-name", name);
   await page.check(`#join input[value="${character}"]`);
   await page.click("#join-button");
