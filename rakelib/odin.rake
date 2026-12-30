@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-ODIN_DIR = "#{TOOLS_DIR}/odin".freeze
 ODIN_MACOS_CHECKSUM = "01f5c5149b86472ada5637d78bd8f21d65ff33c50039516bcc6358f321c138a1"
 
 def pinned_linux_odin
@@ -18,8 +17,8 @@ def pinned_odin
 end
 
 namespace :odin do
-  desc "Install the pinned Odin in #{ODIN_DIR}, for a computer without Odin"
+  desc "Install the pinned Odin in #{ODIN_DIR}, for a computer without Odin; on Windows also odinfmt"
   task :install do
-    install_archive(*pinned_odin, ODIN_DIR, "--strip-components=1")
+    HOST_OS == :windows ? install_windows_odin : install_archive(*pinned_odin, ODIN_DIR, "--strip-components=1")
   end
 end

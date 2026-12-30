@@ -18,7 +18,7 @@ It needs Odin `dev-2026-12a`, Ruby with Rake, CMake, Ninja and `mold`.
 - `rake run` starts the game, and loads changes while it runs.
 - `rake web:build` and `rake web:serve` build and show the browser version. A push to `main` publishes it.
 - `rake` runs lint, tests and build. `rake -T` lists all tasks.
-- GitHub runs `rake test` and `rake reference:results` on macOS and builds the server for Linux, for each pull request. See `.github/workflows/tests.yml`. It also runs on `main`, because all pull requests can use the cached tools of `main`.
+- GitHub runs `rake test` and `rake reference:results` on macOS, `rake` on Windows, and builds the server for Linux, for each pull request. See `.github/workflows/tests.yml`. It also runs on `main`, because all pull requests can use the cached tools of `main`.
 
 Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Blender 5. The Linux build needs Docker, and also the Windows build from another system.
 
@@ -139,7 +139,7 @@ Only "Play together" uses the network. It sends your name, your character, your 
 
 ## Limits
 
-- Only macOS and the browser are tested regularly. The Windows version was tested on Windows 11 with an NVIDIA GPU. Linux is on hold, except for the server.
+- Only macOS and the browser are tested regularly. GitHub runs lint, tests and build on Windows, but shows no picture. The Windows version was tested on Windows 11 with an NVIDIA GPU. Linux is on hold, except for the server.
 - `rake crash` needs the `build` folder that made the game. Run it on Windows for a game that was built on Windows, and on the other system for the Docker build. Otherwise the names are wrong.
 - The game needs Metal on macOS, and Vulkan on Linux and Windows. The browser needs WebGPU.
 

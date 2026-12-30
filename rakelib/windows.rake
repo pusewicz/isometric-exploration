@@ -91,15 +91,10 @@ def install_pinned_tool(url, checksum, target, *tar_flags)
   mv fresh, target, verbose: false
 end
 
-if HOST_OS == :windows
-  namespace :odin do
-    desc "Install the pinned Odin and odinfmt in #{TOOLS_DIR}"
-    task :install do
-      install_pinned_tool windows_odin_url, WINDOWS_ODIN_CHECKSUM, ODIN_DIR, "--strip-components=1"
-      install_pinned_tool(WINDOWS_ODINFMT_URL, WINDOWS_ODINFMT_CHECKSUM, ODINFMT_DIR) do |folder|
-        formatter = FileList["#{folder}/odinfmt*.exe"].first or abort "The archive has no odinfmt"
-        mv formatter, "#{folder}/odinfmt.exe", verbose: false unless File.basename(formatter) == "odinfmt.exe"
-      end
-    end
+def install_windows_odin
+  install_pinned_tool windows_odin_url, WINDOWS_ODIN_CHECKSUM, ODIN_DIR, "--strip-components=1"
+  install_pinned_tool(WINDOWS_ODINFMT_URL, WINDOWS_ODINFMT_CHECKSUM, ODINFMT_DIR) do |folder|
+    formatter = FileList["#{folder}/odinfmt*.exe"].first or abort "The archive has no odinfmt"
+    mv formatter, "#{folder}/odinfmt.exe", verbose: false unless File.basename(formatter) == "odinfmt.exe"
   end
 end
