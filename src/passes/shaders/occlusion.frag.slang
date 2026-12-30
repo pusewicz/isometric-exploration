@@ -9,7 +9,7 @@ float fragment_main(float4 position : SV_Position) : SV_Target0 {
   float angle = pattern_at(p.at) * 6.283;
   float3 side = normalize(cross(p.normal, abs(p.normal.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0)));
   float3 other = cross(p.normal, side);
-  static const int COUNT = 16;
+  static const int COUNT = 8;
   float hidden = 0.0;
   for (int i = 0; i < COUNT; i++) {
     float t = (float(i) + 0.5) / float(COUNT);
