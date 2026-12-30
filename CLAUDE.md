@@ -186,6 +186,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - A test loads all samples. It fails if `Save` changed after its sample, or if an old version has no sample.
 - The host writes when `Status.save_revision` changes. The old good file becomes the backup. A save from a newer version is never replaced.
 - The view changes the settings, and the host applies and stores them.
+- Without a stored language, `platform.preferred_language` takes the first known one from the system or the browser. Pictures and videos stay English.
 
 ## Pause
 

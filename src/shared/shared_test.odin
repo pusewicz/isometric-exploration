@@ -235,3 +235,26 @@ a_save_goes_through_each_upgrade_after_its_version :: proc(t: ^testing.T) {
   testing.expect(t, !save_upgrade(steps[:], 3, mem.ptr_to_bytes(&first), buffer[:]))
   testing.expect_value(t, (^Save_Third)(&buffer)^, third)
 }
+
+@(test)
+a_locale_selects_its_language :: proc(t: ^testing.T) {
+  Case :: struct {
+    locale:   string,
+    language: Language,
+    known:    bool,
+  }
+  cases := [?]Case {
+    {"pl", .Polish, true},
+    {"pl-PL", .Polish, true},
+    {"PL_pl", .Polish, true},
+    {"de-AT", .German, true},
+    {"en-GB", .English, true},
+    {"fr-FR", .English, false},
+    {"pld", .English, false},
+    {"", .English, false},
+  }
+  for entry in cases {
+    language, known := language_from_locale(entry.locale)
+    testing.expectf(t, language == entry.language && known == entry.known, "%q", entry.locale)
+  }
+}

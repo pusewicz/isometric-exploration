@@ -326,7 +326,8 @@ web_full_screen :: proc "c" (on: bool) {
 load_settings :: proc() -> shared.Settings {
   buffer := make([]u8, SETTINGS_LIMIT, context.temp_allocator)
   size := page.page_stored(SETTINGS_NAME, buffer)
-  return settings_parse(string(buffer[:max(size, 0)]))
+  language := shared.Language.English if app.options.shot else platform.preferred_language()
+  return settings_parse(string(buffer[:max(size, 0)]), language)
 }
 
 @(private = "file")

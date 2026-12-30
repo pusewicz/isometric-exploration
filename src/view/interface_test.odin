@@ -74,9 +74,9 @@ the_whole_font_draws_inside_the_atlas :: proc(t: ^testing.T) {
   draw_text(&fixture.frame, " ~", {}, shared.WHITE)
   last := fixture.frame.sprites[len(fixture.frame.sprites) - 1]
   testing.expect_value(t, last.source, [2]f32{84, 56})
-  draw_text(&fixture.frame, "△", {}, shared.WHITE)
+  draw_text(&fixture.frame, "Ż", {}, shared.WHITE)
   last = fixture.frame.sprites[len(fixture.frame.sprites) - 1]
-  testing.expect_value(t, last.source, [2]f32{54, 64})
+  testing.expect_value(t, last.source, [2]f32{66, 72})
   testing.expect_value(t, text_width("aßc"), 18)
 }
 

@@ -8,7 +8,7 @@ import "core:unicode/utf8"
 import "../game"
 import "../shared"
 
-FONT_SHEET :: [2]f32{160, 72}
+FONT_SHEET :: [2]f32{160, 80}
 GLASS_LINE :: 10
 GLASS_ROOM :: 4
 GLASS_WIDTH :: CONSOLE_GLASS[1] - CONSOLE_GLASS[0] - 2 * GLASS_ROOM

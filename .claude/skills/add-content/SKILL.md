@@ -25,7 +25,7 @@ description: Lists the files that change together for a new sprite, sound, loop,
 
 - Text: add a value in `Text` and a line for each language in `src/view/text.odin`. `@` shows the key or button of an action. A missing language is found by the
   compiler. A letter that the font lacks, a wrong number of `%` or `@`, and a text that is too wide are found by a test.
-- Language: add it in `Language` in `src/shared/settings.odin`, and a table in `src/view/text.odin`. Draw new letters in the atlas, and add them in `FONT_EXTRA`
+- Language: add it in `Language` and `LANGUAGE_CODES` in `src/shared/settings.odin`, and a table in `src/view/text.odin`. Draw new letters in the atlas, and add them in `FONT_EXTRA`
   in `src/view/font.odin`.
 
 ## Action, key or button

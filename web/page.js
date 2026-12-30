@@ -81,6 +81,10 @@ const page = {
   page_screen_fixed() {
     return installed.matches && !document.fullscreenEnabled;
   },
+  page_languages(data, length) {
+    const text = navigator.languages.join(",").slice(0, length);
+    return new TextEncoder().encodeInto(text, memory.loadBytes(data, length)).written;
+  },
   page_load_scene(scene, name, length) {
     loadScene(scene, memory.loadString(name, length));
   },

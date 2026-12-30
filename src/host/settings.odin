@@ -39,8 +39,8 @@ settings_format :: proc(settings: ^shared.Settings) -> string {
   return strings.to_string(text)
 }
 
-settings_parse :: proc(text: string) -> shared.Settings {
-  settings := shared.settings_default()
+settings_parse :: proc(text: string, language := shared.Language.English) -> shared.Settings {
+  settings := shared.settings_default(language)
   entries := settings_entries(&settings)
   rest := text
   for line in strings.split_lines_iterator(&rest) {

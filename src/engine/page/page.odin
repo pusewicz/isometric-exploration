@@ -12,6 +12,7 @@ foreign page {
   page_show_loading :: proc(on: bool) ---
   page_touch :: proc() -> bool ---
   page_screen_fixed :: proc() -> bool ---
+  page_languages :: proc(data: []u8) -> i32 ---
   page_fail :: proc(message: string) ---
   page_report :: proc(message: string) ---
   page_store :: proc(name: string, data: []u8) ---
