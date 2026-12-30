@@ -18,7 +18,7 @@ OCCLUSION_FORMAT :: sdl.GPUTextureFormat.R8_UNORM
 @(private = "file")
 DEPTH_FORMAT :: sdl.GPUTextureFormat.D32_FLOAT
 @(private = "file")
-SCREEN_TEXTURES :: 9
+SCREEN_TEXTURES :: 10
 @(private = "file")
 SCENE_TEXTURES :: 2
 @(private = "file")
@@ -31,6 +31,10 @@ OCCLUSION_SLOT :: 6
 MIST_SLOT :: 7
 @(private = "file")
 RAIN_SLOT :: 8
+@(private = "file")
+PALETTE_SLOT :: 9
+@(private = "file")
+PALETTE_TABLE_SIZE :: 512
 
 @(private = "file")
 Targets :: struct {
@@ -53,6 +57,7 @@ Stage_Pass :: struct {
   occlusion:        ^sdl.GPUGraphicsPipeline,
   light:            ^sdl.GPUGraphicsPipeline,
   rain:             ^sdl.GPUGraphicsPipeline,
+  palette:          ^sdl.GPUGraphicsPipeline,
   finish:           ^sdl.GPUGraphicsPipeline,
   present:          ^sdl.GPUGraphicsPipeline,
   nearest:          ^sdl.GPUSampler,
@@ -71,6 +76,14 @@ Stage_Pass :: struct {
   mist:             Cell_Map,
   fire:             ^sdl.GPUTexture,
   smooth:           ^sdl.GPUSampler,
+  palette_table:    Palette_Table,
+}
+
+@(private = "file")
+Palette_Table :: struct {
+  texture: ^sdl.GPUTexture,
+  first:   int,
+  colors:  [dynamic; shared.MAX_PALETTE][3]u8,
 }
 
 @(private = "file")
@@ -123,6 +136,10 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
   pass.occlusion = screen_pipeline(base, OCCLUSION_FRAGMENT, OCCLUSION_FORMAT) or_return
   pass.light = screen_pipeline(base, LIGHT_FRAGMENT, LIT_FORMAT) or_return
   pass.rain = rain_pipeline(base) or_return
+  pass.palette = screen_pipeline(base, PALETTE_FRAGMENT, renderer.PICTURE_FORMAT) or_return
+  table_size := [2]int{PALETTE_TABLE_SIZE, PALETTE_TABLE_SIZE}
+  usage := sdl.GPUTextureUsageFlags{.SAMPLER, .COLOR_TARGET}
+  pass.palette_table.texture = renderer.texture_create(base, table_size, usage) or_return
   pass.finish = screen_pipeline(base, FINISH_FRAGMENT, renderer.PICTURE_FORMAT) or_return
   pass.present = screen_pipeline(base, PRESENT_FRAGMENT, renderer.PICTURE_FORMAT) or_return
   return true
@@ -181,6 +198,7 @@ stage_pass_ready :: proc(pass: ^Stage_Pass, scene: shared.Scene_Id) -> bool {
     pass.occlusion,
     pass.light,
     pass.rain,
+    pass.palette,
     pass.finish,
     pass.present,
   }
@@ -197,13 +215,14 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
     gpu.ReleaseGraphicsPipeline(base.device, pass.scene_pipelines[scene])
     gpu.ReleaseGraphicsPipeline(base.device, pass.shadow_pipelines[scene])
   }
-  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.occlusion, pass.light, pass.rain, pass.finish, pass.present}) {
+  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.occlusion, pass.light, pass.rain, pass.palette, pass.finish, pass.present}) {
     gpu.ReleaseGraphicsPipeline(base.device, pipeline)
   }
   for sampler in ([?]^sdl.GPUSampler{pass.nearest, pass.repeat, pass.smooth}) {
     gpu.ReleaseSampler(base.device, sampler)
   }
   gpu.ReleaseTexture(base.device, pass.empty)
+  gpu.ReleaseTexture(base.device, pass.palette_table.texture)
   cell_map_destroy(&pass.mist, base)
   gpu.ReleaseTexture(base.device, pass.fire)
   height_map_destroy(&pass.shadow, base)
@@ -299,6 +318,7 @@ stage_pass_draw :: proc(
     gpu.TimePass(commands, "Rain")
     draw_rain(pass, commands, textures[:], &frame)
   }
+  draw_palette_table(pass, commands, stage, &frame)
   textures = screen_textures(pass, targets.lit)
   gpu.TimePass(commands, "Finish")
   draw_screen(pass, commands, pass.finish, targets.finished, textures[:], &frame)
@@ -306,6 +326,28 @@ stage_pass_draw :: proc(
   gpu.TimePass(commands, "Present")
   draw_screen(pass, commands, pass.present, output, textures[:], &frame)
   return true
+}
+
+@(private = "file")
+draw_palette_table :: proc(
+  pass: ^Stage_Pass,
+  commands: ^sdl.GPUCommandBuffer,
+  stage: ^shared.Stage,
+  frame: ^Frame_Data,
+) {
+  table := &pass.palette_table
+  colors := stage.palette[stage.palette_fixed:]
+  if len(colors) == 0 ||
+     (table.first == stage.palette_fixed && slice.equal(table.colors[:], colors)) {
+    return
+  }
+  table.first = stage.palette_fixed
+  clear(&table.colors)
+  append(&table.colors, ..colors)
+  textures := screen_textures(pass, pass.empty)
+  textures[PALETTE_SLOT].texture = pass.empty
+  gpu.TimePass(commands, "Palette")
+  draw_screen(pass, commands, pass.palette, table.texture, textures[:], frame)
 }
 
 @(private = "file")
@@ -409,6 +451,7 @@ screen_textures :: proc(
     targets.occlusion,
     pass.mist.texture,
     pass.rain_map.nearest,
+    pass.palette_table.texture,
   }
   for texture, index in textures {
     bindings[index] = {

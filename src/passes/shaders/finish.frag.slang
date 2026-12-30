@@ -1,24 +1,5 @@
 #include "mist.slang"
-
-float3 palette_nearest(float3 color) {
-  int count = int(frame.counts.z);
-  int first = int(frame.counts.w);
-  if (count <= first) {
-    return color;
-  }
-  float best = 1e9;
-  float3 result = color;
-  for (int i = first; i < count; i++) {
-    float3 candidate = palette_color(i);
-    float3 offset = candidate - color;
-    float score = dot(offset * offset, float3(2.0, 4.0, 2.6));
-    if (score < best) {
-      best = score;
-      result = candidate;
-    }
-  }
-  return result;
-}
+#include "palette.slang"
 
 float3 resolve(int2 native, int id) {
   int count = samples();
