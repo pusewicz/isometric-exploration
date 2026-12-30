@@ -256,6 +256,9 @@ const page = {
     const change = on ? enterFullScreen() : document.exitFullscreen();
     change.catch(() => memory.exports.web_full_screen(document.fullscreenElement !== null));
   },
+  page_hide_pointer(hidden) {
+    canvas.style.cursor = hidden ? "none" : "";
+  },
   page_touch() {
     return touch.matches;
   },

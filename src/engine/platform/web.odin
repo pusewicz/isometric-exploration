@@ -156,6 +156,13 @@ window_full_screen_changed :: proc(window: ^Window, on: bool) {
   input_handle_event(window, event)
 }
 
+window_hide_pointer :: proc(window: ^Window, hidden: bool) {
+  if window.pointer_hidden != hidden {
+    page.page_hide_pointer(hidden)
+    window.pointer_hidden = hidden
+  }
+}
+
 window_touch_density :: proc() -> f32 {
   return f32(js.device_pixel_ratio()) if page.page_touch() else 0
 }

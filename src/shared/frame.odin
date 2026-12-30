@@ -42,6 +42,7 @@ Frame :: struct {
   pressed:       Actions,
   typing:        bool,
   enter_says:    bool,
+  hides_pointer: bool,
   online:        Online_Request,
   said:          Text_Setting,
 }
@@ -59,6 +60,7 @@ frame_clear :: proc(frame: ^Frame, layout: Picture_Layout) {
   frame.pressed = {}
   frame.typing = false
   frame.enter_says = false
+  frame.hides_pointer = false
   frame.online = .None
   frame.said = {}
 }

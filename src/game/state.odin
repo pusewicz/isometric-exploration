@@ -348,6 +348,10 @@ step_camera :: proc(state: ^State, input: shared.Input) {
   camera.value = camera.target
 }
 
+camera_can_pan :: proc(state: ^State, pan: [2]f32) -> bool {
+  return limit_camera(state.camera.target + pan) != state.camera.target
+}
+
 @(private)
 camera_show :: proc(state: ^State, place: [2]f32) {
   center := limit_camera(place)

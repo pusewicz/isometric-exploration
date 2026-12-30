@@ -134,6 +134,7 @@ app_update :: proc(
     scenes        = &m.api.assets.picture.scenes,
     tweaks        = &app.tweak.tweaks,
     pointer       = view_pointer(app, input.pointer, layout),
+    pan           = input.pan,
   }
   shared.frame_clear(&app.frame, layout)
   start := time.tick_now()
