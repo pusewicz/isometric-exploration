@@ -151,6 +151,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `src/view/footsteps.odin` keeps the last steps of the people, and draws a puff of dust for each one outdoors on dry ground. The sound of a step uses the same `foot_landed`.
 - An instance with `Blended` is not in the scene pass. The pass "Puffs" blends it over the lit picture with `puff.frag.slang`, so it fades without a pattern of dots.
   `puff_draw` sets it for the dust of the steps, and for the smoke and the dust of a shot. The flash stays in the scene pass, because it uses the fire colors.
+  The light pass writes 0 in the fourth value of the lit picture for fire, and the puffs add how much they cover. `finish` then shows the smoke in front of a flame.
 - `rake look:weathers PLACE=1` shows all weathers in all times of day. `WEATHER` works in all tasks that take `MOOD`.
 
 ## Time of day

@@ -12,6 +12,8 @@ struct Puff_Input {
   float3 sun : SUN;
   float3 above : ABOVE;
   float3 below : BELOW;
+  float3 lamps : LAMPS;
+  float3 toward_lamps : TOWARD_LAMPS;
 }
 
 #endif

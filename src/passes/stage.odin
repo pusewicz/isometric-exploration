@@ -143,7 +143,7 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
   pass.light = screen_pipeline(base, LIGHT_FRAGMENT, LIT_FORMAT) or_return
   pass.rain = particle_pipeline(base, RAIN_VERTEX, RAIN_FRAGMENT) or_return
   pass.dust = particle_pipeline(base, DUST_VERTEX, DUST_FRAGMENT) or_return
-  pass.puffs = particle_pipeline(base, PUFF_VERTEX, PUFF_FRAGMENT, surface_input()) or_return
+  pass.puffs = particle_pipeline(base, PUFF_VERTEX, PUFF_FRAGMENT, surface_input(), true) or_return
   pass.palette = screen_pipeline(base, PALETTE_FRAGMENT, renderer.PICTURE_FORMAT) or_return
   table_size := [2]int{PALETTE_TABLE_SIZE, PALETTE_TABLE_SIZE}
   usage := sdl.GPUTextureUsageFlags{.SAMPLER, .COLOR_TARGET}
@@ -853,6 +853,7 @@ particle_pipeline :: proc(
   base: ^renderer.Renderer,
   vertex, fragment: []u8,
   input := sdl.GPUVertexInputState{},
+  covers_fire := false,
 ) -> (
   pipeline: ^sdl.GPUGraphicsPipeline,
   ok: bool,
@@ -864,8 +865,8 @@ particle_pipeline :: proc(
       src_color_blendfactor = .SRC_ALPHA,
       dst_color_blendfactor = .ONE_MINUS_SRC_ALPHA,
       color_blend_op = .ADD,
-      src_alpha_blendfactor = .ONE,
-      dst_alpha_blendfactor = .ONE_MINUS_SRC_ALPHA,
+      src_alpha_blendfactor = .ONE if covers_fire else .ZERO,
+      dst_alpha_blendfactor = .ONE_MINUS_SRC_ALPHA if covers_fire else .ONE,
       alpha_blend_op = .ADD,
     },
   }

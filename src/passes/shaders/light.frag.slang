@@ -95,11 +95,11 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
   if (p.empty) {
     return float4(frame.outside.rgb * frame.outside.rgb, 1.0);
   }
-  if (is_mirror() && (p.kind == FLAME || p.kind == EMBER)) {
+  if (p.kind == FLAME || p.kind == EMBER) {
     float3 fire = palette_color(int(p.albedo.r * 255.0 + 0.5));
-    return float4(fire * fire, 1.0);
+    return float4(fire * fire, 0.0);
   }
-  if (p.kind == UNLIT || p.kind == FLAME || p.kind == EMBER) {
+  if (p.kind == UNLIT) {
     return float4(p.albedo * p.albedo, 1.0);
   }
   float hidden = is_mirror() ? 1.0 : occlusion_here(p.at);

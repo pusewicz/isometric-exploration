@@ -33,7 +33,9 @@ float4 fragment_main(Puff_Input input) : SV_Target0 {
     discard;
   }
   float3 normal = puff_normal(p, lump, input.world);
-  float3 light = lerp(input.below, input.above, normal.y * 0.5 + 0.5) + input.sun * saturate(dot(normal, frame.sun.xyz));
+  float3 light = lerp(input.below, input.above, normal.y * 0.5 + 0.5);
+  light += input.sun * saturate(dot(normal, frame.sun.xyz));
+  light += input.lamps * saturate(dot(normal, input.toward_lamps) * 0.5 + 0.35);
   float3 albedo = PUFF_COLOR * input.tint;
   return float4(hazed(albedo * albedo * light, input.world), alpha);
 }
