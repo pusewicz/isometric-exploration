@@ -329,6 +329,9 @@ step_camera :: proc(state: ^State, input: shared.Input) {
   camera := &state.camera
   camera.previous = camera.value
   move := [2]f32{} if state.panel || state.turning else input.move
+  if input.pan != {} && !state.turning {
+    move = linalg.clamp(move + input.pan, -1, 1)
+  }
   if .Center in input.pressed && !state.turning {
     camera.follows = true
     camera.target = limit_camera(actor_place(&state.actors[PLAYER]))

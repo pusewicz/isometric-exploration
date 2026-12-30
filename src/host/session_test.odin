@@ -57,6 +57,8 @@ old_save :: proc(t: ^testing.T, app: ^App) -> Loaded_Save {
 app_input :: proc(step: int) -> (input: platform.Window_Input) {
   directions := [?][2]f32{{1, 0}, {0.3, -0.7}, {}, {-1, 0}, {0, 1}}
   input.move = directions[step / 40 % len(directions)]
+  input.pointer.position = {1, 100}
+  input.pointer.inside = step / 60 % 2 == 1
   if step % 45 == 0 {
     input.held = {.Time}
     input.pressed = {.Time}

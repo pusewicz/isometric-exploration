@@ -133,6 +133,7 @@ window_open :: proc(window: ^Window, canvas: string) {
   js.add_window_event_listener(.Pointer_Up, window, on_pointer)
   js.add_window_event_listener(.Pointer_Cancel, window, on_pointer)
   js.add_window_event_listener(.Pointer_Move, window, on_pointer)
+  js.add_event_listener(canvas, .Pointer_Leave, window, on_leave)
   js.add_event_listener(canvas, .Wheel, window, on_wheel)
   js.add_window_event_listener(.Blur, window, on_focus)
   js.add_window_event_listener(.Focus, window, on_focus)
@@ -277,6 +278,13 @@ on_pointer :: proc(e: js.Event) {
     event.button.y = f32(mouse.client.y)
   }
   input_handle_event(window, event)
+}
+
+@(private = "file")
+on_leave :: proc(e: js.Event) {
+  event: sdl.Event
+  event.type = .WINDOW_MOUSE_LEAVE
+  input_handle_event((^Window)(e.user_data), event)
 }
 
 @(private = "file")
