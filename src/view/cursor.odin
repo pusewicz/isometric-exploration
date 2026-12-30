@@ -22,12 +22,15 @@ Cursor :: struct {
   hex:    game.Hex,
 }
 
-cursor_draw :: proc(rules: ^game.State, eye: ^Eye, hover: Maybe(game.Hex), frame: ^shared.Frame) {
-  if eye.bent || rules.exhibit != .None {
+cursor_draw :: proc(
+  rules: ^game.State,
+  eye: ^Eye,
+  hover: Maybe(game.Hex),
+  input: ^shared.View_Input,
+  frame: ^shared.Frame,
+) {
+  if eye.bent || rules.exhibit != .None || (input.touch && !input.pointer.down) {
     return
-  }
-  if goal, walking := rules.actors[game.PLAYER].goal.?; walking {
-    cursor_place(eye, {.Walk, true, goal}, frame)
   }
   hex := hover.? or_else game.Hex{-1, -1}
   if cursor, ok := cursor_at(rules, hex); ok {

@@ -77,7 +77,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `fight_offer` tells what a click does, its cost, its chance and why it is refused. The orders, the cursor and the display all use it.
 - `src/view/fight.odin` draws the labels in the world. They go through `label_draw`, which keeps them away from each other.
   `src/view/eye.odin` changes a place in the world to the canvas, and the pointer to a hexagon. It needs no scene, so tests can use it.
-- `src/view/cursor.odin` draws the cursor and the goal as sprites over the world, so nothing hides them. Each has an active and a dark version.
+- `src/view/cursor.odin` draws the cursor as a sprite over the world, so nothing hides it. It has an active and a dark version.
+  The goal of a walk has no mark. On a touch screen, the cursor shows only while the finger is down, because the pointer stays where the finger left.
   `order_is_possible` and `fight_offer` tell which one. `assets/draw.rb` draws them, 32 by 16 pixels: one hexagon.
 - `src/view/shot.odin` draws the flash and the smoke of a shot from the tick of the shot, without a state. They use the mesh `flame`:
   `custom` selects flash (1) or smoke (2), and its fraction is the age. The flash uses the fire colors, because it is fire.
@@ -149,6 +150,11 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   both read the same waves, so keep the two formulas equal. The flags, the grass, the dust, the fire and the smoke of a shot use it. The mist has its own gusts.
 - The dust has no state: `dust.vert.slang` calculates each grain and wisp from the time. It shows only in a gust, on dry ground, and more in overcast weather.
 - `src/view/footsteps.odin` keeps the last steps of the people, and draws a puff of dust for each one outdoors on dry ground. The sound of a step uses the same `foot_landed`.
+- An instance with `Blended` is not in the scene pass. The pass "Puffs" blends it over the lit picture with `puff.frag.slang`, so it fades without a pattern of dots.
+  `puff_draw` sets it for the dust of the steps, and for the smoke and the dust of a shot. The flash stays in the scene pass, because it uses the fire colors.
+  The light pass writes 0 in the fourth value of the lit picture for fire, and the puffs add how much they cover. `finish` then shows the smoke in front of a flame.
+- `src/view/tracks.odin` keeps the last four prints of each hexagon, and wears one row of hexagons in each tick. `tracks.slang` finds the hexagon of a place and draws the
+  prints into the height of the ground, so light and water use them. Its `track_hex` and `hex_from_place` must agree. Prints are in the view: a client has only those since it joined.
 - `rake look:weathers PLACE=1` shows all weathers in all times of day. `WEATHER` works in all tasks that take `MOOD`.
 
 ## Time of day

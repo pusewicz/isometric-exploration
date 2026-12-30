@@ -28,6 +28,11 @@ DUST_VERTEX :: #load(SHADERS + "dust.vert.wgsl")
 @(private)
 DUST_FRAGMENT :: #load(SHADERS + "dust.frag.wgsl")
 
+@(private)
+PUFF_VERTEX :: #load(SHADERS + "puff.vert.wgsl")
+@(private)
+PUFF_FRAGMENT :: #load(SHADERS + "puff.frag.wgsl")
+
 @(private, rodata)
 SCENE_VERTEX := [shared.Scene_Id][]u8 {
   .Camp = #load(SHADERS + "scene_camp.vert.wgsl"),

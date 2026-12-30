@@ -87,6 +87,23 @@ float sun_tap(float3 world, float3 normal) {
   return shadow_texture.SampleLevel(uv, 0.0) < clip.z ? 0.0 : 1.0;
 }
 
+float lamp_visibility(float3 start, float3 lamp, float jitter) {
+  float3 path = lamp - start;
+  static const int STEPS = 20;
+  for (int i = 0; i < STEPS; i++) {
+    float t = (float(i) + 0.2 + 0.7 * jitter) / float(STEPS);
+    float3 q = screen_of(start + path * t * 0.92);
+    if (any(q.xy < 0.0) || any(q.xy > 1.0)) {
+      return 1.0;
+    }
+    float behind = q.z - depth_at(int2(q.xy * frame.size.xy));
+    if (behind > 0.07 && behind < 1.1) {
+      return 0.0;
+    }
+  }
+  return 1.0;
+}
+
 bool is_in_open_room(int2 at) {
   if (frame.room_size.w < 0.5) {
     return false;

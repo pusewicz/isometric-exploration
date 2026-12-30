@@ -39,6 +39,7 @@ State :: struct {
   hears:     int,
   saying:    Saying,
   footsteps: Footsteps,
+  tracks:    Tracks,
 }
 
 state_init :: proc(state: ^State, rules: ^game.State) {
@@ -56,6 +57,7 @@ state_update :: proc(
 ) {
   input := input
   if state.world != world_of(rules) {
+    state.tracks = {}
     remember(state, rules)
   }
   sounds_update(state, rules, frame)
@@ -63,6 +65,7 @@ state_update :: proc(
   speech_update(state, rules, frame)
   talk_update(state, rules)
   footsteps_update(state, rules)
+  tracks_update(state, rules)
   remember(state, rules)
   state.online = input.online
   frame.background = {0, 0, 0, 1}
@@ -99,7 +102,7 @@ state_update :: proc(
     offer = game.fight_offer(rules, hex)
   }
   build_stage(state, rules, &input, &eye, hover, frame)
-  cursor_draw(rules, &eye, hover, frame)
+  cursor_draw(rules, &eye, hover, &input, frame)
   if !menu_open {
     areas: Areas
     saying_draw(&state.saying, &areas, language, frame)
@@ -202,6 +205,7 @@ build_stage :: proc(
   dust_prepare(&c, rules)
   scene_draw(&c, rules, lamps)
   footsteps_draw(&c, &state.footsteps, rules)
+  tracks_draw(&c, &state.tracks)
   mist_draw(&c, &state.mist, rules)
   if hex, ok := hover.?; ok && input.pointer.clicked {
     frame.order = game.order_of(hex, input.pointer.runs)
