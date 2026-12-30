@@ -154,7 +154,7 @@ remember :: proc(state: ^State, rules: ^game.State) {
 
 @(private)
 stride_half :: proc(actor: ^game.Actor) -> int {
-  if actor.activity != .Walk {
+  if actor.activity not_in game.MOVING {
     return -1
   }
   return int(actor.stride) / STEP_UNITS
@@ -204,6 +204,6 @@ build_stage :: proc(
   footsteps_draw(&c, &state.footsteps, rules)
   mist_draw(&c, &state.mist, rules)
   if hex, ok := hover.?; ok && input.pointer.clicked {
-    frame.order = game.order_of(hex)
+    frame.order = game.order_of(hex, input.pointer.runs)
   }
 }

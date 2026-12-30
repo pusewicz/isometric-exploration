@@ -164,7 +164,7 @@ state_step :: proc(state: ^State, input: shared.Input) {
     }
   }
   if hex, ok := order_hex(input.order); ok {
-    order(state, hex)
+    order(state, hex, order_runs(input.order))
   } else if row, chosen := order_row(input.order); chosen && state.panel {
     state.row = row
     change(state, row, 1)
@@ -246,19 +246,19 @@ order_is_possible :: proc(state: ^State, hex: Hex) -> bool {
 }
 
 @(private = "file")
-order :: proc(state: ^State, hex: Hex) {
+order :: proc(state: ^State, hex: Hex, runs: bool) {
   if state.online.role == .Client {
     if order_is_possible(state, hex) {
-      state.online.wanted = hex
+      state.online.wanted = protocol.Walk{u32(hex_index(hex)), runs}
       order_accept(state, hex)
     }
     return
   }
   if state.fight.phase != .Quiet {
-    fight_order(state, hex)
+    fight_order(state, hex, runs)
     return
   }
-  switch order_send(state, PLAYER, hex) {
+  switch order_send(state, PLAYER, hex, runs) {
   case .Refused:
   case .Near:
     state.changes += 1
@@ -275,19 +275,19 @@ Order_Result :: enum u8 {
 }
 
 @(private)
-order_send :: proc(state: ^State, id: Actor_Id, hex: Hex) -> Order_Result {
+order_send :: proc(state: ^State, id: Actor_Id, hex: Hex, runs: bool) -> Order_Result {
   if cat_is_at(state, hex) {
-    sent := actor_send(state, id, state.actors[.Cat].hex, nil, pets = true)
+    sent := actor_send(state, id, state.actors[.Cat].hex, nil, pets = true, runs = runs)
     return .Sent if sent else .Refused
   }
   wanted, spot, ok := order_target(state, hex)
   if !ok {
     return .Refused
   }
-  if actor_send(state, id, wanted, spot) {
+  if actor_send(state, id, wanted, spot, runs = runs) {
     return .Sent
   }
-  if spot != nil && actor_send(state, id, wanted, nil) {
+  if spot != nil && actor_send(state, id, wanted, nil, runs = runs) {
     ask_to_leave(state, wanted, id)
     return .Near
   }

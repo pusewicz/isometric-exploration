@@ -6,6 +6,7 @@ import "../shared"
 UNITS_PER_SECOND :: 30
 UNITS_PER_HEX :: 12
 WALK_UNITS :: 2 * UNITS_PER_HEX
+RUN_PACE :: 2
 FIDGET_UNITS :: 72
 USE_UNITS :: 42
 USE_ACTION :: 21
@@ -47,7 +48,10 @@ Activity :: enum u8 {
   Sleep,
   Play,
   Love,
+  Run,
 }
+
+MOVING :: bit_set[Activity;u16]{.Walk, .Run}
 
 Actor :: struct {
   hex:       Hex,
@@ -88,15 +92,19 @@ actor_count :: proc(state: ^State) -> int {
 }
 
 actor_next :: proc(actor: ^Actor) -> Hex {
-  return hex_next(actor.hex, actor.facing) if actor.activity == .Walk else actor.hex
+  return hex_next(actor.hex, actor.facing) if actor.activity in MOVING else actor.hex
 }
 
 actor_place :: proc(actor: ^Actor) -> [2]f32 {
   place := hex_place(actor.hex)
-  if actor.activity == .Walk {
+  if actor.activity in MOVING {
     place += direction_step(actor.facing) * f32(actor.units) / UNITS_PER_HEX
   }
   return place
+}
+
+activity_pace :: proc(activity: Activity) -> int {
+  return RUN_PACE if activity == .Run else 1
 }
 
 actor_way :: proc(
@@ -137,6 +145,7 @@ actor_send :: proc(
   wanted: Hex,
   spot: Maybe(Spot_Kind),
   pets := false,
+  runs := false,
 ) -> bool {
   actor := actor_at(state, id)
   others := board_others(state, id)
@@ -145,11 +154,12 @@ actor_send :: proc(
   actor.goal = goal
   actor.spot = spot
   actor.pets = pets
-  if actor.activity == .Walk {
+  was_moving := actor.activity in MOVING
+  set_activity(actor, .Run if runs else .Walk)
+  if was_moving {
     return true
   }
   way_keep(state, id, &path, goal)
-  set_activity(actor, .Walk)
   if !walk_on(state, id, &others) {
     walk_end(state, id)
   }
@@ -214,8 +224,8 @@ actor_step :: proc(state: ^State, id: Actor_Id, units: int, others: ^Board) {
       actor.pets = false
       set_activity(actor, .Stand)
     }
-  case .Walk:
-    actor.units += i16(units)
+  case .Walk, .Run:
+    actor.units += i16(units * activity_pace(actor.activity))
     actor.stride = (actor.stride + i16(units)) % WALK_UNITS
     if actor.units >= UNITS_PER_HEX {
       actor.units -= UNITS_PER_HEX
@@ -239,7 +249,7 @@ activity_step :: proc(actor: ^Actor, units, length: int, next: Activity) -> bool
 
 @(private)
 actor_stop :: proc(actor: ^Actor) {
-  if actor.activity == .Walk {
+  if actor.activity in MOVING {
     actor.goal = actor_next(actor)
     actor.spot = nil
     actor.pets = false
@@ -260,7 +270,11 @@ actor_halt :: proc(actor: ^Actor, activity: Activity) {
 
 @(private)
 set_activity :: proc(actor: ^Actor, activity: Activity) {
+  keeps_step := actor.activity in MOVING && activity in MOVING
   actor.activity = activity
+  if keeps_step {
+    return
+  }
   actor.units = 0
   actor.stride = 0
 }
@@ -315,7 +329,7 @@ pose_index :: proc(actor: ^Actor) -> int {
     return 0
   case .Down:
     return FALL_UNITS / POSE_UNITS - 1
-  case .Walk:
+  case .Walk, .Run:
     return int(actor.stride)
   case .Fidget, .Use, .Shoot, .Reload, .Hurt, .Fall, .Sleep, .Play, .Love:
     return int(actor.units) / POSE_UNITS
@@ -323,4 +337,5 @@ pose_index :: proc(actor: ^Actor) -> int {
   return 0
 }
 
+#assert(UNITS_PER_SECOND / 5 * RUN_PACE <= UNITS_PER_HEX)
 #assert(UNITS_PER_SECOND % 15 == 0 && shared.TICKS_PER_SECOND % UNITS_PER_SECOND == 0)

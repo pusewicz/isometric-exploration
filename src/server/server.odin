@@ -197,7 +197,7 @@ seat_update :: proc(server: ^Server, seat: ^Seat, readable: bool) {
       seat_join(server, seat, &body)
     case protocol.Walk:
       if id, playing := seat.player.?; playing {
-        game.guest_order(&server.rules, id, body.hex)
+        game.guest_order(&server.rules, id, body.hex, body.runs)
       }
     case protocol.Say:
       id, playing := seat.player.?

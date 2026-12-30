@@ -3,7 +3,7 @@ package protocol
 import "core:strings"
 import "core:unicode/utf8"
 
-VERSION :: 4
+VERSION :: 5
 MAX_PLAYERS :: 256
 MAX_ACTORS :: 8 + MAX_PLAYERS
 MAX_USES :: 16
@@ -27,7 +27,8 @@ Hello :: struct {
 }
 
 Walk :: struct {
-  hex: u32,
+  hex:  u32,
+  runs: bool,
 }
 
 Say :: struct {
@@ -261,6 +262,7 @@ client_encode :: proc(message: Client_Message, data: []u8) -> []u8 {
   case Walk:
     start := message_begin(&w, 2)
     put_number(&w, 1, u64(body.hex))
+    put_number(&w, 2, u64(body.runs))
     message_end(&w, start)
   case Say:
     start := message_begin(&w, 3)
@@ -317,8 +319,12 @@ walk_decode :: proc(data: []u8) -> (walk: Walk, ok: bool) {
   }
   for has_field(&r) {
     field := take_field(&r) or_return
-    if field.number == 1 {
+    switch field.number {
+    case 1:
       walk.hex = number(field) or_return
+    case 2:
+      runs := number(field) or_return
+      walk.runs = runs != 0
     }
   }
   return walk, true
