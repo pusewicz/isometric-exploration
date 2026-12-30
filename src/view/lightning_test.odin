@@ -81,8 +81,8 @@ clear_weather_has_no_rain_sound :: proc(t: ^testing.T) {
   fixture := fixture_create()
   defer free(fixture)
   fixture_update(fixture)
-  testing.expect_value(t, len(fixture.frame.loops), 2)
+  testing.expect_value(t, len(fixture.frame.loops), 3)
   fixture.rules.sky.now = game.WEATHERS[.Storm]
   fixture_update(fixture)
-  testing.expect_value(t, len(fixture.frame.loops), 5)
+  testing.expect_value(t, len(fixture.frame.loops), 6)
 }

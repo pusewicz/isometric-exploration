@@ -286,3 +286,26 @@ a_reload_and_a_fall_give_one_sound_each :: proc(t: ^testing.T) {
   testing.expect_value(t, reloads, 1)
   testing.expect_value(t, falls, 1)
 }
+
+@(test)
+only_the_music_uses_the_music_volume_and_each_loop_has_its_handle :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  fixture.rules.sky.rain = 1
+  for fighting in ([2]bool{false, true}) {
+    if fighting {
+      fixture_fight(fixture)
+    }
+    fixture_update(fixture, staged = false)
+    count := 0
+    handles: bit_set[0 ..< shared.MAX_LOOPS]
+    for loop in fixture.frame.loops {
+      testing.expectf(t, loop.handle not_in handles, "Two loops have the handle %d", loop.handle)
+      handles += {loop.handle}
+      is_music := loop.sound == int(Sound.Music)
+      testing.expect_value(t, loop.group == .Music, is_music)
+      count += int(is_music)
+    }
+    testing.expect_value(t, count, 1)
+  }
+}

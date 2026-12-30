@@ -32,7 +32,7 @@ namespace :assets do
        "-strip", "assets/icon.png", verbose: false
   end
 
-  desc "Make all sounds again"
+  desc "Make all sounds again, without the music"
   task :sounds do
     ruby "tools/sounds.rb"
   end
@@ -46,6 +46,11 @@ namespace :assets do
     sh "magick", CONSOLE_RAW, "-filter", "box", "-resize", "25%", "-unsharp", "0x0.6+0.5+0", "-strip", "PNG32:assets/console.png", verbose: false
     sh "odinfmt", "-w", "src/view/console_data.odin", verbose: false
     join_atlas
+  end
+
+  desc "Make the music again; needs flac"
+  task :music do
+    ruby "--yjit", "tools/music.rb"
   end
 
   desc "Build the models, the textures and the level with Blender"
