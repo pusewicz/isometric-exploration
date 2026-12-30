@@ -29,13 +29,22 @@ end
 CRASH_BINARIES = {
   "Darwin" => { path: host_binary(:release), base: 0x100000000 },
   "Linux" => { path: "#{BUILD_DIR}/#{LINUX_PLATFORM}/release/#{GAME.fetch(:id)}", base: 0 },
-  "Windows" => { path: WINDOWS_SYMBOLS, base: 0x140000000 }
+  "Windows" => { path: HOST_OS == :windows ? host_binary(:release).ext("map") : WINDOWS_SYMBOLS, base: 0x140000000 }
 }.freeze
 
 def procedure_table(path)
+  abort "#{path} is missing. Build the release that made the report" unless File.exist?(path)
+  return linker_map_table(path) if File.extname(path) == ".map"
+
   output, status = Open3.capture2("nm", path)
   abort "nm cannot read #{path}" unless status.success?
   output.scan(/^(\h+) [Tt] (.*)$/).map { |address, name| [address.hex, name.delete_prefix("_")] }.sort_by(&:first)
+end
+
+def linker_map_table(path)
+  table = File.binread(path).scan(/^ \h{4}:\h{8} +(\S.*?) +(\h{16}) f /).map { |name, address| [address.hex, name] }
+  abort "#{path} has no procedures" if table.empty?
+  table.sort_by(&:first)
 end
 
 desc "Show a crash report (REPORT) of a release binary, with the procedures from the binary in #{BUILD_DIR}"
