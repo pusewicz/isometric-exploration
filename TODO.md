@@ -27,14 +27,13 @@
 - A gamepad cannot walk or shoot, because these orders need a pointer. It can only reload, end the turn, move the camera and use the menus.
   It needs a cursor that moves from hexagon to hexagon.
 
-## Linux pictures
+## Linux pictures (on hold, with all work for Linux and Windows)
 
 - `rake smoke:linux` stops at `reference:check`: `play` and `menu` are different from the macOS pictures. States and sound are equal.
   Commit 8c32144, before the mist, has the same fault.
 - The possible cause is the palette, which can make small differences between drivers larger. This is not proven.
 - **Question:** can I test reference pictures with `PALETTE=off`? I recommend this. The alternative is pictures for each system.
 - The crash reports on Linux were not tested after the mist, because the task stops before them.
-- The skill `verify-change` says that the references are equal on macOS and Linux. Correct the skill, or correct the pictures.
 
 ## Shaders
 

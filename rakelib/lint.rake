@@ -12,7 +12,7 @@ LAYER_CORE_PACKAGES = %w[
 ].freeze
 LAYER_TARGET = "-target:freestanding_arm64"
 EMPTY_VENDOR_DIR = "#{BUILD_DIR}/no_vendor".freeze
-CHECK_TARGETS = %w[darwin_arm64 linux_amd64 windows_amd64 js_wasm32].freeze
+CHECK_TARGETS = %w[darwin_arm64 js_wasm32].freeze
 CHECK_LIBRARIES_DIR = "#{BUILD_DIR}/check_libraries".freeze
 CHECK_FLAGS = [*ENGINE_FLAGS, "-collection:libraries=#{CHECK_LIBRARIES_DIR}", "-collection:webgpu=#{CHECK_LIBRARIES_DIR}", *MATH_FLAGS].freeze
 FORBIDDEN_IMPORTS = {

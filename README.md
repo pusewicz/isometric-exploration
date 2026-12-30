@@ -85,6 +85,7 @@ Nothing goes over the network.
 
 ## Limits
 
+- Only macOS and the browser are tested at this time. Linux and Windows are on hold.
 - The game needs Metal on macOS, and Vulkan on Linux and Windows. The browser needs WebGPU.
 
 ## Sources and license

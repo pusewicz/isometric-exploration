@@ -4,6 +4,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 ## Rules
 
+- Test only on macOS and in the browser. Linux and Windows are on hold: do not build, test or package for them, unless the owner asks.
+  Keep their code and tasks. `packaging/linux/Dockerfile` also pins Odin for the web build on GitHub.
 - Do all work through Rake. `rake -T` lists the tasks. Add a task when a command is necessary more than once.
 - Do not write comments in code. The owner writes them by hand: do not remove or change those. If a change makes one wrong, put `// TODO-UPDATE-COMMENT: <reason>` and `// ---` above it.
 - Use two spaces in all files, never tabs. Write imperative, procedural Odin.
@@ -25,7 +27,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `rake playtest SEEDS=500`: the bot must finish each seed, and `state_is_valid` must accept each state. It prints a hash of the last states.
 - `rake reference:check`: compare pictures, sound and states with `references`. Only a person decides about `reference:update`.
 - `rake speed`: measure the rules and the building of the frame. It warns above the limits in `game.rb`.
-- `rake smoke`: present frames with Metal validation. It needs an unlocked display. `smoke:linux` and `smoke:windows` use Docker.
+- `rake smoke`: present frames with Metal validation. It needs an unlocked display. `smoke:linux` and `smoke:windows` use Docker, and are on hold.
 - `rake smoke:crash`: crash in four ways and check the reports. `-crash` ends with code 86 after the report. `-crash-to-system` gives the crash to the system,
   as a real crash does, and macOS opens a window. No task uses it.
 - `rake replay FILE=...`: play a session of a player again. `replay:record` does it without a window.
