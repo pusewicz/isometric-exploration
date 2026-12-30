@@ -9,7 +9,7 @@ import pixel
 from parts import material, mats
 from people import bend_joint, smooth, turn, unit, vec
 from tiles import LAYER
-from world import LAMP_KIND
+from world import LAMP_KIND, PAINT_KIND
 
 SEED = 41
 X, Y, Z = vec(1, 0, 0), vec(0, 1, 0), vec(0, 0, 1)
@@ -201,7 +201,7 @@ def make_materials():
     material("extra_leaf", "#ffffff", LAYER["cloth"], 1.2, shine=0.20, smooth=True)
     material("extra_dial", "#ffffff", None, 1.0, kind=LAMP_KIND, glow=0.75, shine=0.6, smooth=True)
     material("extra_plank", "#ffffff", LAYER["plank"], 2.4)
-    material("extra_metal", "#ffffff", LAYER["stone"], 1.4, shine=0.35)
+    material("extra_metal", "#ffffff", LAYER["paint"], 1.4, kind=PAINT_KIND, shine=0.35)
 
 
 CAT_LIGHT, CAT_RUST, CAT_DARK = "#e4d6bc", "#b5643c", "#74402b"

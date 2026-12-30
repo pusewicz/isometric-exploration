@@ -132,6 +132,13 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - Colors: pale salt for the ground, verdigris, coral rust, and indigo in cracks and shadows. The plain ground stays in a narrow range of middle values. Figures and
   landmarks have the darkest and lightest values.
 - After a change of the look, run `rake flicker`. It fails above 0.6 %.
+- Surfaces look like clean, weathered models: large calm areas, clear seams and few marks. Detail comes from shapes and light, not from noise in a texture.
+  `tiles.py` has the paint, and `material.slang` adds patches, dust on top and worn edges in the light pass. Do not paint these into a texture.
+- The kind of a material selects its light: `PAINT` is painted metal, `METAL` is bare metal that mirrors the sky, and `SOLID` is all other. `shine` makes it smooth.
+  A `SOLID` with a shine of 0.8 or more is a liquid and gets no dust. On people, a shine above 0.4 is metal. People get no dust and no patches, because these stay at a place in the world.
+- `dirt_of` in `material.slang` adds grime in corners, streaks down the sides, mud near the ground and stains. The slider "Dirt" changes all of it.
+  Dirt also makes metal dull. People get only grime in folds and mud at the hem.
+- The edge of a sun shadow gets softer with the distance to the thing that casts it. `sun_visibility` in `light.frag.slang` does this.
 - `finish` smooths the outlines with all samples of a pixel. It leaves out samples of fire, so no other surface gets their palette numbers as a color.
   The slider "Smooth edges" at 0 gives the hard edge of a sprite.
 - `palette.frag.slang` draws a table with the nearest palette color for 64 x 64 x 64 colors, only when the palette changes. `finish` reads this table.

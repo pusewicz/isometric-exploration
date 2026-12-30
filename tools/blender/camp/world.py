@@ -11,7 +11,7 @@ from parts import (barrel, box, bucket, circle, cloth_edge, coil, corrugated, co
 
 COLUMNS, ROWS = 48, 64
 ROW_DEPTH = 0.8660254
-GROUND_KIND, CUTOUT_KIND, FLAME_KIND, EMBER_KIND, LAMP_KIND = 8, 9, 10, 11, 12
+GROUND_KIND, CUTOUT_KIND, FLAME_KIND, EMBER_KIND, LAMP_KIND, PAINT_KIND, METAL_KIND = 8, 9, 10, 11, 12, 13, 14
 ACTOR_ROOM = 0.30
 
 SHOP = (-5.5, -5.5)
@@ -86,20 +86,20 @@ RADIO = shop_place(-1.45, 2.3)
 
 def make_materials(layers):
     material("ground", "#ffffff", 0, kind=GROUND_KIND, smooth=True)
-    material("plate", "#ffffff", layers["plate"], 4.0, shine=0.10)
-    material("plate_teal", "#86a39b", layers["paint"], 4.0, shine=0.12)
-    material("plate_ochre", "#c79a4e", layers["paint"], 4.0, shine=0.12)
-    material("plate_red", "#a5543c", layers["paint"], 3.0, shine=0.12)
-    material("iron", "#ffffff", layers["iron"], 4.6, shine=0.16)
-    material("iron_smooth", "#ffffff", layers["iron"], 4.6, shine=0.20, smooth=True)
-    material("chain", "#ffffff", layers["rust"], 1.6, shine=0.18, smooth=True)
+    material("plate", "#ffffff", layers["plate"], 4.0, kind=PAINT_KIND, shine=0.35)
+    material("plate_teal", "#8a9c8c", layers["paint"], 4.0, kind=PAINT_KIND, shine=0.35)
+    material("plate_ochre", "#c79a4e", layers["paint"], 4.0, kind=PAINT_KIND, shine=0.35)
+    material("plate_red", "#984f3a", layers["paint"], 3.0, kind=PAINT_KIND, shine=0.35)
+    material("iron", "#ffffff", layers["iron"], 4.6, kind=METAL_KIND, shine=0.55)
+    material("iron_smooth", "#ffffff", layers["iron"], 4.6, kind=METAL_KIND, shine=0.62, smooth=True)
+    material("chain", "#ffffff", layers["rust"], 1.6, kind=METAL_KIND, shine=0.45, smooth=True)
     material("plank", "#ffffff", layers["plank"], 2.6)
     material("plank_dark", "#a48c78", layers["plank"], 2.6)
     material("plank_pale", "#dccdb6", layers["plank"], 2.2)
     material("post", "#ffffff", layers["timber"], 1.8)
-    material("zinc", "#ffffff", layers["corrugated"], 3.2, shine=0.10)
-    material("canvas", "#b09a72", layers["canvas"], 3.4, smooth=True)
-    material("canvas_red", "#9c5a42", layers["canvas"], 3.4, smooth=True)
+    material("zinc", "#ffffff", layers["corrugated"], 3.2, kind=METAL_KIND, shine=0.50)
+    material("canvas", "#a18e68", layers["canvas"], 3.4, smooth=True)
+    material("canvas_red", "#8c4f38", layers["canvas"], 3.4, smooth=True)
     material("canvas_teal", "#64807a", layers["canvas"], 3.0, smooth=True)
     material("cloth", "#a89877", layers["cloth"], 2.0, smooth=True)
     material("cloth_red", "#94452f", layers["cloth"], 2.0, smooth=True)

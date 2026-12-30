@@ -777,7 +777,7 @@ def dress_raider(b, look, p):
 
 MATERIALS = {
     "skin": ("#d09a76", "leather", 0.05),
-    "coat": ("#6b5468", "cloth", 0.0),
+    "coat": ("#5e5058", "cloth", 0.0),
     "trousers": ("#5d5663", "cloth", 0.0),
     "boots": ("#4a3226", "leather", 0.15),
     "belt": ("#5b3a26", "leather", 0.15),
@@ -785,7 +785,7 @@ MATERIALS = {
     "blanket": ("#4f6660", "cloth", 0.0),
     "rope": ("#a58c62", "rope", 0.0),
     "hat": ("#b08d5c", "leather", 0.0),
-    "scarf": ("#c9523a", "cloth", 0.0),
+    "scarf": ("#b04a34", "cloth", 0.0),
     "shirt": ("#8d8069", "cloth", 0.0),
     "shirt_dark": ("#54564f", "cloth", 0.0),
     "apron": ("#8e4f38", "leather", 0.08),

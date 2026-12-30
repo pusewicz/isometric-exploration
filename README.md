@@ -29,14 +29,16 @@ Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Bl
 3. `finish` makes one pixel from all its samples, so figures and outlines are smooth. Only fire keeps hard edges, because it has its own
    palette colors. Then it selects the nearest of 256 colors, from a table that is drawn when the palette changes. Only slow
    gradients get a weak dither pattern.
-4. Ten colors of the palette move for the embers: five at 5 Hz and five at 7 Hz. The flames are a loop of 48 baked frames, drawn 15 times a second
+4. Paint, bare metal and other surfaces each have their own light. Bare metal mirrors the sky. The light pass adds dust on top, worn edges and
+   patches, and the edge of a shadow is softer when the thing that casts it is far away.
+5. Ten colors of the palette move for the embers: five at 5 Hz and five at 7 Hz. The flames are a loop of 48 baked frames, drawn 15 times a second
    in ten more colors.
-5. The people are real meshes. The rules give them one of six directions and one of the baked poses, ten times a second. Position and
+6. The people are real meshes. The rules give them one of six directions and one of the baked poses, ten times a second. Position and
    pose change in the same step.
-6. In the morning, mist lies in some areas. A grid of cells simulates it ten times a second: areas feed it, wind and its own weight move it, walls stop
+7. In the morning, mist lies in some areas. A grid of cells simulates it ten times a second: areas feed it, wind and its own weight move it, walls stop
    it, the fire dries it, and people open it when they walk. `finish` draws it as a volume with the shadows of the sun.
-7. The roof goes when the drifter is in the shop. Walls and other high things open around the drifter.
-8. The pond shows a real reflection: the scene is drawn a second time through a camera mirrored at the water, only for the part of the picture with the pond.
+8. The roof goes when the drifter is in the shop. Walls and other high things open around the drifter.
+9. The pond shows a real reflection: the scene is drawn a second time through a camera mirrored at the water, only for the part of the picture with the pond.
    Ripples move the reflection by whole pixels.
 
 ## Change the world
@@ -58,6 +60,7 @@ Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Bl
 | `src/view/clouds.odin` | light under clouds |
 | `src/view/lightning.odin` | lightning, and the delay of the thunder |
 | `src/passes/shaders/rain.vert.slang` | drops, splashes and drips |
+| `src/passes/shaders/material.slang` | paint, metal, dust, dirt and worn edges |
 | `src/passes/shaders/wet.slang` | wet surfaces, mud, and the light of lamps on them |
 | `src/passes/shaders` | the shaders |
 

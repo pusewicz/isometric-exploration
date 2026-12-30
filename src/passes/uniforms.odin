@@ -127,7 +127,7 @@ frame_data :: proc(
   data.ambient_up = extend(stage.ambient_up, 0)
   data.ambient_down = extend(stage.ambient_down, 0)
   data.outside = extend(stage.outside, stage.haze)
-  data.occlusion = {stage.occlusion_radius, stage.occlusion, 0, 0}
+  data.occlusion = {stage.occlusion_radius, stage.occlusion, stage.shadow_radius * MAP_DEPTH, 0}
   if stage.cut.on && .See_Through in stage.features {
     offset := stage.cut.at - eye
     place := [2]f32{linalg.dot(offset, right), -linalg.dot(offset, up)} / grid.unit + native / 2

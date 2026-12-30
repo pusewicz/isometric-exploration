@@ -77,17 +77,19 @@ look_prepare :: proc(c: ^Context, rules: ^game.State) -> (lamps: f32) {
   stage.look = {
     0  = knob(c, look, "Shadow depth", shadow, 0, 1),
     1  = knob(c, look, "Metal shine", 1.0, 0, 2),
-    2  = knob(c, look, "Contrast", 1.05, 0.5, 2),
+    2  = knob(c, look, "Contrast", 1.12, 0.5, 2),
     3  = knob(c, look, "Color", 1.0, 0, 2),
     4  = knob(c, look, "Brightness", 1, 0.5, 2),
-    5  = knob(c, look, "Grain", 0.012, 0, 0.2),
-    6  = knob(c, look, "Dither power", 0.02, 0, 0.3),
+    5  = knob(c, look, "Grain", 0.004, 0, 0.2),
+    6  = knob(c, look, "Dither power", 0.012, 0, 0.3),
     7  = knob(c, look, "Relief", 1, 0, 4),
     8  = knob(c, look, "Worn edges", 0.6, 0, 2),
     9  = knob(c, look, "Figure light", 0.85, 0, 3),
     10 = knob(c, look, "Reflections", 1, 0, 2),
     11 = knob(c, look, "Ripples", 1, 0, 4) * (1 + 2 * rules.sky.rain),
+    12 = knob(c, look, "Dust", 0.42, 0, 1),
     13 = knob(c, look, "Smooth edges", 1, 0, 1),
+    14 = knob(c, look, "Dirt", 1, 0, 2),
   }
   stage.features = rules.features
   stage.resolution = rules.resolution
