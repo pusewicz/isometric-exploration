@@ -43,7 +43,7 @@ WALL_HEIGHT :: 1.2
 LOW_HEIGHT :: 0.7
 @(private = "file")
 GROUND_HEIGHT :: 0.05
-@(private = "file")
+@(private)
 DUST_TINT :: [3]f32{0.96, 0.92, 0.86}
 @(private = "file")
 LEATHER :: [3]f32{0.86, 0.68, 0.48}
@@ -100,7 +100,8 @@ impact_draw :: proc(c: ^Context, rules: ^game.State) {
   }
   impact := impact_of(&fight.shot, fight.shots)
   time := f32(shown) * SHOWN_SECONDS
-  dust_draw(c, &impact, fight.shots, time, puff_drift(rules), rules.sky.wetness)
+  drift := puff_drift(rules, fight.shot.tick, impact.at.xz)
+  dust_draw(c, &impact, fight.shots, time, drift, rules.sky.wetness)
   chips_draw(c, &impact, fight.shots, time)
 }
 

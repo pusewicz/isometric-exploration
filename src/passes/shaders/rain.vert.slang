@@ -1,5 +1,6 @@
 #define VERTEX_STAGE
 #include "rain.slang"
+#include "particles.slang"
 
 static const float TOP = 12.0;
 static const float FALL_SPEED = 17.0;
@@ -13,22 +14,6 @@ static const float DRIP_GRAVITY = 20.0;
 static const float NEAR_SURFACE = 0.35;
 static const int DRIP_STEPS = 5;
 static const float DRIP_REACH = 1.0;
-
-static const float2 CORNERS[6] = {float2(0, 0), float2(1, 0), float2(0, 1), float2(0, 1), float2(1, 0), float2(1, 1)};
-
-float chance(float item, float cycle, float salt) {
-  return hash3(float3(item, cycle, salt));
-}
-
-float2 around_camera(float2 part) {
-  float2 center = frame.rain_area.xy;
-  float size = frame.rain_area.z;
-  return center + (frac(part - center / size + 0.5) - 0.5) * size;
-}
-
-float pixel_width(float3 world) {
-  return frame.grid.w * widening(dot(world - frame.eye.xyz, frame.forward.xyz));
-}
 
 bool is_seen(float3 world) {
   float3 place = screen_of(world);
@@ -44,17 +29,12 @@ bool is_figure(float3 world) {
 }
 
 float3 rain_light(float3 world) {
-  float3 sum = frame.ambient_up.rgb * 1.15 + frame.sun_color.rgb * cloud_light(world) * 0.35;
-  for (int i = 0; i < int(frame.counts.y); i++) {
-    float reach = saturate(1.0 - length(frame.lights[i].position_radius.xyz - world) / frame.lights[i].position_radius.w);
-    sum += frame.lights[i].color_shadow.rgb * reach * reach * 0.7;
-  }
-  return sum;
+  return frame.ambient_up.rgb * 1.15 + frame.sun_color.rgb * cloud_light(world) * 0.35 + lamp_glow(world) * 0.7;
 }
 
 Rain_Input nothing() {
   Rain_Input output;
-  output.clip = float4(2.0, 2.0, 2.0, 1.0);
+  output.clip = HIDDEN_CLIP;
   output.world = 0.0;
   output.uv = 0.0;
   output.color = 0.0;
@@ -79,7 +59,7 @@ Rain_Input drop(float item, float2 corner) {
   float fallen = time() * speed / TOP + chance(item, 0.0, 2.0);
   float cycle = floor(fallen);
   float height = TOP * (1.0 - frac(fallen));
-  float2 ground = around_camera(float2(chance(item, cycle, 3.0), chance(item, cycle, 4.0)));
+  float2 ground = around_camera(float2(chance(item, cycle, 3.0), chance(item, cycle, 4.0)), frame.rain_area.xyz);
   if (rain_hit(ground).hidden) {
     return nothing();
   }
@@ -95,7 +75,7 @@ Rain_Input splash(float item, float2 corner) {
   if (age >= 1.0) {
     return nothing();
   }
-  float3 world = rain_hit(around_camera(float2(chance(item, cycle, 7.0), chance(item, cycle, 8.0)))).at;
+  float3 world = rain_hit(around_camera(float2(chance(item, cycle, 7.0), chance(item, cycle, 8.0)), frame.rain_area.xyz)).at;
   if (!is_seen(world)) {
     return nothing();
   }

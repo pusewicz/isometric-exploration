@@ -54,15 +54,4 @@ Rain_Hit rain_hit(float2 at) {
   return hit;
 }
 
-bool is_in_open_room(int2 at) {
-  if (frame.room_size.w < 0.5) {
-    return false;
-  }
-  float3 world = world_at(at, depth_at(at));
-  float2 offset = world.xz - frame.room.xy;
-  float2 along = frame.room.zw;
-  float2 place = abs(float2(dot(offset, along), dot(offset, float2(-along.y, along.x))));
-  return all(place < frame.room_size.xy) && world.y < frame.room_size.z;
-}
-
 #endif

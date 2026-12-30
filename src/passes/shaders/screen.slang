@@ -87,6 +87,17 @@ float sun_tap(float3 world, float3 normal) {
   return shadow_texture.SampleLevel(uv, 0.0) < clip.z ? 0.0 : 1.0;
 }
 
+bool is_in_open_room(int2 at) {
+  if (frame.room_size.w < 0.5) {
+    return false;
+  }
+  float3 world = world_at(at, depth_at(at));
+  float2 offset = world.xz - frame.room.xy;
+  float2 along = frame.room.zw;
+  float2 place = abs(float2(dot(offset, along), dot(offset, float2(-along.y, along.x))));
+  return all(place < frame.room_size.xy) && world.y < frame.room_size.z;
+}
+
 Pixel pixel_at(int2 at) {
   at = limit(at);
   float2 uv = uv_of(at);

@@ -5,6 +5,7 @@
 
 static const int MAX_LIGHTS = 24;
 static const int PALETTE_WORDS = 64;
+static const int GUST_WAVES = 4;
 
 static const uint SHADOWS = 1u << 0;
 static const uint OCCLUSION = 1u << 1;
@@ -57,6 +58,11 @@ struct Frame {
   float4 room_size;
   float4 wet;
   float4 water;
+  float4 wind;
+  float4 gust_edges;
+  float4 gusts[GUST_WAVES];
+  float4 dust;
+  uint4 dust_counts;
   uint4 counts;
   float4 look[4];
   uint4 palette[PALETTE_WORDS];
@@ -166,6 +172,23 @@ float cloud_light(float3 world) {
   float shade = smoothstep(edge - 0.09, edge + 0.09, thick) * smoothstep(0.0, 0.25, cover);
   shade = max(shade, smoothstep(0.75, 1.0, cover));
   return lerp(1.0, frame.clouds.y, shade);
+}
+
+float gust_at(float2 place) {
+  float sum = 0.0;
+  for (int i = 0; i < GUST_WAVES; i++) {
+    sum += frame.gusts[i].w * sin(dot(frame.gusts[i].xy, place) + frame.gusts[i].z);
+  }
+  return smoothstep(frame.gust_edges.x, frame.gust_edges.y, sum);
+}
+
+float3 lamp_glow(float3 at) {
+  float3 sum = 0.0;
+  for (int i = 0; i < int(frame.counts.y); i++) {
+    float reach = saturate(1.0 - length(frame.lights[i].position_radius.xyz - at) / frame.lights[i].position_radius.w);
+    sum += frame.lights[i].color_shadow.rgb * reach * reach;
+  }
+  return sum;
 }
 
 float3 palette_color(int index) {

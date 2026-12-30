@@ -6,6 +6,7 @@ MAX_PALETTE :: 256
 FIRE_COLORS :: 5
 FLAME_SHADES :: 10
 LOOK_VALUES :: 16
+GUST_WAVES :: 4
 MAX_SAMPLES :: 4
 
 Light :: struct {
@@ -65,6 +66,19 @@ Rain :: struct {
   mirror:   f32,
 }
 
+Gust_Wave :: struct {
+  along: [2]f32,
+  phase: f32,
+  power: f32,
+}
+
+Wind :: struct {
+  way:      [2]f32,
+  strength: f32,
+  edges:    [2]f32,
+  waves:    [GUST_WAVES]Gust_Wave,
+}
+
 Water :: struct {
   on:   bool,
   low:  [3]f32,
@@ -105,7 +119,8 @@ Stage :: struct {
   room:             Room,
   clouds:           Clouds,
   rain:             Rain,
-  wind:             f32,
+  wind:             Wind,
+  dust:             f32,
   mist:             Mist,
   water:            Water,
   features:         Features,
@@ -146,7 +161,8 @@ stage_clear :: proc(stage: ^Stage) {
   stage.room = {}
   stage.clouds = {}
   stage.rain = {}
-  stage.wind = 0
+  stage.wind = {}
+  stage.dust = 0
   stage.mist.amount = 0
   stage.water = {}
   stage.features = {}

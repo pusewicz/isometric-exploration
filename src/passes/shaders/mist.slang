@@ -29,15 +29,6 @@ float mist_density(float3 at) {
   return amount * layer * smoothstep(0.22, 0.80, ragged) * 1.6;
 }
 
-float3 mist_glow(float3 at) {
-  float3 sum = 0.0;
-  for (int i = 0; i < int(frame.counts.y); i++) {
-    float reach = saturate(1.0 - length(frame.lights[i].position_radius.xyz - at) / frame.lights[i].position_radius.w);
-    sum += frame.lights[i].color_shadow.rgb * reach * reach;
-  }
-  return sum;
-}
-
 Mist mist_along(float3 world, float jitter) {
   Mist mist;
   mist.light = 0.0;
@@ -71,7 +62,7 @@ Mist mist_along(float3 world, float jitter) {
     weight += part;
   }
   if (weight > 0.002) {
-    mist.light += mist_glow(middle / weight) * weight * 0.5;
+    mist.light += lamp_glow(middle / weight) * weight * 0.5;
   }
   mist.light *= MIST_WHITE;
   return mist;
