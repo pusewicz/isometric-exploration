@@ -14,12 +14,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  mac:
+    name: ${{ matrix.task }}
     runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [test, "reference:check"]
     timeout-minutes: 20
-    env:
-      HOMEBREW_NO_AUTO_UPDATE: 1
-      HOMEBREW_NO_INSTALL_CLEANUP: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,14 +34,18 @@ jobs:
             !.tools/*-source
           key: tools-macos-26-${{ hashFiles('packaging/linux/Dockerfile', 'src/engine/audio/miniaudio.c', 'rakelib/build.rake', 'rakelib/downloads.rake', 'rakelib/miniaudio.rake', 'rakelib/sdl.rake', 'rakelib/shaders.rake', 'rakelib/odin.rake', 'rakelib/wgpu.rake') }}
       - run: brew install mold
-      - run: ls -l $(brew --prefix)/bin/*mold* && clang --version && ln -sf mold "$(brew --prefix)/bin/ld64.mold"
       - run: touch -t 202001010000 src/engine/audio/miniaudio.c
       - if: steps.tools.outputs.cache-hit != 'true'
         run: rake odin:install
       - run: echo "$PWD/.tools/odin" >> "$GITHUB_PATH"
       - if: steps.tools.outputs.cache-hit != 'true'
         run: rake slang:install sdl:install miniaudio:install wgpu:install
-      - run: rake test
+      - run: rake ${{ matrix.task }}
+      - if: failure() && matrix.task == 'reference:check'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: references
+          path: build/references
 
   server:
     runs-on: ubuntu-24.04
