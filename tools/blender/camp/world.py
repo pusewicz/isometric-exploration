@@ -85,7 +85,7 @@ def out_of_pond(x, z):
     return POND[0] + dx * grow, POND[1] + dz * grow
 
 
-RADIO = shop_place(-1.45, 2.3)
+RADIO = shop_place(4.56, -1.99)
 
 
 def make_materials(layers):
@@ -367,6 +367,7 @@ def make_shop():
     for u, v, wide, deep in ((-w / 4 + door[0] / 2, d / 2, w / 2 + door[0], 0.16), ((w / 2 + door[1]) / 2, d / 2, w / 2 - door[1], 0.16),
                              (0, -d / 2, w, 0.16), (-w / 2, 0, 0.16, d), (w / 2, 0, 0.16, d)):
         block_box(*shop_place(u, v), wide, deep, SHOP_TURN)
+    block_box(*RADIO, 0.66, 0.66, SHOP_TURN, 0.35, low=True)
     a = math.radians(SHOP_TURN)
 
     def inside_shop(px, pz):
@@ -1253,7 +1254,7 @@ def write_level(root):
     bell_edge = (BELL[0] - 1.2, BELL[1] + 3.0)
     spots = {"Brazier": (BRAZIER, (BRAZIER[0] - 0.7, BRAZIER[1] + 1.0), 1), "Pump": (PUMP, (PUMP[0] + 0.3, PUMP[1] + 1.1), 1),
              "Bench": (BENCH, (BENCH[0] + 0.9, BENCH[1] + 1.1), 1), "Lamp": (lamp, shop_place(1.8, 0.3), 1), "Bell": (bell_edge, (BELL[0] - 1.6, BELL[1] + 4.3), 2),
-             "Radio": (RADIO, shop_place(-1.5, 1.1), 1)}
+             "Radio": (RADIO, shop_place(3.75, -2.49), 1)}
     lines = ["package game", "", "@(rodata)", "LEVEL_CELLS := [?]string {"]
     lines += [f"  \"{''.join(cells[c, r] for c in range(COLUMNS))}\"," for r in range(ROWS)]
     lines += ["}", "", "@(rodata)", "LEVEL_SPOTS := [Spot_Kind]Spot {"]
@@ -1282,7 +1283,7 @@ def write_level(root):
 
 def make_radio():
     x, z = RADIO
-    pixel.marker("mark_radio", ground(x, z, 1.03))
+    pixel.marker("mark_radio", ground(x, z, 0.035), (0, 0, SHOP_TURN - 90))
 
 
 def make(layers):
