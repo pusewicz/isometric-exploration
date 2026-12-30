@@ -25,7 +25,7 @@ DIAL_LABEL_TOP :: 8
 DIAL_NUMBER_TOP :: 17
 @(private = "file")
 OFF_COLOR :: shared.Color{0.62, 0.64, 0.70, 1}
-@(private = "file")
+@(private)
 OFF_TEXT_COLOR :: shared.Color{0.55, 0.60, 0.66, 1}
 @(private = "file")
 LINE_COLOR :: shared.Color{LIGHT.r, LIGHT.g, LIGHT.b, 0.18}
@@ -502,6 +502,8 @@ button_works :: proc(
     return game.fight_can_reload(rules, game.PLAYER)
   case .End_Turn:
     return game.fight_may_act(rules, game.PLAYER)
+  case .Mood:
+    return game.row_works(rules, .Mood)
   case .Primary:
     return !rules.panel || panel_shows(console, rules)
   }

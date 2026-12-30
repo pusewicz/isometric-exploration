@@ -28,6 +28,7 @@ player_make :: proc(
   player := new(Player)
   testing.expect(t, websocket.greet(&player.link, socket, "localhost"))
   game.state_init(&player.rules, 5)
+  player.rules.sky.kind = .Rain if character == .Diver else .Storm
   game.online_join(&player.rules, name, u32(character))
   return player
 }
@@ -81,6 +82,23 @@ two_players_see_each_other_walk :: proc(t: ^testing.T) {
   run(t, server, players[:], 120)
   testing.expect(t, ada.rules.online.status.state == .Playing)
   testing.expect(t, bo.rules.online.status.state == .Playing)
+
+  server.rules.tick += 2 * game.MOOD_TICKS
+  server.rules.sky.kind = .Storm
+  server.rules.sky.change_at = max(u64)
+  server.rules.sky.now = game.WEATHERS[.Storm]
+  run(t, server, players[:], 120)
+  testing.expect(t, server.rules.sky.strikes == 0)
+  server.rules.sky.strike_at = server.rules.tick + 1
+  run(t, server, players[:], 60)
+  for player in players {
+    testing.expect_value(t, player.rules.mood, server.rules.mood)
+    testing.expect_value(t, player.rules.sky.kind, server.rules.sky.kind)
+    testing.expect_value(t, player.rules.sky.now, server.rules.sky.now)
+    testing.expect_value(t, player.rules.sky.strikes, 1)
+    testing.expect_value(t, player.rules.sky.strike.away, server.rules.sky.strike.away)
+    testing.expect(t, abs(int(player.rules.tick) - int(server.rules.tick)) < 30)
+  }
 
   me := ada.rules.online.me
   start := game.guest_at(&bo.rules, me).hex

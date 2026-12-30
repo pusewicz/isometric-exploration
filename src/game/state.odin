@@ -23,6 +23,7 @@ TILT_LOW :: -0.20
 TILT_HIGH :: 0.94
 ZOOM_LIMIT :: [2]f32{-1, 1.6}
 ZOOM_STEP :: 0.12
+MOOD_TICKS :: 5 * 60 * shared.TICKS_PER_SECOND
 RETURN_SPEED :: 0.09
 RETURN_END :: 0.004
 FLIGHT_BLEND_TICKS :: 3 * shared.TICKS_PER_SECOND
@@ -175,7 +176,12 @@ state_step :: proc(state: ^State, input: shared.Input) {
   if input.turn != {} && !state.turning {
     change(state, .Turn, 1)
   }
-  weather_step(state)
+  if state.online.role != .Client {
+    weather_step(state)
+  }
+  if state.online.role == .Server {
+    state.mood = shared.Mood(state.tick / MOOD_TICKS % len(shared.Mood))
+  }
   step_turn(state, input)
   step_camera(state, input)
   if state.online.role == .Client {
@@ -410,6 +416,9 @@ limit_camera :: proc(place: [2]f32) -> [2]f32 {
 
 @(private = "file")
 change :: proc(state: ^State, row: Row, step: int) {
+  if !row_works(state, row) {
+    return
+  }
   switch row {
   case .Mood:
     state.mood = wrap(state.mood, step)
@@ -433,11 +442,17 @@ change :: proc(state: ^State, row: Row, step: int) {
     state.flying = false
     state.panel = false
   case .Raider:
-    if state.online.role == .Alone {
-      fight_switch(state)
-    }
+    fight_switch(state)
   }
   state.changes += 1
+}
+
+row_works :: proc(state: ^State, row: Row) -> bool {
+  #partial switch row {
+  case .Mood, .Weather, .Raider:
+    return state.online.role == .Alone
+  }
+  return true
 }
 
 row_feature :: proc(row: Row) -> shared.Feature {
@@ -494,12 +509,7 @@ pin :: proc(state: ^State, code: u64) {
     state.turn.tilt = TILT_LOW if index < TURN_DIRECTIONS else 0.35
     state.turn_previous = state.turn
   }
-  weather := shared.Weather(digit(&code, len(shared.Weather)))
-  for held, choice in HELD_WEATHERS {
-    if held == weather {
-      state.sky.choice = choice
-    }
-  }
+  state.sky.choice = weather_held(shared.Weather(digit(&code, len(shared.Weather))))
   state.actors[PLAYER].character = Character(digit(&code, len(Character)))
 }
 

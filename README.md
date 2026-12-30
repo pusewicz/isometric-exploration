@@ -24,6 +24,7 @@ Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Bl
 ## Play together
 
 Up to 256 people walk in one camp. The server runs the rules, and there is no fight.
+All players have the same weather, lightning and time of day. The server changes them, so the panel cannot. Each time of day takes 5 minutes.
 
 - `rake server` starts a server on port 8020. `PORT` and `SEED` change it.
 - Browser: `rake web:serve`, then write a name, select a character and give the address of the server.
