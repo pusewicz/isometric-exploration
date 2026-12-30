@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
-PACKAGES_WITHOUT_WINDOWS = %w[src/server].freeze
-TEST_PACKAGES = FileList["src/**/*_test.odin"].pathmap("%d").uniq - (HOST_OS == :windows ? PACKAGES_WITHOUT_WINDOWS : [])
+TEST_PACKAGES = FileList["src/**/*_test.odin"].pathmap("%d").uniq
 ENGINE_PACKAGES = %r{\Asrc/(engine|host|passes|server)}
 
 def refusal_pattern(import)
@@ -35,7 +34,6 @@ namespace :test do
       puts "#{package}:", passed ? lines.grep(/Finished/) : lines
       passed
     end
-    puts "Not tested on Windows: #{PACKAGES_WITHOUT_WINDOWS.join(", ")}" if HOST_OS == :windows
     abort "Tests failed: #{failed.map(&:first).join(", ")}" unless failed.empty?
   end
 
