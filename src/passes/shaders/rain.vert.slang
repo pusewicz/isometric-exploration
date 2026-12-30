@@ -11,6 +11,7 @@ static const float DRIP_CELL = 0.4;
 static const float DRIP_LOWEST = 1.2;
 static const float DRIP_FALL = 0.9;
 static const float DRIP_GRAVITY = 20.0;
+static const float2 DRIP_PERIOD = float2(0.7, 1.4);
 static const float NEAR_SURFACE = 0.35;
 static const int DRIP_STEPS = 5;
 static const float DRIP_REACH = 1.0;
@@ -126,8 +127,10 @@ Rain_Input drip(int item, float2 corner) {
     }
   }
   float fall = sqrt(2.0 * (top.y - bottom.y) / DRIP_GRAVITY);
-  float wait = (0.15 + 0.7 * hash3(float3(cell, 13.0))) / max(frame.rain_area.w, 0.1);
-  float passed = frac(time() / (fall + wait) + hash3(float3(cell, 14.0))) * (fall + wait) - wait;
+  float period = lerp(DRIP_PERIOD.x, DRIP_PERIOD.y, hash3(float3(cell, 13.0)));
+  float turns = time() / period + hash3(float3(cell, 14.0));
+  bool falls = hash3(float3(cell, 15.0 + floor(turns))) < frame.rain_area.w;
+  float passed = falls ? frac(turns) * period - max(period - fall, 0.0) : 0.0;
   float speed = DRIP_GRAVITY * max(passed, 0.0);
   float3 head = top - float3(0.0, 0.05 + speed * max(passed, 0.0) * 0.5, 0.0);
   float3 tail = head + float3(0.0, clamp(speed * 0.035, 0.05, 0.4), 0.0);
