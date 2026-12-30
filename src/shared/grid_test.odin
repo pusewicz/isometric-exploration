@@ -47,7 +47,13 @@ each_window_shows_the_same_part_of_the_world :: proc(t: ^testing.T) {
     for resolution in ([?]Resolution{.Normal, .Fine}) {
       grid := stage_grid({lines * 16 / 9, lines}, resolution)
       units := f32(grid.visible.y) * grid.unit
-      testing.expectf(t, abs(units / VIEW_UNITS - 1) < 0.12, "%v lines show %v units", lines, units)
+      testing.expectf(
+        t,
+        abs(units / VIEW_UNITS - 1) < 0.12,
+        "%v lines show %v units",
+        lines,
+        units,
+      )
     }
   }
 }
