@@ -88,11 +88,16 @@ float sun_tap(float3 world, float3 normal) {
 }
 
 float lamp_visibility(float3 start, float3 lamp, float jitter) {
-  float3 path = lamp - start;
+  float3 path = (lamp - start) * 0.92;
+  float4 from = mul(frame.view_projection, float4(start, 1.0));
+  float4 along = mul(frame.view_projection, float4(path, 0.0));
+  float near = dot(start - frame.eye.xyz, frame.forward.xyz);
+  float deeper = dot(path, frame.forward.xyz);
   static const int STEPS = 20;
   for (int i = 0; i < STEPS; i++) {
     float t = (float(i) + 0.2 + 0.7 * jitter) / float(STEPS);
-    float3 q = screen_of(start + path * t * 0.92);
+    float4 clip = from + along * t;
+    float3 q = float3(clip.xy / clip.w * float2(0.5, -0.5) + 0.5, near + deeper * t);
     if (any(q.xy < 0.0) || any(q.xy > 1.0)) {
       return 1.0;
     }
