@@ -54,12 +54,12 @@ float occlusion_here(int2 at) {
   float center = depth_at(at);
   float sum = 0.0;
   float weight = 0.0;
-  for (int y = -2; y < 2; y++) {
-    for (int x = -2; x < 2; x++) {
-      int2 q = limit(at + int2(x, y));
-      float near = abs(depth_at(q) - center) < 0.4 ? 1.0 : 0.02;
-      sum += occlusion_texture.SampleLevel(uv_of(q), 0.0) * near;
-      weight += near;
+  for (int y = -1; y <= 1; y += 2) {
+    for (int x = -1; x <= 1; x += 2) {
+      float2 corner = float2(at + int2(x, y)) * frame.size.zw;
+      float4 near = select(abs(depth_texture.Gather(corner) - center) < 0.4, float4(1.0), float4(0.02));
+      sum += dot(occlusion_texture.Gather(corner), near);
+      weight += dot(near, float4(1.0));
     }
   }
   return pow(sum / weight, frame.occlusion.y);
