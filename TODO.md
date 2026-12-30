@@ -45,8 +45,10 @@
 
 ## Size
 
-- The fight clips made `models.pack` larger: 63 MB, not 34 MB, and about 25 MB, not 14 MB, after compression. The browser must load it.
-  Each pose has all its triangles. One list of triangles for each clip would save most of this.
+- `models.pack` has 49 MB, and about 20 MB after compression. The browser must load it. The 350 poses of the people use about 37 MB of this.
+  Each pose stores all values of its vertices. If a clip stores the color, the layer and the texture coordinates once, and a pose stores only a 16-bit position
+  and the normal, the file has about 27 MB, and about 12 MB after compression. This is an estimate.
+  It needs a second vertex buffer and new references: the texture coordinates of some vertices now change with the pose.
 
 ## Speed
 
