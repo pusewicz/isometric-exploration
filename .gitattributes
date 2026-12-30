@@ -1,1 +1,7 @@
 * text=auto eol=lf
+*.bin binary
+*.dat binary
+*.flac binary
+*.pack binary
+*.png binary
+*.wav binary
