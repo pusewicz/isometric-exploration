@@ -11,7 +11,6 @@ CHEST_HEIGHT :: 1.15
 MAX_LAMPS :: 12
 CELL :: [2]f32{2.2, 6.2}
 FIRE_SINK :: 0.10
-FIRE_USUAL_GLOW :: 0.067
 
 @(private = "file", rodata)
 ACTOR_NAMES := [game.Actor_Id]string {
@@ -81,7 +80,7 @@ when ODIN_OS == .JS {
 }
 
 @(private)
-scene_draw :: proc(c: ^Context, rules: ^game.State, fire: ^Fire, lamps: f32) {
+scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
   draw_nodes(c, "ground", {.No_Shadow}, id = GROUND_ID)
   draw_nodes(c, "prop")
   draw_nodes(c, "tall", {.Cut})
@@ -108,7 +107,7 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, fire: ^Fire, lamps: f32) {
     at     = {player.x, CHEST_HEIGHT, player.y},
     radius = SEE_THROUGH_RADIUS,
   }
-  draw_fire(c, fire, lamps)
+  draw_fire(c, rules, lamps)
   shot_draw(c, rules)
   impact_draw(c, rules)
   draw_lamps(c, rules, lamps)
@@ -174,28 +173,26 @@ draw_actor :: proc(
 }
 
 @(private = "file")
-draw_fire :: proc(c: ^Context, fire: ^Fire, lamps: f32) {
+draw_fire :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
+  fire := fire_at(rules)
   place := node_place(c, "mark_fire")
   mesh := mesh_index(c, "flame")
   card := &c.pack.meshes[mesh]
   wide := f32(card.high.x) - f32(card.low.x)
   high := f32(card.high.y) - f32(card.low.y)
-  fire_fill(fire, &c.stage.fire)
   draw(
     c,
     mesh,
     {
       at = place - {0, FIRE_SINK, 0},
-      scale = {
-        shared.FIRE_COLUMNS * shared.FIRE_CELL / wide,
-        shared.FIRE_ROWS * shared.FIRE_CELL / high,
-        1,
-      },
+      scale = {fire.size.x / wide, fire.size.y / high, 1},
+      lean = fire.lean * fire.size.y / high,
+      phase = f32(fire.frame),
       id = FLAME_ID,
       flags = {.Billboard, .No_Shadow},
     },
   )
-  power := clamp(fire.glow / FIRE_USUAL_GLOW, 0.6, 1.7) * 1.2 * lamps
+  power := clamp(fire.glow, 0.6, 1.7) * 1.2 * lamps
   light(c, place + {0, 0.9, 0.25}, 9, [3]f32{2.3, 0.95, 0.30} * power, shadow = true)
 }
 

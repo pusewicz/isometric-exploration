@@ -29,7 +29,7 @@ Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Bl
 3. `finish` makes one pixel from the samples that belong to the same object as the middle one. So a figure is smooth inside and
    has the hard edge of a sprite. Then it selects the nearest of 256 colors. Only slow
    gradients get a dither pattern.
-4. Ten colors of the palette move for the embers: five at 5 Hz and five at 7 Hz. The flames are a small simulation of hot gas, drawn 15 times a second
+4. Ten colors of the palette move for the embers: five at 5 Hz and five at 7 Hz. The flames are a loop of 48 baked frames, drawn 15 times a second
    in ten more colors.
 5. The people are real meshes. The rules give them one of six directions and one of the baked poses, ten times a second. Position and
    pose change in the same step.
@@ -48,7 +48,8 @@ Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Bl
 | `tools/sounds.rb` | the sounds |
 | `tools/music.rb` | the notes and the guitar of the music. `rake assets:music` makes it again |
 | `src/view/mist.odin` | the simulation of the morning mist. `MIST` in `world.py` has its areas |
-| `src/view/fire.odin` | the simulation of the flames and sparks |
+| `src/view/fire.odin` | size, wind and light of the flames |
+| `tools/fire.rb` | the frames of the flames. `rake assets:fire` makes them |
 | `src/view/talk.odin` | who says which lines and when. The texts are in `src/view/text.odin` |
 | `src/view/look.odin` | light of each time of day, and all look values |
 | `src/game/weather.odin` | kinds of weather, and how they change |
@@ -98,6 +99,7 @@ Nothing goes over the network.
 ## Sources and license
 
 `docs/RESEARCH.md` has the facts about the old technique. The place, the figures, the models, the textures, the sounds and the music are original,
-and scripts in `tools` make them. No file of another game is in this repository.
+and scripts in `tools` make them. Only the flames in `assets/fire.png` come from another source: `SmallFlame01-smaller` of the
+[free image sequences of Unity](https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks), with the CC0 license. No file of another game is in this repository.
 
 The license is zlib, in `LICENSE`.

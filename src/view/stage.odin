@@ -33,6 +33,7 @@ Draw :: struct {
   at:     [3]f32,
   turn:   [3]f32,
   scale:  [3]f32,
+  lean:   f32,
   tint:   [3]f32,
   glow:   f32,
   id:     int,
@@ -79,10 +80,12 @@ draw_mesh :: proc(c: ^Context, mesh: int, options: Draw) {
   scale := options.scale if options.scale != {} else [3]f32{1, 1, 1}
   tint := options.tint if options.tint != {} else [3]f32{1, 1, 1}
   frames := mesh_frames(c, mesh)
+  rows := rows_of(options.at, options.turn, scale)
+  rows[0].y += options.lean
   push(
     c,
     {
-      rows = rows_of(options.at, options.turn, scale),
+      rows = rows,
       tint = {tint.x, tint.y, tint.z, 1 + options.glow},
       id = f32(options.id & 255),
       phase = options.phase,

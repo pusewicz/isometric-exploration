@@ -11,7 +11,7 @@ Fragment_Input vertex_main(Vertex_Input input) {
   if ((input.flags & BILLBOARD) != 0) {
     float3 origin = float3(input.row_x.w, input.row_y.w, input.row_z.w);
     float3 right = normalize(frame.axis_x.xyz);
-    world = origin + right * input.position.x * input.row_x.x + float3(0, input.position.y * input.row_y.y, 0);
+    world = origin + right * dot(input.position.xy, input.row_x.xy) + float3(0, input.position.y * input.row_y.y, 0);
     normal = float3(-right.z, 0, right.x);
   } else {
     float4 local = float4(input.position, 1.0);

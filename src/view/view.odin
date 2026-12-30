@@ -25,7 +25,6 @@ State :: struct {
   events:   Events,
   fallen:   bit_set[game.Actor_Id;u8],
   mist:     Mist,
-  fire:     Fire,
   talk:     Talk,
 }
 
@@ -162,8 +161,7 @@ build_stage :: proc(
   stage.turn = eye.turn
   stage.focus = {stage.center.x, 0, stage.center.y}
   flight_draw(&c, rules, input.tick_fraction)
-  fire_follow(&state.fire, rules)
-  scene_draw(&c, rules, &state.fire, lamps)
+  scene_draw(&c, rules, lamps)
   mist_draw(&c, &state.mist, rules)
   if hex, ok := hover.?; ok {
     cursor_draw(&c, rules, hex)

@@ -3,6 +3,9 @@
 ASSET_SCRIPT = "assets/draw.rb"
 
 CONSOLE_SCRIPT = "tools/blender/console/console.py"
+FIRE_URL = "https://unity3d.com/files/labs/downloads/vfx/assets01/SmallFlame01-smaller-temperature/SmallFlame01-smaller-flipbooks.zip"
+FIRE_CHECKSUM = "baf3715f31bfce41c051fac67f211ac78da862ece0ec7662f9cc70f2f20b9734"
+FIRE_SOURCE_DIR = "#{TOOLS_DIR}/unity-small-flame".freeze
 CONSOLE_RAW = "#{BUILD_DIR}/look/console.png".freeze
 
 def join_atlas
@@ -35,6 +38,13 @@ namespace :assets do
   desc "Make all sounds again, without the music"
   task :sounds do
     ruby "tools/sounds.rb"
+  end
+
+  desc "Make the fire animation again from the CC0 flames of Unity"
+  task :fire do
+    install_archive FIRE_URL, FIRE_CHECKSUM, FIRE_SOURCE_DIR
+    ruby "tools/fire.rb", "#{FIRE_SOURCE_DIR}/SmallFlame01-smaller_16x4.tga"
+    sh "odinfmt", "-w", "src/shared/fire_data.odin", verbose: false
   end
 
   desc "Build the console of the interface with Blender, and join it with the font to the atlas"

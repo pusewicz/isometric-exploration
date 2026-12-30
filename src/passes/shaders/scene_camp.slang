@@ -1,4 +1,5 @@
 #include "surface.slang"
+#include "fire_data.slang"
 
 #ifndef VERTEX_STAGE
 
@@ -81,11 +82,9 @@ void flame_surface(inout Surface s, Fragment_Input input) {
     flash_surface(s, input, input.params.z - 1.0, pattern);
     return;
   }
-  float4 fire = fire_texture.SampleLevel(float2(input.uv.x, 1.0 - input.uv.y), 0.0);
-  float heat = fire.r;
-  if (fire.g > 0.30) {
-    heat = max(heat, 0.45 + 0.4 * fire.g);
-  }
+  float2 place = clamp(input.uv * FIRE_CELL, 0.5, FIRE_CELL - 0.5);
+  float2 cell_of_frame = float2(fmod(input.params.y, FIRE_GRID.x), floor(input.params.y / FIRE_GRID.x));
+  float heat = fire_texture.SampleLevel((cell_of_frame + place / FIRE_CELL) / FIRE_GRID, 0.0).r;
   s.alpha = heat > 0.10 + 0.16 * pattern ? 1.0 : 0.0;
   float shade = saturate((heat - 0.10) / 0.86) * (FLAME_SHADES - 1.0) + pattern;
   s.albedo = float3((FLAME_FIRST + min(floor(shade), FLAME_SHADES - 1.0)) / 255.0, 0.0, 0.0);

@@ -22,7 +22,7 @@ sound_names :: proc() -> []string {
 module_api :: proc() -> shared.Api {
   return {
     assets = {
-      picture = {atlas = view.ATLAS, scenes = view.SCENE_ASSETS},
+      picture = {atlas = view.ATLAS, fire = view.FIRE, scenes = view.SCENE_ASSETS},
       sounds = slice.enumerated_array(&view.SOUNDS),
       names = sound_names(),
     },

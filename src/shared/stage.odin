@@ -100,7 +100,6 @@ Stage :: struct {
   rain:             Rain,
   wind:             f32,
   mist:             Mist,
-  fire:             Fire,
   features:         Features,
   look:             [LOOK_VALUES]f32,
   palette_fixed:    int,
@@ -141,7 +140,6 @@ stage_clear :: proc(stage: ^Stage) {
   stage.rain = {}
   stage.wind = 0
   stage.mist.amount = 0
-  stage.fire.lit = false
   stage.features = {}
   stage.look = {}
   stage.palette_fixed = 0
