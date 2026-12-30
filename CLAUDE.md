@@ -119,6 +119,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - Rain waits for the clouds, and the clouds wait for the end of the rain. A pinned seed is clear, or has its weather complete at the start.
 - `src/view/clouds.odin` changes the light. `cloud_light` in `frame.slang` gives the part of the sun at a place.
 - The rain has no state: `rain.vert.slang` calculates each drop, splash and drip from the time. The pass "Rain" blends them over the lit picture.
+  Do not divide the time by a value that changes, such as the wetness: the drips then move backwards. Change how many fall, not their period.
 - The rain map is the scene from the direction of the rain, as the shadow map is from the sun. `rain_hit` gives the surface that the rain meets.
   Instances with `Only_Rain` are only in this map, with a negative depth: the open roof of the shop.
   `Stage.room` is the box between the walls of the open shop. Drops do not show in front of surfaces in it, but they do on the outer walls.
