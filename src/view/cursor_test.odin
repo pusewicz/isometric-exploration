@@ -16,7 +16,7 @@ cursors :: proc(frame: ^shared.Frame, kind: Cursor_Kind, active: bool) -> (count
 }
 
 @(private = "file")
-hover_over :: proc(fixture: ^Fixture, hex: game.Hex) {
+hover_over :: proc(fixture: ^Fixture, hex: game.Hex, touch := false, down := false) {
   layout := shared.picture_layout({1280, 720}, .Window)
   rules := &fixture.rules
   rules.camera.value = game.hex_place(hex)
@@ -25,7 +25,8 @@ hover_over :: proc(fixture: ^Fixture, hex: game.Hex) {
   place := game.hex_place(hex)
   pixel := eye_canvas(&eye, {place.x, 0, place.y}) * eye.scale
   input := shared.View_Input {
-    pointer = {position = pixel, inside = true},
+    touch = touch,
+    pointer = {position = pixel, inside = true, down = down},
   }
   fixture_update(fixture, input, layout, staged = false)
 }
@@ -64,6 +65,32 @@ the_cursor_is_one_sprite_on_the_hexagon :: proc(t: ^testing.T) {
   testing.expect_value(t, cursors(&fixture.frame, .Walk, false), 1)
   hover_over(fixture, game.LEVEL_SPOTS[.Pump].at)
   testing.expect_value(t, cursors(&fixture.frame, .Use, true), 1)
+}
+
+@(test)
+the_goal_of_a_walk_has_no_mark :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  goal := game.LEVEL_SPOTS[.Pump].hex
+  game.state_step(&fixture.rules, {order = game.order_of(goal)})
+  testing.expect(t, fixture.rules.actors[game.PLAYER].goal != nil)
+  fixture.rules.camera.value = game.hex_place(goal)
+  fixture.rules.camera.previous = fixture.rules.camera.value
+  fixture_update(fixture, staged = false)
+  for kind in Cursor_Kind {
+    testing.expect_value(t, cursors(&fixture.frame, kind, true), 0)
+    testing.expect_value(t, cursors(&fixture.frame, kind, false), 0)
+  }
+}
+
+@(test)
+a_touch_shows_the_cursor_only_while_the_finger_is_down :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  hover_over(fixture, {24, 44}, touch = true, down = true)
+  testing.expect_value(t, cursors(&fixture.frame, .Walk, true), 1)
+  hover_over(fixture, {24, 44}, touch = true)
+  testing.expect_value(t, cursors(&fixture.frame, .Walk, true), 0)
 }
 
 @(test)
