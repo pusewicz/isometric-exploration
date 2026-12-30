@@ -1,24 +1,5 @@
 #include "mist.slang"
-
-float3 palette_nearest(float3 color) {
-  int count = int(frame.counts.z);
-  int first = int(frame.counts.w);
-  if (count <= first) {
-    return color;
-  }
-  float best = 1e9;
-  float3 result = color;
-  for (int i = first; i < count; i++) {
-    float3 candidate = palette_color(i);
-    float3 offset = candidate - color;
-    float score = dot(offset * offset, float3(2.0, 4.0, 2.6));
-    if (score < best) {
-      best = score;
-      result = candidate;
-    }
-  }
-  return result;
-}
+#include "palette.slang"
 
 float3 resolve(int2 native, int id) {
   int count = samples();
@@ -27,12 +8,16 @@ float3 resolve(int2 native, int id) {
   for (int y = 0; y < count; y++) {
     for (int x = 0; x < count; x++) {
       int2 at = native * count + int2(x, y);
-      float same = id_at(at) == id ? 1.0 : 0.0;
-      sum += color_texture.SampleLevel(uv_of(at), 0.0).rgb * same;
-      weight += same;
+      float4 material = material_at(at);
+      int kind = int(material.z * 255.0 + 0.5);
+      bool fire = (kind == FLAME || kind == EMBER) && depth_at(at) < FAR_DEPTH * 0.5;
+      float part = int(material.x * 255.0 + 0.5) == id ? 1.0 : look(13);
+      part = fire ? 0.0 : part;
+      sum += saturate(color_texture.SampleLevel(uv_of(at), 0.0).rgb) * part;
+      weight += part;
     }
   }
-  return sum / max(weight, 1.0);
+  return sum / max(weight, 0.001);
 }
 
 float tone_at(int2 native) {

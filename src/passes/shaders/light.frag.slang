@@ -1,15 +1,50 @@
-#include "wet.slang"
+#include "material.slang"
 #include "water.slang"
+
+static const int SEARCH_TAPS = 4;
+static const int SHADE_TAPS = 6;
+static const float SEARCH_REACH = 0.08;
+static const float SUN_WIDTH = 0.022;
+static const float SHADOW_LEAN = 0.006;
+
+float2 tap_place(int index, int count, float turn) {
+  float angle = (float(index) + turn) * 2.399963;
+  return float2(cos(angle), sin(angle)) * sqrt((float(index) + 0.5) / float(count));
+}
 
 float sun_visibility(Pixel p) {
   if (!has(SHADOWS)) {
     return 1.0;
   }
-  int2 middle = middle_of(p.at);
-  if (id_at(middle) != p.id) {
-    return sun_tap(p.world, p.normal);
+  float texel = frame.sun_color.w;
+  float3 moved = p.world + p.normal * texel * 2.5 + frame.sun.xyz * texel * 2.0;
+  float4 clip = mul(frame.sun_projection, float4(moved, 1.0));
+  float2 place = clip.xy * float2(0.5, -0.5) + 0.5;
+  if (any(place < 0.0) || any(place > 1.0)) {
+    return 1.0;
   }
-  return sun_tap(world_at(middle, depth_at(middle)), p.normal);
+  float size = 1.0 / (texel * frame.output.w);
+  float turn = pattern_at(p.at) * 16.0;
+  float lean = SHADOW_LEAN;
+  float blocked = 0.0;
+  float gap = 0.0;
+  for (int i = 0; i < SEARCH_TAPS; i++) {
+    float2 offset = tap_place(i, SEARCH_TAPS, turn);
+    float before = clip.z - shadow_texture.SampleLevel(place + offset * SEARCH_REACH * size, 0.0);
+    if (before > SEARCH_REACH * lean) {
+      blocked += 1.0;
+      gap += before;
+    }
+  }
+  float far = gap / max(blocked, 1.0) * frame.occlusion.z;
+  float reach = clamp(far * SUN_WIDTH, texel * 0.7, SEARCH_REACH);
+  float open = 0.0;
+  for (int i = 0; i < SHADE_TAPS; i++) {
+    float2 offset = tap_place(i, SHADE_TAPS, turn);
+    float before = clip.z - shadow_texture.SampleLevel(place + offset * reach * size, 0.0);
+    open += before > reach * lean ? 0.0 : 1.0;
+  }
+  return open / float(SHADE_TAPS);
 }
 
 float occlusion_here(int2 at) {
@@ -67,26 +102,6 @@ float3 lamp_light(Pixel p, Wet wet, float4 position_radius, float4 color_shadow,
   return color_shadow.rgb * amount;
 }
 
-float edge_turn(Pixel p, int2 along, float3 axis) {
-  float turn = 0.0;
-  for (int side = -1; side <= 1; side += 2) {
-    int2 q = limit(p.at + along * side);
-    if (id_at(q) != p.id || abs(depth_at(q) - p.depth) > 0.35) {
-      continue;
-    }
-    float3 other = normal_texture.SampleLevel(uv_of(q), 0.0).xyz;
-    turn += dot(other - p.normal, axis) * float(side);
-  }
-  return turn;
-}
-
-float worn_edge(Pixel p) {
-  int reach = max(samples() / 2, 1);
-  float turn = edge_turn(p, int2(reach, 0), normalize(frame.axis_x.xyz))
-             - edge_turn(p, int2(0, reach), normalize(frame.axis_y.xyz));
-  return turn > 0.0 ? smoothstep(0.6, 1.3, turn) : -smoothstep(0.55, 1.3, -turn);
-}
-
 float3 figure_light(Pixel p, float lit) {
   float toward = saturate(-dot(p.normal, normalize(view_direction(p.world))));
   float rim = pow(1.0 - toward, 3.0) * saturate(p.normal.y + 0.6);
@@ -103,25 +118,24 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
     float3 fire = palette_color(int(p.albedo.r * 255.0 + 0.5));
     return float4(fire * fire, 1.0);
   }
-  float3 albedo = p.albedo * p.albedo;
   if (p.kind == UNLIT || p.kind == FLAME || p.kind == EMBER) {
-    return float4(albedo, 1.0);
+    return float4(p.albedo * p.albedo, 1.0);
   }
-  if (p.kind == SOLID || p.kind == FIGURE) {
-    float edge = worn_edge(p);
-    albedo *= edge > 0.0 ? 1.0 + edge * look(8) : 1.0 + edge * 0.45;
-  }
+  float hidden = is_mirror() ? 1.0 : occlusion_here(p.at);
+  Material m = material_of(p, hidden);
   Wet wet = wet_at(p);
-  albedo = wet_color(albedo, wet.soaked);
-  float shine = max(p.shine, wet.film * 0.7);
+  m.albedo = wet_color(m.albedo, wet.soaked);
+  m.rough = lerp(m.rough, 0.3, wet.film);
   if (p.kind == WATER) {
     wet.normal = water_normal(p.world.xz);
   }
+  float3 toward = -normalize(view_direction(p.world));
   float facing = dot(p.normal, frame.sun.xyz);
-  float visible = sun_visibility(p);
-  float hidden = occlusion_here(p.at);
-  float3 sun_color = frame.sun_color.rgb * cloud_light(p.world);
-  float3 light = lerp(frame.ambient_down.rgb, frame.ambient_up.rgb, p.normal.y * 0.5 + 0.5);
+  float visible = facing > 0.0 ? sun_visibility(p) : 0.0;
+  float cloud = cloud_light(p.world);
+  float3 sun_color = frame.sun_color.rgb * cloud;
+  float3 bounce = bounce_light() * cloud;
+  float3 light = lerp(frame.ambient_down.rgb + bounce, frame.ambient_up.rgb, p.normal.y * 0.5 + 0.5);
   light *= hidden * lerp(1.0 - look(0), 1.0, visible);
   float direct = saturate(facing) * visible * lerp(1.0, hidden, 0.45);
   light += sun_color * direct;
@@ -132,17 +146,20 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
   for (int i = 0; i < int(frame.counts.y); i++) {
     light += lamp_light(p, wet, frame.lights[i].position_radius, frame.lights[i].color_shadow, mirrored) * lerp(1.0, hidden, 0.7);
   }
-  float3 color = albedo * light;
+  float3 color = m.albedo * light;
   if (p.kind == WATER) {
     color = water_color(color, p.at, p.world, p.depth, p.id, wet.normal);
+    float3 middle = normalize(frame.sun.xyz + toward);
+    color += sun_color * pow(saturate(dot(wet.normal, middle)), WATER_GLINT) * p.shine * 2.0 * visible * look(1);
+  } else {
+    color += sky_mirror(m, wet.normal, toward, bounce) * hidden * lerp(1.0 - look(0), 1.0, visible) * look(1);
+    color += sun_mirror(m, wet.normal, toward) * sun_color * visible * look(1);
+    color += m.mirror * (light - sun_color * direct) * metal_of(p) * 0.5;
   }
-  float3 middle = normalize(frame.sun.xyz - normalize(view_direction(p.world)));
-  float glint = pow(saturate(dot(wet.normal, middle)), p.kind == WATER ? WATER_GLINT : lerp(24.0, 110.0, shine)) * shine * 2.0 * visible * step(0.0, facing);
-  color += sun_color * glint * look(1) * lerp(float3(1.0), p.albedo, 0.5);
   if (wet.film > 0.0) {
     color += mirrored + wet_sky(p, wet, hidden);
   }
-  color = lerp(color, albedo * 2.0, p.glow);
+  color = lerp(color, p.albedo * p.albedo * 2.0, p.glow);
   if (frame.outside.w > 0.0) {
     float far = smoothstep(14.0, 52.0, length(p.world - frame.eye.xyz)) * frame.outside.w;
     color = lerp(color, frame.outside.rgb * frame.outside.rgb, far);

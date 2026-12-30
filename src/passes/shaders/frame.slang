@@ -19,6 +19,8 @@ static const int CUTOUT = 9;
 static const int FLAME = 10;
 static const int EMBER = 11;
 static const int LAMP_GLASS = 12;
+static const int PAINT = 13;
+static const int METAL = 14;
 
 struct Light {
   float4 position_radius;

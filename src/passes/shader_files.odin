@@ -14,6 +14,8 @@ LIGHT_FRAGMENT :: #load(SHADERS + "light.frag.wgsl")
 @(private)
 FINISH_FRAGMENT :: #load(SHADERS + "finish.frag.wgsl")
 @(private)
+PALETTE_FRAGMENT :: #load(SHADERS + "palette.frag.wgsl")
+@(private)
 PRESENT_FRAGMENT :: #load(SHADERS + "present.frag.wgsl")
 
 @(private)
