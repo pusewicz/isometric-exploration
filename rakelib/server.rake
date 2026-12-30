@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "digest"
+require "json"
 require "resolv"
 
 SERVER_PACKAGE = "src/server"
@@ -23,6 +25,14 @@ TUNNEL_SECONDS = 30
 TUNNEL_NAME_SECONDS = 900
 FLY_DIR = "#{BUILD_DIR}/fly".freeze
 FLY_SIZE = "shared-cpu-1x"
+FLY_FILES = %w[Dockerfile fly.toml server].freeze
+FLY_DOMAIN = ".fly.dev"
+FLYCTL_VERSION = "0.5.45"
+FLYCTL_CHECKSUM = "e0085b27f106b814b3a11105619212332db7afd5c5e707e91906cbc0dddc24f5"
+FLYCTL_DIR = "#{TOOLS_DIR}/flyctl-#{FLYCTL_VERSION}-linux-x86_64".freeze
+SERVER_ANSWER = "426"
+SERVER_ANSWER_ATTEMPTS = 12
+SERVER_ANSWER_SECONDS = 5
 
 def build_linux_server(architecture)
   folder = SERVER_LINUX_FOLDERS.fetch(architecture) { abort "ARCH must be one of: #{SERVER_LINUX_FOLDERS.keys.join(", ")}" }
@@ -49,6 +59,39 @@ def write_fly_files
   cp "#{BUILD_DIR}/#{SERVER_LINUX_FOLDERS.fetch("amd64")}/release/#{GAME.fetch(:id)}-server", "#{FLY_DIR}/server", verbose: false
   cp "packaging/fly/Dockerfile", FLY_DIR, verbose: false
   File.write("#{FLY_DIR}/fly.toml", ERB.new(File.read("packaging/fly/fly.toml.erb")).result_with_hash(values))
+end
+
+def fly_app
+  ENV.fetch("APP") do
+    File.read("web/page.js")[/^const PUBLIC_SERVER = "([a-z0-9-]+)#{Regexp.escape(FLY_DOMAIN)}"/, 1] or abort "The server of the page is not on Fly.io. Set APP"
+  end
+end
+
+def fly_command
+  File.exist?("#{FLYCTL_DIR}/flyctl") ? File.expand_path("#{FLYCTL_DIR}/flyctl") : "fly"
+end
+
+def fly_label
+  missing = FLY_FILES.reject { |name| File.exist?("#{FLY_DIR}/#{name}") }
+  abort "#{FLY_DIR} has no #{missing.join(", ")}. Run `rake server:files`" if missing.any?
+  "server-#{Digest::SHA256.hexdigest(FLY_FILES.map { |name| Digest::SHA256.file("#{FLY_DIR}/#{name}").hexdigest }.join)[0, 16]}"
+end
+
+def fly_runs?(app, label)
+  output, status = Open3.capture2(fly_command, "machine", "list", "--app", app, "--json")
+  abort "Fly.io does not tell the machines of #{app}" unless status.success?
+  machines = JSON.parse(output)
+  machines.any? && machines.all? { |machine| machine.dig("image_ref", "tag") == label }
+end
+
+def wait_for_server(host)
+  answer = nil
+  SERVER_ANSWER_ATTEMPTS.times do
+    answer, = Open3.capture2("curl", "--silent", "--output", File::NULL, "--write-out", "%{http_code}", "--max-time", SERVER_ANSWER_SECONDS.to_s, "https://#{host}/")
+    return if answer == SERVER_ANSWER
+    sleep SERVER_ANSWER_SECONDS
+  end
+  abort "#{host} does not answer as the server does: #{answer} and not #{SERVER_ANSWER}"
 end
 
 def docker_address
@@ -162,20 +205,39 @@ namespace :server do
     architectures.each { |architecture| build_linux_server architecture }
   end
 
-  desc "Build the container image of the server for Fly.io, without a deploy; needs Docker"
-  task :image do
+  desc "Write the server and its settings for Fly.io to #{FLY_DIR} (SIZE); needs Docker"
+  task :files do
     write_fly_files
+  end
+
+  desc "Build the container image of the server for Fly.io, without a deploy; needs Docker"
+  task image: :files do
     sh "docker", "build", "--quiet", "--platform", "linux/amd64", "--tag", container_image(:fly), FLY_DIR
   end
 
-  desc "Deploy the server to the Fly.io app APP (REGION, SIZE); this costs money, and disconnects all players"
-  task :deploy do
-    app = ENV["APP"] or abort "Set APP to the name of your Fly.io app. `fly apps create <name>` makes one"
-    region = ENV["REGION"] ? ["--primary-region", ENV["REGION"]] : []
-    write_fly_files
-    sh({ "DOCKER_HOST" => docker_address }, "fly", "deploy", "--app", app, *region, "--ha=false", "--local-only", chdir: FLY_DIR)
-    puts "Join with #{app}.fly.dev"
+  desc "Install the pinned flyctl #{FLYCTL_VERSION} for Linux, for a computer without it"
+  task :flyctl do
+    abort "This flyctl is for linux-x86_64" unless HOST_PLATFORM == "linux-x86_64"
+    install_archive "https://github.com/superfly/flyctl/releases/download/v#{FLYCTL_VERSION}/flyctl_#{FLYCTL_VERSION}_Linux_x86_64.tar.gz", FLYCTL_CHECKSUM, FLYCTL_DIR
   end
+
+  desc "Deploy the files in #{FLY_DIR} to the Fly.io app APP (REGION), if it does not run them; this costs money, and disconnects all players"
+  task :upload do
+    app = fly_app
+    label = fly_label
+    region = ENV["REGION"] ? ["--primary-region", ENV["REGION"]] : []
+    if fly_runs?(app, label)
+      puts "#{app} already runs #{label}. The players stay connected"
+    else
+      chmod 0o755, "#{FLY_DIR}/server", verbose: false
+      sh({ "DOCKER_HOST" => docker_address }, fly_command, "deploy", "--app", app, *region, "--image-label", label, "--ha=false", "--local-only", "--yes", chdir: FLY_DIR)
+    end
+    wait_for_server "#{app}#{FLY_DOMAIN}"
+    puts "Join with #{app}#{FLY_DOMAIN}"
+  end
+
+  desc "Build the server and deploy it to the Fly.io app APP (REGION, SIZE), if it changed; this costs money, and disconnects all players"
+  task deploy: %i[files upload]
 
   desc "Start a server and the page, and open both to the internet with a Cloudflare quick tunnel until Ctrl-C (SEED); needs cloudflared"
   task tunnel: ["server:build", "web:build"] do

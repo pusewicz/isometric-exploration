@@ -36,7 +36,12 @@ after three quick messages a player must wait. The server keeps no messages. It 
 
 On Fly.io, `fly apps create <name>` makes an app, and `rake server:deploy APP=<name>` puts the server there. Fly.io has the certificate, so the browser and the
 desktop game join with `<name>.fly.dev`. `REGION` and `SIZE` select the place and the machine. The machine stops when nobody plays.
-There is only one machine, because the camp is in its memory: a stop or a deploy starts a new camp.
+There is only one machine, because the camp is in its memory: a stop or a deploy starts a new camp. Without `APP`, the task uses the server of the page.
+
+A push to `main` publishes the page, and then deploys the server. If the server did not change, it keeps running and nobody is disconnected. If the page fails, the old server stays.
+If only the server fails, run the failed job again on GitHub. The secret `FLY_API_TOKEN` of the repository has a deploy token of Fly.io, which can change only this app:
+
+    fly tokens create deploy --app dry-fathom --name github | gh secret set FLY_API_TOKEN --repo pusewicz/isometric-exploration
 
 `PUBLIC_SERVER` in `web/page.js` is the server that the public page suggests. A player can write another one, and the page keeps it.
 
