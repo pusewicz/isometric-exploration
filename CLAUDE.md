@@ -37,7 +37,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `rake web:build`, `web:serve`, `web:check`, `web:publish`: the browser version. `web:publish` uploads a public page for the current branch.
   Its host blocks scripts, so the page runs only after an exception for `/dry-fathom/` in Cloudflare. `web:check` compares 19 pictures with the native ones.
 - `rake server`: build and run the multiplayer server (PORT, SEED). `server:linux` builds it for Linux on ARM and x86 with Docker (ARCH).
-  `server:image` builds the image for Fly.io. `server:tunnel` opens a server and the page to the internet with `cloudflared`. `server:deploy APP=name` deploys it: only the owner does this, because it costs money.
+  `server:image` builds the image for Fly.io. `server:tunnel` opens a server and the page to the internet with `cloudflared`. `server:deploy` deploys it by hand: only the owner does this, because it costs money.
+  A push to `main` does the same after it published the page, see `pages.yml`. `server:upload` skips a server that already runs: the image label is a hash of the files.
 - `rake server:check`: two pages in Chrome and one desktop window play on a real server. `server:load COUNT=256` fills a server with bots and measures it,
   `server:bots JOIN=host:port` sends bots to a running one, and `server:speed` measures a full camp without a network.
 - `rake look`, `look:places`, `look:sheet`, `look:video`, `look:palette`, `gpu`, `speed:gpu`, `flicker`: see `rakelib/look.rake`. A pinned seed holds the choice. `pin` in `src/game/state.odin` reads the digits in the same order.
