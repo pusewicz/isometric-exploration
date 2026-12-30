@@ -54,6 +54,10 @@ PERSON_FASTEST :: 6
 STORM_WIND :: 1.6
 @(private = "file")
 RAIN_LOSS :: 0.14
+@(private = "file")
+BLAST_PLACES :: 3
+@(private = "file")
+BLAST_SPEED :: 5
 
 @(private = "file")
 PUFF_CELLS :: 5
@@ -113,6 +117,7 @@ mist_follow :: proc(c: ^Context, mist: ^Mist, rules: ^game.State) {
   }
   for mist.step < step {
     mist.step += 1
+    mist_blast(mist, rules)
     mist_step(mist, rules)
   }
 }
@@ -265,6 +270,20 @@ mist_stir :: proc(mist: ^Mist, place, speed: [2]f32) {
       cells[index].density *= 1 - power * min(fast * STIR_LOSS * STEP_SECONDS, 0.9)
     }
   }
+}
+
+@(private = "file")
+mist_blast :: proc(mist: ^Mist, rules: ^game.State) {
+  fight := &rules.fight
+  if fight.shots == 0 || fight.shot.tick / STEP_TICKS + 1 != mist.step {
+    return
+  }
+  from := game.hex_place(fight.shot.from)
+  impact := impact_of(&fight.shot, fight.shots)
+  for index in 1 ..= BLAST_PLACES {
+    mist_stir(mist, from + impact.ahead * f32(index), impact.ahead * BLAST_SPEED)
+  }
+  mist_stir(mist, impact.at.xz, impact.ahead * BLAST_SPEED)
 }
 
 @(private = "file")

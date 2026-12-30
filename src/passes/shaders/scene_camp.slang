@@ -65,7 +65,7 @@ void smoke_surface(inout Surface s, Fragment_Input input, float age, float patte
   float3 up = normalize(cross(toward, right));
   float2 round = p + (lump - 0.5) * 0.8;
   s.normal = normalize(right * round.x - up * round.y + toward * sqrt(max(1.0 - dot(round, round), 0.1)));
-  s.albedo = float3(0.64, 0.62, 0.60);
+  s.albedo = float3(0.64, 0.62, 0.60) * input.tint.rgb;
   s.shine = 0.0;
   s.kind = CUTOUT;
 }

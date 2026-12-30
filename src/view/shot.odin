@@ -16,7 +16,7 @@ SMOKE_SHOWN :: int(SMOKE_SECONDS * 15)
 @(private = "file")
 SMOKE_PUFFS :: 11
 @(private = "file")
-SMOKE_WIND :: 0.6
+PUFF_WIND :: 0.6
 @(private = "file")
 STORM_WIND :: 1.5
 @(private = "file")
@@ -25,10 +25,8 @@ FLASH_RADIUS :: 9
 FLASH_COLOR :: [3]f32{7.5, 4.2, 1.7}
 @(private = "file")
 FLASH_KIND :: 1
-@(private = "file")
 SMOKE_KIND :: 2
-@(private = "file")
-OLDEST :: 0.99
+PUFF_OLDEST :: 0.99
 @(private = "file")
 MUZZLE_AHEAD :: 0.85
 @(private = "file")
@@ -71,14 +69,14 @@ shot_draw :: proc(c: ^Context, rules: ^game.State) {
     }
   }
   time := f32(shown) * SHOWN_SECONDS
-  drift := WIND * SMOKE_WIND * (1 + STORM_WIND * rules.sky.wind)
+  drift := puff_drift(rules)
   for index in 0 ..< SMOKE_PUFFS {
     values: [5]f32
     for &value, salt in values {
       value = random(index + fight.shots * SMOKE_PUFFS, salt + 1)
     }
     age := time / (SMOKE_SECONDS * (0.55 + 0.45 * values[0]))
-    if age >= OLDEST {
+    if age >= PUFF_OLDEST {
       continue
     }
     way := (1 - math.exp(-3.2 * time)) * (0.15 + 1.35 * values[1])
@@ -92,8 +90,13 @@ shot_draw :: proc(c: ^Context, rules: ^game.State) {
   }
 }
 
-@(private = "file")
-puff_draw :: proc(c: ^Context, center: [3]f32, size, custom, phase: f32) {
+@(private)
+puff_drift :: proc(rules: ^game.State) -> [2]f32 {
+  return WIND * PUFF_WIND * (1 + STORM_WIND * rules.sky.wind)
+}
+
+@(private)
+puff_draw :: proc(c: ^Context, center: [3]f32, size, custom, phase: f32, tint := [3]f32{1, 1, 1}) {
   mesh := mesh_index(c, "flame")
   card := &c.pack.meshes[mesh]
   wide := f32(card.high.x) - f32(card.low.x)
@@ -105,6 +108,7 @@ puff_draw :: proc(c: ^Context, center: [3]f32, size, custom, phase: f32) {
       at = center - {0, size / 2, 0},
       scale = {size / wide, size / high, 1},
       id = PUFF_ID,
+      tint = tint,
       phase = phase,
       custom = custom,
       flags = {.Billboard, .No_Shadow},

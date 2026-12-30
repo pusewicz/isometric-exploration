@@ -133,3 +133,31 @@ a_person_opens_the_mist :: proc(t: ^testing.T) {
   testing.expect_value(t, walking.rules.actors[game.PLAYER].hex, goal)
   testing.expectf(t, opened > 0.2, "The mist lost only %.2f", opened)
 }
+
+@(test)
+a_shot_opens_the_mist_at_each_frame_rate :: proc(t: ^testing.T) {
+  still, slow, fast := morning_create(), morning_create(), morning_create()
+  defer free(still)
+  defer free(slow)
+  defer free(fast)
+  from := game.hex_from_place(area_place("zone_mist_2"))
+  for fixture in ([?]^Fixture{still, slow, fast}) {
+    fixture_update(fixture)
+  }
+  for fixture in ([?]^Fixture{slow, fast}) {
+    fixture.rules.fight.shots = 1
+    fixture.rules.fight.shot = {
+      from   = from,
+      target = {from.column + 4, from.row},
+      hit    = true,
+      tick   = fixture.rules.tick,
+    }
+  }
+  morning_run(still, 2, 6)
+  morning_run(slow, 2, 6)
+  morning_run(fast, 12, 1)
+  testing.expect(t, slice.equal(slow.frame.stage.mist.cells[:], fast.frame.stage.mist.cells[:]))
+  place := game.hex_place(from) + {1, 0}
+  opened := mist_at(&still.view.mist, place) - mist_at(&slow.view.mist, place)
+  testing.expectf(t, opened > 0.2, "The mist lost only %.2f", opened)
+}
