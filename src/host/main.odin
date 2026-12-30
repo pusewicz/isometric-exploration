@@ -257,6 +257,7 @@ app_frame :: proc(user_data: rawptr, window: ^platform.Window) {
   online_request(app)
   window.capture = app.frame.capture
   window.enter_says = app.frame.enter_says
+  platform.window_hide_pointer(window, app.frame.hides_pointer)
   platform.window_set_typing(window, app.frame.typing)
   if app.frame.quit {
     platform.window_quit(window)

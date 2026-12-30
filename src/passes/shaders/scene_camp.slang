@@ -1,5 +1,6 @@
 #include "surface.slang"
 #include "fire_data.slang"
+#include "tracks.slang"
 
 #ifndef VERTEX_STAGE
 
@@ -11,6 +12,10 @@ static const float GRAVEL = 3.0;
 static const float GROUND_SCALE = 1.0 / 9.0;
 static const float WET_DEPTH = 0.09;
 static const float WET_SHADE = 0.58;
+static const float PRINT_DEPTH = 0.26;
+static const float PRINT_SHADE = 0.44;
+static const float RIM_HEIGHT = 0.10;
+static const float RIM_LIGHT = 0.10;
 static const float3 DEEP_WATER = float3(0.12, 0.20, 0.20);
 
 float3 bumped(float3 normal, float3 world, float height, float amount);
@@ -34,6 +39,10 @@ void ground_surface(inout Surface s, Fragment_Input input) {
   float detail = (fine.a - 0.5) * lerp(0.14, 0.4, weight.g);
   mixed.rgb *= 1.0 + detail;
   mixed.a += detail * 0.25;
+  float soft = lerp(0.6, 1.0, weight.r) * lerp(1.0, 0.75, weight.g) * lerp(1.0, 0.4, weight.b);
+  Track track = track_at(at);
+  mixed.a += (track.rim * RIM_HEIGHT - track.depth * PRINT_DEPTH) * soft;
+  mixed.rgb *= 1.0 + (track.rim * RIM_LIGHT - track.depth * PRINT_SHADE) * soft;
   float broad = fbm2(at * 0.16 + 9.0) - 0.5;
   float wet = smoothstep(0.0, WET_DEPTH, -input.world.y);
   s.albedo = mixed.rgb * (1.0 + broad * 0.16) * input.tint.rgb * lerp(1.0, WET_SHADE, wet);
@@ -65,29 +74,9 @@ void flash_surface(inout Surface s, Fragment_Input input, float age, float patte
   s.albedo = float3((FLAME_FIRST + min(floor(shade), FLAME_SHADES - 1.0)) / 255.0, 0.0, 0.0);
 }
 
-void smoke_surface(inout Surface s, Fragment_Input input, float age, float pattern) {
-  float2 p = input.uv * 2.0 - 1.0;
-  float lump = fbm2(p * 1.5 + input.params.y * 31.0 + 20.0 + float2(0.0, age * 0.8));
-  float edge = 1.0 - length(p) - (lump - 0.35) * 0.9;
-  float density = saturate(edge * 2.8) * saturate((1.0 - age) * 1.7);
-  s.alpha = density > 0.04 + 0.9 * pattern ? 1.0 : 0.0;
-  float3 right = normalize(frame.axis_x.xyz);
-  float3 toward = -normalize(view_direction(input.world));
-  float3 up = normalize(cross(toward, right));
-  float2 round = p + (lump - 0.5) * 0.8;
-  s.normal = normalize(right * round.x - up * round.y + toward * sqrt(max(1.0 - dot(round, round), 0.1)));
-  s.albedo = float3(0.64, 0.62, 0.60) * input.tint.rgb;
-  s.shine = 0.0;
-  s.kind = CUTOUT;
-}
-
 void flame_surface(inout Surface s, Fragment_Input input) {
   int2 cell = int2(floor(input.clip.xy / frame.grid.z)) + int2(frame.grid.xy);
   float pattern = bayer4(cell);
-  if (input.params.z >= 2.0) {
-    smoke_surface(s, input, input.params.z - 2.0, pattern);
-    return;
-  }
   if (input.params.z >= 1.0) {
     flash_surface(s, input, input.params.z - 1.0, pattern);
     return;

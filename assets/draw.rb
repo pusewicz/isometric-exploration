@@ -19,6 +19,9 @@ CURSOR_COLORS = [[169, 214, 196], [240, 197, 102]].freeze
 CURSOR_DARKER = 0.42
 CURSOR_FILL = 56
 CURSOR_DOT = 3
+ARROW_CORNER = [112, 16].freeze
+ARROW_SIZE = 14
+ARROW_COLOR = CURSOR_COLORS[0]
 
 GLYPHS = %w[
   0000000000 00005F0000 0007000700 147F147F14 242A7F2A12 2313086462 3649562050 0008070300
@@ -97,6 +100,28 @@ def draw_cursor(pixels, place, color, active, dot)
   end
 end
 
+def in_arrow?(x, y, side, down)
+  length = Math.hypot(side, down)
+  across = x + 0.5 - ARROW_SIZE / 2.0
+  below = y + 0.5 - ARROW_SIZE / 2.0
+  ahead = (across * side + below * down) / length
+  beside = (across * down - below * side).abs / length
+  ahead.between?(-0.5, 5.5) ? beside <= 5.5 - ahead : ahead.between?(-5, 0) && beside <= 1.5
+end
+
+def draw_arrow(pixels, side, down)
+  left = ARROW_CORNER[0] + (side + 1) * ARROW_SIZE
+  top = ARROW_CORNER[1] + (down + 1) * ARROW_SIZE
+  ARROW_SIZE.times do |y|
+    ARROW_SIZE.times do |x|
+      inside = in_arrow?(x, y, side, down)
+      next unless inside || beside(x, y).any? { |place| in_arrow?(*place, side, down) }
+
+      pixels[(top + y) * ATLAS_SIZE[0] + left + x] = inside ? [*ARROW_COLOR, 255] : DARK
+    end
+  end
+end
+
 def draw_atlas
   pixels = Array.new(ATLAS_SIZE[0] * ATLAS_SIZE[1]) { CLEAR }
   fill(pixels, [0, 0], SQUARE_SIZE)
@@ -104,6 +129,7 @@ def draw_atlas
   CURSOR_COLORS.each_with_index do |color, kind|
     [false, true].each_with_index { |active, version| draw_cursor(pixels, kind * 2 + version, color, active, kind == 1) }
   end
+  [-1, 0, 1].product([-1, 0, 1]).each { |side, down| draw_arrow(pixels, side, down) unless side.zero? && down.zero? }
   GLYPHS.each_with_index do |columns, index|
     left = index % GLYPH_COLUMNS * GLYPH_SIZE[0]
     top = SQUARE_SIZE + index / GLYPH_COLUMNS * GLYPH_SIZE[1]

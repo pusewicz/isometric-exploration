@@ -7,6 +7,9 @@ import "../shared"
 
 CURSOR_ORIGIN :: [2]f32{16, 0}
 CURSOR_EXTENT :: [2]f32{32, 16}
+ARROW_ORIGIN :: [2]f32{112, 16}
+ARROW_EXTENT :: [2]f32{14, 14}
+ARROW_DARK :: shared.Color{0.42, 0.42, 0.42, 1}
 
 Cursor_Kind :: enum {
   Walk,
@@ -59,6 +62,28 @@ cursor_at :: proc(rules: ^game.State, hex: game.Hex) -> (cursor: Cursor, ok: boo
 
 cursor_source :: proc(kind: Cursor_Kind, active: bool) -> [2]f32 {
   return CURSOR_ORIGIN + {f32(int(kind) * 2 + int(active)) * CURSOR_EXTENT.x, 0}
+}
+
+arrow_source :: proc(pan: [2]f32) -> [2]f32 {
+  return ARROW_ORIGIN + (linalg.sign(pan) + 1) * ARROW_EXTENT
+}
+
+arrow_draw :: proc(rules: ^game.State, input: ^shared.View_Input, frame: ^shared.Frame) {
+  if input.pan == {} || frame.blocked || rules.turning || rules.exhibit != .None {
+    return
+  }
+  place := input.pointer.position / f32(frame.layout.scale) - ARROW_EXTENT / 2
+  shared.frame_sprite(
+    frame,
+    {
+      position = linalg.clamp(linalg.floor(place), 0, shared.picture_size(frame) - ARROW_EXTENT),
+      size = ARROW_EXTENT,
+      source = arrow_source(input.pan),
+      extent = ARROW_EXTENT,
+      color = shared.WHITE if game.camera_can_pan(rules, input.pan) else ARROW_DARK,
+    },
+  )
+  frame.hides_pointer = true
 }
 
 @(private = "file")

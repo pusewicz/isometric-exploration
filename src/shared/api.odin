@@ -43,6 +43,7 @@ View_Input :: struct {
   interrupted:   bool,
   tweaks:        ^Tweaks,
   pointer:       View_Pointer,
+  pan:           [2]f32,
   scenes:        ^[Scene_Id]Scene_Assets,
   touch:         bool,
   screen_fixed:  bool,
