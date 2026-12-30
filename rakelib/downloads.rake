@@ -3,6 +3,7 @@
 require "digest"
 
 def unpack_command(archive, url, target, tar_flags)
+  return [WINDOWS_TAR, "-xf", archive, "-C", target, *tar_flags] if HOST_OS == :windows
   return ["unzip", "-q", archive, "-d", target] if url.end_with?(".zip")
 
   ["tar", "-xzf", archive, "-C", target, *tar_flags]

@@ -5,14 +5,14 @@ HOST_FLAGS = HOST_OS == :macos ? ["-minimum-os-version:#{MACOS_MINIMUM_VERSION}"
 VET_FLAGS = %w[-vet -strict-style -disallow-do -warnings-as-errors].freeze
 MATH_FLAGS = %w[-define:ODIN_MATH_PURE=true].freeze
 ENGINE_FLAGS = %w[-collection:engine=src/engine].freeze
-LINKER = ENV.fetch("LINKER", "mold")
-LINKER_CHOICES = %w[mold default].freeze
-MOLD_INSTALL = { macos: "brew install mold", linux: "apt-get install mold" }.fetch(HOST_OS)
+LINKER = ENV.fetch("LINKER", HOST_OS == :windows ? "default" : "mold")
+LINKER_CHOICES = (HOST_OS == :windows ? %w[default] : %w[mold default]).freeze
+MOLD_INSTALL = { macos: "brew install mold", linux: "apt-get install mold" }[HOST_OS]
 CONFIG_FLAGS = {
   debug: %w[-debug -o:minimal],
   release: %w[-o:speed -source-code-locations:filename]
 }.freeze
-LIBRARY_EXTENSION = { macos: ".dylib", linux: ".so" }.fetch(HOST_OS)
+LIBRARY_EXTENSION = { macos: ".dylib", linux: ".so", windows: ".dll" }.fetch(HOST_OS)
 MODULE_LIBRARY = "#{HOST_BUILD_DIR}/debug/module#{LIBRARY_EXTENSION}".freeze
 MODULE_INPUTS = %w[src/module src/game src/view src/shared assets].freeze
 SYSTEM_LIBRARY_PATHS = %w[/usr/lib/ /System/].freeze
@@ -27,6 +27,7 @@ end
 
 def link_flags(*arguments, linker: LINKER)
   check_linker
+  load_visual_studio
   flags = []
   if linker == "mold"
     HOST_OS == :macos ? arguments.unshift("-fuse-ld=mold") : flags << "-linker:mold"
@@ -36,7 +37,8 @@ def link_flags(*arguments, linker: LINKER)
 end
 
 def engine_flags(platform)
-  [*ENGINE_FLAGS, "-collection:libraries=#{libraries_directory(platform)}", *wgpu_flags(platform), *MATH_FLAGS]
+  [*ENGINE_FLAGS, "-collection:libraries=#{libraries_directory(platform)}", *wgpu_flags(platform), *MATH_FLAGS,
+   *("-collection:vendor=#{WINDOWS_VENDOR_DIR}" if platform == WINDOWS_NATIVE_PLATFORM)]
 end
 
 def engine_link_arguments
@@ -46,7 +48,7 @@ def engine_link_arguments
 end
 
 def host_binary(config)
-  "#{HOST_BUILD_DIR}/#{config}/#{GAME.fetch(:id)}"
+  "#{HOST_BUILD_DIR}/#{config}/#{GAME.fetch(:id)}#{EXECUTABLE}"
 end
 
 def check_linked_libraries(binary)
@@ -60,9 +62,15 @@ end
 
 def build_host(config, *flags, output: host_binary(config), linker: LINKER)
   mkdir_p File.dirname(output), verbose: false
+  flags << "-resource:#{build_windows_resource(config)}" if HOST_OS == :windows
+  flags << "-subsystem:windows" if HOST_OS == :windows && config == :release
   sh "odin", "build", HOST_PACKAGE, "-out:#{output}", *flags, *CONFIG_FLAGS.fetch(config),
      *engine_flags(HOST_PLATFORM), *VET_FLAGS, *HOST_FLAGS, *link_flags(*engine_link_arguments, linker:)
   check_linked_libraries output if HOST_OS == :macos
+  return unless HOST_OS == :windows
+
+  check_windows_libraries output
+  check_windows_manifest output
 end
 
 def build_module

@@ -11,6 +11,8 @@ SDL_CMAKE_FLAGS = %w[
 SDL_PLATFORM_FLAGS = {
   macos: ["-DCMAKE_OSX_DEPLOYMENT_TARGET=#{MACOS_MINIMUM_VERSION}"],
   linux: [],
+  windows_native: ["-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl", "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded",
+                   *%w[C CXX].map { |language| "-DCMAKE_#{language}_FLAGS=/DWIN32 /D_WINDOWS /d1trimfile:#{File.expand_path(SDL_SOURCE_DIR).tr("/", "\\")}" }],
   windows: %w[
     -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64
     -DCMAKE_C_COMPILER=x86_64-w64-mingw32-gcc -DCMAKE_CXX_COMPILER=x86_64-w64-mingw32-g++
@@ -30,19 +32,24 @@ end
 def sdl_build_commands(platform)
   work = "#{BUILD_DIR}/work/sdl-#{platform}"
   [
-    ["cmake", "-S", sdl_source, "-B", work, "-G", "Ninja", *SDL_CMAKE_FLAGS, *SDL_PLATFORM_FLAGS.fetch(platform_system(platform))],
+    ["cmake", "-S", sdl_source, "-B", work, "-G", "Ninja", *SDL_CMAKE_FLAGS, *SDL_PLATFORM_FLAGS.fetch(platform == WINDOWS_NATIVE_PLATFORM ? :windows_native : platform_system(platform))],
     ["cmake", "--build", work],
     ["cmake", "--install", work, "--prefix", sdl_directory(platform)]
   ]
 end
 
 def sdl_system_libraries(platform)
-  File.read("#{sdl_directory(platform)}/lib/pkgconfig/sdl3.pc")[/^Libs:.*?-lSDL3(.*)$/, 1].split
+  File.read("#{sdl_directory(platform)}/lib/pkgconfig/sdl3.pc")[/^Libs:.*?-lSDL3(?:-static)?(.*)$/, 1].split
+end
+
+def sdl_library(platform)
+  "#{sdl_directory(platform)}/lib/#{platform == WINDOWS_NATIVE_PLATFORM ? "SDL3-static.lib" : "libSDL3.a"}"
 end
 
 def sdl_link_arguments
-  library = File.expand_path("#{sdl_directory(HOST_PLATFORM)}/lib/libSDL3.a")
+  library = File.expand_path(sdl_library(HOST_PLATFORM))
   abort "#{library} is missing. Run `rake sdl:install`" unless File.exist?(library)
+  return sdl_system_libraries(HOST_PLATFORM).grep(/\A-l/).map { |name| "#{name.delete_prefix("-l")}.lib" } if HOST_OS == :windows
 
   library_arguments = if HOST_OS == :macos
                         ["-Wl,-force_load,#{library}", "-L#{File.dirname(library)}", "-Wl,-dead_strip",
@@ -56,6 +63,8 @@ end
 namespace :sdl do
   desc "Build the pinned static SDL #{SDL_VERSION}"
   task :install do
+    load_visual_studio
     sdl_build_commands(HOST_PLATFORM).each { |command| sh(*command) }
+    copy_windows_vendor sdl_library(HOST_PLATFORM) if HOST_OS == :windows
   end
 end

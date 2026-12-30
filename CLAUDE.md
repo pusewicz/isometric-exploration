@@ -27,6 +27,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `rake playtest SEEDS=500`: the bot must finish each seed, and `state_is_valid` must accept each state. It prints a hash of the last states.
 - `rake reference:check`: compare pictures, sound and states with `references`. Only a person decides about `reference:update`.
 - `rake speed`: measure the rules and the building of the frame. It warns above the limits in `game.rb`.
+- On Windows, all tasks for the game work without Docker, see `rakelib/windows.rake`. The platform is `windows-x86_64-msvc`, so its files stay apart from the Docker build.
+  `src/server` needs POSIX, so it does not build there. `reference:check` gives equal states and sounds, but different pixels, because the references come from Metal.
 - `rake smoke`: present frames with Metal validation. It needs an unlocked display. `smoke:linux` and `smoke:windows` use Docker, and are on hold.
 - `rake smoke:crash`: crash in four ways and check the reports. `-crash` ends with code 86 after the report. `-crash-to-system` gives the crash to the system,
   as a real crash does, and macOS opens a window. No task uses it.
@@ -281,6 +283,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 ## Traps
 
+- Odin on Windows links `SDL3.lib` from its `vendor` folder, which needs a DLL. `copy_windows_vendor` makes a `vendor` collection with our static SDL.
+  If SDL bindings import a new `vendor` package, add it to `WINDOWS_VENDOR_PACKAGES`.
 - Give `engine_link_arguments` to each target that uses the engine. Without them, Odin links the Homebrew SDL without a message.
 - Odin always links macOS programs with `-L/opt/homebrew/lib -lSDL3`, before our flags. If Homebrew has SDL, the linker prints a warning about
   its `libSDL3.0.dylib`. `-force_load` and `-dead_strip_dylibs` keep it out of the binary. Each build of the game checks this with `otool -L`.

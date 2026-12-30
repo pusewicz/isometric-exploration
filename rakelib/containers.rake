@@ -61,12 +61,12 @@ def install_in_container(system, platform)
   commands.each { |command| run_in_container system, *command }
 end
 
-def check_windows_manifest
+def check_windows_manifest(binary)
   manifest = File.binread("packaging/windows/game.manifest")
-  count = File.binread(WINDOWS_BINARY).scan("<assembly xmlns").size
-  return if count == 1 && File.binread(WINDOWS_BINARY).include?(manifest)
+  count = File.binread(binary).scan("<assembly xmlns").size
+  return if count == 1 && File.binread(binary).include?(manifest)
 
-  abort "#{WINDOWS_BINARY} must have exactly the manifest packaging/windows/game.manifest, and it has #{count} manifests"
+  abort "#{binary} must have exactly the manifest packaging/windows/game.manifest, and it has #{count} manifests"
 end
 
 namespace :container do
@@ -106,7 +106,7 @@ namespace :build do
                      *sdl_system_libraries(WINDOWS_PLATFORM),
                      *WINDOWS_SYSTEM_LIBRARIES.map { |library| "-l#{library}" }
     run_in_container :windows, "x86_64-w64-mingw32-strip", "-o", WINDOWS_BINARY, WINDOWS_SYMBOLS
-    check_windows_manifest
+    check_windows_manifest WINDOWS_BINARY
   end
 end
 
