@@ -63,7 +63,6 @@ errand_step :: proc(state: ^State, id: Actor_Id) {
   }
 }
 
-@(private = "file")
 is_near_camera :: proc(state: ^State, hex: Hex) -> bool {
   offset := hex_place(hex) - state.camera.value
   return abs(offset.x) < VIEW_REACH.x && abs(offset.y) < VIEW_REACH.y

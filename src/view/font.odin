@@ -44,6 +44,20 @@ text_width :: proc(text: string) -> f32 {
   return f32(utf8.rune_count_in_string(text)) * GLYPH_EXTENT.x
 }
 
+text_halves :: proc(text: string) -> (first, second: string) {
+  middle := len(text) / 2
+  split := -1
+  for letter, index in text {
+    if letter == ' ' && (split < 0 || abs(index - middle) < abs(split - middle)) {
+      split = index
+    }
+  }
+  if split < 0 {
+    return text, ""
+  }
+  return text[:split], text[split + 1:]
+}
+
 draw_ink :: proc(frame: ^shared.Frame, text: string, position: [2]f32, color: shared.Color) {
   draw_glyphs(frame, text, position, color)
 }
