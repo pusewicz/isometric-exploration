@@ -36,7 +36,7 @@ Online :: struct {
   role:    Role,
   status:  shared.Online_Status,
   hello:   Maybe(protocol.Hello),
-  wanted:  Maybe(Hex),
+  wanted:  Maybe(protocol.Walk),
   me:      Actor_Id,
   known:   [ACTORS]protocol.Actor,
   camp:    protocol.Camp,
@@ -125,9 +125,9 @@ guest_remove :: proc(state: ^State, id: Actor_Id) {
   }
 }
 
-guest_order :: proc(state: ^State, id: Actor_Id, index: u32) {
+guest_order :: proc(state: ^State, id: Actor_Id, index: u32, runs := false) {
   if index < COLUMNS * ROWS {
-    order_send(state, id, hex_at(int(index)))
+    order_send(state, id, hex_at(int(index)), runs)
   }
 }
 
@@ -362,8 +362,8 @@ known_predict :: proc(state: ^State) {
       known.units = (known.units + units) % FIDGET_UNITS
     case .Fidget, .Use, .Shoot, .Reload, .Hurt, .Fall:
       known.units = min(known.units + units, FIDGET_UNITS)
-    case .Walk:
-      known.units += units
+    case .Walk, .Run:
+      known.units += units * u32(activity_pace(Activity(known.activity)))
       known.stride = (known.stride + units) % WALK_UNITS
       if known.units >= UNITS_PER_HEX {
         known.units -= UNITS_PER_HEX
@@ -436,9 +436,9 @@ online_send :: proc(state: ^State, data: []u8) -> []u8 {
     online.hello = nil
     return protocol.client_encode(hello, data)
   }
-  if hex, ok := online.wanted.?; ok {
+  if walk, ok := online.wanted.?; ok {
     online.wanted = nil
-    return protocol.client_encode(protocol.Walk{u32(hex_index(hex))}, data)
+    return protocol.client_encode(walk, data)
   }
   if words, ok := online.said.?; ok {
     online.said = nil

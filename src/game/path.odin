@@ -159,7 +159,7 @@ is_occupied :: proc(state: ^State, hex: Hex, except: Actor_Id) -> bool {
     actor := actor_at(state, id)
     if id != except &&
        actor.activity not_in OUT_OF_PLAY &&
-       (actor.hex == hex || (actor.activity == .Walk && actor_next(actor) == hex)) {
+       (actor.hex == hex || (actor.activity in MOVING && actor_next(actor) == hex)) {
       return true
     }
   }

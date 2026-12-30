@@ -88,7 +88,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 ## Multiplayer
 
-- `src/server` runs the real rules of `src/game` and decides everything. A client sends only its name, its character and the hexagon of a click.
+- `src/server` runs the real rules of `src/game` and decides everything. A client sends only its name, its character, and the hexagon of a click with walk or run.
   It has no fight and no raider. Camera and look belong to each client.
 - The server owns the sky: weather, wetness, lightning, forecast and time of day (`day_start`, see "Time of day").
   `Sky` in a snapshot has the values when `weather_change` cannot find them. `row_works` tells which rows of the look panel a client can change.
@@ -192,6 +192,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 ## Look
 
 - One unit is one hexagon: 32 pixels in the Classic mode, 64 in the picture with 720 lines. `src/shared/grid.odin` owns this. A figure has 2.2 units, about 68 Classic pixels.
+- A run is a walk with `RUN_PACE` times the distance in each step, and the same time for each pose, so its clips (`run`, and `charge` with the shotgun) have a cycle of four hexagons. `Activity.Walk` and `Activity.Run` are `MOVING`: a change between them keeps the step.
+  Shift and a click give an order with `RUN_ORDER`. In a fight a run costs the points of a walk. Only the four characters have the clips: another person that runs needs one in `CLIPS` of `people.py`.
 - Time in the rules has two clocks: 60 ticks a second for input and camera, and 5, 10, 15 or 30 steps a second for people. Never move a person between two steps.
 - `tools/blender/camp` makes models, textures, people and `src/game/level_data.odin`. Do not edit the level file. Names of nodes select the drawing:
   `ground`, `prop`, `tall` and `wall` (open around the player), `roof`, `lantern`, `shoplamp`, `mark_`, `zone_`.

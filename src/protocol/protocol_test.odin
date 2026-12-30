@@ -42,7 +42,7 @@ expect_server :: proc(t: ^testing.T, message: Server_Message, sample: []u8) {
 @(test)
 messages_have_the_bytes_of_protoc :: proc(t: ^testing.T) {
   expect_client(t, Hello{1, name_of("Łucja"), 3}, #load("samples/hello.bin"))
-  expect_client(t, Walk{1234}, #load("samples/walk.bin"))
+  expect_client(t, Walk{1234, true}, #load("samples/walk.bin"))
   expect_client(t, Say{words_of("Grüße! Is it raining?")}, #load("samples/say.bin"))
   expect_server(t, Welcome{1, 7}, #load("samples/welcome.bin"))
   expect_server(t, Refusal{.Name_Taken, 1}, #load("samples/refusal.bin"))

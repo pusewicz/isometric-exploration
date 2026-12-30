@@ -17,6 +17,7 @@ TICK :: time.Second / shared.TICKS_PER_SECOND
 WALK_SHORTEST :: 1 * shared.TICKS_PER_SECOND
 WALK_LONGEST :: 6 * shared.TICKS_PER_SECOND
 WALK_RANGE :: 12
+RUN_SHARE :: 3
 ORDER_TRIES :: 20
 SPOT_SHARE :: 10
 CONNECT_LIMIT :: 10 * time.Second
@@ -234,7 +235,7 @@ visitor_order :: proc(visitor: ^Visitor) -> shared.Order {
     }
     if game.level_is_open(hex) {
       visitor.report.orders += 1
-      return game.order_of(hex)
+      return game.order_of(hex, runs = rand.int_max(RUN_SHARE) == 0)
     }
   }
   return shared.NO_ORDER

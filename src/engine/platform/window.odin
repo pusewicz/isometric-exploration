@@ -25,6 +25,7 @@ Window :: struct {
   codes:           [shared.Device]Codes,
   capture:         Maybe(shared.Action),
   typing:          bool,
+  shift:           bool,
   enter_says:      bool,
   pointer_hidden:  bool,
   away:            bit_set[Away],

@@ -51,6 +51,9 @@ a_click_orders_the_hexagon_under_the_pointer :: proc(t: ^testing.T) {
         }
         fixture_update(fixture, input, layout)
         testing.expect_value(t, fixture.frame.order, game.order_of(hex))
+        input.pointer.runs = true
+        fixture_update(fixture, input, layout)
+        testing.expect_value(t, fixture.frame.order, game.order_of(hex, runs = true))
       }
     }
   }
@@ -88,6 +91,7 @@ each_clip_has_a_pose_for_each_step_of_the_rules :: proc(t: ^testing.T) {
     .Sleep  = 1,
     .Play   = 1,
     .Love   = 1,
+    .Run    = game.WALK_UNITS,
   }
   PEACEFUL :: bit_set[game.Activity]{.Stand, .Fidget, .Walk, .Use}
   FIGHTING :: bit_set[game.Activity]{.Stand, .Walk, .Shoot, .Reload, .Hurt, .Fall, .Down}
@@ -102,6 +106,9 @@ each_clip_has_a_pose_for_each_step_of_the_rules :: proc(t: ^testing.T) {
       activities := FIGHTING if armed else PEACEFUL
       if id == .Raider {
         activities += {.Fidget}
+      }
+      if id == game.PLAYER {
+        activities += {.Run}
       }
       for activity in activities {
         buffer: [shared.PACK_NAME]u8
@@ -134,7 +141,7 @@ each_character_has_its_clips :: proc(t: ^testing.T) {
   pack, ok := shared.pack_open(assets[.Camp].models)
   testing.expect(t, ok)
   for character in game.Character {
-    for activity in ([?]game.Activity{.Stand, .Walk, .Use, .Fidget}) {
+    for activity in ([?]game.Activity{.Stand, .Walk, .Run, .Use, .Fidget}) {
       buffer: [shared.PACK_NAME]u8
       name := actor_mesh(buffer[:], game.FIRST_GUEST, character, activity, false)
       _, found := shared.pack_mesh(&pack, name)

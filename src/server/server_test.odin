@@ -105,13 +105,13 @@ two_players_see_each_other_walk :: proc(t: ^testing.T) {
   testing.expect_value(t, start, ada.rules.actors[game.PLAYER].hex)
   goal, found := far_place(&server.rules, me)
   testing.expect(t, found)
-  ada.rules.online.wanted = goal
-  walked := false
+  ada.rules.online.wanted = protocol.Walk{u32(game.hex_index(goal)), true}
+  ran := false
   for _ in 0 ..< 20 {
     run(t, server, players[:], 60)
-    walked |= game.guest_at(&bo.rules, me).activity == .Walk
+    ran |= game.guest_at(&bo.rules, me).activity == .Run
   }
-  testing.expect(t, walked)
+  testing.expect(t, ran)
   testing.expect(t, goal != start)
   testing.expect_value(t, game.guest_at(&bo.rules, me).hex, goal)
   testing.expect_value(t, ada.rules.actors[game.PLAYER].hex, goal)
