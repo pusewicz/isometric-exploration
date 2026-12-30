@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 WINDOWS_NATIVE_PLATFORM = "windows-x86_64-msvc"
-WINDOWS_ODIN_URL = "https://github.com/odin-lang/Odin/releases/download/dev-2026-12a/odin-windows-amd64-dev-2026-12a-christmas.zip"
 WINDOWS_ODIN_CHECKSUM = "d5553b2200d810cdaf8b0a5bb9926a9b69d5626e7d857640327395a8045400d3"
 WINDOWS_ODINFMT_URL = "https://github.com/DanielGavin/ols/releases/download/dev-2026-12/ols-x86_64-pc-windows-msvc.zip"
 WINDOWS_ODINFMT_CHECKSUM = "2a675dffce68ed9c644046b5d7f3c18fd5cf379ae8e695e51ea02fd56dc08909"
@@ -75,14 +74,32 @@ def zip_commands(path)
   [[WINDOWS_TAR, "-t", "-f", path], [WINDOWS_TAR, "-x", "-O", "-f", path]]
 end
 
+def windows_odin_url
+  pinned_linux_odin.first.sub("odin-linux-", "odin-windows-").sub(/\.tar\.gz\z/, ".zip")
+end
+
+def install_pinned_tool(url, checksum, target, *tar_flags)
+  stamp = "pinned.txt"
+  return if File.exist?("#{target}/#{stamp}") && File.read("#{target}/#{stamp}") == checksum
+
+  fresh = "#{target}-new"
+  rm_rf fresh, verbose: false
+  install_archive url, checksum, fresh, *tar_flags
+  yield fresh if block_given?
+  File.write("#{fresh}/#{stamp}", checksum)
+  rm_rf target, verbose: false
+  mv fresh, target, verbose: false
+end
+
 if HOST_OS == :windows
   namespace :odin do
     desc "Install the pinned Odin and odinfmt in #{TOOLS_DIR}"
     task :install do
-      install_archive WINDOWS_ODIN_URL, WINDOWS_ODIN_CHECKSUM, ODIN_DIR, "--strip-components=1"
-      install_archive WINDOWS_ODINFMT_URL, WINDOWS_ODINFMT_CHECKSUM, ODINFMT_DIR
-      formatter = FileList["#{ODINFMT_DIR}/odinfmt*.exe"].first or abort "The archive has no odinfmt"
-      mv formatter, "#{ODINFMT_DIR}/odinfmt.exe", verbose: false unless File.exist?("#{ODINFMT_DIR}/odinfmt.exe")
+      install_pinned_tool windows_odin_url, WINDOWS_ODIN_CHECKSUM, ODIN_DIR, "--strip-components=1"
+      install_pinned_tool(WINDOWS_ODINFMT_URL, WINDOWS_ODINFMT_CHECKSUM, ODINFMT_DIR) do |folder|
+        formatter = FileList["#{folder}/odinfmt*.exe"].first or abort "The archive has no odinfmt"
+        mv formatter, "#{folder}/odinfmt.exe", verbose: false unless File.basename(formatter) == "odinfmt.exe"
+      end
     end
   end
 end
