@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+package dry_fathom;
+
+message ClientMessage {
+  oneof body {
+    Hello hello = 1;
+    Walk walk = 2;
+  }
+}
+
+message Hello {
+  uint32 version = 1;
+  string name = 2;
+  uint32 character = 3;
+}
+
+message Walk {
+  uint32 hex = 1;
+}
+
+message ServerMessage {
+  oneof body {
+    Welcome welcome = 1;
+    Refusal refusal = 2;
+    Roster roster = 3;
+    Snapshot snapshot = 4;
+  }
+}
+
+message Welcome {
+  uint32 version = 1;
+  uint32 you = 2;
+}
+
+enum Reason {
+  REASON_NONE = 0;
+  REASON_VERSION = 1;
+  REASON_NAME = 2;
+  REASON_NAME_TAKEN = 3;
+  REASON_CHARACTER = 4;
+  REASON_FULL = 5;
+}
+
+message Refusal {
+  Reason reason = 1;
+}
+
+message Player {
+  uint32 id = 1;
+  string name = 2;
+  uint32 character = 3;
+}
+
+message Roster {
+  repeated Player players = 1;
+}
+
+message Camp {
+  repeated uint32 uses = 1;
+  bool lamp_on = 2;
+  uint32 station = 3;
+  uint32 flare_ticks = 4;
+  uint32 pets = 5;
+}
+
+message Snapshot {
+  uint64 tick = 1;
+  repeated uint64 actors = 2;
+  repeated uint32 turns = 3;
+  Camp camp = 4;
+}

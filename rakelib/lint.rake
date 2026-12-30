@@ -2,9 +2,10 @@
 
 LAYERS = {
   "shared" => %w[shared],
-  "game" => %w[game shared],
-  "view" => %w[view game shared],
-  "module" => %w[module view game shared]
+  "protocol" => %w[protocol],
+  "game" => %w[game protocol shared],
+  "view" => %w[view game protocol shared],
+  "module" => %w[module view game protocol shared]
 }.freeze
 LAYERS_WITH_ASSETS = %w[view module].freeze
 LAYER_CORE_PACKAGES = %w[
