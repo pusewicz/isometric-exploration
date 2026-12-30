@@ -366,6 +366,10 @@ online_ask :: proc(app: ^App) {
   )
 }
 
+online_ask_words :: proc(app: ^App) {
+  page.page_say_ask(protocol.WORDS_LETTERS)
+}
+
 online_begin :: proc(app: ^App) {
 }
 
@@ -392,6 +396,14 @@ web_join :: proc "c" (
   mem.free(server)
   app.told = {}
   online_join(app)
+}
+
+@(export)
+web_say :: proc "c" (words: [^]u8, size: int) -> bool {
+  context = app.ctx
+  defer free_all(context.temp_allocator)
+  defer mem.free(words)
+  return app.module.api.game_say(app.module.game, string(words[:size]))
 }
 
 @(export)

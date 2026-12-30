@@ -6,13 +6,17 @@ import "core:strings"
 import "core:unicode/utf8"
 
 import "../game"
+import "../protocol"
 import "../shared"
 
 FONT_SHEET :: [2]f32{160, 80}
 GLASS_LINE :: 10
 GLASS_ROOM :: 4
 GLASS_WIDTH :: CONSOLE_GLASS[1] - CONSOLE_GLASS[0] - 2 * GLASS_ROOM
+GLASS_LETTERS :: int(GLASS_WIDTH / GLYPH_EXTENT.x)
 MARK_COLOR :: shared.Color{1, 1, 1, 0.14}
+@(private = "file")
+EVENT_BYTES :: protocol.NAME_BYTES + protocol.WORDS_BYTES + 32
 @(private = "file")
 INK :: shared.Color{0.15, 0.17, 0.24, 1}
 @(private = "file")
@@ -177,8 +181,23 @@ console_press :: proc(
   return {}, false
 }
 
-button_action :: proc(button: Button) -> shared.Actions {
-  action, ok := BUTTON_ACTIONS[button].?
+@(private = "file")
+button_says :: proc(rules: ^game.State, button: Button) -> bool {
+  return button == .Reload && rules.online.role == .Client
+}
+
+@(private = "file")
+button_key :: proc(rules: ^game.State, button: Button) -> Maybe(shared.Action) {
+  return .Say if button_says(rules, button) else BUTTON_ACTIONS[button]
+}
+
+@(private = "file")
+button_text :: proc(rules: ^game.State, button: Button) -> Text {
+  return .Action_Say if button_says(rules, button) else BUTTON_TEXTS[button]
+}
+
+button_action :: proc(rules: ^game.State, button: Button) -> shared.Actions {
+  action, ok := button_key(rules, button).?
   return {action} if ok else {}
 }
 
@@ -209,10 +228,10 @@ console_draw :: proc(
     piece_draw(frame, {source, box.size}, box.position, shared.WHITE if works else OFF_COLOR)
     buffer: [2 * shared.PROMPT_LIMIT]u8
     name := ""
-    if action, ok := BUTTON_ACTIONS[button].?; ok && !console.touch {
+    if action, ok := button_key(rules, button).?; ok && !console.touch {
       name = prompt_fit(buffer[:], &input.prompts[action], box.size.x - 4)
     }
-    button_label(frame, box, texts[BUTTON_TEXTS[button]], name, works, down)
+    button_label(frame, box, texts[button_text(rules, button)], name, works, down)
   }
 }
 
@@ -284,12 +303,11 @@ glass_line :: proc(glass: ^Glass) {
   glass.at.y += 5
 }
 
-next_line :: proc(rest: ^string) -> (line: string, ok: bool) {
+next_line :: proc(rest: ^string, letters := GLASS_LETTERS) -> (line: string, ok: bool) {
   text := strings.trim_left_space(rest^)
   if text == "" {
     return "", false
   }
-  letters := int(GLASS_WIDTH / GLYPH_EXTENT.x)
   if utf8.rune_count_in_string(text) <= letters {
     rest^ = ""
     return text, true
@@ -336,6 +354,9 @@ hints_draw :: proc(
   } else {
     glass_write(glass, texts[.Turn_Mouse], LIGHT)
   }
+  if rules.online.status.state == .Playing {
+    hint_draw(glass, texts[.Say_Hint], &input.prompts[.Say])
+  }
 }
 
 @(private = "file")
@@ -354,9 +375,14 @@ events_draw :: proc(events: ^Events, texts: ^[Text]string, glass: ^Glass) {
   count := min(events.count, len(events.entries))
   for age in 0 ..< count {
     event := events.entries[(events.count - 1 - age) % len(events.entries)]
-    buffer: [96]u8
+    buffer: [EVENT_BYTES]u8
     text := texts[event.text]
-    if strings.contains(text, "%") {
+    color := LIGHT if age == 0 else LOG_COLOR
+    if len(event.words) > 0 {
+      name := string(event.name[:]) if len(event.name) > 0 else text
+      text = fmt.bprintf(buffer[:], "%s: %s", name, string(event.words[:]))
+      color = NAME_COLOR
+    } else if strings.contains(text, "%") {
       text = fmt.bprintf(buffer[:], text, event.value)
     }
     height: f32
@@ -365,11 +391,14 @@ events_draw :: proc(events: ^Events, texts: ^[Text]string, glass: ^Glass) {
       height += GLASS_LINE
     }
     if bottom - height < glass.at.y {
-      return
+      if age > 0 {
+        return
+      }
+      height = math.floor((bottom - glass.at.y) / GLASS_LINE) * GLASS_LINE
     }
     bottom -= height
     line := Glass{glass.frame, {glass.at.x, bottom}, bottom + height}
-    glass_write(&line, text, LIGHT if age == 0 else LOG_COLOR)
+    glass_write(&line, text, color)
   }
 }
 
@@ -496,6 +525,9 @@ button_works :: proc(
   }
   if menu_open {
     return false
+  }
+  if button_says(rules, button) {
+    return rules.online.status.state == .Playing
   }
   #partial switch button {
   case .Reload:

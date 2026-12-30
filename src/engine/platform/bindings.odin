@@ -24,6 +24,7 @@ DEFAULT_KEYS := Codes {
   .Turn     = int(sdl.Scancode.V),
   .Reload   = int(sdl.Scancode.E),
   .End_Turn = int(sdl.Scancode.T),
+  .Say      = int(sdl.Scancode.Y),
 }
 
 @(private, rodata)
@@ -39,6 +40,7 @@ DEFAULT_BUTTONS := Codes {
   .Turn     = int(sdl.GamepadButton.NORTH) + BUTTON_OFFSET,
   .Reload   = int(sdl.GamepadButton.LEFT_SHOULDER) + BUTTON_OFFSET,
   .End_Turn = int(sdl.GamepadButton.RIGHT_SHOULDER) + BUTTON_OFFSET,
+  .Say      = int(sdl.GamepadButton.LEFT_STICK) + BUTTON_OFFSET,
 }
 
 @(private = "file", rodata)

@@ -68,14 +68,14 @@ the_buttons_press_only_what_is_possible :: proc(t: ^testing.T) {
   defer free(fixture)
   for button in Button.Reload ..= Button.Primary {
     click_button(fixture, button)
-    expected := button_action(button) if button >= .Center else shared.Actions{}
+    expected := button_action(&fixture.rules, button) if button >= .Center else shared.Actions{}
     testing.expect_value(t, fixture.frame.pressed, expected)
   }
   fixture_fight(fixture)
   fixture.rules.actors[game.PLAYER].shells = 1
   for button in Button.Reload ..= Button.Primary {
     click_button(fixture, button)
-    testing.expect_value(t, fixture.frame.pressed, button_action(button))
+    testing.expect_value(t, fixture.frame.pressed, button_action(&fixture.rules, button))
     testing.expect_value(t, fixture.frame.order, shared.NO_ORDER)
   }
   click_button(fixture, .Menu)
@@ -196,7 +196,9 @@ the_glass_keeps_the_events_of_a_fight :: proc(t: ^testing.T) {
     damage  = 7,
   }
   fixture_update(fixture, staged = false)
-  testing.expect_value(t, events.entries[events.count - 1], Event{.Raider_Hits, 7})
+  last := &events.entries[events.count - 1]
+  testing.expect_value(t, last.text, Text.Raider_Hits)
+  testing.expect_value(t, last.value, 7)
   count := events.count
   fixture_update(fixture, staged = false)
   testing.expect_value(t, events.count, count)

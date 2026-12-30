@@ -36,6 +36,8 @@ State :: struct {
   world:     World,
   mist:      Mist,
   talk:      Talk,
+  hears:     int,
+  saying:    Saying,
   footsteps: Footsteps,
 }
 
@@ -58,6 +60,7 @@ state_update :: proc(
   }
   sounds_update(state, rules, frame)
   events_update(state, rules, input.online)
+  speech_update(state, rules, frame)
   talk_update(state, rules)
   footsteps_update(state, rules)
   remember(state, rules)
@@ -70,17 +73,19 @@ state_update :: proc(
   was_open := state.menu.page != .Closed
   console := console_take(frame, rules, &input, was_open)
   if button, ok := console_press(&console, rules, was_open); ok {
-    pressed := button_action(button)
-    input.pressed += pressed & {.Menu}
-    frame.pressed = pressed - {.Menu}
+    pressed := button_action(rules, button)
+    input.pressed += pressed & {.Menu, .Say}
+    frame.pressed = pressed - {.Menu, .Say}
     if button == .Full_Screen {
       settings.full_screen = !settings.full_screen
       shared.frame_sound(frame, int(Sound.Click), group = .Interface, gain = 0.3)
     }
   }
+  saying_update(state, rules, &input, frame)
   menu_update(&state.menu, &input, &console, settings, frame)
   menu_open := state.menu.page != .Closed
-  frame.blocked = menu_open
+  frame.blocked = menu_open || state.saying.open
+  frame.typing |= state.saying.open
   console_arrange(&console, rules, menu_open)
   eye := eye_take(rules, input.tick_fraction, frame.layout)
   hover: Maybe(game.Hex)
@@ -95,7 +100,9 @@ state_update :: proc(
   cursor_draw(rules, &eye, hover, frame)
   if !menu_open {
     areas: Areas
+    saying_draw(&state.saying, &areas, language, frame)
     fight_draw(rules, &eye, offer, &areas, &input, language, frame)
+    balloons_draw(rules, &eye, &areas, frame)
     names_draw(rules, &eye, &areas, frame)
     talk_draw(&state.talk, rules, &eye, &areas, language, frame)
   }
@@ -129,6 +136,7 @@ remember :: proc(state: ^State, rules: ^game.State) {
   state.orders = rules.orders
   state.uses = rules.uses
   state.pets = rules.cat.pets
+  state.hears = rules.online.hears
   state.asleep = rules.actors[.Cat].activity == .Sleep
   state.shots = rules.fight.shots
   state.reloads = rules.fight.reloads
