@@ -75,6 +75,7 @@ Online_Refusal :: enum u8 {
   Name_Taken,
   Character,
   Full,
+  Server_Old,
 }
 
 Online_Status :: struct {

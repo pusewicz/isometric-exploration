@@ -253,7 +253,7 @@ seat_join :: proc(server: ^Server, seat: ^Seat, hello: ^protocol.Hello) {
   }
   id, reason := game.guest_add(&server.rules, hello)
   if reason != .None {
-    refusal: protocol.Server_Message = protocol.Refusal{reason}
+    refusal: protocol.Server_Message = protocol.Refusal{reason, protocol.VERSION}
     send_to(seat, &refusal)
     seat.leaving = true
     log.infof("A visitor was refused: %v", reason)

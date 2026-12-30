@@ -120,7 +120,7 @@ CHARACTER_TEXTS := [game.Character]Text {
   .Courier     = .Courier,
 }
 
-@(private = "file", rodata)
+@(private, rodata)
 REFUSED_TEXTS := [shared.Online_Refusal]Text {
   .None       = .Together_Lost,
   .Version    = .Refused_Version,
@@ -128,6 +128,7 @@ REFUSED_TEXTS := [shared.Online_Refusal]Text {
   .Name_Taken = .Refused_Taken,
   .Character  = .Refused_Character,
   .Full       = .Refused_Full,
+  .Server_Old = .Refused_Server_Old,
 }
 
 @(private = "file")

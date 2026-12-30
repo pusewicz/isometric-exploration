@@ -45,7 +45,7 @@ messages_have_the_bytes_of_protoc :: proc(t: ^testing.T) {
   expect_client(t, Walk{1234}, #load("samples/walk.bin"))
   expect_client(t, Say{words_of("Grüße! Is it raining?")}, #load("samples/say.bin"))
   expect_server(t, Welcome{1, 7}, #load("samples/welcome.bin"))
-  expect_server(t, Refusal{.Name_Taken}, #load("samples/refusal.bin"))
+  expect_server(t, Refusal{.Name_Taken, 1}, #load("samples/refusal.bin"))
   expect_server(t, Speech{6, words_of("Żółw & \"cat\"")}, #load("samples/speech.bin"))
   roster: Roster
   append(&roster.players, Player{5, name_of("Ada"), 0}, Player{6, name_of("Bo"), 1})
