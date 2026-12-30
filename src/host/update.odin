@@ -10,6 +10,7 @@ import "engine:platform"
 DRAG_SPEED :: 0.35
 DRAG_LIMIT :: 6.0
 CLICK_ROOM :: 5.0
+EDGE_WIDTH :: 4
 
 Drag :: struct {
   down:    bool,
@@ -50,6 +51,28 @@ drag_update :: proc(drag: ^Drag, hovered, on_console: bool, input: ^platform.Win
   }
 }
 
+edge_pan :: proc(
+  input: ^platform.Window_Input,
+  hovered: bool,
+  layout: shared.Picture_Layout,
+) -> [2]f32 {
+  pointer := &input.pointer
+  size := [2]f32{f32(layout.pixels.x), f32(layout.pixels.y)}
+  place := pointer.position
+  if !pointer.inside || pointer.down || pointer.turning || hovered || input.touch {
+    return {}
+  }
+  if min(place.x, place.y) < 0 || place.x > size.x || place.y > size.y {
+    return {}
+  }
+  edge := f32(EDGE_WIDTH * layout.scale)
+  pan: [2]f32
+  for &side, axis in pan {
+    side = f32(int(place[axis] >= size[axis] - edge)) - f32(int(place[axis] < edge))
+  }
+  return linalg.normalize0(pan)
+}
+
 @(private = "file")
 view_pointer :: proc(
   app: ^App,
@@ -75,6 +98,8 @@ app_update :: proc(
   seconds: f64,
   layout: shared.Picture_Layout,
 ) {
+  input := input
+  input.pan = edge_pan(&input, app.tweak.hovered, layout)
   m := &app.module
   playing := online_is_playing(app)
   if !app.frame.paused && (playing || !input.interrupted) {
@@ -109,6 +134,7 @@ app_update :: proc(
     scenes        = &m.api.assets.picture.scenes,
     tweaks        = &app.tweak.tweaks,
     pointer       = view_pointer(app, input.pointer, layout),
+    pan           = input.pan,
   }
   shared.frame_clear(&app.frame, layout)
   start := time.tick_now()

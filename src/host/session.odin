@@ -14,7 +14,7 @@ import "../../build/game_info"
 import "../shared"
 
 SESSION_MAGIC :: [4]u8{'R', 'P', 'L', 'Y'}
-SESSION_FORMAT :: 4
+SESSION_FORMAT :: 5
 SESSION_SIZE_LIMIT :: 16 * 1024 * 1024
 SESSION_HASH_TICKS :: shared.TICKS_PER_SECOND
 SESSIONS_KEPT :: 5
@@ -43,6 +43,7 @@ Session_Entry :: struct #packed {
   tick:    u32le,
   kind:    u32le,
   move:    [2]f32le,
+  pan:     [2]f32le,
   turn:    [2]f32le,
   zoom:    f32le,
   held:    u32le,
@@ -119,6 +120,7 @@ session_input :: proc(session: ^Session, input: shared.Input) {
       {
         kind = u32le(Session_Entry_Kind.Input),
         move = {f32le(input.move.x), f32le(input.move.y)},
+        pan = {f32le(input.pan.x), f32le(input.pan.y)},
         turn = {f32le(input.turn.x), f32le(input.turn.y)},
         zoom = f32le(input.zoom),
         held = u32le(transmute(u32)input.held),

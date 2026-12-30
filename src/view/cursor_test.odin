@@ -77,3 +77,46 @@ a_hexagon_has_the_size_of_its_sprite :: proc(t: ^testing.T) {
     testing.expect(t, abs(size.x - CURSOR_EXTENT.x) < 0.01 && abs(size.y - CURSOR_EXTENT.y) < 0.01)
   }
 }
+
+@(test)
+the_arrow_replaces_the_pointer_and_is_dark_at_the_limit :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  layout := shared.picture_layout({1280, 720}, .Window)
+  atlas := atlas_size(t)
+  sides := [?]f32{-1, 0, 1}
+  for x in sides {
+    for y in sides {
+      pan := [2]f32{x, y}
+      input := shared.View_Input {
+        pan = pan,
+        pointer = {position = {640, 360} * (pan + 1), inside = true},
+      }
+      fixture_update(fixture, input, layout, staged = false)
+      last := fixture.frame.sprites[len(fixture.frame.sprites) - 1]
+      shown := last.source == arrow_source(pan) && last.extent == ARROW_EXTENT
+      testing.expect_value(t, shown, pan != {})
+      testing.expect_value(t, fixture.frame.hides_pointer, pan != {})
+      testing.expect_value(t, layout_fault(&fixture.frame.picture, atlas), "")
+    }
+  }
+  input := shared.View_Input {
+    pan = {1, 0},
+  }
+  fixture_update(fixture, input, layout, staged = false)
+  testing.expect_value(
+    t,
+    fixture.frame.sprites[len(fixture.frame.sprites) - 1].color,
+    shared.WHITE,
+  )
+  fixture.rules.camera.target = game.CAMERA_LIMIT
+  fixture_update(fixture, input, layout, staged = false)
+  testing.expect_value(t, fixture.frame.sprites[len(fixture.frame.sprites) - 1].color, ARROW_DARK)
+  fixture.rules.turning = true
+  fixture_update(fixture, input, layout, staged = false)
+  testing.expect(t, !fixture.frame.hides_pointer)
+  fixture.rules.turning = false
+  input.pressed = {.Menu}
+  fixture_update(fixture, input, layout, staged = false)
+  testing.expect(t, !fixture.frame.hides_pointer)
+}

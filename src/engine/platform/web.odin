@@ -133,6 +133,7 @@ window_open :: proc(window: ^Window, canvas: string) {
   js.add_window_event_listener(.Pointer_Up, window, on_pointer)
   js.add_window_event_listener(.Pointer_Cancel, window, on_pointer)
   js.add_window_event_listener(.Pointer_Move, window, on_pointer)
+  js.add_event_listener(canvas, .Pointer_Leave, window, on_leave)
   js.add_event_listener(canvas, .Wheel, window, on_wheel)
   js.add_window_event_listener(.Blur, window, on_focus)
   js.add_window_event_listener(.Focus, window, on_focus)
@@ -153,6 +154,13 @@ window_full_screen_changed :: proc(window: ^Window, on: bool) {
   event: sdl.Event
   event.type = .WINDOW_ENTER_FULLSCREEN if on else .WINDOW_LEAVE_FULLSCREEN
   input_handle_event(window, event)
+}
+
+window_hide_pointer :: proc(window: ^Window, hidden: bool) {
+  if window.pointer_hidden != hidden {
+    page.page_hide_pointer(hidden)
+    window.pointer_hidden = hidden
+  }
 }
 
 window_touch_density :: proc() -> f32 {
@@ -277,6 +285,13 @@ on_pointer :: proc(e: js.Event) {
     event.button.y = f32(mouse.client.y)
   }
   input_handle_event(window, event)
+}
+
+@(private = "file")
+on_leave :: proc(e: js.Event) {
+  event: sdl.Event
+  event.type = .WINDOW_MOUSE_LEAVE
+  input_handle_event((^Window)(e.user_data), event)
 }
 
 @(private = "file")

@@ -104,6 +104,7 @@ replay_input :: proc(replay: ^Replay) -> (input: shared.Input, ok: bool) {
     case .Input:
       replay.input = {
         move    = {f32(entry.move.x), f32(entry.move.y)},
+        pan     = {f32(entry.pan.x), f32(entry.pan.y)},
         turn    = {f32(entry.turn.x), f32(entry.turn.y)},
         zoom    = f32(entry.zoom),
         held    = transmute(shared.Actions)u32(entry.held),

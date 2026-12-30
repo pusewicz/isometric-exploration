@@ -1,5 +1,6 @@
 #include "surface.slang"
 #include "fire_data.slang"
+#include "tracks.slang"
 
 #ifndef VERTEX_STAGE
 
@@ -11,6 +12,10 @@ static const float GRAVEL = 3.0;
 static const float GROUND_SCALE = 1.0 / 9.0;
 static const float WET_DEPTH = 0.09;
 static const float WET_SHADE = 0.58;
+static const float PRINT_DEPTH = 0.26;
+static const float PRINT_SHADE = 0.44;
+static const float RIM_HEIGHT = 0.10;
+static const float RIM_LIGHT = 0.10;
 static const float3 DEEP_WATER = float3(0.12, 0.20, 0.20);
 
 float3 bumped(float3 normal, float3 world, float height, float amount);
@@ -34,6 +39,10 @@ void ground_surface(inout Surface s, Fragment_Input input) {
   float detail = (fine.a - 0.5) * lerp(0.14, 0.4, weight.g);
   mixed.rgb *= 1.0 + detail;
   mixed.a += detail * 0.25;
+  float soft = lerp(0.6, 1.0, weight.r) * lerp(1.0, 0.75, weight.g) * lerp(1.0, 0.4, weight.b);
+  Track track = track_at(at);
+  mixed.a += (track.rim * RIM_HEIGHT - track.depth * PRINT_DEPTH) * soft;
+  mixed.rgb *= 1.0 + (track.rim * RIM_LIGHT - track.depth * PRINT_SHADE) * soft;
   float broad = fbm2(at * 0.16 + 9.0) - 0.5;
   float wet = smoothstep(0.0, WET_DEPTH, -input.world.y);
   s.albedo = mixed.rgb * (1.0 + broad * 0.16) * input.tint.rgb * lerp(1.0, WET_SHADE, wet);

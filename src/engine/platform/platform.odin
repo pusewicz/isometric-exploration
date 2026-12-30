@@ -43,6 +43,17 @@ window_set_full_screen :: proc(window: ^Window, full_screen: bool) {
   }
 }
 
+window_hide_pointer :: proc(window: ^Window, hidden: bool) {
+  if window.pointer_hidden == hidden {
+    return
+  }
+  changed := sdl.HideCursor() if hidden else sdl.ShowCursor()
+  if !changed {
+    log.warnf("Cannot change the pointer: %s", sdl.GetError())
+  }
+  window.pointer_hidden = hidden
+}
+
 window_set_typing :: proc(window: ^Window, typing: bool) {
   if window.typing == typing {
     return

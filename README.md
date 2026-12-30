@@ -7,7 +7,7 @@ a fixed camera, a grid of hexagons, figures with six directions and stepped fram
 
 ![The camp by day](web/preview.png)
 
-The game starts with a choice: play alone, or play together on a server. The console on the right shows the state, the time of day and the last events, and its buttons and menus take clicks. Click the ground to walk. After some time a raider comes, and a fight in turns starts: click the ground to walk, click the raider to shoot, E reloads and T ends the turn. The row "Raider" of the panel switches this off. Hold the middle mouse button and drag to turn the camera, and use the wheel to zoom. V also starts this mode and goes back, C makes a slow turn, and C again starts a flight through the camp. Space opens the panel with the weather, the palette, the resolution and the effects. F3 moves the time by one hour, for tests: a day takes 24 minutes. Escape opens the menu,
+The game starts with a choice: play alone, or play together on a server. The console on the right shows the state, the time of day and the last events, and its buttons and menus take clicks. Click the ground to walk. Move the pointer to an edge of the window to pan the view: C or the next walk brings it back to your character. After some time a raider comes, and a fight in turns starts: click the ground to walk, click the raider to shoot, E reloads and T ends the turn. The row "Raider" of the panel switches this off. Hold the middle mouse button and drag to turn the camera, and use the wheel to zoom. V also starts this mode and goes back, C makes a slow turn, and C again starts a flight through the camp. Space opens the panel with the weather, the palette, the resolution and the effects. F3 moves the time by one hour, for tests: a day takes 24 minutes. Escape opens the menu,
 which also shows and changes all keys. F1 shows sliders for all values, and F2 shows the time of each part of a frame, with graphs of the last 120 frames.
 
 ## Build
@@ -75,8 +75,9 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 7. In the morning, mist lies in some areas. A grid of cells simulates it ten times a second: areas feed it, wind and its own weight move it, walls stop
    it, the fire dries it, and people open it when they walk. `finish` draws it as a volume with the shadows of the sun.
 8. Gusts of wind cross the camp. They bend the grass, the flags and the fire, and take dust with them when the ground is dry.
-9. The roof goes when the drifter is in the shop. Walls and other high things open around the drifter.
-10. The pond shows a real reflection: the scene is drawn a second time through a camera mirrored at the water, only for the part of the picture with the pond.
+9. Each step leaves a print in the ground, and the cat leaves paws. Each hexagon keeps its last four prints. Time and gusts wear them away in about four minutes, and rain in about half a minute.
+10. The roof goes when the drifter is in the shop. Walls and other high things open around the drifter.
+11. The pond shows a real reflection: the scene is drawn a second time through a camera mirrored at the water, only for the part of the picture with the pond.
    Ripples move the reflection by whole pixels.
 
 ## Change the world
@@ -93,6 +94,7 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 | `src/view/fire.odin` | size, wind and light of the flames |
 | `src/view/wind.odin` | direction of the wind, gusts and dust |
 | `tools/fire.rb` | the frames of the flames. `rake assets:fire` makes them |
+| `src/view/tracks.odin` | footprints, and how fast they go |
 | `src/view/talk.odin` | who says which lines and when. The texts are in `src/view/text.odin` |
 | `src/game/clock.odin` | the time of day, and how fast it passes |
 | `src/view/daylight.odin` | light of each time of day |

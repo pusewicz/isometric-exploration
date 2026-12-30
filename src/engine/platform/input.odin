@@ -23,6 +23,7 @@ Window_Input :: struct {
 
 Pointer :: struct {
   position: [2]f32,
+  inside:   bool,
   motion:   [2]f32,
   wheel:    f32,
   down:     bool,
@@ -55,6 +56,7 @@ window_take_input :: proc(window: ^Window) -> Window_Input {
     device = input.device,
     pointer = {
       position = input.pointer.position,
+      inside = input.pointer.inside,
       down = input.pointer.down,
       turning = input.pointer.turning,
     },
@@ -90,6 +92,9 @@ input_handle_event :: proc(window: ^Window, event: sdl.Event) {
     density := pointer_density(window)
     window.input.pointer.position = [2]f32{event.motion.x, event.motion.y} * density
     window.input.pointer.motion += [2]f32{event.motion.xrel, event.motion.yrel}
+    window.input.pointer.inside = .Unfocused not_in window.away
+  case .WINDOW_MOUSE_LEAVE:
+    window.input.pointer.inside = false
   case .MOUSE_BUTTON_DOWN, .MOUSE_BUTTON_UP:
     if event.button.button == sdl.BUTTON_LEFT {
       pointer := &window.input.pointer
@@ -113,6 +118,7 @@ input_handle_event :: proc(window: ^Window, event: sdl.Event) {
     window.input.pointer.released |= window.input.pointer.down
     window.input.pointer.down = false
     window.input.pointer.turning = false
+    window.input.pointer.inside = false
   case .WINDOW_FOCUS_GAINED:
     window.away -= {.Unfocused}
   case .WINDOW_MINIMIZED:

@@ -123,6 +123,7 @@ Stage :: struct {
   wind:             Wind,
   dust:             f32,
   mist:             Mist,
+  tracks:           Tracks,
   water:            Water,
   features:         Features,
   look:             [LOOK_VALUES]f32,
@@ -165,6 +166,7 @@ stage_clear :: proc(stage: ^Stage) {
   stage.wind = {}
   stage.dust = 0
   stage.mist.amount = 0
+  stage.tracks.power = 0
   stage.water = {}
   stage.features = {}
   stage.look = {}

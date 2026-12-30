@@ -20,7 +20,7 @@ DEPTH_FORMAT :: sdl.GPUTextureFormat.D32_FLOAT
 @(private = "file")
 SCREEN_TEXTURES :: 10
 @(private = "file")
-SCENE_TEXTURES :: 2
+SCENE_TEXTURES :: 3
 @(private = "file")
 MATERIAL_SLOT :: 3
 @(private = "file")
@@ -80,6 +80,7 @@ Stage_Pass :: struct {
   models:           [shared.Scene_Id]Model_Set,
   targets:          Targets,
   mist:             Cell_Map,
+  tracks:           Cell_Map,
   fire:             ^sdl.GPUTexture,
   smooth:           ^sdl.GPUSampler,
   palette_table:    Palette_Table,
@@ -112,6 +113,7 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
   pass.nearest = sampler_create(base, .NEAREST, .CLAMP_TO_EDGE) or_return
   pass.repeat = sampler_create(base, .LINEAR, .REPEAT) or_return
   cell_map_init(&pass.mist, base, shared.MIST_SIZE) or_return
+  cell_map_init(&pass.tracks, base, shared.TRACK_SIZE) or_return
   pass.smooth = sampler_create(base, .LINEAR, .CLAMP_TO_EDGE) or_return
   pass.empty = renderer.texture_create(base, {1, 1}, {.SAMPLER, .COLOR_TARGET}) or_return
   height_map_create(&pass.shadow, base, SHADOW_SIZE) or_return
@@ -234,6 +236,7 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
   gpu.ReleaseTexture(base.device, pass.empty)
   gpu.ReleaseTexture(base.device, pass.palette_table.texture)
   cell_map_destroy(&pass.mist, base)
+  cell_map_destroy(&pass.tracks, base)
   gpu.ReleaseTexture(base.device, pass.fire)
   height_map_destroy(&pass.shadow, base)
   height_map_destroy(&pass.rain_map, base)
@@ -254,6 +257,10 @@ stage_pass_draw :: proc(
   upload_instances(pass, base, commands, stage) or_return
   if stage.mist.amount > 0 {
     cell_map_upload(&pass.mist, base, commands, stage.mist.cells[:]) or_return
+  }
+  if stage.tracks.power > 0 {
+    prints := slice.reinterpret([][4]u8, stage.tracks.prints[:])
+    cell_map_upload(&pass.tracks, base, commands, prints) or_return
   }
   frame: Frame_Data
   frame_data(&frame, stage, grid, output_size, SHADOW_SIZE)
@@ -431,6 +438,7 @@ draw_surfaces :: proc(
   textures := [SCENE_TEXTURES]sdl.GPUTextureSamplerBinding {
     {texture = models.tiles, sampler = pass.repeat},
     {texture = pass.fire, sampler = pass.smooth},
+    {texture = pass.tracks.texture, sampler = pass.nearest},
   }
   gpu.BindFragmentSamplers(render, 0, raw_data(textures[:]), len(textures))
   draw_meshes(pass, render, models, counts, firsts)

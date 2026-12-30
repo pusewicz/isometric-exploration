@@ -152,6 +152,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - An instance with `Blended` is not in the scene pass. The pass "Puffs" blends it over the lit picture with `puff.frag.slang`, so it fades without a pattern of dots.
   `puff_draw` sets it for the dust of the steps, and for the smoke and the dust of a shot. The flash stays in the scene pass, because it uses the fire colors.
   The light pass writes 0 in the fourth value of the lit picture for fire, and the puffs add how much they cover. `finish` then shows the smoke in front of a flame.
+- `src/view/tracks.odin` keeps the last four prints of each hexagon, and wears one row of hexagons in each tick. `tracks.slang` finds the hexagon of a place and draws the
+  prints into the height of the ground, so light and water use them. Its `track_hex` and `hex_from_place` must agree. Prints are in the view: a client has only those since it joined.
 - `rake look:weathers PLACE=1` shows all weathers in all times of day. `WEATHER` works in all tasks that take `MOOD`.
 
 ## Time of day
@@ -181,6 +183,9 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   game to the Home Screen. `View_Input.screen_fixed` turns the button off when the game started from there.
 - A phone held upright shows `#turn` of `web/index.html` over the game. `upright` in `web/page.js` owns the rule. The time, the sound and the drawing then stop, but the
   scenes load, and the menu does not open. Android can lock the orientation in full screen. The iPhone cannot, so the player must turn it.
+- `edge_pan` in `src/host/update.odin` moves the view while the pointer is at an edge of the window, not at the left edge of the console. It fills `Input.pan`, because
+  `Input.move` also turns the free camera and selects rows of the look panel. A held button, touch, a menu and a pointer outside the window stop it.
+  `arrow_draw` in `src/view/cursor.odin` then draws an arrow in place of the pointer of the system, dark where the camera is at its limit. `assets/draw.rb` draws the eight arrows.
 - `src/view/events.odin` keeps the last events for the glass. They are in the view, not in the rules or the save.
 
 ## Look

@@ -104,3 +104,61 @@ a_button_of_the_console_reaches_the_rules :: proc(t: ^testing.T) {
   testing.expect_value(t, app.clock.pressed, shared.Actions{})
   testing.expect(t, len(app.frame.sprites) > sprites + 20)
 }
+
+@(test)
+only_the_edges_of_the_window_pan :: proc(t: ^testing.T) {
+  size := [2]f32{f32(LAYOUT.pixels.x), f32(LAYOUT.pixels.y)}
+  edge := f32(EDGE_WIDTH * LAYOUT.scale)
+  Case :: struct {
+    place, pan: [2]f32,
+  }
+  cases := [?]Case {
+    {MIDDLE, {}},
+    {{0, 100}, {-1, 0}},
+    {{edge, 100}, {}},
+    {{size.x - 1, 100}, {1, 0}},
+    {{size.x - shared.CONSOLE_WIDTH * f32(LAYOUT.scale), 100}, {}},
+    {{100, 0}, {0, -1}},
+    {{100, size.y - 1}, {0, 1}},
+    {{100, size.y + 1}, {}},
+    {{-1, 100}, {}},
+  }
+  for test in cases {
+    input := platform.Window_Input {
+      pointer = {position = test.place, inside = true},
+    }
+    testing.expect_value(t, edge_pan(&input, false, LAYOUT), test.pan)
+    testing.expect_value(t, edge_pan(&input, true, LAYOUT), [2]f32{})
+    input.pointer.down = true
+    testing.expect_value(t, edge_pan(&input, false, LAYOUT), [2]f32{})
+    input.pointer.down = false
+    input.touch = true
+    testing.expect_value(t, edge_pan(&input, false, LAYOUT), [2]f32{})
+    input.touch = false
+    input.pointer.inside = false
+    testing.expect_value(t, edge_pan(&input, false, LAYOUT), [2]f32{})
+  }
+}
+
+@(test)
+the_pointer_at_an_edge_pans_until_a_menu_opens :: proc(t: ^testing.T) {
+  app := app_create(t, 7)
+  defer app_destroy(app)
+  at_edge := platform.Pointer {
+    position = {1, 180},
+    inside   = true,
+  }
+  pointer_step(app, {position = MIDDLE, inside = true})
+  center := app.frame.stage.center
+  for _ in 0 ..< 10 {
+    pointer_step(app, at_edge)
+  }
+  testing.expect(t, app.frame.stage.center.x < center.x)
+  app_update(app, {pressed = {.Menu}}, {}, shared.TICK_SECONDS, LAYOUT)
+  testing.expect(t, app.frame.blocked)
+  center = app.frame.stage.center
+  for _ in 0 ..< 10 {
+    pointer_step(app, at_edge)
+  }
+  testing.expect_value(t, app.frame.stage.center, center)
+}
