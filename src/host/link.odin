@@ -11,11 +11,6 @@ import "../protocol"
 import "engine:websocket"
 
 @(private = "file")
-PLAIN_SCHEME :: "ws://"
-@(private = "file")
-SECURE_SCHEME :: "wss://"
-
-@(private = "file")
 Dial_State :: enum u8 {
   Waiting,
   Done,
@@ -26,7 +21,7 @@ Dial :: struct {
   state:  Dial_State,
   server: string,
   socket: net.TCP_Socket,
-  failed: bool,
+  fault:  string,
 }
 
 Link :: struct {
@@ -35,16 +30,11 @@ Link :: struct {
 }
 
 link_open :: proc(link: ^Link, server: string) -> bool {
-  if strings.has_prefix(server, SECURE_SCHEME) {
-    log.error("The desktop game connects with ws:// only, not with wss://")
-    return false
-  }
-  host := strings.trim_suffix(strings.trim_prefix(server, PLAIN_SCHEME), "/")
-  if host == "" {
+  if _, ok := websocket.address_parse(server); !ok {
     return false
   }
   dial := new(Dial)
-  dial.server = strings.clone(host)
+  dial.server = strings.clone(server)
   link.dial = dial
   return thread.create_and_start_with_data(dial, dial_run, self_cleanup = true) != nil
 }
@@ -52,9 +42,10 @@ link_open :: proc(link: ^Link, server: string) -> bool {
 @(private = "file")
 dial_run :: proc(data: rawptr) {
   dial := (^Dial)(data)
-  socket, error := net.dial_tcp(dial.server)
+  address, _ := websocket.address_parse(dial.server)
+  socket, fault := websocket.dial(address)
   dial.socket = socket
-  dial.failed = error != nil
+  dial.fault = strings.clone(fault)
   if sync.atomic_exchange(&dial.state, .Done) == .Dropped {
     dial_destroy(dial, keep_socket = false)
   }
@@ -62,10 +53,11 @@ dial_run :: proc(data: rawptr) {
 
 @(private = "file")
 dial_destroy :: proc(dial: ^Dial, keep_socket: bool) {
-  if !dial.failed && !keep_socket {
+  if dial.fault == "" && !keep_socket {
     net.close(dial.socket)
   }
   delete(dial.server)
+  delete(dial.fault)
   free(dial)
 }
 
@@ -91,8 +83,11 @@ link_update :: proc(app: ^App, link: ^Link) {
     }
     dial := link.dial
     link.dial = nil
-    if !dial.failed {
-      websocket.greet(&link.connection, dial.socket, dial.server)
+    if dial.fault == "" {
+      address, _ := websocket.address_parse(dial.server)
+      websocket.greet(&link.connection, dial.socket, address.host)
+    } else {
+      log.errorf("Cannot reach the server: %s", dial.fault)
     }
     dial_destroy(dial, keep_socket = true)
   }

@@ -101,6 +101,7 @@ app_update :: proc(
     online        = app.online.status,
     typed         = input.typed,
     erased        = input.erased,
+    pasted        = input.pasted,
     touch         = input.touch,
     screen_fixed  = input.screen_fixed,
     scenes        = &m.api.assets.picture.scenes,

@@ -25,7 +25,7 @@ LANGUAGE_CODES := [Language]string {
   .Polish  = "pl",
 }
 
-TEXT_SETTING_BYTES :: 64
+TEXT_SETTING_BYTES :: 256
 SERVER_DEFAULT :: "localhost:8020"
 
 Text_Setting :: struct {

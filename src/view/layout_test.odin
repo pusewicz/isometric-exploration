@@ -307,7 +307,10 @@ the_page_to_play_together_fits_with_long_names :: proc(t: ^testing.T) {
       defer free(fixture)
       fixture.settings.language = language
       shared.text_set(&fixture.settings.name, "WWWWWWWWWWWWWWWW")
-      shared.text_set(&fixture.settings.server, strings.repeat("w", 64, context.temp_allocator))
+      shared.text_set(
+        &fixture.settings.server,
+        strings.repeat("w", shared.TEXT_SETTING_BYTES, context.temp_allocator),
+      )
       fixture.rules.guest_slots = len(fixture.rules.guests)
       start := fixture.rules.actors[game.PLAYER].hex
       for &guest, index in fixture.rules.guests {

@@ -76,11 +76,21 @@ function linkClose() {
   socket?.close();
 }
 
+function serverAddress(text) {
+  const [, scheme, host] = /^(?:([a-z]+):\/\/)?([^/?#]*)/i.exec(text.trim());
+  const given = scheme?.toLowerCase();
+  if (given && !["http", "https", "ws", "wss"].includes(given)) {
+    throw new Error("The address of the server is wrong");
+  }
+  const port = /:(\d+)$/.exec(host)?.[1];
+  const secure = given ? ["https", "wss"].includes(given) : location.protocol === "https:" || !port || port === "443";
+  return `${secure ? "wss" : "ws"}://${host}`;
+}
+
 function linkOpen(server) {
   linkClose();
-  const scheme = location.protocol === "https:" ? "wss://" : "ws://";
   try {
-    link.socket = new WebSocket(/^wss?:\/\//.test(server) ? server : scheme + server);
+    link.socket = new WebSocket(serverAddress(server));
   } catch (error) {
     console.warn(error);
     return false;
@@ -300,6 +310,7 @@ turnButton.addEventListener("click", () => {
 upright.addEventListener("change", showTurn);
 showTurn();
 
+joinForm.elements.server.addEventListener("focus", (event) => event.target.select());
 for (const kind of ["keydown", "keyup"]) {
   join.addEventListener(kind, (event) => event.stopPropagation());
 }

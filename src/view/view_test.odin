@@ -2,6 +2,7 @@
 #+build !freestanding
 package view
 
+import "core:strings"
 import "core:testing"
 
 import "../game"
@@ -140,4 +141,30 @@ each_character_has_its_clips :: proc(t: ^testing.T) {
       testing.expectf(t, found, "The pack has no %s", name)
     }
   }
+}
+
+@(test)
+a_pasted_address_replaces_the_old_one :: proc(t: ^testing.T) {
+  LONG :: "https://relaxed-camp-with-a-long-name.example.com/?server=relaxed-camp-with-a-long-name.example.com"
+  fixture := fixture_create()
+  defer free(fixture)
+  fixture.view.menu = {
+    page = .Together,
+    item = 2,
+  }
+  input := shared.View_Input {
+    seconds = 1.0 / 60,
+    pasted  = true,
+  }
+  append(&input.typed, LONG)
+  fixture_update(fixture, input)
+  testing.expect_value(t, shared.text_of(&fixture.settings.server), LONG)
+  input = {
+    seconds = 1.0 / 60,
+    erased  = 1,
+  }
+  append(&input.typed, "k")
+  fixture_update(fixture, input)
+  testing.expect(t, strings.has_suffix(shared.text_of(&fixture.settings.server), ".cok"))
+  testing.expect_value(t, len(shared.text_of(&fixture.settings.server)), len(LONG))
 }

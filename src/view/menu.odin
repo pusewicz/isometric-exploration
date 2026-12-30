@@ -225,6 +225,9 @@ typing_update :: proc(menu: ^Menu, input: ^shared.View_Input, settings: ^shared.
   for _ in 0 ..< input.erased {
     shared.text_erase(setting)
   }
+  if input.pasted {
+    setting^ = {}
+  }
   shared.text_add(setting, string(input.typed[:]), letters)
 }
 

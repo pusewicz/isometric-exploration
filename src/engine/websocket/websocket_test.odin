@@ -156,3 +156,33 @@ frames_without_a_mask_close_the_server_end :: proc(t: ^testing.T) {
   close(&pair.client)
   free_all(context.temp_allocator)
 }
+
+@(test)
+addresses_have_the_forms_that_people_paste :: proc(t: ^testing.T) {
+  Case :: struct {
+    text, target, host: string,
+    secure:             bool,
+  }
+  cases := [?]Case {
+    {"localhost:8020", "localhost:8020", "localhost:8020", false},
+    {" ws://10.0.0.2:8020/ ", "10.0.0.2:8020", "10.0.0.2:8020", false},
+    {"http://camp.example", "camp.example:80", "camp.example", false},
+    {"https://camp.example", "camp.example:443", "camp.example", true},
+    {"HTTPS://camp.example/?server=camp.example", "camp.example:443", "camp.example", true},
+    {"wss://camp.example:9000/play", "camp.example:9000", "camp.example:9000", true},
+    {"camp.example", "camp.example:443", "camp.example", true},
+    {"camp.example:80", "camp.example:80", "camp.example:80", false},
+  }
+  for expected in cases {
+    address, ok := address_parse(expected.text)
+    testing.expect(t, ok, expected.text)
+    testing.expect_value(t, address.target, expected.target)
+    testing.expect_value(t, address.host, expected.host)
+    testing.expect_value(t, address.secure, expected.secure)
+  }
+  for wrong in ([?]string{"", "https://", "ftp://camp.example", ":8020"}) {
+    _, ok := address_parse(wrong)
+    testing.expect(t, !ok, wrong)
+  }
+  free_all(context.temp_allocator)
+}

@@ -49,9 +49,10 @@ View_Input :: struct {
   online:        Online_Status,
   typed:         Typed,
   erased:        int,
+  pasted:        bool,
 }
 
-Typed :: [dynamic; 64]u8
+Typed :: [dynamic; TEXT_SETTING_BYTES]u8
 
 Save_Format :: struct {
   version: u32,

@@ -5,7 +5,6 @@ import "core:fmt"
 import "core:log"
 import "core:math/rand"
 import "core:mem"
-import "core:net"
 import "core:os"
 import "core:time"
 
@@ -92,12 +91,17 @@ main :: proc() {
 }
 
 visit :: proc(visitor: ^Visitor, length: time.Duration) -> bool {
-  socket, error := net.dial_tcp(visitor.options.join)
-  if error != nil {
-    log.errorf("Cannot reach the server: %v", error)
+  address, ok := websocket.address_parse(visitor.options.join)
+  if !ok {
+    log.error("The address of the server is wrong")
     return false
   }
-  if !websocket.greet(&visitor.link, socket, visitor.options.join) {
+  socket, fault := websocket.dial(address)
+  if fault != "" {
+    log.errorf("Cannot reach the server: %s", fault)
+    return false
+  }
+  if !websocket.greet(&visitor.link, socket, address.host) {
     log.error("Cannot greet the server")
     return false
   }

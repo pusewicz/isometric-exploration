@@ -18,6 +18,7 @@ Window_Input :: struct {
   pointer:      Pointer,
   typed:        shared.Typed,
   erased:       int,
+  pasted:       bool,
 }
 
 Pointer :: struct {
