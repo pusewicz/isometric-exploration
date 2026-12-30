@@ -84,7 +84,7 @@ state_update :: proc(
   saying_update(state, rules, &input, frame)
   menu_update(&state.menu, &input, &console, settings, frame)
   menu_open := state.menu.page != .Closed
-  frame.blocked = menu_open || state.saying.open
+  frame.blocked = menu_open || input.asking || state.saying.open
   frame.typing |= state.saying.open
   frame.enter_says = input.online.state == .Playing && !menu_open
   console_arrange(&console, rules, menu_open)
