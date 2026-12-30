@@ -228,10 +228,11 @@ a_late_client_follows_a_full_camp_exactly :: proc(t: ^testing.T) {
   }
   random := Random{5}
   me: Actor_Id
+  ran := false
   for tick in 0 ..< 20 * 60 {
     if tick % 2 == 0 {
       id := Actor_Id(len(Actor_Id) + random_below(&random, protocol.MAX_PLAYERS - 1))
-      guest_order(server, id, u32(random_below(&random, COLUMNS * ROWS)))
+      guest_order(server, id, u32(random_below(&random, COLUMNS * ROWS)), runs = tick % 4 == 0)
     }
     if tick == 300 {
       state_init(client, 9)
@@ -278,11 +279,13 @@ a_late_client_follows_a_full_camp_exactly :: proc(t: ^testing.T) {
                   first.facing == second.facing &&
                   first.units == second.units &&
                   first.stride == second.stride))
+      ran |= second.activity == .Run
       if !testing.expectf(t, same, "tick %d, %v: %v and %v", tick, id, first^, second^) {
         return
       }
     }
   }
+  testing.expect(t, ran)
 }
 
 @(test)
@@ -508,5 +511,29 @@ a_client_hears_only_valid_words_of_players :: proc(t: ^testing.T) {
   for speech in ([?]protocol.Speech{{ACTORS, words}, {0, words}, {u32(other), {}}, {u32(other), bad}}) {
     message: protocol.Server_Message = speech
     testing.expect(t, !online_receive(client, protocol.server_encode(&message, buffer[:])))
+  }
+}
+
+@(test)
+a_client_sends_a_run_and_the_server_runs :: proc(t: ^testing.T) {
+  server := server_make()
+  defer free(server)
+  ada := client_make(t, server, "Ada", .Clear)
+  defer free(ada)
+  for ada.online.count > 0 {
+    state_step(ada, {})
+  }
+  id := ada.online.me
+  buffer: [protocol.CLIENT_MESSAGE_LIMIT]u8
+  for len(online_send(ada, buffer[:])) > 0 {
+  }
+  for runs in ([?]bool{true, false}) {
+    state_step(ada, {order = order_of(LEVEL_SPOTS[.Pump].at, runs)})
+    message, ok := protocol.client_decode(online_send(ada, buffer[:]))
+    testing.expect(t, ok)
+    walk, is_walk := message.(protocol.Walk)
+    testing.expect(t, is_walk && walk.runs == runs)
+    guest_order(server, id, walk.hex, walk.runs)
+    testing.expect_value(t, guest_at(server, id).activity, Activity.Run if runs else .Walk)
   }
 }
