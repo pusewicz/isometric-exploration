@@ -22,15 +22,23 @@ BELL = (9.0, -8.6)
 BRAZIER = (1.6, 3.2)
 PUMP = (9.6, 3.6)
 BENCH = (-11.6, 5.0)
+POND = (8.3, -1.6)
+POND_SIZE = (2.3, 1.8)
+POND_FLOOR = -0.6
+POND_BANK = 0.45
+POND_SLOPE = 1.75
+POND_ROOM = 0.30
 MIST = ((-9.0, -15.5, 8.0), (13.5, 5.5, 5.0), (6.0, 16.0, 6.5), (-15.5, 9.0, 5.5), (16.0, -11.0, 6.0))
 
 ENTRIES = ((-21.0, 6.0), (21.0, -10.0), (-20.0, -14.0), (19.0, 21.0), (-12.0, 24.0))
+TALL, LOW, WATER, INDOOR, OPEN = "#x~o."
+CLOSED = TALL + LOW + WATER
 blocked = []
 indoor = []
 
 
 def block_circle(x, z, radius, low=False):
-    blocked.append((lambda px, pz: math.hypot(px - x, pz - z) < radius + ACTOR_ROOM, low))
+    blocked.append((lambda px, pz: math.hypot(px - x, pz - z) < radius + ACTOR_ROOM, LOW if low else TALL))
 
 
 def block_box(x, z, wide, deep, turn=0.0, room=ACTOR_ROOM, low=False):
@@ -41,12 +49,36 @@ def block_box(x, z, wide, deep, turn=0.0, room=ACTOR_ROOM, low=False):
         dx, dz = px - x, pz - z
         return abs(dx * u[0] + dz * u[1]) < wide / 2 + room and abs(dx * v[0] + dz * v[1]) < deep / 2 + room
 
-    blocked.append((test, low))
+    blocked.append((test, LOW if low else TALL))
 
 
 def shop_place(u, v):
     a = math.radians(SHOP_TURN)
     return (SHOP[0] + u * math.cos(a) + v * math.sin(a), SHOP[1] - u * math.sin(a) + v * math.cos(a))
+
+
+def pond_reach(angle):
+    ripple = noise.noise(Vector((math.cos(angle) * 1.2, math.sin(angle) * 1.2, 4.0))) * 0.45 + noise.noise(Vector((math.cos(angle) * 2.9, math.sin(angle) * 2.9, 8.0))) * 0.16
+    return 1 + ripple
+
+
+def pond_shore(x, z):
+    dx, dz = (x - POND[0]) / POND_SIZE[0], (z - POND[1]) / POND_SIZE[1]
+    return (1 - math.hypot(dx, dz) / pond_reach(math.atan2(dz, dx))) * min(POND_SIZE)
+
+
+def pond_floor(shore):
+    t = min(max((shore + POND_BANK) / POND_SLOPE, 0), 1)
+    return POND_FLOOR * t * t * (3 - 2 * t)
+
+
+def out_of_pond(x, z):
+    away = -pond_shore(x, z)
+    if away >= POND_BANK:
+        return x, z
+    dx, dz = x - POND[0], z - POND[1]
+    grow = (1 + POND_BANK / min(POND_SIZE)) / max(1 + away / min(POND_SIZE), 0.01)
+    return POND[0] + dx * grow, POND[1] + dz * grow
 
 
 def make_materials(layers):
@@ -77,6 +109,7 @@ def make_materials(layers):
     material("dark", "#241b17", None)
     material("soot", "#4a3a32", layers["stone"], 2.0)
     material("water", "#3a4a46", layers["leather"], 3.0, shine=0.9)
+    material("pond", "#ffffff", None, kind=pixel.WATER, shine=0.9, smooth=True)
     material("jar", "#6f8a7c", layers["leather"], 1.2, shine=0.5, smooth=True)
     material("glass", "#7fae9c", None, kind=LAMP_KIND, shine=0.7, smooth=True)
     material("bulb", "#ffd694", None, kind=LAMP_KIND, shine=0.4, smooth=True)
@@ -105,25 +138,49 @@ def path_distance(x, z):
     return best
 
 
+def ground_point(x, z):
+    rough = noise.noise(Vector((x * 0.13, z * 0.13, 3.0)))
+    far = max(abs(x) / 24, abs(z) / 28)
+    mound = max(0.0, 1.5 - math.hypot(x - BELL[0], z - BELL[1]) / 3.7) * 0.45
+    shore = pond_shore(x, z)
+    way = max(0.0, 1 - path_distance(x, z) / 2.3)
+    dust = min(max(0.34 + rough * 0.8 + way * 0.8, 0), 1)
+    salt = noise.noise(Vector((x * 0.10 + 7, z * 0.10, 9.0))) * 1.1 + 0.18 + 0.4 * max(far - 0.6, 0) - way * 0.6
+    near = max(0, 1 - max(math.hypot(x - BELL[0], z - BELL[1]) - 3.4, 0) / 2.6)
+    gravel = 0.30 + noise.noise(Vector((x * 0.17, z * 0.17 + 5, 1.0))) * 0.85 + near * 0.6 - way * 0.3
+    salt += 0.9 * max(0, 1 - abs(shore + 0.5) / 0.7)
+    return ground(x, z, mound + pond_floor(shore)), (dust, min(max(salt, 0), 1), min(max(gravel, 0), 1), 1.0)
+
+
 def make_ground():
-    wide, deep, cell = 72, 92, 0.5
+    wide, deep, cell, parts = 72, 92, 0.5, 4
     columns, rows = int(wide / cell), int(deep / cell)
-    points, tones = [], []
+    points, tones, known = [], [], {}
+
+    def corner(column, row):
+        if (column, row) not in known:
+            known[column, row] = len(points)
+            point, tone = ground_point(column * cell / parts - wide / 2, row * cell / parts - deep / 2)
+            points.append(point)
+            tones.append(tone)
+        return known[column, row]
+
+    def is_fine(c, r):
+        return pond_shore((c + 0.5) * cell - wide / 2, (r + 0.5) * cell - deep / 2) > -POND_BANK - cell
+
     for r in range(rows + 1):
         for c in range(columns + 1):
-            x, z = c * cell - wide / 2, r * cell - deep / 2
-            rough = noise.noise(Vector((x * 0.13, z * 0.13, 3.0)))
-            far = max(abs(x) / 24, abs(z) / 28)
-            mound = max(0.0, 1.5 - math.hypot(x - BELL[0], z - BELL[1]) / 3.7) * 0.45
-            points.append(ground(x, z, mound if mound > 0 else 0.0))
-            way = max(0.0, 1 - path_distance(x, z) / 2.3)
-            dust = min(max(0.34 + rough * 0.8 + way * 0.8, 0), 1)
-            salt = noise.noise(Vector((x * 0.10 + 7, z * 0.10, 9.0))) * 1.1 + 0.18 + 0.4 * max(far - 0.6, 0) - way * 0.6
-            near = max(0, 1 - max(math.hypot(x - BELL[0], z - BELL[1]) - 3.4, 0) / 2.6)
-            gravel = 0.30 + noise.noise(Vector((x * 0.17, z * 0.17 + 5, 1.0))) * 0.85 + near * 0.6 - way * 0.3
-            tones.append((dust, min(max(salt, 0), 1), min(max(gravel, 0), 1), 1.0))
-    faces = [(r * (columns + 1) + c, (r + 1) * (columns + 1) + c, (r + 1) * (columns + 1) + c + 1, r * (columns + 1) + c + 1)
-             for r in range(rows) for c in range(columns)]
+            corner(c * parts, r * parts)
+    faces = []
+    for r in range(rows):
+        for c in range(columns):
+            left, top = c * parts, r * parts
+            if is_fine(c, r):
+                faces += [(corner(x, y), corner(x, y + 1), corner(x + 1, y + 1), corner(x + 1, y)) for y in range(top, top + parts) for x in range(left, left + parts)]
+                continue
+            sides = ((left, top, 0, 1, is_fine(c - 1, r)), (left, top + parts, 1, 0, is_fine(c, r + 1)),
+                     (left + parts, top + parts, 0, -1, is_fine(c + 1, r)), (left + parts, top, -1, 0, is_fine(c, r - 1)))
+            faces.append([corner(x + dx * k, y + dy * k) for x, y, dx, dy, fine in sides for k in range(parts if fine else 1)])
     data = bpy.data.meshes.new("ground")
     data.from_pydata(points, [], faces)
     data.materials.append(mats["ground"][0])
@@ -132,6 +189,26 @@ def make_ground():
     layer.data.foreach_set("color", [v for tone in tones for v in tone])
     made = bpy.data.objects.new("ground", data)
     bpy.context.scene.collection.objects.link(made)
+
+
+def make_pond():
+    rings, sides = 12, 64
+    level = pond_floor(0)
+    edge = 1 + POND_BANK / min(POND_SIZE)
+    points, faces = [(0, 0, 0)], []
+    for ring_index in range(1, rings + 1):
+        for k in range(sides):
+            angle = math.tau * k / sides
+            reach = edge * ring_index / rings * pond_reach(angle)
+            points.append((math.cos(angle) * POND_SIZE[0] * reach, -math.sin(angle) * POND_SIZE[1] * reach, 0))
+    for k in range(sides):
+        after = (k + 1) % sides
+        faces.append((0, 1 + after, 1 + k))
+        for first in range(1, 1 + (rings - 1) * sides, sides):
+            faces.append((first + k, first + after, first + sides + after, first + sides + k))
+    water = pixel.mesh("water_pond", points, faces, mats["pond"][0], at=ground(*POND, level))
+    pixel.paint(water, lambda co, n: (level - pond_floor(pond_shore(POND[0] + co.x, POND[1] - co.y))) / (level - POND_FLOOR))
+    blocked.append((lambda px, pz: pond_shore(px, pz) > -POND_ROOM, WATER))
 
 
 def wall_panel(length, height, at_u, at_v, turn, mat, holes=(), thick=0.16):
@@ -1080,6 +1157,7 @@ def make_litter():
                     break
             else:
                 continue
+            x, z = out_of_pond(x, z)
             size = random.uniform(low, high)
             name = f"prop_litter_{index}"
             pixel.place(random.choice(sources), name, ground(x, z, -0.05 * size if sources is rocks else (index % 12) * 0.0016), (0, 0, random.uniform(0, 360)), size)
@@ -1137,23 +1215,23 @@ def write_level(root):
         for column in range(COLUMNS):
             x, z = hex_place(column, row)
             border = min(column, row, COLUMNS - 1 - column, ROWS - 1 - row) < 2
-            hits = [low for test, low in blocked if test(x, z)]
-            shut = "#" if border or not all(hits) else "x"
-            cells[column, row] = shut if border or hits else ("o" if any(test(x, z) for test in indoor) else ".")
+            hits = {kind for test, kind in blocked if test(x, z)} | ({TALL} if border else set())
+            inside = INDOOR if any(test(x, z) for test in indoor) else OPEN
+            cells[column, row] = min(hits, key=CLOSED.index) if hits else inside
 
     def nearest(x, z, wanted):
         return min((h for h in cells if wanted(h)), key=lambda h: math.hypot(hex_place(*h)[0] - x, hex_place(*h)[1] - z))
 
-    start = nearest(0.6, 7.2, lambda h: cells[h] not in "#x")
+    start = nearest(0.6, 7.2, lambda h: cells[h] not in CLOSED)
     reached, edge = {start}, [start]
     while edge:
         for other in neighbours(*edge.pop()):
-            if cells.get(other, "#") not in "#x" and other not in reached:
+            if cells.get(other, TALL) not in CLOSED and other not in reached:
                 reached.add(other)
                 edge.append(other)
     for key, value in cells.items():
-        if value not in "#x" and key not in reached:
-            cells[key] = "#"
+        if value not in CLOSED and key not in reached:
+            cells[key] = TALL
     assert any(cells[h] == "o" for h in reached), "The shop has no way in"
 
     def facing(a, b):
@@ -1176,7 +1254,7 @@ def write_level(root):
     for name, (at, stand, reach) in spots.items():
         stand_hex = nearest(*stand, lambda h: h in reached and h not in used.values())
         used[name] = stand_hex
-        at_hex = nearest(*at, lambda h: cells[h] in "#x")
+        at_hex = nearest(*at, lambda h: cells[h] in TALL + LOW)
         print(f"NOTE {name}: stands {math.hypot(hex_place(*stand_hex)[0] - at[0], hex_place(*stand_hex)[1] - at[1]):.2f} units away")
         lines.append(f"  .{name} = {{hex = {code(stand_hex)}, facing = .{facing(stand_hex, at)}, at = {code(at_hex)}, reach = {reach}}},")
     lines += ["}", "", "@(rodata)", "LEVEL_STARTS := [Actor_Id]Start {"]
@@ -1201,7 +1279,7 @@ def make(layers):
     steps = [make_ground, make_shop, make_bell, make_chain, make_brazier, make_pump, make_bench, make_ribs, (make_skiff, (-14.6, 9.6), 38),
              (make_rack, "prop_rack_0", (4.6, 11.4), 14), (make_rack, "prop_rack_1", (8.8, 12.2), -22, 2.8), *[(make_lamp, index, at) for index, at in enumerate(lamps)],
              make_flags, (make_fence, "prop_fence_0", (-9.5, 13.2), 8, 11), (make_fence, "prop_fence_1", (17.6, 11.2), 62, 10), (make_fence, "prop_fence_2", (-16.8, -4.6), 74, 9),
-             make_piles, make_litter, make_library, make_mist]
+             make_piles, make_litter, make_library, make_mist, make_pond]
     for index, step in enumerate(steps):
         action, *values = step if isinstance(step, tuple) else (step,)
         random.seed(f"{action.__name__} {index}")

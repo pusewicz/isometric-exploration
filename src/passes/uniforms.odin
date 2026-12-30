@@ -2,6 +2,7 @@ package passes
 
 import "core:math"
 import "core:math/linalg"
+import sdl "vendor:sdl3"
 
 import "../shared"
 
@@ -55,6 +56,7 @@ Frame_Data :: struct {
   room:            [4]f32,
   room_size:       [4]f32,
   wet:             [4]f32,
+  water:           [4]f32,
   counts:          [4]u32,
   look:            [shared.LOOK_VALUES]f32,
   palette:         [shared.MAX_PALETTE]u32,
@@ -187,6 +189,64 @@ rain_data :: proc(data: ^Frame_Data, rain: ^shared.Rain, center: [3]f32, radius:
     RAIN_DRIPS if rain.drips > 0 else 0,
     0,
   }
+}
+
+@(private)
+frame_data_mirrored :: proc(source: ^Frame_Data, water: ^shared.Water) -> (data: Frame_Data) {
+  height := water.high.y
+  reflection := matrix[4, 4]f32{
+    1, 0, 0, 0,
+    0, -1, 0, 2 * height,
+    0, 0, 1, 0,
+    0, 0, 0, 1,
+  }
+  data = source^
+  data.view_projection = source.view_projection * reflection
+  data.eye.y = 2 * height - source.eye.y
+  data.forward.y = -source.forward.y
+  data.axis_x.y = -source.axis_x.y
+  data.axis_y.y = -source.axis_y.y
+  data.outside.rgb = water.sky
+  data.cut = {}
+  data.water = {height, 1, 0, 0}
+  data.counts.x = transmute(u32)(transmute(shared.Features)source.counts.x - {.Occlusion})
+  return data
+}
+
+@(private)
+water_area :: proc(
+  frame: ^Frame_Data,
+  water: ^shared.Water,
+  size: [2]int,
+) -> (
+  area: sdl.Rect,
+  visible: bool,
+) {
+  low, high := [2]f32{1, 1}, [2]f32{-1, -1}
+  for corner in 0 ..< 4 {
+    at := [4]f32 {
+      water.low.x if corner & 1 == 0 else water.high.x,
+      water.high.y,
+      water.low.z if corner & 2 == 0 else water.high.z,
+      1,
+    }
+    clip := frame.view_projection * at
+    if clip.w <= 0 {
+      low, high = {-1, -1}, {1, 1}
+      break
+    }
+    low = linalg.min(low, clip.xy / clip.w)
+    high = linalg.max(high, clip.xy / clip.w)
+  }
+  low = linalg.max(low, [2]f32{-1, -1})
+  high = linalg.min(high, [2]f32{1, 1})
+  if low.x >= high.x || low.y >= high.y {
+    return {}, false
+  }
+  pixels := [2]f32{f32(size.x), f32(size.y)}
+  first := linalg.floor([2]f32{low.x + 1, 1 - high.y} / 2 * pixels)
+  last := linalg.ceil([2]f32{high.x + 1, 1 - low.y} / 2 * pixels)
+  return {i32(first.x), i32(first.y), i32(last.x - first.x), i32(last.y - first.y)}, true
 }
 
 @(private)

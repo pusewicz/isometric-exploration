@@ -35,7 +35,7 @@ FLIGHT := [?]Flight_Point {
   {{9, 6.5, 16.5}, {1, 1, 6}},
 }
 
-@(private = "file", rodata)
+@(private, rodata)
 HAZE := [shared.Mood][3]f32 {
   .Day     = {0.64, 0.66, 0.69},
   .Dusk    = {0.50, 0.33, 0.34},

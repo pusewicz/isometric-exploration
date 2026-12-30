@@ -35,6 +35,7 @@ RAIN_SLOT :: 8
 @(private = "file")
 Targets :: struct {
   size:      [2]int,
+  mirror:    ^sdl.GPUTexture,
   native:    [2]int,
   depth:     ^sdl.GPUTexture,
   albedo:    ^sdl.GPUTexture,
@@ -238,6 +239,7 @@ stage_pass_draw :: proc(
     draw_height_map(pass, commands, stage, &pass.rain_map, &from_rain, &pass.shelters)
   }
   targets := &pass.targets
+  mirror := pass.empty
   colors := [?]sdl.GPUColorTargetInfo {
     {texture = targets.albedo, load_op = .CLEAR, store_op = .STORE, cycle = true},
     {texture = targets.normal, load_op = .CLEAR, store_op = .STORE, cycle = true},
@@ -249,6 +251,28 @@ stage_pass_draw :: proc(
       cycle = true,
       clear_color = {FAR_DEPTH, 0, 0, 0},
     },
+  }
+  if stage.water.on {
+    if area, visible := water_area(&frame, &stage.water, targets.size); visible {
+      mirrored := frame_data_mirrored(&frame, &stage.water)
+      gpu.TimePass(commands, "Mirror")
+      draw_surfaces(
+        pass,
+        commands,
+        stage,
+        &mirrored,
+        pass.scene_pipelines[stage.scene],
+        colors[:],
+        targets.depth,
+        &pass.counts,
+        &pass.firsts,
+        area,
+      )
+      textures := screen_textures(pass, pass.empty)
+      gpu.TimePass(commands, "Mirror light")
+      draw_screen(pass, commands, pass.light, targets.mirror, textures[:], &mirrored, area)
+      mirror = targets.mirror
+    }
   }
   gpu.TimePass(commands, "Scene")
   draw_surfaces(
@@ -268,7 +292,7 @@ stage_pass_draw :: proc(
     gpu.TimePass(commands, "Occlusion")
     draw_screen(pass, commands, pass.occlusion, targets.occlusion, textures[:], &frame)
   }
-  textures := screen_textures(pass, pass.empty)
+  textures := screen_textures(pass, mirror)
   gpu.TimePass(commands, "Light")
   draw_screen(pass, commands, pass.light, targets.lit, textures[:], &frame)
   if rain_is_drawn(&stage.rain) {
@@ -325,6 +349,7 @@ draw_surfaces :: proc(
   colors: []sdl.GPUColorTargetInfo,
   depth: ^sdl.GPUTexture,
   counts, firsts: ^[MAX_MESHES]u32,
+  area: Maybe(sdl.Rect) = nil,
 ) {
   models := &pass.models[stage.scene]
   depth_info := sdl.GPUDepthStencilTargetInfo {
@@ -340,6 +365,9 @@ draw_surfaces :: proc(
   gpu.PushFragmentUniformData(commands, 0, frame, size_of(Frame_Data))
   render := gpu.BeginRenderPass(commands, raw_data(colors), u32(len(colors)), &depth_info)
   gpu.BindGraphicsPipeline(render, pipeline)
+  if area, limited := area.?; limited {
+    gpu.SetScissor(render, area)
+  }
   buffers := [?]sdl.GPUBufferBinding{{buffer = models.vertices}, {buffer = pass.instances.buffer}}
   gpu.BindVertexBuffers(render, 0, raw_data(buffers[:]), len(buffers))
   gpu.BindIndexBuffer(render, {buffer = models.indices}, ._32BIT)
@@ -400,6 +428,7 @@ draw_screen :: proc(
   output: ^sdl.GPUTexture,
   textures: []sdl.GPUTextureSamplerBinding,
   frame: ^Frame_Data,
+  area: Maybe(sdl.Rect) = nil,
 ) {
   target := sdl.GPUColorTargetInfo {
     texture  = output,
@@ -412,6 +441,9 @@ draw_screen :: proc(
   }
   render := gpu.BeginRenderPass(commands, &target, 1, nil)
   gpu.BindGraphicsPipeline(render, pipeline)
+  if area, limited := area.?; limited {
+    gpu.SetScissor(render, area)
+  }
   gpu.BindFragmentSamplers(render, 0, raw_data(textures), u32(len(textures)))
   gpu.DrawPrimitives(render, 3, 1, 0, 0)
   gpu.EndRenderPass(render)
@@ -540,6 +572,7 @@ targets_resize :: proc(
   targets.distance = renderer.texture_create(base, size, usage, DISTANCE_FORMAT) or_return
   targets.occlusion = renderer.texture_create(base, size, usage, OCCLUSION_FORMAT) or_return
   targets.lit = renderer.texture_create(base, size, usage, LIT_FORMAT) or_return
+  targets.mirror = renderer.texture_create(base, size, usage, LIT_FORMAT) or_return
   targets.depth = renderer.texture_create(
     base,
     size,
@@ -562,6 +595,7 @@ targets_destroy :: proc(targets: ^Targets, base: ^renderer.Renderer) {
     targets.distance,
     targets.occlusion,
     targets.lit,
+    targets.mirror,
     targets.finished,
   }
   for texture in textures {

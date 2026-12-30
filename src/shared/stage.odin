@@ -65,6 +65,13 @@ Rain :: struct {
   mirror:   f32,
 }
 
+Water :: struct {
+  on:   bool,
+  low:  [3]f32,
+  high: [3]f32,
+  sky:  [3]f32,
+}
+
 Turn :: struct {
   yaw:  f32,
   tilt: f32,
@@ -100,6 +107,7 @@ Stage :: struct {
   rain:             Rain,
   wind:             f32,
   mist:             Mist,
+  water:            Water,
   features:         Features,
   look:             [LOOK_VALUES]f32,
   palette_fixed:    int,
@@ -140,6 +148,7 @@ stage_clear :: proc(stage: ^Stage) {
   stage.rain = {}
   stage.wind = 0
   stage.mist.amount = 0
+  stage.water = {}
   stage.features = {}
   stage.look = {}
   stage.palette_fixed = 0

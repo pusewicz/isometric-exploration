@@ -165,7 +165,7 @@ mist_start :: proc(c: ^Context, mist: ^Mist, rules: ^game.State, step: u64) {
 @(private = "file")
 is_closed :: proc(hex: game.Hex) -> bool {
   edge := min(hex.column, hex.row, game.COLUMNS - 1 - hex.column, game.ROWS - 1 - hex.row)
-  return edge >= BORDER_HEXES && !game.level_is_open(hex)
+  return edge >= BORDER_HEXES && !game.level_is_open(hex) && !game.level_is_water(hex)
 }
 
 @(private = "file")

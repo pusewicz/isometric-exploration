@@ -11,6 +11,7 @@ static const uint OCCLUSION = 1u << 1;
 static const uint DITHER = 1u << 2;
 
 static const int SOLID = 0;
+static const int WATER = 2;
 static const int UNLIT = 3;
 static const int FIGURE = 4;
 static const int GROUND = 8;
@@ -53,6 +54,7 @@ struct Frame {
   float4 room;
   float4 room_size;
   float4 wet;
+  float4 water;
   uint4 counts;
   float4 look[4];
   uint4 palette[PALETTE_WORDS];
@@ -77,6 +79,10 @@ float look(int index) {
 
 float time() {
   return frame.clock.x;
+}
+
+bool is_mirror() {
+  return frame.water.y > 0.5;
 }
 
 float beat() {
@@ -158,6 +164,11 @@ float cloud_light(float3 world) {
   float shade = smoothstep(edge - 0.09, edge + 0.09, thick) * smoothstep(0.0, 0.25, cover);
   shade = max(shade, smoothstep(0.75, 1.0, cover));
   return lerp(1.0, frame.clouds.y, shade);
+}
+
+float3 palette_color(int index) {
+  uint word = frame.palette[index / 4][index % 4];
+  return float3(float(word & 255u), float((word >> 8) & 255u), float((word >> 16) & 255u)) / 255.0;
 }
 
 float bayer4(int2 p) {

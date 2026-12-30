@@ -36,6 +36,8 @@ Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Bl
 6. In the morning, mist lies in some areas. A grid of cells simulates it ten times a second: areas feed it, wind and its own weight move it, walls stop
    it, the fire dries it, and people open it when they walk. `finish` draws it as a volume with the shadows of the sun.
 7. The roof goes when the drifter is in the shop. Walls and other high things open around the drifter.
+8. The pond shows a real reflection: the scene is drawn a second time through a camera mirrored at the water, only for the part of the picture with the pond.
+   Ripples move the reflection by whole pixels.
 
 ## Change the world
 
