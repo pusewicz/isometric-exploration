@@ -19,7 +19,9 @@ It needs Odin `dev-2026-12a`, Ruby with Rake, CMake, Ninja and `mold`.
 - `rake web:build` and `rake web:serve` build and show the browser version. A push to `main` publishes it.
 - `rake` runs lint, tests and build. `rake -T` lists all tasks.
 
-Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Blender 5. The Linux and Windows builds need Docker.
+Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Blender 5. The Linux build needs Docker, and also the Windows build from another system.
+
+On Windows, install Ruby and the Visual Studio Build Tools with the workload "Desktop development with C++", which also has CMake and Ninja. After you install Ruby, open the terminal or VS Code again, or it does not find `rake`. `rake setup` installs Odin and `odinfmt` in `.tools`, and `mold` is not necessary. Then the same tasks work: `rake run`, `rake build:release` and `rake package:windows`. The multiplayer server does not build on Windows.
 
 ## Play together
 
@@ -127,14 +129,15 @@ Only "Play together" uses the network. It sends your name, your character, your 
 
 - macOS: `rake app` makes a local signature. macOS blocks such a download. `rake app:release` signs, notarizes and packs the app. Set
   `SIGN_IDENTITY` to your Developer ID certificate, and `NOTARY_PROFILE` to a profile of `xcrun notarytool store-credentials`.
-- Windows: `rake package:windows`. Without a code certificate, Windows shows a warning for a download.
+- Windows: `rake package:windows`. On Windows it uses Visual Studio, and on other systems Docker. Without a code certificate, Windows shows a warning for a download.
 - Linux: `rake package:linux` builds in the Steam Runtime 4 SDK, and the binary needs glibc 2.38 or later. In Steamworks, select
   "Steam Linux Runtime 4.0" under Installation, Linux Runtime. The default for native games is an older runtime. The runtime
   does not help a download outside Steam.
 
 ## Limits
 
-- Only macOS and the browser are tested at this time. Linux and Windows are on hold.
+- Only macOS and the browser are tested regularly. The Windows version was tested on Windows 11 with an NVIDIA GPU. Linux is on hold, except for the server.
+- `rake crash` needs the `build` folder that made the game. Run it on Windows for a game that was built on Windows, and on the other system for the Docker build. Otherwise the names are wrong.
 - The game needs Metal on macOS, and Vulkan on Linux and Windows. The browser needs WebGPU.
 
 ## Sources and license

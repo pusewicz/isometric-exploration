@@ -112,7 +112,7 @@ namespace :lint do
 
   desc "Build with the system linker, so that LINKER=default stays usable"
   task linker: %i[generated] do
-    build_host :debug, output: "#{HOST_BUILD_DIR}/system_linker/#{GAME.fetch(:id)}", linker: "default"
+    build_host :debug, output: "#{HOST_BUILD_DIR}/system_linker/#{GAME.fetch(:id)}#{EXECUTABLE}", linker: "default"
   end
 
   task targets: %i[generated check_libraries] do

@@ -6,7 +6,6 @@ require "socket"
 require "zlib"
 
 WEB_DIR = "#{BUILD_DIR}/web".freeze
-ODIN_DIR = "#{TOOLS_DIR}/odin".freeze
 WEB_PROGRAM = "#{BUILD_DIR}/web_program/game.wasm".freeze
 WEB_PAGE_FILES = FileList["web/*"]
 WEB_STACK = 4 * 1024 * 1024

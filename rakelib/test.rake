@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-TEST_PACKAGES = FileList["src/**/*_test.odin"].pathmap("%d").uniq
+PACKAGES_WITHOUT_WINDOWS = %w[src/server].freeze
+TEST_PACKAGES = FileList["src/**/*_test.odin"].pathmap("%d").uniq - (HOST_OS == :windows ? PACKAGES_WITHOUT_WINDOWS : [])
 ENGINE_PACKAGES = %r{\Asrc/(engine|host|passes|server)}
 
 def refusal_pattern(import)
@@ -25,7 +26,7 @@ namespace :test do
       name = package.delete_prefix("src/").tr("/", "_")
       log = "#{directory}/#{name}.log"
       flags = package.match?(ENGINE_PACKAGES) ? [*engine_flags(HOST_PLATFORM), *link_flags(*engine_link_arguments)] : [*MATH_FLAGS, *link_flags]
-      command = ["odin", "test", package, "-out:#{directory}/#{name}", *flags, *VET_FLAGS, *HOST_FLAGS]
+      command = ["odin", "test", package, "-out:#{directory}/#{name}#{EXECUTABLE}", *flags, *VET_FLAGS, *HOST_FLAGS]
       [package, log, Process.spawn(*command, %i[out err] => log)]
     end
     failed = runs.reject do |package, log, pid|
@@ -34,6 +35,7 @@ namespace :test do
       puts "#{package}:", passed ? lines.grep(/Finished/) : lines
       passed
     end
+    puts "Not tested on Windows: #{PACKAGES_WITHOUT_WINDOWS.join(", ")}" if HOST_OS == :windows
     abort "Tests failed: #{failed.map(&:first).join(", ")}" unless failed.empty?
   end
 

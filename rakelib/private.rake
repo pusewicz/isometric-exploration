@@ -16,7 +16,7 @@ def private_patterns(places)
 
     [value.b, value.encode("UTF-16LE").b].map do |text|
       gap = text.bytesize == value.bytesize ? "" : "\0"
-      quoted = Regexp.escape(text)
+      quoted = Regexp.escape(text).gsub(%r{/|\\\\}n) { "[/\\\\]" }
       before = "[A-Za-z_]#{gap}"
       after = "[A-Za-z0-9_]#{gap}"
       next [name, /#{quoted}/n] unless name == "user name"
@@ -32,9 +32,10 @@ def archive_parts(path)
   when /\.tar\.gz\z/
     { "the unpacked archive" => Zlib::GzipReader.open(path, &:read) }
   when /\.zip\z/
-    names = IO.popen(["unzip", "-Z1", path], "rb", &:read)
+    list, unpack = zip_commands(path)
+    names = IO.popen(list, "rb", &:read)
     abort "unzip cannot read #{path}" unless $?.success?
-    contents = IO.popen(["unzip", "-p", path], "rb", &:read)
+    contents = IO.popen(unpack, "rb", &:read)
     abort "unzip cannot read #{path}" unless $?.success?
     { "the names in the archive" => names, "the unpacked archive" => contents }
   else
@@ -83,9 +84,9 @@ namespace :test do
     File.write("#{root}/pack/somebody.txt", "")
     cd(root, verbose: false) do
       sh "tar", "-czf", "a.tar.gz", "pack/binary", verbose: false
-      sh "zip", "-q", "b.zip", "pack/binary", verbose: false
-      sh "zip", "-q", "c.zip", "pack/somebody.txt", verbose: false
     end
+    write_zip "#{root}/b.zip", root, "pack/binary"
+    write_zip "#{root}/c.zip", root, "pack/somebody.txt"
     missed = %w[a.tar.gz b.zip c.zip].select { |name| private_findings(["#{root}/#{name}"], places).empty? }
     abort "The check for private paths misses them in: #{missed.join(", ")}" if missed.any?
     shown = results.values.flatten.map { |text| text.delete_prefix(root) }.grep(%r{somebody|/work/secret})

@@ -31,7 +31,7 @@ def miniaudio_current?(platform)
 end
 
 def copy_miniaudio_bindings(directory)
-  root = `odin root`.strip
+  root = odin_root
   mkdir_p directory, verbose: false
   cp FileList["#{root}/vendor/miniaudio/*.odin"], directory, verbose: false
 end
@@ -42,6 +42,10 @@ def miniaudio_build_commands(platform)
   object = "#{BUILD_DIR}/work/miniaudio-#{platform}.o"
   copy_miniaudio_bindings "#{libraries_directory(platform)}/miniaudio"
   mkdir_p [File.dirname(library), File.dirname(object)], verbose: false
+  if platform == WINDOWS_NATIVE_PLATFORM
+    return [["cl.exe", "/nologo", "/O2", "/MT", "/fp:precise", "/I", MINIAUDIO_SOURCE_DIR, "/c", MINIAUDIO_BUILD_FILE, "/Fo#{object}"],
+            ["lib.exe", "/nologo", "/out:#{library}", object]]
+  end
   system = platform_system(platform)
   [
     [*MINIAUDIO_COMPILERS.fetch(system), "-O2", "-ffp-contract=off", "-I", MINIAUDIO_SOURCE_DIR, "-c",
@@ -53,6 +57,7 @@ end
 namespace :miniaudio do
   desc "Build the pinned static miniaudio #{MINIAUDIO_VERSION}"
   task :install do
+    load_visual_studio
     miniaudio_build_commands(HOST_PLATFORM).each { |command| sh(*command) }
   end
 end
