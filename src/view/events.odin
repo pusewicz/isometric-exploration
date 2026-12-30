@@ -43,6 +43,8 @@ events_update :: proc(state: ^State, rules: ^game.State, online: shared.Online_S
       event_add(events, .Together_Joined)
     case .Lost:
       event_add(events, .Together_Lost)
+    case .Refused:
+      event_add(events, REFUSED_TEXTS[online.refusal])
     }
   }
   guests := guests_of(rules)

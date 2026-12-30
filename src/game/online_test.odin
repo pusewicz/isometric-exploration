@@ -64,6 +64,30 @@ bad_visitors_are_refused :: proc(t: ^testing.T) {
 }
 
 @(test)
+a_client_tells_which_side_is_old :: proc(t: ^testing.T) {
+  client := new(State)
+  defer free(client)
+  cases := [?]struct {
+    message: protocol.Server_Message,
+    refusal: shared.Online_Refusal,
+  } {
+    {protocol.Refusal{.Version, protocol.VERSION + 1}, .Version},
+    {protocol.Refusal{.Version, protocol.VERSION - 1}, .Server_Old},
+    {protocol.Refusal{reason = .Version}, .Server_Old},
+    {protocol.Refusal{.Full, protocol.VERSION}, .Full},
+    {protocol.Welcome{protocol.VERSION + 1, u32(FIRST_GUEST)}, .Version},
+    {protocol.Welcome{protocol.VERSION - 1, u32(FIRST_GUEST)}, .Server_Old},
+  }
+  for &c in cases {
+    state_init(client, 9)
+    online_join(client, "Bo", u32(Character.Courier))
+    buffer: [protocol.SERVER_MESSAGE_LIMIT]u8
+    testing.expect(t, online_receive(client, protocol.server_encode(&c.message, buffer[:])))
+    testing.expect_value(t, client.online.status, shared.Online_Status{.Refused, c.refusal})
+  }
+}
+
+@(test)
 many_players_walk_and_the_camp_stays_valid :: proc(t: ^testing.T) {
   server := server_make()
   defer free(server)

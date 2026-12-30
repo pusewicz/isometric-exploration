@@ -55,7 +55,8 @@ Reason :: enum u32 {
 }
 
 Refusal :: struct {
-  reason: Reason,
+  reason:  Reason,
+  version: u32,
 }
 
 Player :: struct {
@@ -350,6 +351,7 @@ server_encode :: proc(message: ^Server_Message, data: []u8) -> []u8 {
   case Refusal:
     start := message_begin(&w, 2)
     put_number(&w, 1, u64(body.reason))
+    put_number(&w, 2, u64(body.version))
     message_end(&w, start)
   case Roster:
     start := message_begin(&w, 3)
@@ -492,9 +494,12 @@ refusal_decode :: proc(data: []u8) -> (refusal: Refusal, ok: bool) {
   }
   for has_field(&r) {
     field := take_field(&r) or_return
-    if field.number == 1 {
+    switch field.number {
+    case 1:
       value := number(field) or_return
       refusal.reason = Reason(value) if value < len(Reason) else .None
+    case 2:
+      refusal.version = number(field) or_return
     }
   }
   return refusal, true

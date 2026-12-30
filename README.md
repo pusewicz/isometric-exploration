@@ -44,6 +44,9 @@ If only the server fails, run the failed job again on GitHub. The secret `FLY_AP
 
     fly tokens create deploy --app dry-fathom --name github | gh secret set FLY_API_TOKEN --repo pusewicz/isometric-exploration
 
+A player with another version than the server cannot join, and the game tells which side is old. The page offers a button that loads the new version, and the desktop game asks
+for an update. If only the page is new, it says that the server still has the older version. The version is `VERSION` in `src/protocol/protocol.odin`.
+
 `PUBLIC_SERVER` in `web/page.js` is the server that the public page suggests. A player can write another one, and the page keeps it.
 
 To play with others over the internet from this computer, run `rake server:tunnel`. It needs `cloudflared` and no account. It prints one link: open it in a browser, or paste it
