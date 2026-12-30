@@ -16,6 +16,8 @@ Window_Input :: struct {
   tweak:        bool,
   timing:       bool,
   pointer:      Pointer,
+  typed:        shared.Typed,
+  erased:       int,
 }
 
 Pointer :: struct {
@@ -79,6 +81,10 @@ input_handle_event :: proc(window: ^Window, event: sdl.Event) {
   #partial switch event.type {
   case .KEY_DOWN, .KEY_UP:
     handle_key(window, event.key)
+  case .TEXT_INPUT:
+    if window.typing {
+      append(&window.input.typed, string(event.text.text))
+    }
   case .MOUSE_MOTION:
     density := pointer_density(window)
     window.input.pointer.position = [2]f32{event.motion.x, event.motion.y} * density
@@ -159,6 +165,10 @@ stick_position :: proc(raw: [2]f32) -> [2]f32 {
 
 @(private = "file")
 handle_key :: proc(window: ^Window, event: sdl.KeyboardEvent) {
+  if window.typing {
+    handle_typing_key(window, event)
+    return
+  }
   if event.repeat || (event.down && event.mod & sdl.KMOD_GUI != {}) {
     return
   }
@@ -172,6 +182,30 @@ handle_key :: proc(window: ^Window, event: sdl.KeyboardEvent) {
   }
   action, bound := find_key_action(&window.codes[.Keyboard], event.scancode)
   handle_code(window, .Keyboard, int(event.scancode), action, bound, event.down)
+}
+
+@(private = "file")
+handle_typing_key :: proc(window: ^Window, event: sdl.KeyboardEvent) {
+  if !event.down {
+    return
+  }
+  window.input.device = .Keyboard
+  #partial switch event.scancode {
+  case .BACKSPACE:
+    window.input.erased += 1
+  case .RETURN, .KP_ENTER:
+    window.input.pressed += {.Primary}
+  case .ESCAPE:
+    window.input.pressed += {.Menu}
+  case .UP:
+    window.input.pressed += {.Up}
+  case .DOWN, .TAB:
+    window.input.pressed += {.Down}
+  case .V:
+    if event.mod & (sdl.KMOD_GUI | sdl.KMOD_CTRL) != {} {
+      window_paste(window)
+    }
+  }
 }
 
 @(private = "file")

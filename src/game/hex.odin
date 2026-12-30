@@ -17,8 +17,8 @@ Direction :: enum u8 {
 }
 
 Hex :: struct {
-  column: int,
-  row:    int,
+  column: i16,
+  row:    i16,
 }
 
 hex_is_inside :: proc(hex: Hex) -> bool {
@@ -26,11 +26,11 @@ hex_is_inside :: proc(hex: Hex) -> bool {
 }
 
 hex_index :: proc(hex: Hex) -> int {
-  return hex.row * COLUMNS + hex.column
+  return int(hex.row) * COLUMNS + int(hex.column)
 }
 
 hex_at :: proc(index: int) -> Hex {
-  return {index % COLUMNS, index / COLUMNS}
+  return {i16(index % COLUMNS), i16(index / COLUMNS)}
 }
 
 hex_next :: proc(hex: Hex, direction: Direction) -> Hex {
@@ -57,7 +57,7 @@ hex_distance :: proc(a, b: Hex) -> int {
   second := b.column - (b.row - (b.row & 1)) / 2
   across := first - second
   down := a.row - b.row
-  return (abs(across) + abs(down) + abs(across + down)) / 2
+  return int(abs(across) + abs(down) + abs(across + down)) / 2
 }
 
 hex_place :: proc(hex: Hex) -> [2]f32 {
@@ -73,11 +73,11 @@ hex_from_place :: proc(place: [2]f32) -> Hex {
   nearest := max(f32)
   for row in guess - 1 ..= guess + 1 {
     column := int(math.floor(place.x + COLUMNS / 2 - 0.5 * f32(row & 1) + 0.5))
-    offset := hex_place({column, row}) - place
+    offset := hex_place({i16(column), i16(row)}) - place
     distance := offset.x * offset.x + offset.y * offset.y
     if distance < nearest {
       nearest = distance
-      best = {column, row}
+      best = {i16(column), i16(row)}
     }
   }
   return best

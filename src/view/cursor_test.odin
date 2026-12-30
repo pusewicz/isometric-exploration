@@ -40,7 +40,7 @@ the_cursor_is_active_only_where_an_order_works :: proc(t: ^testing.T) {
   active, dark := 0, 0
   for row := 0; row < game.ROWS; row += 3 {
     for column := 0; column < game.COLUMNS; column += 3 {
-      hex := game.Hex{column, row}
+      hex := game.Hex{i16(column), i16(row)}
       cursor, shown := cursor_at(rules, hex)
       testing.expect(t, shown)
       orders^ = rules^

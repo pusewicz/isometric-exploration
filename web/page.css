@@ -31,7 +31,8 @@ body {
 #loading[hidden],
 #turn[hidden],
 #failure[hidden],
-#install[hidden] {
+#install[hidden],
+#join[hidden] {
   display: none;
 }
 
@@ -134,6 +135,123 @@ button[hidden] {
 @media (prefers-reduced-motion: reduce) {
   #phone {
     animation: none;
+  }
+}
+
+#join {
+  position: fixed;
+  inset: 0;
+  width: min(440px, calc(100% - 24px));
+  height: fit-content;
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  box-sizing: border-box;
+  margin: auto;
+  padding: 16px 24px;
+  border: 2px solid #f4ead8;
+  background: #14111f;
+}
+
+#join h1 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+#join form > label,
+#join legend {
+  display: block;
+  margin-top: 12px;
+  margin-bottom: 4px;
+  padding: 0;
+}
+
+#join input[type="text"] {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 2px solid #8b8279;
+  border-radius: 0;
+  background: #221d33;
+  color: inherit;
+  font: inherit;
+}
+
+#join fieldset {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+#join fieldset label {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding: 6px 0;
+  border: 2px solid #4b4560;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#join fieldset input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+#join fieldset img {
+  width: 100%;
+  max-width: 72px;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+#join fieldset label:has(:checked) {
+  border-color: #ffc46b;
+  color: #ffc46b;
+}
+
+#join fieldset label:has(:focus-visible),
+#join input[type="text"]:focus-visible,
+#join button:focus-visible {
+  outline: 2px solid #ffc46b;
+  outline-offset: 2px;
+}
+
+#join-status {
+  min-height: 1.5em;
+  margin: 8px 0;
+  color: #ff9d80;
+}
+
+#join form > div {
+  display: flex;
+  gap: 12px;
+}
+
+#join button {
+  flex: 1;
+  min-height: 44px;
+  border: 2px solid #f4ead8;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  touch-action: manipulation;
+}
+
+#join button:disabled {
+  opacity: 0.6;
+}
+
+@media (max-width: 380px) {
+  #join fieldset {
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 

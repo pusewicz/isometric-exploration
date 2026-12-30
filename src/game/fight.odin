@@ -385,9 +385,10 @@ reload_or_end :: proc(state: ^State, id: Actor_Id) -> Decision {
 @(private = "file")
 nearer_place :: proc(state: ^State, id: Actor_Id) -> (hex: Hex, ok: bool) {
   actor := &state.actors[id]
-  goal := path_goal(state, actor.hex, state.actors[fight_enemy(id)].hex, id) or_return
+  others := board_others(state, id)
+  goal := path_goal(&state.open, &others, actor.hex, state.actors[fight_enemy(id)].hex) or_return
   path: Path
-  path_find(state, actor.hex, goal, id, &path) or_return
+  path_search(&state.open, &others, actor.hex, goal, &path) or_return
   hex = actor.hex
   for direction in path[:min(len(path), state.fight.points / WALK_COST)] {
     hex = hex_next(hex, direction)

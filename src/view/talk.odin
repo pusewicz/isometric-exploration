@@ -68,12 +68,11 @@ GOSSIP_BEFORE := [?]Script{.Sea, .Lights, .Pump, .Nets}
 GOSSIP_AFTER := [?]Script{.Barrel, .Grave, .Sea, .Pump, .Nets}
 
 @(private = "file", rodata)
-VOICE_COLORS := [game.Actor_Id]shared.Color {
+VOICE_COLORS := #partial [game.Actor_Id]shared.Color {
   .Drifter = LIGHT,
   .Tinker  = {0.62, 0.88, 0.80, 1},
   .Keeper  = {0.96, 0.86, 0.62, 1},
   .Raider  = {0.98, 0.62, 0.50, 1},
-  .Cat     = LIGHT,
 }
 
 Talk :: struct {

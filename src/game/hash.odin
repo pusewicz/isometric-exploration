@@ -97,7 +97,7 @@ add_actor :: proc(hash: ^u64, actor: ^Actor) {
   add(hash, u64(actor.pets))
   add(hash, u64(actor.health))
   add(hash, u64(actor.shells))
-  add(hash, u64(len(actor.path) - actor.at))
+  add(hash, u64(actor.steps - actor.at))
   if goal, ok := actor.goal.?; ok {
     add(hash, u64(hex_index(goal)) + 1)
   }

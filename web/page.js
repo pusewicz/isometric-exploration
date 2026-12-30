@@ -13,6 +13,22 @@ const upright = matchMedia("(pointer: coarse) and (orientation: portrait) and (m
 const installed = matchMedia("(display-mode: standalone)");
 const options = new URLSearchParams(location.search);
 const STORAGE = "dry-fathom.";
+const join = document.getElementById("join");
+const joinForm = document.getElementById("join-form");
+const joinStatus = document.getElementById("join-status");
+const joinButton = document.getElementById("join-button");
+const SERVER_PORT = 8020;
+const ONLINE = { joining: 1, playing: 2, refused: 3, lost: 4 };
+const LINK = { closed: 0, opening: 1, open: 2 };
+const REFUSALS = [
+  "The server refused the connection.",
+  "The game and the server have different versions. Load the page again.",
+  "Use 1 to 16 letters, digits or spaces for the name.",
+  "Someone in the camp has this name. Choose another one.",
+  "The server does not know this character.",
+  "The camp is full. Try again later.",
+];
+const link = { socket: null, state: LINK.closed };
 
 function showTurn() {
   turn.hidden = !upright.matches;
@@ -50,6 +66,73 @@ function copyIn(bytes) {
   }
   new Uint8Array(memory.memory.buffer, pointer, bytes.length).set(bytes);
   return pointer;
+}
+
+function linkClose() {
+  const socket = link.socket;
+  link.socket = null;
+  link.state = LINK.closed;
+  socket?.close();
+}
+
+function linkOpen(server) {
+  linkClose();
+  const scheme = location.protocol === "https:" ? "wss://" : "ws://";
+  try {
+    link.socket = new WebSocket(/^wss?:\/\//.test(server) ? server : scheme + server);
+  } catch (error) {
+    console.warn(error);
+    return false;
+  }
+  const socket = link.socket;
+  link.state = LINK.opening;
+  socket.binaryType = "arraybuffer";
+  socket.addEventListener("open", () => {
+    if (socket === link.socket) {
+      link.state = LINK.open;
+    }
+  });
+  socket.addEventListener("close", () => {
+    if (socket === link.socket) {
+      link.state = LINK.closed;
+    }
+  });
+  socket.addEventListener("message", (event) => {
+    if (socket !== link.socket || !(event.data instanceof ArrayBuffer)) {
+      return;
+    }
+    const pointer = memory.exports.web_message_buffer(event.data.byteLength);
+    if (pointer === 0) {
+      linkClose();
+      return;
+    }
+    new Uint8Array(memory.memory.buffer, pointer, event.data.byteLength).set(new Uint8Array(event.data));
+    memory.exports.web_message(event.data.byteLength);
+  });
+  return true;
+}
+
+function joinShow(name, character, server) {
+  joinForm.elements.name.value ||= name;
+  joinForm.elements.character.value = String(character);
+  joinForm.elements.server.value = options.get("server") ?? joinForm.elements.server.value;
+  if (!joinForm.elements.server.value) {
+    const home = ["localhost", "127.0.0.1", ""].includes(location.hostname);
+    joinForm.elements.server.value = home ? server : `${location.hostname}:${SERVER_PORT}`;
+  }
+  joinBusy(false);
+  join.hidden = false;
+  joinForm.elements.name.focus();
+}
+
+function joinBusy(busy) {
+  joinButton.disabled = busy;
+  joinButton.textContent = busy ? "Connecting" : "Join";
+}
+
+function joinHide() {
+  join.hidden = true;
+  canvas.focus();
 }
 
 async function loadScene(scene, name) {
@@ -161,6 +244,31 @@ const page = {
     sound.wanted.set(handle, { sound: index, group, gain, pan, pitch });
   },
   page_loops_end: soundLoopsEnd,
+  page_socket_open(server, length) {
+    return linkOpen(memory.loadString(server, length));
+  },
+  page_socket_state() {
+    return link.state;
+  },
+  page_socket_send(data, length) {
+    if (link.state === LINK.open) {
+      link.socket.send(memory.loadBytes(data, length).slice());
+    }
+  },
+  page_socket_close: linkClose,
+  page_join_ask(name, nameLength, character, server, serverLength) {
+    joinStatus.textContent = "";
+    joinShow(memory.loadString(name, nameLength), character, memory.loadString(server, serverLength));
+  },
+  page_join_result(state, refusal) {
+    if (state === ONLINE.playing) {
+      joinHide();
+    } else if (state === ONLINE.refused || state === ONLINE.lost) {
+      joinStatus.textContent = state === ONLINE.lost ? "The server does not answer." : REFUSALS[refusal];
+      joinBusy(false);
+      join.hidden = false;
+    }
+  },
 };
 
 for (const kind of ["pointerdown", "keydown"]) {
@@ -185,6 +293,27 @@ turnButton.addEventListener("click", () => {
 });
 upright.addEventListener("change", showTurn);
 showTurn();
+
+for (const kind of ["keydown", "keyup"]) {
+  join.addEventListener(kind, (event) => event.stopPropagation());
+}
+joinForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const encoder = new TextEncoder();
+  const name = encoder.encode(joinForm.elements.name.value.trim());
+  const server = encoder.encode(joinForm.elements.server.value.trim());
+  joinStatus.textContent = "";
+  joinBusy(true);
+  const namePointer = copyIn(name);
+  const serverPointer = copyIn(server);
+  memory.exports.web_join(namePointer, name.length, Number(joinForm.elements.character.value), serverPointer, server.length);
+});
+document.getElementById("join-alone").addEventListener("click", () => {
+  if (joinButton.disabled) {
+    memory.exports.web_leave();
+  }
+  joinHide();
+});
 
 let files;
 

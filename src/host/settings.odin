@@ -14,6 +14,7 @@ Value :: union {
   ^int,
   ^bool,
   ^shared.Language,
+  ^shared.Text_Setting,
 }
 
 @(private = "file")
@@ -34,6 +35,8 @@ settings_format :: proc(settings: ^shared.Settings) -> string {
       fmt.sbprintln(&text, value^)
     case ^shared.Language:
       fmt.sbprintln(&text, value^)
+    case ^shared.Text_Setting:
+      fmt.sbprintln(&text, shared.text_of(value))
     }
   }
   return strings.to_string(text)
@@ -77,6 +80,9 @@ settings_entries :: proc(settings: ^shared.Settings) -> []Entry {
   for &value, action in settings.buttons {
     append(&entries, Entry{fmt.tprintf("button.%v", action), &value, platform.BUTTON_LIMIT})
   }
+  append(&entries, Entry{name = "name", value = &settings.name})
+  append(&entries, Entry{"character", &settings.character, len(shared.Character) - 1})
+  append(&entries, Entry{name = "server", value = &settings.server})
   return entries[:]
 }
 
@@ -97,6 +103,8 @@ parse_entry :: proc(entries: []Entry, name, text: string) -> bool {
       value^ = strconv.parse_bool(text) or_return
     case ^shared.Language:
       value^ = reflect.enum_from_name(shared.Language, text) or_return
+    case ^shared.Text_Setting:
+      shared.text_set(value, text)
     }
     return true
   }

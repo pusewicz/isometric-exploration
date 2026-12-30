@@ -68,7 +68,7 @@ the_open_room_is_the_floor_of_the_shop :: proc(t: ^testing.T) {
   inside := 0
   for row in 0 ..< game.ROWS {
     for column in 0 ..< game.COLUMNS {
-      hex := game.Hex{column, row}
+      hex := game.Hex{i16(column), i16(row)}
       if game.level_is_indoor(hex) && game.level_is_open(hex) {
         inside += 1
         testing.expectf(t, is_in_room(room, game.hex_place(hex)), "%v is not in the room", hex)

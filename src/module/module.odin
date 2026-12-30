@@ -67,6 +67,18 @@ module_api :: proc() -> shared.Api {
     game_load = proc(rules: rawptr, version: u32, data: []u8) -> bool {
       return game.save_read((^game.State)(rules), version, data)
     },
+    game_join = proc(rules: rawptr, name: string, character: int) {
+      game.online_join((^game.State)(rules), name, u32(character))
+    },
+    game_online = proc(rules: rawptr) -> shared.Online_Status {
+      return (^game.State)(rules).online.status
+    },
+    game_send = proc(rules: rawptr, data: []u8) -> []u8 {
+      return game.online_send((^game.State)(rules), data)
+    },
+    game_take = proc(rules: rawptr, data: []u8) -> bool {
+      return game.online_receive((^game.State)(rules), data)
+    },
     view_init = proc(state, rules: rawptr) {
       view.state_init((^view.State)(state), (^game.State)(rules))
     },

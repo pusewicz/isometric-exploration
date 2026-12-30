@@ -300,3 +300,7 @@ on_visibility :: proc(e: js.Event) {
   event.type = .WINDOW_RESTORED if e.data.visibility_change.is_visible else .WINDOW_MINIMIZED
   input_handle_event((^Window)(e.user_data), event)
 }
+
+@(private)
+window_paste :: proc(window: ^Window) {
+}

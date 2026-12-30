@@ -92,7 +92,7 @@ a_walk_has_whole_steps_at_each_rate :: proc(t: ^testing.T) {
     steps := 0
     for actor.activity == .Walk && steps < 100 {
       before := actor_place(actor)
-      actor_step(state, PLAYER, UNITS_PER_SECOND / shared.RATES[rate])
+      people_walk(state, UNITS_PER_SECOND / shared.RATES[rate])
       moved := actor_place(actor) - before
       testing.expect(t, moved != {})
       steps += 1

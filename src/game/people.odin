@@ -9,28 +9,27 @@ REST_SECONDS :: 9
 REST_JITTER_SECONDS :: 14
 
 @(private = "file", rodata)
-ERRANDS := [Actor_Id]bit_set[Spot_Kind;u8] {
-  .Drifter = {},
-  .Tinker  = {.Bench, .Brazier, .Lamp},
-  .Keeper  = {.Pump, .Bell, .Brazier},
-  .Raider  = {},
-  .Cat     = {},
+ERRANDS := #partial [Actor_Id]bit_set[Spot_Kind;u8] {
+  .Tinker = {.Bench, .Brazier, .Lamp},
+  .Keeper = {.Pump, .Bell, .Brazier},
 }
 
 fidget_step :: proc(state: ^State) {
   if state.tick < state.fidget_at {
     return
   }
-  standing: [dynamic; len(Actor_Id)]Actor_Id
-  for &actor, id in state.actors {
-    if id != .Cat && actor.activity == .Stand && is_near_camera(state, actor.hex) {
+  standing: [dynamic; ACTORS]Actor_Id
+  for index in 0 ..< actor_count(state) {
+    id := Actor_Id(index)
+    actor := actor_at(state, id)
+    if id != .Cat && actor.activity == .Stand && is_seen(state, actor.hex) {
       append(&standing, id)
     }
   }
   seconds := FIDGET_LONGEST_SECONDS
   if len(standing) > 0 {
     chosen := standing[random_below(&state.random, len(standing))]
-    set_activity(&state.actors[chosen], .Fidget)
+    set_activity(actor_at(state, chosen), .Fidget)
     seconds = clamp(FIDGET_SHARE_SECONDS / len(standing), 1, FIDGET_LONGEST_SECONDS)
   }
   jitter := random_below(&state.random, FIDGET_JITTER_SECONDS * shared.TICKS_PER_SECOND + 1)
@@ -64,15 +63,22 @@ errand_step :: proc(state: ^State, id: Actor_Id) {
   }
 }
 
+@(private = "file")
+is_seen :: proc(state: ^State, hex: Hex) -> bool {
+  return state.online.role == .Server || is_near_camera(state, hex)
+}
+
 is_near_camera :: proc(state: ^State, hex: Hex) -> bool {
   offset := hex_place(hex) - state.camera.value
   return abs(offset.x) < VIEW_REACH.x && abs(offset.y) < VIEW_REACH.y
 }
 
 @(private)
-ask_to_leave :: proc(state: ^State, hex: Hex) {
-  for &actor, id in state.actors {
-    if id != PLAYER && actor.hex == hex {
+ask_to_leave :: proc(state: ^State, hex: Hex, asker := PLAYER) {
+  for index in 0 ..< actor_count(state) {
+    id := Actor_Id(index)
+    actor := actor_at(state, id)
+    if id != asker && actor.hex == hex {
       if id == .Cat {
         cat_wake(state)
       }

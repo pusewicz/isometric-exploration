@@ -79,7 +79,7 @@ LEVEL_SPOTS := [Spot_Kind]Spot {
 }
 
 @(rodata)
-LEVEL_STARTS := [Actor_Id]Start {
+LEVEL_STARTS := #partial [Actor_Id]Start {
   .Drifter = {hex = {24, 40}, facing = .South_West},
   .Tinker = {hex = {15, 40}, facing = .South_East},
   .Keeper = {hex = {30, 39}, facing = .West},

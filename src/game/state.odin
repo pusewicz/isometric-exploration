@@ -3,6 +3,7 @@ package game
 import "core:math"
 import "core:math/linalg"
 
+import "../protocol"
 import "../shared"
 
 SCROLL_SPEED :: 11.0
@@ -97,6 +98,11 @@ State :: struct {
   turn:            shared.Turn,
   turn_previous:   shared.Turn,
   actors:          [Actor_Id]Actor,
+  guests:          [protocol.MAX_PLAYERS]Actor,
+  names:           [protocol.MAX_PLAYERS]protocol.Name,
+  guest_slots:     int,
+  ways:            [ACTORS]Way,
+  open:            Board,
   ordered:         Maybe(Hex),
   orders:          int,
   fidget_at:       u64,
@@ -110,11 +116,13 @@ State :: struct {
   sky:             Sky,
   save:            Save,
   save_revision:   int,
+  online:          Online,
 }
 
 state_init :: proc(state: ^State, seed: u64) {
   state^ = {}
   state.seed = seed
+  state.open = board_open()
   state.random.state = seed
   state.features = shared.ALL_FEATURES
   state.resolution = .Fine
@@ -123,6 +131,9 @@ state_init :: proc(state: ^State, seed: u64) {
     actor.hex = LEVEL_STARTS[id].hex
     actor.facing = LEVEL_STARTS[id].facing
     actor.wait = (4 + 5 * int(id)) * shared.TICKS_PER_SECOND
+  }
+  for &guest in state.guests {
+    guest.activity = .Away
   }
   start := limit_camera(hex_place(state.actors[PLAYER].hex))
   state.camera = {start, start, start, true}
@@ -167,11 +178,26 @@ state_step :: proc(state: ^State, input: shared.Input) {
   weather_step(state)
   step_turn(state, input)
   step_camera(state, input)
-  ticks := shared.TICKS_PER_SECOND / shared.RATES[state.rate]
-  if state.tick % u64(ticks) == 0 {
-    for id in Actor_Id {
-      actor_step(state, id, UNITS_PER_SECOND / shared.RATES[state.rate])
-    }
+  if state.online.role == .Client {
+    online_step(state)
+  } else {
+    people_step(state)
+  }
+  if player_is_idle(state) {
+    state.idle_ticks += 1
+  } else {
+    state.idle_ticks = 0
+  }
+}
+
+is_people_step :: proc(state: ^State) -> bool {
+  return state.tick % u64(shared.TICKS_PER_SECOND / shared.RATES[state.rate]) == 0
+}
+
+@(private = "file")
+people_step :: proc(state: ^State) {
+  if is_people_step(state) {
+    people_walk(state, UNITS_PER_SECOND / shared.RATES[state.rate])
   }
   if state.fight.phase == .Quiet {
     for id in Actor_Id {
@@ -181,11 +207,6 @@ state_step :: proc(state: ^State, input: shared.Input) {
     cat_step(state)
   }
   fight_step(state)
-  if player_is_idle(state) {
-    state.idle_ticks += 1
-  } else {
-    state.idle_ticks = 0
-  }
 }
 
 player_is_idle :: proc(state: ^State) -> bool {
@@ -220,28 +241,51 @@ order_is_possible :: proc(state: ^State, hex: Hex) -> bool {
 
 @(private = "file")
 order :: proc(state: ^State, hex: Hex) {
-  if state.fight.phase != .Quiet {
-    fight_order(state, hex)
-    return
-  }
-  if cat_is_at(state, hex) {
-    if actor_send(state, PLAYER, state.actors[.Cat].hex, nil, pets = true) {
+  if state.online.role == .Client {
+    if order_is_possible(state, hex) {
+      state.online.wanted = hex
       order_accept(state, hex)
     }
     return
   }
+  if state.fight.phase != .Quiet {
+    fight_order(state, hex)
+    return
+  }
+  switch order_send(state, PLAYER, hex) {
+  case .Refused:
+  case .Near:
+    state.changes += 1
+  case .Sent:
+    order_accept(state, hex)
+  }
+}
+
+@(private)
+Order_Result :: enum u8 {
+  Refused,
+  Near,
+  Sent,
+}
+
+@(private)
+order_send :: proc(state: ^State, id: Actor_Id, hex: Hex) -> Order_Result {
+  if cat_is_at(state, hex) {
+    sent := actor_send(state, id, state.actors[.Cat].hex, nil, pets = true)
+    return .Sent if sent else .Refused
+  }
   wanted, spot, ok := order_target(state, hex)
   if !ok {
-    return
+    return .Refused
   }
-  if !actor_send(state, PLAYER, wanted, spot) {
-    if spot != nil && actor_send(state, PLAYER, wanted, nil) {
-      ask_to_leave(state, wanted)
-      state.changes += 1
-    }
-    return
+  if actor_send(state, id, wanted, spot) {
+    return .Sent
   }
-  order_accept(state, hex)
+  if spot != nil && actor_send(state, id, wanted, nil) {
+    ask_to_leave(state, wanted, id)
+    return .Near
+  }
+  return .Refused
 }
 
 @(private = "file")
@@ -293,6 +337,12 @@ step_camera :: proc(state: ^State, input: shared.Input) {
   }
   camera.target = limit_camera(camera.target)
   camera.value = camera.target
+}
+
+@(private)
+camera_show :: proc(state: ^State, place: [2]f32) {
+  center := limit_camera(place)
+  state.camera = {center, center, center, true}
 }
 
 @(private = "file")
@@ -383,7 +433,9 @@ change :: proc(state: ^State, row: Row, step: int) {
     state.flying = false
     state.panel = false
   case .Raider:
-    fight_switch(state)
+    if state.online.role == .Alone {
+      fight_switch(state)
+    }
   }
   state.changes += 1
 }
@@ -448,14 +500,17 @@ pin :: proc(state: ^State, code: u64) {
       state.sky.choice = choice
     }
   }
+  state.actors[PLAYER].character = Character(digit(&code, len(Character)))
 }
 
 state_is_valid :: proc(state: ^State) -> bool {
-  for &actor, id in state.actors {
+  for index in 0 ..< actor_count(state) {
+    id := Actor_Id(index)
+    actor := actor_at(state, id)
     if actor.activity in OUT_OF_PLAY {
       continue
     }
-    if !level_is_open(actor.hex) || !level_is_open(actor_next(&actor)) {
+    if !level_is_open(actor.hex) || !level_is_open(actor_next(actor)) {
       return false
     }
     if is_occupied(state, actor.hex, id) || actor.units < 0 || actor.units > FIDGET_UNITS {

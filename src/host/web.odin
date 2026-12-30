@@ -11,6 +11,7 @@ import "core:time"
 
 import "../module"
 import "../passes"
+import "../protocol"
 import "../shared"
 import "engine:audio"
 import "engine:gpu"
@@ -37,6 +38,8 @@ Module :: struct {
   view: rawptr,
 }
 
+Link :: struct {}
+
 App :: struct {
   options:       struct {
     mute: bool,
@@ -60,6 +63,9 @@ App :: struct {
   loading_shown: bool,
   waiting:       bool,
   save_revision: int,
+  online:        Online,
+  told:          shared.Online_Status,
+  message:       [protocol.SERVER_MESSAGE_LIMIT]u8,
   started:       bool,
   stopped:       bool,
 }
@@ -121,6 +127,9 @@ app_start :: proc() -> bool {
   if !app.options.shot {
     load_game()
     platform.window_open(&app.window, CANVAS)
+    if !app.options.bot && page.page_option("alone", 0) == 0 {
+      online_ask(app)
+    }
   }
   app_apply_settings(app, &app.window)
   log.infof("GPU: %s", gpu.device_name())
@@ -174,6 +183,8 @@ app_frame :: proc(seconds: f64) {
   if size.x <= 0 || size.y <= 0 {
     return
   }
+  online_update(app)
+  tell_page()
   app_update(
     app,
     input,
@@ -188,6 +199,7 @@ app_frame :: proc(seconds: f64) {
     }
     store_settings()
   }
+  online_request(app)
   window.capture = app.frame.capture
   audio.audio_set_output_active(&app.audio, window.away == {} && !upright)
   store_game()
@@ -316,6 +328,89 @@ web_scene_loaded :: proc "c" (
 web_scene_failed :: proc "c" (scene: i32) {
   context = app.ctx
   app.loading[shared.Scene_Id(scene)] = .Missing
+}
+
+@(private = "file")
+tell_page :: proc() {
+  if app.told != app.online.status {
+    app.told = app.online.status
+    page.page_join_result(i32(app.told.state), i32(app.told.refusal))
+  }
+}
+
+link_open :: proc(link: ^Link, server: string) -> bool {
+  return page.page_socket_open(server)
+}
+
+link_state :: proc(link: ^Link) -> Link_State {
+  return Link_State(clamp(page.page_socket_state(), 0, i32(len(Link_State) - 1)))
+}
+
+link_update :: proc(app: ^App, link: ^Link) {
+}
+
+link_send :: proc(link: ^Link, data: []u8) {
+  page.page_socket_send(data)
+}
+
+link_close :: proc(link: ^Link) {
+  page.page_socket_close()
+}
+
+online_ask :: proc(app: ^App) {
+  settings := &app.settings
+  page.page_join_ask(
+    shared.text_of(&settings.name),
+    i32(settings.character),
+    shared.text_of(&settings.server),
+  )
+}
+
+online_begin :: proc(app: ^App) {
+}
+
+restore_game :: proc(app: ^App) {
+  load_game()
+  app.save_revision = app.module.api.game_status(app.module.game).save_revision
+}
+
+@(export)
+web_join :: proc "c" (
+  name: [^]u8,
+  name_size: int,
+  character: i32,
+  server: [^]u8,
+  server_size: int,
+) {
+  context = app.ctx
+  defer free_all(context.temp_allocator)
+  shared.text_set(&app.settings.name, string(name[:name_size]))
+  shared.text_set(&app.settings.server, string(server[:server_size]))
+  app.settings.character = clamp(int(character), 0, len(shared.Character) - 1)
+  store_settings()
+  mem.free(name)
+  mem.free(server)
+  app.told = {}
+  online_join(app)
+}
+
+@(export)
+web_leave :: proc "c" () {
+  context = app.ctx
+  defer free_all(context.temp_allocator)
+  online_leave(app, {})
+}
+
+@(export)
+web_message_buffer :: proc "c" (size: int) -> rawptr {
+  return raw_data(app.message[:]) if size <= len(app.message) else nil
+}
+
+@(export)
+web_message :: proc "c" (size: int) {
+  context = app.ctx
+  defer free_all(context.temp_allocator)
+  online_take(app, app.message[:size])
 }
 
 @(export)

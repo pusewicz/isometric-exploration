@@ -31,9 +31,29 @@ FORECAST_TEXTS := [shared.Weather]Text {
   .Storm    = .Next_Storm,
 }
 
-events_update :: proc(state: ^State, rules: ^game.State) {
+events_update :: proc(state: ^State, rules: ^game.State, online: shared.Online_Status) {
   fight := &rules.fight
   events := &state.events
+  if online.state != state.online.state {
+    #partial switch online.state {
+    case .Playing:
+      event_add(events, .Together_Joined)
+    case .Lost:
+      event_add(events, .Together_Lost)
+    }
+  }
+  guests := guests_of(rules)
+  joins, leaves := false, false
+  for present, index in guests {
+    joins |= present && !state.guests[index]
+    leaves |= !present && state.guests[index]
+  }
+  if joins {
+    event_add(events, .Person_Joins)
+  }
+  if leaves {
+    event_add(events, .Person_Leaves)
+  }
   if fight.phase == .Fighting && state.phase == .Quiet {
     event_add(events, .Fight_Starts)
   }

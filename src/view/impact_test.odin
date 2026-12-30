@@ -46,8 +46,8 @@ a_miss_never_lands_behind_a_wall :: proc(t: ^testing.T) {
     }
     for salt in 0 ..< 12 {
       target := game.Hex {
-        from.column + int(random(index, salt) * 16) - 8,
-        from.row + int(random(index, salt + 50) * 16) - 8,
+        from.column + i16(random(index, salt) * 16) - 8,
+        from.row + i16(random(index, salt + 50) * 16) - 8,
       }
       if target == from || !game.level_is_open(target) || game.hit_chance(from, target) == 0 {
         continue

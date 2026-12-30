@@ -41,7 +41,7 @@ a_click_orders_the_hexagon_under_the_pointer :: proc(t: ^testing.T) {
       center := fixture.frame.stage.center
       middle := game.hex_from_place(center)
       for offset in ([][2]int{{0, 0}, {-4, -3}, {5, 2}, {3, -4}}) {
-        hex := game.Hex{middle.column + offset.x, middle.row + offset.y}
+        hex := game.Hex{middle.column + i16(offset.x), middle.row + i16(offset.y)}
         place := game.hex_place(hex)
         pixel := shared.world_to_grid(grid, center, {place.x, 0, place.y}) * f32(grid.step)
         input := shared.View_Input {
@@ -104,7 +104,7 @@ each_clip_has_a_pose_for_each_step_of_the_rules :: proc(t: ^testing.T) {
       }
       for activity in activities {
         buffer: [shared.PACK_NAME]u8
-        name := actor_mesh(buffer[:], id, activity, armed)
+        name := actor_mesh(buffer[:], id, .Drifter, activity, armed)
         mesh, found := shared.pack_mesh(&pack, name)
         if !testing.expectf(t, found, "The pack has no %s", name) {
           continue
@@ -123,6 +123,21 @@ each_clip_has_a_pose_for_each_step_of_the_rules :: proc(t: ^testing.T) {
           testing.expectf(t, pose.first_index == first, "%s has more than one triangle list", name)
         }
       }
+    }
+  }
+}
+
+@(test)
+each_character_has_its_clips :: proc(t: ^testing.T) {
+  assets := SCENE_ASSETS
+  pack, ok := shared.pack_open(assets[.Camp].models)
+  testing.expect(t, ok)
+  for character in game.Character {
+    for activity in ([?]game.Activity{.Stand, .Walk, .Use, .Fidget}) {
+      buffer: [shared.PACK_NAME]u8
+      name := actor_mesh(buffer[:], game.FIRST_GUEST, character, activity, false)
+      _, found := shared.pack_mesh(&pack, name)
+      testing.expectf(t, found, "The pack has no %s", name)
     }
   }
 }

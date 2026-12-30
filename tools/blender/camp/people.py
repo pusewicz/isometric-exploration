@@ -775,6 +775,120 @@ def dress_raider(b, look, p):
             b.limb([(place, 0.072, 0.080), (place + (ankle - knee) * 0.10, 0.070, 0.078)], "wraps", sides=8, tile=0.35, tones=[1.0, 0.75])
 
 
+def dress_diver(b, look, p):
+    skull, head, chest, breast, neck = p["skull"], p["head"], p["chest"], p["breast"], p["neck"]
+    k = p["slim"] * p["wide"]
+    b.limb([(breast + chest @ vec(0, 0.0, 0.05), 0.225 * k, 0.168), (breast + chest @ vec(0, 0.004, 0.125), 0.232 * k, 0.165),
+            (breast + chest @ vec(0, 0.008, 0.185), 0.165, 0.140), (neck + chest @ vec(0, 0.005, 0.02), 0.122, 0.118)], "copper", sides=16,
+           side=chest[:, 0], tile=0.8, tones=[0.72, 0.95, 1.08, 1.15])
+    for a in (-55, -20, 20, 55, 125, 160, 200, 235):
+        r = math.radians(a - 90)
+        b.ball(breast + chest @ vec(math.cos(r) * 0.226 * k, math.sin(r) * 0.166, 0.095), vec(0.014, 0.014, 0.014), "copper_edge", chest, sides=6, rows=4)
+    b.ring(neck + chest @ vec(0, 0.005, 0.03), 0.128, 0.020, "copper_edge", chest, sides=16)
+    center = skull + head @ vec(0, 0.010, 0.018)
+    b.ball(center, vec(0.160, 0.168, 0.172), "copper", head, sides=18, rows=11, tile=0.8, tones=[0.75 + 0.40 * row / 11 for row in range(12)])
+    for turned, size in ((0, 0.078), (82, 0.052), (-82, 0.052)):
+        frame = head @ turn(UP, turned)
+        window = center + frame @ vec(0, -0.150, 0.0)
+        facing = frame @ turn(vec(1, 0, 0), 90)
+        b.ball(window, vec(size, 0.022, size), "glass", frame, sides=14, rows=6)
+        b.ring(window + frame @ vec(0, -0.006, 0), size, 0.014, "copper_edge", facing, sides=16)
+    for x in (-0.026, 0.026):
+        frame = head
+        b.limb([(center + frame @ vec(x, -0.180, -0.072), 0.006, 0.006), (center + frame @ vec(x, -0.180, 0.072), 0.006, 0.006)], "copper_edge", sides=5, tile=0.4)
+    b.limb([(center + head @ vec(0, 0.02, 0.160), 0.034, 0.034), (center + head @ vec(0, 0.02, 0.198), 0.028, 0.028)], "copper_edge", sides=9, side=head[:, 0], tile=0.4)
+    drum = breast + chest @ vec(0, 0.245, 0.0)
+    axis = chest @ vec(0, 0, 1)
+    for x in (-0.085, 0.085):
+        base = drum + chest @ vec(x, 0, 0)
+        b.limb([(base - axis * 0.20, 0.066, 0.066), (base - axis * 0.185, 0.080, 0.080), (base + axis * 0.15, 0.080, 0.080), (base + axis * 0.195, 0.048, 0.048),
+                (base + axis * 0.225, 0.022, 0.022)], "tank", sides=11, tile=1.2, side=chest[:, 0], tones=[0.8, 0.9, 1, 1.1, 1.1])
+    b.limb([(drum + chest @ vec(0.085, 0, 0.225), 0.018, 0.018), (drum + chest @ vec(0.10, 0.02, 0.33), 0.018, 0.018), (center + head @ vec(0.07, 0.155, 0.10), 0.018, 0.018),
+            (center + head @ vec(0.03, 0.150, 0.05), 0.018, 0.018)], "shirt_dark", sides=6, tile=0.3)
+    belt(b, p, "belt", 0.0, 0.034, 0.06)
+    for a in (-60, -25, 25, 60, 120, 180, 240):
+        r = math.radians(a - 90)
+        b.box(p["waist"] + p["hips"] @ vec(math.cos(r) * 0.200 * k, math.sin(r) * 0.168 * p["wide"], -0.005), (0.075, 0.050, 0.095), "metal", p["hips"] @ turn(UP, a))
+
+
+def dress_lamplighter(b, look, p):
+    skull, head, chest, breast, neck = p["skull"], p["head"], p["chest"], p["breast"], p["neck"]
+    k = p["slim"] * p["wide"]
+    b.limb([(p["waist"] + vec(0, 0, -0.02), 0.168 * k, 0.130), (p["waist"] * 0.4 + breast * 0.6, 0.184 * k, 0.140),
+            (breast + chest @ vec(0, 0, 0.07), 0.206 * k, 0.145), (breast + chest @ vec(0, 0.012, 0.165), 0.190 * k, 0.122),
+            (neck + chest @ vec(0, 0.005, -0.02), 0.098, 0.090)], "oilskin", sides=14, side=chest[:, 0], caps=(False, False),
+           tones=[0.88, 0.98, 1.04, 1.12, 1.0])
+    rings, tones = [], []
+    for t, wide, deep, z in ((0.0, 0.092, 0.090, 0.250), (0.4, 0.185, 0.128, 0.205), (0.8, 0.250, 0.162, 0.110), (1.0, 0.262, 0.172, 0.050)):
+        rings.append([breast + chest @ vec(math.cos(a) * wide * k, 0.010 + math.sin(a) * deep, z) for a in (math.tau * s / 18 for s in range(18))])
+        tones.append(1.14 - 0.28 * t)
+    b.loft(rings, "oilskin", 0.8, caps=(False, False), tones=tones)
+    b.loft([[q * 0.97 + breast * 0.03 for q in reversed(ring)] for ring in rings], "oilskin_edge", 0.8, caps=(False, False), tones=[0.6] * 4)
+    b.ring(neck + chest @ vec(0, -0.008, 0.005), 0.080, 0.028, "jacket", chest @ turn(vec(1, 0, 0), 12), tile=0.5)
+    belt(b, p, "belt", 0.0, 0.024)
+    tilt = head @ turn(vec(1, 0, 0), -7)
+    crown = skull + head @ vec(0, 0.004, 0.050)
+    rings, tones = [], []
+    for radius, z, tone in ((0.080, 0.000, 0.55), (0.168, -0.040, 0.7), (0.174, -0.034, 1.0), (0.100, 0.018, 0.92), (0.092, 0.060, 1.05), (0.070, 0.098, 1.14), (0.024, 0.114, 1.1)):
+        ring = []
+        for s in range(16):
+            a = math.tau * s / 16
+            back = max(math.sin(a), 0) * (radius > 0.15)
+            ring.append(crown + tilt @ vec(math.cos(a) * radius, math.sin(a) * radius * (1.08 + 0.38 * back), z - 0.050 * back))
+        rings.append(ring)
+        tones.append(tone)
+    b.loft(rings, "oilskin", 0.7, caps=(False, True), tones=tones)
+    root = breast + chest @ vec(-0.13, 0.170, -0.24)
+    along = unit(chest @ vec(-0.05, 0.08, 1))
+    b.limb([(root, 0.015, 0.015), (root + along * 0.98, 0.013, 0.013)], "wood", sides=6, tile=0.6)
+    top = root + along * 0.98
+    arm = top + chest @ vec(0, 0.13, 0.02)
+    b.limb([(top, 0.010, 0.010), (arm, 0.009, 0.009)], "metal", sides=5, tile=0.4)
+    lamp = arm + vec(0, 0, -0.105)
+    b.box(lamp, (0.085, 0.085, 0.105), "copper_edge", chest, 0.8, tone=1.15)
+    b.limb([(lamp + vec(0, 0, 0.050), 0.066, 0.066), (lamp + vec(0, 0, 0.092), 0.016, 0.016)], "metal", sides=8, tile=0.4)
+    b.box(lamp + vec(0, 0, -0.060), (0.100, 0.100, 0.020), "metal", chest)
+    b.box(p["waist"] + p["hips"] @ vec(0.175 * k, 0.03, -0.06), (0.07, 0.12, 0.13), "belt", p["hips"])
+
+
+def dress_courier(b, look, p):
+    skull, head, chest, breast, neck = p["skull"], p["head"], p["chest"], p["breast"], p["neck"]
+    k = p["slim"] * p["wide"]
+    b.limb([(p["waist"] + vec(0, 0, 0.035), 0.166 * k, 0.128), (p["waist"] * 0.4 + breast * 0.6, 0.184 * k, 0.138),
+            (breast + chest @ vec(0, 0, 0.07), 0.204 * k, 0.142), (breast + chest @ vec(0, 0.012, 0.165), 0.186 * k, 0.118),
+            (neck + chest @ vec(0, 0.005, -0.02), 0.092, 0.084)], "jacket", sides=14, side=chest[:, 0], caps=(False, False), tones=[0.82, 1, 1.05, 1.14, 1.0])
+    b.ring(neck + chest @ vec(0, -0.010, 0.0), 0.076, 0.030, "sash", chest @ turn(vec(1, 0, 0), 14), tile=0.5)
+    b.limb([(neck + chest @ vec(-0.05, 0.080, 0.0), 0.034, 0.014), (neck + chest @ vec(-0.09, 0.170, -0.10), 0.040, 0.010), (neck + chest @ vec(-0.10, 0.215, -0.25), 0.032, 0.008)],
+           "sash", tile=0.5)
+    belt(b, p, "sash", 0.015, 0.018, 0.075)
+    rings, tones = [], []
+    for z, w, front, back, tone in ((-0.050, 0.070, -0.035, 0.105, 0.7), (0.0, 0.082, 0.010, 0.112, 0.9), (0.045, 0.086, 0.082, 0.116, 1.0), (0.090, 0.077, 0.090, 0.104, 1.1),
+                                    (0.128, 0.040, 0.046, 0.058, 1.2)):
+        rings.append([skull + head @ vec(math.cos(a) * w, math.sin(a) * (back if math.sin(a) > 0 else front), z) for a in (math.tau * s / 14 for s in range(14))])
+        tones.append(tone)
+    b.loft(rings, "hair", 0.5, caps=(False, True), tones=tones)
+    root = skull + head @ vec(0, 0.105, 0.055)
+    swing = p["pose"].swing * 0.03
+    b.limb([(root, 0.024, 0.024), (root + head @ vec(swing * 0.5, 0.060, 0.015), 0.036, 0.034), (root + head @ vec(swing, 0.090, -0.090), 0.032, 0.030),
+            (root + head @ vec(swing * 1.6, 0.085, -0.200), 0.012, 0.012)], "hair", sides=7, tile=0.5)
+    b.ring(skull + head @ vec(0, 0.006, 0.052), 0.090, 0.012, "belt", head, squash=1.18)
+    for sign in (-1, 1):
+        lens = skull + head @ vec(sign * 0.036, -0.100, 0.060)
+        b.ball(lens, vec(0.026, 0.012, 0.024), "glass", head, sides=8, rows=5)
+        b.ring(lens, 0.027, 0.009, "copper", head @ turn(vec(1, 0, 0), 84), sides=10)
+    strap(b, p, "belt", (-0.13, -0.1, 0.17), (0.15, -0.1, -0.14), 0.024, 0.016)
+    strap(b, p, "belt", (-0.13, 0.1, 0.17), (0.15, 0.1, -0.14), 0.024, 0.016)
+    bag = p["waist"] + p["hips"] @ vec(0.215 * k, 0.055, -0.065)
+    b.box(bag, (0.11, 0.25, 0.21), "canvas", p["hips"], 0.85)
+    b.box(bag + p["hips"] @ vec(0.050, 0, 0.035), (0.035, 0.235, 0.135), "suit", p["hips"], 0.9)
+    b.box(bag + p["hips"] @ vec(0.070, 0, -0.030), (0.015, 0.035, 0.040), "copper", p["hips"])
+    tube = breast + chest @ vec(0.02, 0.170, 0.03)
+    along = unit(chest @ vec(0.55, 0, 1))
+    b.limb([(tube - along * 0.24, 0.042, 0.042), (tube + along * 0.24, 0.042, 0.042)], "hide", sides=9, side=chest[:, 1], tile=0.6)
+    for end in (-0.24, 0.22):
+        b.limb([(tube + along * end, 0.047, 0.047), (tube + along * (end + 0.025), 0.047, 0.047)], "copper", sides=9, side=chest[:, 1], tile=0.4)
+
+
 MATERIALS = {
     "skin": ("#d09a76", "leather", 0.05),
     "coat": ("#5e5058", "cloth", 0.0),
@@ -804,6 +918,14 @@ MATERIALS = {
     "plate": ("#a5543c", "paint", 0.2),
     "wraps": ("#a39276", "cloth", 0.0),
     "shell": ("#c04a34", "leather", 0.2),
+    "suit": ("#8f7f5c", "canvas", 0.0),
+    "copper": ("#a8653f", "stone", 0.6),
+    "copper_edge": ("#5f8f80", "stone", 0.35),
+    "glass": ("#2b3140", "paint", 0.6),
+    "oilskin": ("#b98f3e", "leather", 0.25),
+    "oilskin_edge": ("#7d5f2f", "leather", 0.15),
+    "jacket": ("#2f6f6c", "cloth", 0.0),
+    "sash": ("#b5523c", "cloth", 0.0),
 }
 
 ARMED = ("ready", 1, ready_pose), ("stalk", WALK, stalk_pose), ("shoot", SHOOT, shoot_pose), ("reload", RELOAD, reload_pose), ("hurt", HURT, hurt_pose), ("fall", FALL, fall_pose)
@@ -812,6 +934,9 @@ CLIPS = {
     "tinker": (("walk", WALK, walk_pose), ("fidget", FIDGET, fidget_pose), ("use", USE, use_pose)),
     "keeper": (("walk", WALK, walk_pose), ("fidget", FIDGET, fidget_pose), ("use", USE, use_pose)),
     "raider": (("fidget", FIDGET, fidget_pose), *ARMED),
+    "diver": (("walk", WALK, walk_pose), ("fidget", FIDGET, fidget_pose), ("use", USE, use_pose)),
+    "lamplighter": (("walk", WALK, walk_pose), ("fidget", FIDGET, fidget_pose), ("use", USE, use_pose)),
+    "courier": (("walk", WALK, walk_pose), ("fidget", FIDGET, fidget_pose), ("use", USE, use_pose)),
 }
 
 PEOPLE = {
@@ -828,6 +953,15 @@ PEOPLE = {
     "raider": {"fidget": "guard", "lean": 9, "wide": 1.05, "track": 0.10, "heavy": 1.2, "falls": -1, "lies": 0.15, "dress": dress_raider,
                "look": {"top": "shirt_dark", "sleeves": "hide", "trousers": "shirt_dark", "boots": "boots", "hands": "wraps", "sleeve": 1.08,
                         "trousers_width": 1.12, "boot_size": 1.12, "skirt": {"hem": 0.66, "gap": 70, "material": "hide", "folds": 1.3, "flare": 0.03}}},
+    "diver": {"fidget": "watch", "use": "reach", "lean": 6, "wide": 1.14, "track": 0.11, "heavy": 1.5, "arms": 0.20, "dress": dress_diver,
+              "look": {"top": "suit", "sleeves": "suit", "trousers": "suit", "boots": "boots", "hands": "belt", "sleeve": 1.18,
+                       "trousers_width": 1.2, "boot_size": 1.28}},
+    "lamplighter": {"fidget": "hat", "use": "reach", "lean": 5, "slim": 0.95, "track": 0.075, "heavy": 0.95, "dress": dress_lamplighter,
+                    "look": {"top": "oilskin", "sleeves": "oilskin", "trousers": "shirt_dark", "boots": "boots", "hands": "skin", "sleeve": 1.10,
+                             "skirt": {"hem": 0.28, "gap": 14, "material": "oilskin", "folds": 0.8, "flare": 0.07}}},
+    "courier": {"fidget": "stretch", "use": "reach", "lean": 7, "slim": 0.90, "track": 0.07, "heavy": 0.8, "arms": 0.32, "dress": dress_courier,
+                "look": {"top": "jacket", "sleeves": "jacket", "trousers": "canvas", "boots": "boots", "hands": "wraps", "sleeve": 0.98,
+                         "boot_size": 1.02}},
 }
 
 

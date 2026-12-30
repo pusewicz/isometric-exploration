@@ -23,6 +23,7 @@ Cat :: struct {
   random:       Random,
   follow_until: u64,
   pets:         int,
+  friend:       Actor_Id,
 }
 
 @(private)
@@ -38,14 +39,15 @@ cat_init :: proc(state: ^State) {
 }
 
 @(private)
-cat_pet :: proc(state: ^State) {
+cat_pet :: proc(state: ^State, friend: Actor_Id) {
   cat := &state.actors[.Cat]
   if cat.activity == .Walk {
     return
   }
   state.cat.pets += 1
+  state.cat.friend = friend
   state.cat.follow_until = state.tick + CAT_FOLLOW_TICKS
-  cat.facing = direction_towards(cat.hex, state.actors[PLAYER].hex)
+  cat.facing = direction_towards(cat.hex, actor_at(state, friend).hex)
   actor_halt(cat, .Love)
   cat.wait = CAT_LOVE_TICKS
 }
@@ -66,10 +68,12 @@ cat_is_at :: proc(state: ^State, hex: Hex) -> bool {
 
 @(private)
 cat_step :: proc(state: ^State) {
-  cat, player := &state.actors[.Cat], &state.actors[PLAYER]
-  if player.pets {
-    actor_stop(cat)
-    cat.wait = max(cat.wait, shared.TICKS_PER_SECOND)
+  cat, friend := &state.actors[.Cat], actor_at(state, state.cat.friend)
+  for index in 0 ..< actor_count(state) {
+    if actor_at(state, Actor_Id(index)).pets {
+      actor_stop(cat)
+      cat.wait = max(cat.wait, shared.TICKS_PER_SECOND)
+    }
   }
   if cat.activity == .Away || cat.activity == .Walk {
     return
@@ -84,7 +88,7 @@ cat_step :: proc(state: ^State) {
     return
   }
   if state.tick < state.cat.follow_until {
-    if hex_distance(cat.hex, player.hex) > CAT_FAR && actor_send(state, .Cat, player.hex, nil) {
+    if hex_distance(cat.hex, friend.hex) > CAT_FAR && actor_send(state, .Cat, friend.hex, nil) {
       cat.wait = shared.TICKS_PER_SECOND
       return
     }
@@ -131,8 +135,8 @@ warm_place :: proc(state: ^State) -> Hex {
 roam_place :: proc(state: ^State) -> (hex: Hex, ok: bool) {
   from := state.actors[.Cat].hex
   for _ in 0 ..< CAT_TRIES {
-    hex.column = from.column + random_below(&state.cat.random, 2 * CAT_ROAM + 1) - CAT_ROAM
-    hex.row = from.row + random_below(&state.cat.random, 2 * CAT_ROAM + 1) - CAT_ROAM
+    hex.column = from.column + i16(random_below(&state.cat.random, 2 * CAT_ROAM + 1)) - CAT_ROAM
+    hex.row = from.row + i16(random_below(&state.cat.random, 2 * CAT_ROAM + 1)) - CAT_ROAM
     if hex != from && level_is_open(hex) && !is_occupied(state, hex, .Cat) {
       return hex, true
     }

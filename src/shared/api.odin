@@ -46,12 +46,39 @@ View_Input :: struct {
   scenes:        ^[Scene_Id]Scene_Assets,
   touch:         bool,
   screen_fixed:  bool,
+  online:        Online_Status,
+  typed:         Typed,
+  erased:        int,
 }
+
+Typed :: [dynamic; 64]u8
 
 Save_Format :: struct {
   version: u32,
   size:    int,
   layout:  u64,
+}
+
+Online_State :: enum u8 {
+  Alone,
+  Joining,
+  Playing,
+  Refused,
+  Lost,
+}
+
+Online_Refusal :: enum u8 {
+  None,
+  Version,
+  Name,
+  Name_Taken,
+  Character,
+  Full,
+}
+
+Online_Status :: struct {
+  state:   Online_State,
+  refusal: Online_Refusal,
 }
 
 Api :: struct {
@@ -65,6 +92,10 @@ Api :: struct {
   game_status: proc(game: rawptr) -> Status,
   game_save:   proc(game: rawptr, data: []u8),
   game_load:   proc(game: rawptr, version: u32, data: []u8) -> bool,
+  game_join:   proc(game: rawptr, name: string, character: int),
+  game_online: proc(game: rawptr) -> Online_Status,
+  game_send:   proc(game: rawptr, data: []u8) -> []u8,
+  game_take:   proc(game: rawptr, data: []u8) -> bool,
   view_init:   proc(view, game: rawptr),
   view_update: proc(view, game: rawptr, input: View_Input, settings: ^Settings, frame: ^Frame),
 }

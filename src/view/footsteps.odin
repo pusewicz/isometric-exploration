@@ -44,15 +44,17 @@ foot_landed :: proc(
   ok: bool,
 ) {
   half = stride_half(actor)
-  return half, id != .Cat && half >= 0 && half != state.strides[id]
+  return half, id != .Cat && half >= 0 && half != state.strides[int(id)]
 }
 
 @(private)
 footsteps_update :: proc(state: ^State, rules: ^game.State) {
   dusty := dust_dry(&rules.sky) > 0
-  for &actor, id in rules.actors {
-    half := foot_landed(state, &actor, id) or_continue
-    place := game.actor_place(&actor)
+  for index in 0 ..< game.actor_count(rules) {
+    id := game.Actor_Id(index)
+    actor := game.actor_at(rules, id)
+    half := foot_landed(state, actor, id) or_continue
+    place := game.actor_place(actor)
     if !dusty || game.level_is_indoor(game.hex_from_place(place)) {
       continue
     }

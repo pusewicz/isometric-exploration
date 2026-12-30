@@ -2,6 +2,7 @@ package view
 
 import "core:fmt"
 import "core:math"
+import "core:strings"
 
 import "../game"
 import "../shared"
@@ -16,12 +17,19 @@ CAT_POSE_UNITS :: 5
 RADIO_TURN :: 0.4
 
 @(private = "file", rodata)
-ACTOR_NAMES := [game.Actor_Id]string {
-  .Drifter = "drifter",
-  .Tinker  = "tinker",
-  .Keeper  = "keeper",
-  .Raider  = "raider",
-  .Cat     = "cat",
+ACTOR_NAMES := #partial [game.Actor_Id]string {
+  .Tinker = "tinker",
+  .Keeper = "keeper",
+  .Raider = "raider",
+  .Cat    = "cat",
+}
+
+@(private = "file", rodata)
+CHARACTER_NAMES := [game.Character]string {
+  .Drifter     = "drifter",
+  .Diver       = "diver",
+  .Lamplighter = "lamplighter",
+  .Courier     = "courier",
 }
 
 @(private = "file", rodata)
@@ -99,17 +107,28 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
     c.stage.room = shop_room(c)
   }
   draw_nodes(c, "roof", roof, id = ROOF_ID)
-  for &actor, id in rules.actors {
+  meshes: [game.Character][game.Activity]int
+  for index in 0 ..< game.actor_count(rules) {
+    id := game.Actor_Id(index)
+    actor := game.actor_at(rules, id)
     if actor.activity == .Away {
       continue
     }
-    place := game.actor_place(&actor)
-    buffer: [shared.PACK_NAME]u8
+    place := game.actor_place(actor)
     armed := id == .Raider || (id == game.PLAYER && rules.fight.phase != .Quiet)
-    mesh := actor_mesh(buffer[:], id, actor.activity, armed)
-    pose := game.pose_index(&actor)
+    mesh: int
+    if game.is_guest(id) {
+      known := &meshes[actor.character][actor.activity]
+      if known^ == 0 {
+        known^ = 1 + actor_mesh_index(c, id, actor, armed)
+      }
+      mesh = known^ - 1
+    } else {
+      mesh = actor_mesh_index(c, id, actor, armed)
+    }
+    pose := game.pose_index(actor)
     if id == .Cat {
-      pose = cat_pose(&actor, mesh_frames(c, mesh_index(c, mesh)))
+      pose = cat_pose(actor, mesh_frames(c, mesh))
     }
     draw_actor(c, id, mesh, actor.facing, pose, place)
   }
@@ -129,9 +148,9 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
 @(private = "file")
 cat_pose :: proc(actor: ^game.Actor, frames: int) -> int {
   if actor.activity == .Walk {
-    return actor.stride * CAT_STRIDES * frames / game.WALK_UNITS
+    return int(actor.stride) * CAT_STRIDES * frames / game.WALK_UNITS
   }
-  return actor.units / CAT_POSE_UNITS
+  return int(actor.units) / CAT_POSE_UNITS
 }
 
 @(private = "file")
@@ -147,17 +166,26 @@ shop_room :: proc(c: ^Context) -> shared.Room {
   }
 }
 
+@(private = "file")
+actor_mesh_index :: proc(c: ^Context, id: game.Actor_Id, actor: ^game.Actor, armed: bool) -> int {
+  buffer: [shared.PACK_NAME]u8
+  return mesh_index(c, actor_mesh(buffer[:], id, actor.character, actor.activity, armed))
+}
+
 @(private)
 actor_mesh :: proc(
   buffer: []u8,
   id: game.Actor_Id,
+  character: game.Character,
   activity: game.Activity,
   armed: bool,
 ) -> string {
   if id == .Cat && activity == .Stand {
     return "cat_sit"
   }
-  return fmt.bprintf(buffer, "%s_%s", ACTOR_NAMES[id], clip_name(activity, armed))
+  is_player := id == game.PLAYER || game.is_guest(id)
+  name := CHARACTER_NAMES[character] if is_player else ACTOR_NAMES[id]
+  return fmt.bprintf(buffer, "%s_%s", name, clip_name(activity, armed))
 }
 
 @(private = "file")
@@ -172,10 +200,18 @@ clip_name :: proc(activity: game.Activity, armed: bool) -> string {
 }
 
 @(private = "file")
+actor_outline :: proc(id: game.Actor_Id) -> int {
+  if game.is_guest(id) {
+    return FIRST_GUEST_ID + (int(id) - int(game.FIRST_GUEST)) % GUEST_IDS
+  }
+  return FIRST_ACTOR_ID + int(id)
+}
+
+@(private = "file")
 draw_actor :: proc(
   c: ^Context,
   id: game.Actor_Id,
-  mesh: string,
+  mesh: int,
   facing: game.Direction,
   pose: int,
   place: [2]f32,
@@ -188,7 +224,7 @@ draw_actor :: proc(
       at = {place.x, 0, place.y},
       turn = {0, math.atan2(step.x, step.y), 0},
       frame = pose,
-      id = FIRST_ACTOR_ID + int(id),
+      id = actor_outline(id),
     },
   )
 }
@@ -257,8 +293,14 @@ draw_lamps :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
 }
 
 @(private)
-exhibit_draw :: proc(c: ^Context, exhibit: game.Exhibit) {
+exhibit_draw :: proc(c: ^Context, exhibit: game.Exhibit, character: game.Character) {
   sheet := EXHIBIT_SHEETS[exhibit]
+  buffer: [shared.PACK_NAME]u8
+  drifter := CHARACTER_NAMES[.Drifter]
+  if character != .Drifter && strings.has_prefix(sheet.mesh, drifter) {
+    clip := sheet.mesh[len(drifter):]
+    sheet.mesh = fmt.bprintf(buffer[:], "%s%s", CHARACTER_NAMES[character], clip)
+  }
   draw(c, "sheet_floor", {id = GROUND_ID, flags = {.No_Shadow}})
   for direction in game.Direction {
     for column in 0 ..< sheet.columns {
@@ -266,7 +308,14 @@ exhibit_draw :: proc(c: ^Context, exhibit: game.Exhibit) {
         (f32(column) - f32(sheet.columns - 1) / 2) * CELL.x - 0.4,
         (f32(direction) - 2.5) * CELL.y + 2.4,
       }
-      draw_actor(c, game.PLAYER, sheet.mesh, direction, column * sheet.stride, place)
+      draw_actor(
+        c,
+        game.PLAYER,
+        mesh_index(c, sheet.mesh),
+        direction,
+        column * sheet.stride,
+        place,
+      )
     }
   }
 }

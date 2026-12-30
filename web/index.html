@@ -28,6 +28,27 @@
       <p>The game needs WebGPU. Use a current version of Chrome, Edge or Safari.</p>
       <img src="preview.png" alt="The camp by day">
     </section>
+    <section id="join" role="dialog" aria-labelledby="join-title" hidden>
+      <form id="join-form">
+        <h1 id="join-title">Join the camp</h1>
+        <label for="join-name">Name</label>
+        <input id="join-name" name="name" type="text" required maxlength="16" autocomplete="nickname" spellcheck="false">
+        <fieldset>
+          <legend>Character</legend>
+          <label><input type="radio" name="character" value="0" checked><img src="drifter.png" alt=""><span>Drifter</span></label>
+          <label><input type="radio" name="character" value="1"><img src="diver.png" alt=""><span>Diver</span></label>
+          <label><input type="radio" name="character" value="2"><img src="lamplighter.png" alt=""><span>Lamplighter</span></label>
+          <label><input type="radio" name="character" value="3"><img src="courier.png" alt=""><span>Courier</span></label>
+        </fieldset>
+        <label for="join-server">Server</label>
+        <input id="join-server" name="server" type="text" required maxlength="64" autocapitalize="none" autocomplete="off" spellcheck="false">
+        <p id="join-status" role="alert"></p>
+        <div>
+          <button type="submit" id="join-button">Join</button>
+          <button type="button" id="join-alone">Play alone</button>
+        </div>
+      </form>
+    </section>
     <section id="install" role="dialog" aria-labelledby="install-title" hidden>
       <h1 id="install-title">Full screen</h1>
       <p>This browser cannot show the game in full screen. On an iPhone, do this:</p>
