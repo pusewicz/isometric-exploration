@@ -45,6 +45,10 @@ jobs:
         with:
           name: references
           path: build/references
+      - if: failure() && matrix.task == 'reference:check'
+        run: |
+          system_profiler SPDisplaysDataType
+          for name in play morning; do echo "PNG $name"; base64 -b 200 -i build/references/$name/picture.png; echo "END"; done
 
   server:
     runs-on: ubuntu-24.04
