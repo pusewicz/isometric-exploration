@@ -1,5 +1,6 @@
 package view
 
+import "core:math"
 import "core:math/linalg"
 
 import "../game"
@@ -31,6 +32,12 @@ eye_take :: proc(rules: ^game.State, fraction: f32, layout: shared.Picture_Layou
 
 eye_canvas :: proc(eye: ^Eye, world: [3]f32) -> [2]f32 {
   return eye_grid(eye, world) * f32(eye.grid.step) / eye.scale
+}
+
+eye_hexagon :: proc(eye: ^Eye) -> [2]f32 {
+  wide := f32(eye.grid.step) / shared.turn_unit(eye.grid, eye.turn) / eye.scale
+  _, _, forward := shared.turn_axes(eye.turn)
+  return {wide, wide * -forward.y * 2 / math.sqrt(f32(3))}
 }
 
 eye_hover :: proc(

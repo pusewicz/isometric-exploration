@@ -75,6 +75,7 @@ state_update :: proc(
     offer = game.fight_offer(rules, hex)
   }
   build_stage(state, rules, &input, &eye, hover, frame)
+  cursor_draw(rules, &eye, hover, frame)
   if !menu_open {
     areas: Areas
     fight_draw(rules, &eye, offer, &areas, &input, language, frame)
@@ -163,10 +164,7 @@ build_stage :: proc(
   flight_draw(&c, rules, input.tick_fraction)
   scene_draw(&c, rules, lamps)
   mist_draw(&c, &state.mist, rules)
-  if hex, ok := hover.?; ok {
-    cursor_draw(&c, rules, hex)
-    if input.pointer.clicked {
-      frame.order = game.order_of(hex)
-    }
+  if hex, ok := hover.?; ok && input.pointer.clicked {
+    frame.order = game.order_of(hex)
   }
 }

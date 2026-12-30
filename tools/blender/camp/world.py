@@ -118,9 +118,6 @@ def make_materials(layers):
     material("stain", "#ffffff", layers["stain"], kind=CUTOUT_KIND)
     material("ember", "#ffffff", None, kind=EMBER_KIND)
     material("flame", "#ffffff", None, kind=FLAME_KIND)
-    material("cursor", "#a9d6c4", None, kind=pixel.UNLIT)
-    material("cursor_use", "#f0c566", None, kind=pixel.UNLIT)
-    material("cursor_no", "#b34a30", None, kind=pixel.UNLIT)
     material("sheet", "#6d5a4c", None)
 
 
@@ -1172,29 +1169,7 @@ def make_mist():
         pixel.marker(f"zone_mist_{index}", ground(x, z)).scale = (radius, radius, radius)
 
 
-def hexagon(name, mat, radius, thick, pieces, height=0.0):
-    points, faces = [], []
-    for side in range(6):
-        a, b = (math.radians(30 + 60 * side), math.radians(90 + 60 * side))
-        first, second = Vector((math.cos(a), math.sin(a), 0)), Vector((math.cos(b), math.sin(b), 0))
-        for low, high in pieces:
-            p, q = first.lerp(second, low), first.lerp(second, high)
-            start = len(points)
-            points += [tuple(p * radius), tuple(q * radius), tuple(q * (radius - thick)), tuple(p * (radius - thick))]
-            faces.append((start, start + 1, start + 2, start + 3))
-    return pixel.mesh(name, points, faces, mats[mat][0])
-
-
 def make_library():
-    side = 1 / math.sqrt(3)
-    corners = [(0, 0.24), (0.76, 1)]
-    pixel.library(hexagon("cursor_walk", "cursor", side * 0.98, 0.10, corners))
-    dot = pixel.mesh("dot", [(0.09, 0, 0), (0, 0.09, 0), (-0.09, 0, 0), (0, -0.09, 0)], [(0, 1, 2, 3)], mats["cursor_use"][0])
-    pixel.join("cursor_use", [hexagon("use", "cursor_use", side * 0.98, 0.10, corners), dot], True)
-    bars = []
-    for turn in (35, 145):
-        bars.append(pixel.box("bar", (0.62, 0.10, 0.002), mats["cursor_no"][0], (0, 0, 0), (0, 0, turn)))
-    pixel.join("cursor_no", [hexagon("no", "cursor_no", side * 0.98, 0.08, [(0, 0.14), (0.86, 1)])] + bars, True)
     pixel.library(pixel.card("flame", 0.95, 1.0, mats["flame"][0]))
     pixel.library(pixel.plane("sheet_floor", (60, 80), mats["sheet"][0], (0, 0, -0.01)))
 

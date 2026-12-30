@@ -13,6 +13,12 @@ CLEAR = [0, 0, 0, 0].freeze
 WHITE = [255, 255, 255, 255].freeze
 DARK = [23, 28, 48, 255].freeze
 ACCENT = [255, 204, 77, 255].freeze
+CURSOR_CORNER = [16, 0].freeze
+CURSOR_SIZE = [32, 16].freeze
+CURSOR_COLORS = [[169, 214, 196], [240, 197, 102]].freeze
+CURSOR_DARKER = 0.42
+CURSOR_FILL = 56
+CURSOR_DOT = 3
 
 GLYPHS = %w[
   0000000000 00005F0000 0007000700 147F147F14 242A7F2A12 2313086462 3649562050 0008070300
@@ -48,10 +54,56 @@ def fill(pixels, corner, size)
   size.times { |y| size.times { |x| pixels[(corner[1] + y) * ATLAS_SIZE[0] + corner[0] + x] = WHITE } }
 end
 
+def in_cursor?(x, y)
+  wide, high = CURSOR_SIZE
+  return false unless x.between?(0, wide - 1) && y.between?(0, high - 1)
+
+  across = (x + 0.5 - wide / 2.0).abs / (wide / 2.0)
+  down = (y + 0.5 - high / 2.0).abs / (high / 2.0)
+  down <= 1 - across / 2
+end
+
+def beside(x, y)
+  [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]
+end
+
+def on_cursor_edge?(x, y)
+  in_cursor?(x, y) && !beside(x, y).all? { |place| in_cursor?(*place) }
+end
+
+def cursor_depth(x, y)
+  return 0 unless in_cursor?(x, y)
+  return 1 if on_cursor_edge?(x, y)
+
+  beside(x, y).any? { |place| on_cursor_edge?(*place) } ? 2 : 3
+end
+
+def draw_cursor(pixels, place, color, active, dot)
+  color = color.map { |value| (value * CURSOR_DARKER).round } unless active
+  CURSOR_SIZE[1].times do |y|
+    CURSOR_SIZE[0].times do |x|
+      depth = cursor_depth(x, y)
+      next if depth.zero?
+
+      away = (x + 0.5 - CURSOR_SIZE[0] / 2.0).abs / 2 + (y + 0.5 - CURSOR_SIZE[1] / 2.0).abs
+      pixel = case depth
+              when 1 then [*color, 255]
+              when 2 then [*DARK.first(3), 150]
+              else active ? [*color, CURSOR_FILL] : CLEAR
+              end
+      pixel = [*color, 255] if dot && away < CURSOR_DOT
+      pixels[(CURSOR_CORNER[1] + y) * ATLAS_SIZE[0] + CURSOR_CORNER[0] + place * CURSOR_SIZE[0] + x] = pixel
+    end
+  end
+end
+
 def draw_atlas
   pixels = Array.new(ATLAS_SIZE[0] * ATLAS_SIZE[1]) { CLEAR }
   fill(pixels, [0, 0], SQUARE_SIZE)
   fill(pixels, SOLID_CORNER, SOLID_SIZE)
+  CURSOR_COLORS.each_with_index do |color, kind|
+    [false, true].each_with_index { |active, version| draw_cursor(pixels, kind * 2 + version, color, active, kind == 1) }
+  end
   GLYPHS.each_with_index do |columns, index|
     left = index % GLYPH_COLUMNS * GLYPH_SIZE[0]
     top = SQUARE_SIZE + index / GLYPH_COLUMNS * GLYPH_SIZE[1]

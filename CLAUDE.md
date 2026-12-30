@@ -67,6 +67,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `fight_offer` tells what a click does, its cost, its chance and why it is refused. The orders, the cursor and the display all use it.
 - `src/view/fight.odin` draws the labels in the world. They go through `label_draw`, which keeps them away from each other.
   `src/view/eye.odin` changes a place in the world to the canvas, and the pointer to a hexagon. It needs no scene, so tests can use it.
+- `src/view/cursor.odin` draws the cursor and the goal as sprites over the world, so nothing hides them. Each has an active and a dark version.
+  `order_is_possible` and `fight_offer` tell which one. `assets/draw.rb` draws them, 32 by 16 pixels: one hexagon.
 - `src/view/shot.odin` draws the flash and the smoke of a shot from the tick of the shot, without a state. They use the mesh `flame`:
   `custom` selects flash (1) or smoke (2), and its fraction is the age. The flash uses the fire colors, because it is fire.
 - `src/view/impact.odin` calculates from the shot where it lands, and draws the dust and the debris. A miss goes past the target, and stops at a wall or at cover.

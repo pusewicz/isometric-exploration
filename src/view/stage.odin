@@ -8,7 +8,6 @@ import "core:strings"
 import "../shared"
 
 GROUND_ID :: 1
-CURSOR_ID :: 2
 FLAME_ID :: 3
 ROOF_ID :: 4
 WALL_ID :: 5

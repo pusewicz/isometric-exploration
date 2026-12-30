@@ -112,9 +112,6 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
   shot_draw(c, rules)
   impact_draw(c, rules)
   draw_lamps(c, rules, lamps)
-  if goal, walking := rules.actors[game.PLAYER].goal.?; walking {
-    cursor_place(c, "cursor_walk", goal)
-  }
 }
 
 @(private = "file")
@@ -234,38 +231,6 @@ draw_lamps :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
     shadow := index < 3 && rules.mood != .Morning
     light(c, place, 6.5, [3]f32{1.1, 1.7, 1.4} * lamps, shadow = shadow)
   }
-}
-
-@(private)
-cursor_draw :: proc(c: ^Context, rules: ^game.State, hover: game.Hex) {
-  if !game.hex_is_inside(hover) {
-    return
-  }
-  if rules.fight.phase != .Quiet {
-    offer := game.fight_offer(rules, hover)
-    if offer.refusal == .None {
-      cursor_place(c, "cursor_use" if offer.kind == .Shoot else "cursor_walk", hover)
-    } else if offer.refusal != .Busy && offer.refusal != .Here {
-      cursor_place(c, "cursor_no", hover)
-    }
-    return
-  }
-  _, spot, possible := game.order_target(rules, hover)
-  center := hover
-  name := "cursor_walk"
-  if !possible {
-    name = "cursor_no"
-  } else if kind, ok := spot.?; ok {
-    name = "cursor_use"
-    center = game.LEVEL_SPOTS[kind].hex
-  }
-  cursor_place(c, name, center)
-}
-
-@(private = "file")
-cursor_place :: proc(c: ^Context, name: string, hex: game.Hex) {
-  place := game.hex_place(hex)
-  draw(c, name, {at = {place.x, 0.03, place.y}, id = CURSOR_ID, flags = {.No_Shadow}})
 }
 
 @(private)
