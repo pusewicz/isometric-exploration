@@ -214,13 +214,16 @@ def normals(made, direction):
 
 
 def frames(name, made, count, pose):
+    parts = made if isinstance(made, (list, tuple)) else [made]
+    poses = []
     for index in range(count):
         pose(index, count)
         bpy.context.view_layer.update()
         graph = bpy.context.evaluated_depsgraph_get()
-        parts = made if isinstance(made, (list, tuple)) else [made]
-        _baked.append((name, index, count, [_vertices(part, graph, part.matrix_world.copy()) for part in parts]))
-    for part in (made if isinstance(made, (list, tuple)) else [made]):
+        poses.append(np.concatenate([_vertices(part, graph, part.matrix_world.copy()) for part in parts]))
+    assert len({len(one) for one in poses}) == 1, f"The poses of {name} have different numbers of triangles"
+    _baked.append((name, poses))
+    for part in parts:
         part["hidden"] = True
 
 
@@ -300,17 +303,21 @@ def export(scene):
     entries, chunks, index_chunks, nodes, known = [], [], [], [], {}
     totals = {"vertices": 0, "indices": 0}
 
-    def add(name, frame_count, vertices):
-        unique, inverse = np.unique(vertices, return_inverse=True)
-        low = vertices["position"].min(axis=0) if len(vertices) else np.zeros(3)
-        high = vertices["position"].max(axis=0) if len(vertices) else np.zeros(3)
-        entries.append(struct.pack("<32s4I6f", _name(name), totals["indices"], len(inverse), totals["vertices"],
-                                   frame_count, *low, *high))
-        chunks.append(unique.tobytes())
+    def add(name, poses):
+        made = len(entries)
+        ids = np.stack([np.unique(vertices, return_inverse=True)[1].reshape(-1) for vertices in poses], axis=1)
+        _, corners, inverse = np.unique(ids, axis=0, return_index=True, return_inverse=True)
+        inverse = inverse.reshape(-1)
+        for index, vertices in enumerate(poses):
+            low = vertices["position"].min(axis=0) if len(vertices) else np.zeros(3)
+            high = vertices["position"].max(axis=0) if len(vertices) else np.zeros(3)
+            entries.append(struct.pack("<32s4I6f", _name(name if index == 0 else f"{name}#{index}"), totals["indices"],
+                                       len(inverse), totals["vertices"], len(poses), *low, *high))
+            chunks.append(vertices[corners].tobytes())
+            totals["vertices"] += len(corners)
         index_chunks.append(inverse.astype("<u4").tobytes())
-        totals["vertices"] += len(unique)
         totals["indices"] += len(inverse)
-        return len(entries) - 1
+        return made
 
     inverse_basis = BASIS.inverted()
     for made in sorted(bpy.context.scene.objects, key=lambda one: one.name):
@@ -326,11 +333,11 @@ def export(scene):
         key = made.name if made.modifiers else made.data.name
         if key not in known:
             local = _vertices(made, graph, Matrix())
-            known[key] = add(key, 1, local)
+            known[key] = add(key, [local])
         if not made.get("library"):
             nodes.append(struct.pack("<32si12f", _name(made.name), known[key], *flat))
-    for name, index, count, parts in _baked:
-        add(name if index == 0 else f"{name}#{index}", count, np.concatenate(parts))
+    for name, poses in _baked:
+        add(name, poses)
 
     folder = os.path.join(ROOT, "assets", "scenes", scene)
     os.makedirs(folder, exist_ok=True)
@@ -340,7 +347,7 @@ def export(scene):
         for part in (*entries, *nodes, *chunks, *index_chunks):
             file.write(part)
     print(f"PACK {scene}: {len(entries)} meshes, {len(nodes)} nodes, {totals['vertices']} vertices, "
-          f"{totals['indices'] // 3} triangles, {os.path.getsize(path) // 1024} KB")
+          f"{totals['indices'] // 3} stored triangles, {os.path.getsize(path) // 1024} KB")
 
 
 def tiles(scene, layers):

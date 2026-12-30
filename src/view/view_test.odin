@@ -112,6 +112,10 @@ each_clip_has_a_pose_for_each_step_of_the_rules :: proc(t: ^testing.T) {
           frames,
           poses[activity],
         )
+        first := pack.meshes[mesh].first_index
+        for pose in pack.meshes[mesh:][:frames] {
+          testing.expectf(t, pose.first_index == first, "%s has more than one triangle list", name)
+        }
       }
     }
   }
