@@ -15,6 +15,9 @@ import "../../shared"
 @(private = "file")
 LEVEL :: 0.25
 
+@(private = "file")
+OUTPUT_LIMIT :: 30 * time.Second
+
 @(private = "file", rodata)
 LONG_SOUND := #load("samples/long.flac")
 
@@ -357,6 +360,11 @@ the_game_and_the_sound_thread_run_together :: proc(t: ^testing.T) {
     audio_set_paused(audio, {.Music} if step % 50 < 5 else {})
     audio_set_output_active(audio, step % 200 != 0)
   }
-  time.sleep(100 * time.Millisecond)
-  testing.expect(t, ma.engine_get_time_in_pcm_frames(&audio.engine) > 0)
+  rendered := ma.engine_get_time_in_pcm_frames(&audio.engine)
+  start := time.tick_now()
+  for ma.engine_get_time_in_pcm_frames(&audio.engine) == rendered &&
+      time.tick_since(start) < OUTPUT_LIMIT {
+    time.sleep(time.Millisecond)
+  }
+  testing.expect(t, ma.engine_get_time_in_pcm_frames(&audio.engine) > rendered)
 }
