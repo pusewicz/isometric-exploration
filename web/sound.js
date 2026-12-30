@@ -15,7 +15,7 @@ const sound = {
   wanted: new Map(),
   volumes: [1, 1, 1, 1],
   paused: [false, false, false],
-  active: true,
+  active: false,
 };
 
 function soundUnlock() {

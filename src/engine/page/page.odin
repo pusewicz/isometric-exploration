@@ -11,6 +11,7 @@ foreign page {
   page_load_scene :: proc(scene: i32, name: string) ---
   page_show_loading :: proc(on: bool) ---
   page_touch :: proc() -> bool ---
+  page_upright :: proc() -> bool ---
   page_screen_fixed :: proc() -> bool ---
   page_languages :: proc(data: []u8) -> i32 ---
   page_fail :: proc(message: string) ---
