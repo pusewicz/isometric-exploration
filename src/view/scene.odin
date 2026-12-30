@@ -89,6 +89,7 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, fire: ^Fire, lamps: f32) {
   roof := shared.Instance_Flags{.Cut}
   if game.roof_is_open(rules) && c.stage.perspective <= 0.5 {
     roof = {.Only_Rain}
+    c.stage.room = shop_room(c)
   }
   draw_nodes(c, "roof", roof, id = ROOF_ID)
   for &actor, id in rules.actors {
@@ -112,6 +113,19 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, fire: ^Fire, lamps: f32) {
   draw_lamps(c, rules, lamps)
   if goal, walking := rules.actors[game.PLAYER].goal.?; walking {
     cursor_place(c, "cursor_walk", goal)
+  }
+}
+
+@(private = "file")
+shop_room :: proc(c: ^Context) -> shared.Room {
+  side := &c.pack.meshes[mesh_index(c, "wall_right")]
+  rows := node_rows(c, "wall_right")
+  return {
+    open = true,
+    center = {rows[0].w, rows[2].w},
+    along = {rows[0].x, rows[2].x},
+    half = {(f32(side.low.x) + f32(side.high.x)) / 2, f32(side.high.z)},
+    height = f32(side.high.y),
   }
 }
 

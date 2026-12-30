@@ -52,6 +52,8 @@ Frame_Data :: struct {
   rain:            [4]f32,
   rain_area:       [4]f32,
   rain_counts:     [4]u32,
+  room:            [4]f32,
+  room_size:       [4]f32,
   wet:             [4]f32,
   counts:          [4]u32,
   look:            [shared.LOOK_VALUES]f32,
@@ -138,6 +140,10 @@ frame_data :: proc(
   clouds := &stage.clouds
   data.clouds = {clouds.cover, clouds.light, clouds.drift.x, clouds.drift.y}
   rain_data(data, &stage.rain, center, stage.shadow_radius)
+  if room := &stage.room; room.open {
+    data.room = {room.center.x, room.center.y, room.along.x, room.along.y}
+    data.room_size = {room.half.x, room.half.y, room.height, 1}
+  }
   data.counts = {
     transmute(u32)stage.features,
     u32(len(stage.lights)),

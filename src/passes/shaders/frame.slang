@@ -50,6 +50,8 @@ struct Frame {
   float4 rain;
   float4 rain_area;
   uint4 rain_counts;
+  float4 room;
+  float4 room_size;
   float4 wet;
   uint4 counts;
   float4 look[4];

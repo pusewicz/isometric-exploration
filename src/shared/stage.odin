@@ -41,6 +41,14 @@ Cut :: struct {
   radius: [2]f32,
 }
 
+Room :: struct {
+  open:   bool,
+  center: [2]f32,
+  along:  [2]f32,
+  half:   [2]f32,
+  height: f32,
+}
+
 Clouds :: struct {
   cover: f32,
   light: f32,
@@ -87,6 +95,7 @@ Stage :: struct {
   occlusion_radius: f32,
   occlusion:        f32,
   cut:              Cut,
+  room:             Room,
   clouds:           Clouds,
   rain:             Rain,
   wind:             f32,
@@ -127,6 +136,7 @@ stage_clear :: proc(stage: ^Stage) {
   stage.occlusion_radius = 0.6
   stage.occlusion = 0.8
   stage.cut = {}
+  stage.room = {}
   stage.clouds = {}
   stage.rain = {}
   stage.wind = 0

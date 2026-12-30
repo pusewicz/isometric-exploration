@@ -77,7 +77,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `src/view/clouds.odin` changes the light. `cloud_light` in `frame.slang` gives the part of the sun at a place.
 - The rain has no state: `rain.vert.slang` calculates each drop, splash and drip from the time. The pass "Rain" blends them over the lit picture.
 - The rain map is the scene from the direction of the rain, as the shadow map is from the sun. `rain_hit` gives the surface that the rain meets.
-  Instances with `Only_Rain` are only in this map, with a negative depth: the open roof of the shop. Rain does not show over such a room.
+  Instances with `Only_Rain` are only in this map, with a negative depth: the open roof of the shop.
+  `Stage.room` is the box between the walls of the open shop. Drops do not show in front of surfaces in it, but they do on the outer walls.
 - `wet.slang` makes surfaces wet in the light pass: darker, shiny, and a mirror for lamps. The scene pass keeps the height of the ground pattern
   in the fourth value of the normals. `wet_at` compares it with the wetness, so low parts get wet first and dry last. Puddles can use the same height.
 - A vertex shader can read a texture if its slot is in `vertex` of `gpu.Slots`.
