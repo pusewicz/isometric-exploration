@@ -24,8 +24,7 @@ float3 resolve(int2 native, int id) {
 
 float tone_at(int2 native) {
   int2 at = native * samples() + samples() / 2;
-  float4 lit = color_texture.SampleLevel(uv_of(limit(at)), 0.0);
-  return sqrt(luma(max(lit.rgb * lit.a, 0.0)));
+  return sqrt(luma(max(color_texture.SampleLevel(uv_of(limit(at)), 0.0).rgb, 0.0)));
 }
 
 float slow_gradient(int2 native, float through) {
@@ -43,13 +42,13 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
   bool empty = depth_at(middle) >= FAR_DEPTH * 0.5;
   bool fire = !empty && (kind == FLAME || kind == EMBER);
   float4 lit = color_texture.SampleLevel(uv_of(middle), 0.0);
+  float3 flame = fire ? palette_color(int(albedo_texture.SampleLevel(uv_of(middle), 0.0).r * 255.0 + 0.5)) : 0.0;
   if (fire && lit.a < FIRE_COVERED) {
-    float4 slot = albedo_texture.SampleLevel(uv_of(middle), 0.0);
-    return float4(palette_color(int(slot.r * 255.0 + 0.5)), 1.0);
+    return float4(flame, 1.0);
   }
   int id = int(material.x * 255.0 + 0.5);
   int2 cell = native + int2(frame.grid.xy);
-  float3 color = fire ? lit.rgb : max(resolve(native, id), 0.0);
+  float3 color = fire ? lit.rgb + flame * flame * (1.0 - lit.a) : max(resolve(native, id), 0.0);
   float through = 1.0;
   if (!empty && frame.mist.x > 0.0) {
     Mist mist = mist_along(world_at(middle, depth_at(middle)), bayer4(cell));
