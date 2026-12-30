@@ -14,7 +14,7 @@ VISUAL_CPP = "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
 WINDOWS_RUNTIME_LIBRARY = /\A(?:vcruntime|msvcp|msvcr|ucrtbase|concrt)/i
 
 def load_visual_studio
-  return if HOST_OS != :windows || ENV["VSCMD_VER"]
+  return if HOST_OS != :windows || ENV["VSCMD_ARG_TGT_ARCH"] == "x64"
 
   hint = "Install the Visual Studio Build Tools with the workload \"Desktop development with C++\""
   abort hint unless File.exist?(VSWHERE)
@@ -28,7 +28,7 @@ def load_visual_studio
     name, value = line.split("=", 2)
     ENV[name] = value if value && !name.empty?
   end
-  abort "vcvars64.bat did not select a compiler" unless ENV["VSCMD_VER"]
+  abort "vcvars64.bat did not select the compiler for x64" unless ENV["VSCMD_ARG_TGT_ARCH"] == "x64"
 end
 
 def copy_windows_vendor(library)
