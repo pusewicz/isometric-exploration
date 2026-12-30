@@ -35,6 +35,15 @@ send_button :: proc(window: ^Window, button: sdl.GamepadButton) {
 }
 
 @(private = "file")
+send_mouse_button :: proc(window: ^Window, button: u8, down: bool) {
+  event: sdl.Event
+  event.type = .MOUSE_BUTTON_DOWN if down else .MOUSE_BUTTON_UP
+  event.button.button = button
+  event.button.down = down
+  input_handle_event(window, event)
+}
+
+@(private = "file")
 send_window_event :: proc(window: ^Window, type: sdl.EventType) {
   event: sdl.Event
   event.type = type
@@ -53,6 +62,20 @@ a_short_press_between_two_frames_is_not_lost :: proc(t: ^testing.T) {
   testing.expect_value(t, input.pressed, shared.Actions{.Primary})
   testing.expect_value(t, input.held, shared.Actions{})
   testing.expect_value(t, window_take_input(&window).pressed, shared.Actions{})
+}
+
+@(test)
+only_the_middle_mouse_button_turns_the_camera :: proc(t: ^testing.T) {
+  window := window_create_fake()
+  send_mouse_button(&window, sdl.BUTTON_RIGHT, true)
+  pointer := window_take_input(&window).pointer
+  testing.expect(t, !pointer.turning && !pointer.down && !pointer.pressed)
+  send_mouse_button(&window, sdl.BUTTON_MIDDLE, true)
+  testing.expect(t, window_take_input(&window).pointer.turning)
+  send_mouse_button(&window, sdl.BUTTON_RIGHT, false)
+  testing.expect(t, window_take_input(&window).pointer.turning)
+  send_mouse_button(&window, sdl.BUTTON_MIDDLE, false)
+  testing.expect(t, !window_take_input(&window).pointer.turning)
 }
 
 @(test)
