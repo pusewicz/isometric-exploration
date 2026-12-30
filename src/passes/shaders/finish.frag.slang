@@ -1,10 +1,5 @@
 #include "mist.slang"
 
-float3 palette_color(int index) {
-  uint word = frame.palette[index / 4][index % 4];
-  return float3(float(word & 255u), float((word >> 8) & 255u), float((word >> 16) & 255u)) / 255.0;
-}
-
 float3 palette_nearest(float3 color) {
   int count = int(frame.counts.z);
   int first = int(frame.counts.w);

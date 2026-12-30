@@ -60,7 +60,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 - `src/game/fight.odin` has all numbers and rules of the fight. `src/game/sight.odin` tells what a person can see.
 - In `LEVEL_CELLS`, `#` is closed and tall: it stops a shot. `x` is closed and low: a shot goes over it, and it gives cover to a person next to it.
-  In `world.py`, a block with `low=True` makes `x`.
+  In `world.py`, a block with `low=True` makes `x`. `~` is water: closed, but open to shots and without cover.
 - The fight has its own `Random`, so the errands of the camp do not change it. A pinned seed has no raider.
 - The bot and the raider use `fight_decide`. The bot changes its tactic after each loss.
 - After a change of its numbers, run `rake fights`: it prints the length, the losses and the hits.
@@ -126,6 +126,9 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - Patterns in a shader must move with the ground: use `pattern_at` or `grid`, never the bare position on the screen.
 - After a change of light, textures or models, run `rake look:palette`. The first 20 colors are for the fire, and no other surface gets them.
 - An actor in the way of an order leaves its place. See `ask_to_leave`.
+- The pond is one flat surface, the node `water_pond`. `POND` in `world.py` owns its place and shape. `frame_data_mirrored` makes the mirrored camera, and
+  the passes "Mirror" and "Mirror light" draw into the targets of the scene before the scene does. A second pond at another height needs its own mirror passes.
+- In the mirror passes, `is_mirror()` is true: all below the water, the water and the cursors are discarded, and flames get their palette color.
 
 ## Hot reload
 

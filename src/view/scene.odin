@@ -82,6 +82,7 @@ when ODIN_OS == .JS {
 @(private)
 scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
   draw_nodes(c, "ground", {.No_Shadow}, id = GROUND_ID)
+  draw_water(c)
   draw_nodes(c, "prop")
   draw_nodes(c, "tall", {.Cut})
   draw_nodes(c, "wall", {.Cut}, id = WALL_ID)
@@ -170,6 +171,21 @@ draw_actor :: proc(
       id = FIRST_ACTOR_ID + int(id),
     },
   )
+}
+
+@(private = "file")
+draw_water :: proc(c: ^Context) {
+  name := "water_pond"
+  draw_nodes(c, name, {.No_Shadow}, id = WATER_ID)
+  place := node_place(c, name)
+  mesh := &c.pack.meshes[mesh_index(c, name)]
+  water := &c.stage.water
+  water.on = true
+  for axis in 0 ..< 3 {
+    water.low[axis] = place[axis] + f32(mesh.low[axis])
+    water.high[axis] = place[axis] + f32(mesh.high[axis])
+  }
+  water.sky = clouds_haze(c, HAZE[c.mood])
 }
 
 @(private = "file")

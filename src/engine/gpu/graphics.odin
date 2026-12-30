@@ -762,6 +762,17 @@ BindGraphicsPipeline :: proc(handle: ^sdl.GPURenderPass, pipeline: ^sdl.GPUGraph
   wgpu.RenderPassEncoderSetBindGroup(commands.pass, 3, graphics.uniform_group, {commands.fragment})
 }
 
+SetScissor :: proc(handle: ^sdl.GPURenderPass, area: sdl.Rect) {
+  commands := (^Commands)(handle)
+  wgpu.RenderPassEncoderSetScissorRect(
+    commands.pass,
+    u32(area.x),
+    u32(area.y),
+    u32(area.w),
+    u32(area.h),
+  )
+}
+
 BindVertexBuffers :: proc(
   handle: ^sdl.GPURenderPass,
   first: u32,

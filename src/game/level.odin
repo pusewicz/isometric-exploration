@@ -22,12 +22,13 @@ Start :: struct {
 
 TALL :: '#'
 LOW :: 'x'
+WATER :: '~'
 INDOOR :: 'o'
 
 #assert(len(LEVEL_CELLS) == ROWS)
 
 level_is_open :: proc(hex: Hex) -> bool {
-  return hex_is_inside(hex) && !level_is_tall(hex) && !level_is_low(hex)
+  return hex_is_inside(hex) && !level_is_tall(hex) && !level_is_low(hex) && !level_is_water(hex)
 }
 
 level_is_tall :: proc(hex: Hex) -> bool {
@@ -36,6 +37,10 @@ level_is_tall :: proc(hex: Hex) -> bool {
 
 level_is_low :: proc(hex: Hex) -> bool {
   return hex_is_inside(hex) && LEVEL_CELLS[hex.row][hex.column] == LOW
+}
+
+level_is_water :: proc(hex: Hex) -> bool {
+  return hex_is_inside(hex) && LEVEL_CELLS[hex.row][hex.column] == WATER
 }
 
 level_room :: proc(hex: Hex) -> int {

@@ -9,6 +9,9 @@ static const float DUST = 1.0;
 static const float SALT = 2.0;
 static const float GRAVEL = 3.0;
 static const float GROUND_SCALE = 1.0 / 9.0;
+static const float WET_DEPTH = 0.09;
+static const float WET_SHADE = 0.58;
+static const float3 DEEP_WATER = float3(0.12, 0.20, 0.20);
 
 float3 bumped(float3 normal, float3 world, float height, float amount);
 
@@ -32,11 +35,18 @@ void ground_surface(inout Surface s, Fragment_Input input) {
   mixed.rgb *= 1.0 + detail;
   mixed.a += detail * 0.25;
   float broad = fbm2(at * 0.16 + 9.0) - 0.5;
-  s.albedo = mixed.rgb * (1.0 + broad * 0.16) * input.tint.rgb;
+  float wet = smoothstep(0.0, WET_DEPTH, -input.world.y);
+  s.albedo = mixed.rgb * (1.0 + broad * 0.16) * input.tint.rgb * lerp(1.0, WET_SHADE, wet);
   s.normal = bumped(s.normal, input.world, mixed.a, look(7) * 0.22);
   s.shine = 0.0;
   s.height = saturate(mixed.a);
   s.kind = GROUND;
+}
+
+void water_surface(inout Surface s, Fragment_Input input) {
+  float depth = smoothstep(0.0, 0.55, input.color.r);
+  float3 bed = tile(input.world.xz * GROUND_SCALE, CLAY).rgb * WET_SHADE;
+  s.albedo = lerp(bed, DEEP_WATER, 0.25 + 0.75 * depth);
 }
 
 [[vk::binding(TEXTURE_SLOT(1), 2)]]
@@ -104,6 +114,10 @@ void ember_surface(inout Surface s, Fragment_Input input) {
 void scene_surface(inout Surface s, Fragment_Input input) {
   if (s.kind == GROUND) {
     ground_surface(s, input);
+    return;
+  }
+  if (s.kind == WATER) {
+    water_surface(s, input);
     return;
   }
   if (s.kind == FLAME) {

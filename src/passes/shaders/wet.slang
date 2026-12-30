@@ -33,7 +33,7 @@ Wet wet_at(Pixel p) {
   wet.film = 0.0;
   wet.normal = p.normal;
   float amount = frame.wet.x;
-  if (amount <= 0.0) {
+  if (amount <= 0.0 || p.kind == WATER) {
     return wet;
   }
   if (p.kind == GROUND) {

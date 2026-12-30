@@ -71,6 +71,9 @@ Targets fragment_main(Fragment_Input input) {
   if (is_cut(input)) {
     discard;
   }
+  if (is_mirror() && (input.world.y < frame.water.x || s.kind == WATER || s.kind == UNLIT)) {
+    discard;
+  }
   Targets output;
   output.albedo = float4(saturate(s.albedo), 1.0);
   output.normal = float4(s.normal, s.height);

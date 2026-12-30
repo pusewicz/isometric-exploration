@@ -1,4 +1,5 @@
 #include "wet.slang"
+#include "water.slang"
 
 float sun_visibility(Pixel p) {
   if (!has(SHADOWS)) {
@@ -98,6 +99,10 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
   if (p.empty) {
     return float4(frame.outside.rgb * frame.outside.rgb, 1.0);
   }
+  if (is_mirror() && (p.kind == FLAME || p.kind == EMBER)) {
+    float3 fire = palette_color(int(p.albedo.r * 255.0 + 0.5));
+    return float4(fire * fire, 1.0);
+  }
   float3 albedo = p.albedo * p.albedo;
   if (p.kind == UNLIT || p.kind == FLAME || p.kind == EMBER) {
     return float4(albedo, 1.0);
@@ -109,6 +114,9 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
   Wet wet = wet_at(p);
   albedo = wet_color(albedo, wet.soaked);
   float shine = max(p.shine, wet.film * 0.7);
+  if (p.kind == WATER) {
+    wet.normal = water_normal(p.world.xz);
+  }
   float facing = dot(p.normal, frame.sun.xyz);
   float visible = sun_visibility(p);
   float hidden = occlusion_here(p.at);
@@ -125,8 +133,11 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
     light += lamp_light(p, wet, frame.lights[i].position_radius, frame.lights[i].color_shadow, mirrored) * lerp(1.0, hidden, 0.7);
   }
   float3 color = albedo * light;
+  if (p.kind == WATER) {
+    color = water_color(color, p.at, p.world, p.depth, p.id, wet.normal);
+  }
   float3 middle = normalize(frame.sun.xyz - normalize(view_direction(p.world)));
-  float glint = pow(saturate(dot(wet.normal, middle)), lerp(24.0, 110.0, shine)) * shine * 2.0 * visible * step(0.0, facing);
+  float glint = pow(saturate(dot(wet.normal, middle)), p.kind == WATER ? WATER_GLINT : lerp(24.0, 110.0, shine)) * shine * 2.0 * visible * step(0.0, facing);
   color += sun_color * glint * look(1) * lerp(float3(1.0), p.albedo, 0.5);
   if (wet.film > 0.0) {
     color += mirrored + wet_sky(p, wet, hidden);
