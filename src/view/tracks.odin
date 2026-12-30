@@ -29,6 +29,7 @@ VARIANTS :: 8
 SALT :: 2203
 
 #assert(shared.TRACK_COLUMNS == game.COLUMNS && shared.TRACK_ROWS == game.ROWS)
+#assert(shared.TRACK_MIDDLE == [2]int{game.COLUMNS / 2, game.MIDDLE_ROW})
 
 Print :: struct {
   mark: u8,

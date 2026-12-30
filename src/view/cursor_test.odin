@@ -59,9 +59,9 @@ the_cursor_is_active_only_where_an_order_works :: proc(t: ^testing.T) {
 the_cursor_is_one_sprite_on_the_hexagon :: proc(t: ^testing.T) {
   fixture := fixture_create()
   defer free(fixture)
-  hover_over(fixture, {24, 44})
+  hover_over(fixture, {24, 60})
   testing.expect_value(t, cursors(&fixture.frame, .Walk, true), 1)
-  hover_over(fixture, {33, 22})
+  hover_over(fixture, {33, 38})
   testing.expect_value(t, cursors(&fixture.frame, .Walk, false), 1)
   hover_over(fixture, game.LEVEL_SPOTS[.Pump].at)
   testing.expect_value(t, cursors(&fixture.frame, .Use, true), 1)
@@ -87,9 +87,9 @@ the_goal_of_a_walk_has_no_mark :: proc(t: ^testing.T) {
 a_touch_shows_the_cursor_only_while_the_finger_is_down :: proc(t: ^testing.T) {
   fixture := fixture_create()
   defer free(fixture)
-  hover_over(fixture, {24, 44}, touch = true, down = true)
+  hover_over(fixture, {24, 60}, touch = true, down = true)
   testing.expect_value(t, cursors(&fixture.frame, .Walk, true), 1)
-  hover_over(fixture, {24, 44}, touch = true)
+  hover_over(fixture, {24, 60}, touch = true)
   testing.expect_value(t, cursors(&fixture.frame, .Walk, true), 0)
 }
 

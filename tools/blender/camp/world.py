@@ -9,7 +9,9 @@ import pixel
 from parts import (barrel, box, bucket, circle, cloth_edge, coil, corrugated, cover, crate, crust, cylinder, dented, drum, even, finish, gear, ground, group,
                    jar, lashing, lathe, loft, material, mats, ring, rivets, round_uv, sack, soften, tube, twisted)
 
-COLUMNS, ROWS = 48, 64
+COLUMNS, NORTH_ROWS = 48, 16
+ROWS = 64 + NORTH_ROWS
+MIDDLE_ROW = (ROWS + NORTH_ROWS) // 2
 ROW_DEPTH = 0.8660254
 GROUND_KIND, CUTOUT_KIND, FLAME_KIND, EMBER_KIND, LAMP_KIND, PAINT_KIND, METAL_KIND = 8, 9, 10, 11, 12, 13, 14
 ACTOR_ROOM = 0.30
@@ -28,7 +30,13 @@ POND_FLOOR = -0.6
 POND_BANK = 0.45
 POND_SLOPE = 1.75
 POND_ROOM = 0.30
-MIST = ((-9.0, -15.5, 8.0), (13.5, 5.5, 5.0), (6.0, 16.0, 6.5), (-15.5, 9.0, 5.5), (16.0, -11.0, 6.0))
+MIST = ((-9.0, -15.5, 8.0), (13.5, 5.5, 5.0), (6.0, 16.0, 6.5), (-15.5, 9.0, 5.5), (16.0, -11.0, 6.0), (2.0, -34.0, 9.0), (13.0, -40.0, 8.0), (-10.0, -40.0, 8.0))
+
+HAND = (3.0, -29.5)
+HAND_ROOM = 1.7
+SOCKET = (10.2, -28.6)
+NORTH_WAY = [(4.6, -13.0), (2.2, -18.0), (3.0, -27.0)]
+DRAG_WAY = [SOCKET, (15.0, -27.4), (24.0, -29.0), (36.0, -28.0)]
 
 ENTRIES = ((-21.0, 6.0), (21.0, -10.0), (-20.0, -14.0), (19.0, 21.0), (-12.0, 24.0))
 TALL, LOW, WATER, INDOOR, OPEN = "#x~o."
@@ -126,15 +134,18 @@ def make_materials(layers):
     material("ember", "#ffffff", None, kind=EMBER_KIND)
     material("flame", "#ffffff", None, kind=FLAME_KIND)
     material("sheet", "#6d5a4c", None)
+    material("slab", "#4b4754", layers["stone"], 3.6, shine=0.38)
+    material("statue", "#f6ead6", layers["stone"], 3.0, smooth=True)
+    material("vein", "#7fb8a4", None, kind=LAMP_KIND, shine=0.5, smooth=True)
 
 
 PATHS = [[(-2.2, -2.6), (0.5, 1.5), (3.5, 5), (8.4, 4.8)], [(0.5, 1.5), (-5, 5.5), (-10.5, 6.6)], [(3.5, 5), (5.5, -2), (7.0, -4.6)],
          [(0, 6), (-2, 14), (-1, 30)], [(8.4, 4.8), (16, 8), (30, 11)]]
 
 
-def path_distance(x, z):
+def path_distance(x, z, paths=PATHS):
     best = 99.0
-    for path in PATHS:
+    for path in paths:
         for (ax, az), (bx, bz) in zip(path, path[1:]):
             dx, dz = bx - ax, bz - az
             t = min(max(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0), 1)
@@ -147,30 +158,40 @@ def ground_point(x, z):
     far = max(abs(x) / 24, abs(z) / 28)
     mound = max(0.0, 1.5 - math.hypot(x - BELL[0], z - BELL[1]) / 3.7) * 0.45
     shore = pond_shore(x, z)
-    way = max(0.0, 1 - path_distance(x, z) / 2.3)
+    way = max(0.0, 1 - path_distance(x, z) / 2.3, 1 - path_distance(x, z, [NORTH_WAY]) / 2.0)
     dust = min(max(0.34 + rough * 0.8 + way * 0.8, 0), 1)
     salt = noise.noise(Vector((x * 0.10 + 7, z * 0.10, 9.0))) * 1.1 + 0.18 + 0.4 * max(far - 0.6, 0) - way * 0.6
     near = max(0, 1 - max(math.hypot(x - BELL[0], z - BELL[1]) - 3.4, 0) / 2.6)
     gravel = 0.30 + noise.noise(Vector((x * 0.17, z * 0.17 + 5, 1.0))) * 0.85 + near * 0.6 - way * 0.3
     salt += 0.9 * max(0, 1 - abs(shore + 0.5) / 0.7)
+    away = math.hypot(x - HAND[0], z - HAND[1])
+    calm = min(max((9.0 - away) / 2.0, 0), 1)
+    if calm > 0:
+        wave = 0.5 + 0.5 * math.cos(away * math.tau / 1.9)
+        dust += (0.15 - dust) * calm
+        gravel += (0.62 * (1 - wave) - gravel) * calm
+        salt += (1.05 * wave - 0.1 - salt) * calm
+    drag = max(0.0, 1 - path_distance(x, z, [DRAG_WAY]) / 1.2)
+    gravel += 0.8 * drag
+    salt -= 0.7 * drag
     return ground(x, z, mound + pond_floor(shore)), (dust, min(max(salt, 0), 1), min(max(gravel, 0), 1), 1.0)
 
 
 def make_ground():
-    wide, deep, cell, parts = 72, 92, 0.5, 4
+    wide, deep, north, cell, parts = 72, 106, 60, 0.5, 4
     columns, rows = int(wide / cell), int(deep / cell)
     points, tones, known = [], [], {}
 
     def corner(column, row):
         if (column, row) not in known:
             known[column, row] = len(points)
-            point, tone = ground_point(column * cell / parts - wide / 2, row * cell / parts - deep / 2)
+            point, tone = ground_point(column * cell / parts - wide / 2, row * cell / parts - north)
             points.append(point)
             tones.append(tone)
         return known[column, row]
 
     def is_fine(c, r):
-        return pond_shore((c + 0.5) * cell - wide / 2, (r + 0.5) * cell - deep / 2) > -POND_BANK - cell
+        return pond_shore((c + 0.5) * cell - wide / 2, (r + 0.5) * cell - north) > -POND_BANK - cell
 
     for r in range(rows + 1):
         for c in range(columns + 1):
@@ -1183,7 +1204,7 @@ def make_library():
 
 
 def hex_place(column, row):
-    return column + 0.5 * (row & 1) - COLUMNS / 2, (row - ROWS / 2) * ROW_DEPTH
+    return column + 0.5 * (row & 1) - COLUMNS / 2, (row - MIDDLE_ROW) * ROW_DEPTH
 
 
 def neighbours(column, row):
@@ -1270,8 +1291,8 @@ def write_level(root):
         lines.append(f"  .{name} = {{hex = {code(nearest(*place, lambda h: h in reached and h not in used.values()))}, facing = .{way}}},")
     entries = [nearest(x, z, lambda h: h in reached) for x, z in ENTRIES]
     behind = nearest(*shop_place(-0.5, -5.6), lambda h: h in reached and cells[h] == ".")
-    views = [(-3.5, 0.0), (8.0, -4.0), (-10.5, 4.0), (9.5, 4.0), (-9.0, -11.0), (4.0, 11.0), (1.0, 1.0)]
-    lines += ["}", "", f"LEVEL_BEHIND :: Hex{code(behind)}", f"LEVEL_CAT_SHELTER :: Hex{code(nearest(*shop_place(-1.7, -0.2), lambda h: h in reached and h not in used.values()))}", "", "@(rodata)", "LEVEL_VIEWS := [?]Hex {"]
+    views = [(-3.5, 0.0), (8.0, -4.0), (-10.5, 4.0), (9.5, 4.0), (-9.0, -11.0), (4.0, 11.0), (1.0, 1.0), (3.0, -34.0)]
+    lines += ["}", "", f"LEVEL_HAND :: Hex{code(nearest(*HAND, lambda h: True))}", f"LEVEL_BEHIND :: Hex{code(behind)}", f"LEVEL_CAT_SHELTER :: Hex{code(nearest(*shop_place(-1.7, -0.2), lambda h: h in reached and h not in used.values()))}", "", "@(rodata)", "LEVEL_VIEWS := [?]Hex {"]
     lines += [f"  {code(nearest(x, z, lambda h: True))}," for x, z in views]
     lines += ["}", "", "@(rodata)", "LEVEL_ENTRIES := [?]Hex {"]
     lines += [f"  {code(h)}," for h in entries]

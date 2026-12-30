@@ -93,7 +93,7 @@ the_pointer_shows_the_chance_and_the_cost_of_the_rules :: proc(t: ^testing.T) {
   testing.expect(t, shows(frame, fmt.tprintf("%d%%", chance)))
   testing.expect(t, shows(frame, "Your turn"))
 
-  hex := game.Hex{33, 6}
+  hex := game.Hex{33, 22}
   place := game.hex_place(hex)
   eye := eye_of(fixture)
   cost, ok := game.fight_walk_cost(rules, game.PLAYER, hex)
