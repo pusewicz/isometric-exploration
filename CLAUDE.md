@@ -101,7 +101,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - A log must not have the name of a player or the words of a message.
 - Chat: a client sends `Say`, and the server sends `Speech` to all players, also to the one who wrote it. `words_make` in `src/protocol` changes a text to letters that the font has, and
   the server refuses all other texts. `speech_take` in `src/game/online.odin` limits the messages, and the server permits one more than the client, because messages can arrive together.
-  `src/view/speech.odin` draws the balloons and the line for writing. The browser writes in the form `say` of `web/index.html`. While a player is online, the button "Reload" is "Chat".
+  `src/view/speech.odin` draws the balloons and the line for writing. The browser writes in the form `say` of `web/index.html`. While a player is online, the button "Reload" is "Chat", and Enter opens the chat, not the panel (`Frame.enter_says`).
 - `assets:portraits` draws the pictures of the dialog. In `rake look`, `CHARACTER` selects the character. A new character needs a value in `Character`,
   a dress in `people.py`, its texts, and a row in `web/index.html`.
 

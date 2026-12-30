@@ -99,9 +99,19 @@ find_action :: proc(codes: ^Codes, code: int) -> (action: shared.Action, ok: boo
 }
 
 @(private)
-find_key_action :: proc(codes: ^Codes, code: sdl.Scancode) -> (action: shared.Action, ok: bool) {
+find_key_action :: proc(
+  codes: ^Codes,
+  code: sdl.Scancode,
+  enter_says: bool,
+) -> (
+  action: shared.Action,
+  ok: bool,
+) {
   if action, ok = find_action(codes, int(code)); ok {
     return action, true
+  }
+  if enter_says && code == .RETURN {
+    return .Say, true
   }
   for entry in EXTRA_KEYS {
     if entry.code == code {

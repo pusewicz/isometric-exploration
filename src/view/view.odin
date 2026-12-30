@@ -86,6 +86,7 @@ state_update :: proc(
   menu_open := state.menu.page != .Closed
   frame.blocked = menu_open || state.saying.open
   frame.typing |= state.saying.open
+  frame.enter_says = input.online.state == .Playing && !menu_open
   console_arrange(&console, rules, menu_open)
   eye := eye_take(rules, input.tick_fraction, frame.layout)
   hover: Maybe(game.Hex)

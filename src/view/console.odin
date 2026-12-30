@@ -355,7 +355,8 @@ hints_draw :: proc(
     glass_write(glass, texts[.Turn_Mouse], LIGHT)
   }
   if rules.online.status.state == .Playing {
-    hint_draw(glass, texts[.Say_Hint], &input.prompts[.Say])
+    says := Text.Say_Hint if input.device == .Gamepad else .Say_Hint_Enter
+    hint_draw(glass, texts[says], &input.prompts[.Say])
   }
 }
 

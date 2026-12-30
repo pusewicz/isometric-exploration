@@ -31,7 +31,7 @@ Up to 256 people walk in one camp. The server runs the rules, and there is no fi
 - `rake server:bots JOIN=localhost:8020 COUNT=20` sends bots, one process for each.
 - `rake server:linux` builds the server for 64-bit Linux: `arm64` for a Raspberry Pi or an ODROID, `amd64` for a PC. `ARCH` selects one. It is one file without dependencies.
 
-Y or the button "Chat" writes a message to all people in the camp. It shows over the head of the player and in the glass of the console. A message has at most 80 letters, and
+Enter, Y or the button "Chat" writes a message to all people in the camp. It shows over the head of the player and in the glass of the console. A message has at most 80 letters, and
 after three quick messages a player must wait. The server keeps no messages. It has no word filter, and a player cannot block another one.
 
 On Fly.io, `fly apps create <name>` makes an app, and `rake server:deploy APP=<name>` puts the server there. Fly.io has the certificate, so the browser and the

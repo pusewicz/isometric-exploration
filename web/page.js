@@ -156,7 +156,7 @@ function joinHide() {
 }
 
 function sayShow(letters) {
-  saying.fresh = sayForm.hidden;
+  saying.fresh = document.activeElement !== sayWords;
   sayWords.maxLength = letters;
   sayForm.hidden = false;
   sayChanged();

@@ -181,7 +181,7 @@ handle_key :: proc(window: ^Window, event: sdl.KeyboardEvent) {
     window.input.timing |= event.down
     return
   }
-  action, bound := find_key_action(&window.codes[.Keyboard], event.scancode)
+  action, bound := find_key_action(&window.codes[.Keyboard], event.scancode, window.enter_says)
   handle_code(window, .Keyboard, int(event.scancode), action, bound, event.down)
 }
 

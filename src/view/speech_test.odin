@@ -108,6 +108,11 @@ the_chat_is_only_for_players_who_play_together :: proc(t: ^testing.T) {
   fixture_update(fixture, {pressed = {.Say}}, staged = false)
   testing.expect(t, !fixture.frame.typing)
   testing.expect_value(t, button_action(&fixture.rules, .Reload), shared.Actions{.Reload})
+  testing.expect(t, !fixture.frame.enter_says)
+  fixture_update(fixture, {online = ONLINE}, staged = false)
+  testing.expect(t, fixture.frame.enter_says)
+  fixture_update(fixture, {online = ONLINE, pressed = {.Menu}}, staged = false)
+  testing.expect(t, !fixture.frame.enter_says)
   fixture.rules.online.role = .Client
   testing.expect_value(t, button_action(&fixture.rules, .Reload), shared.Actions{.Say})
 }

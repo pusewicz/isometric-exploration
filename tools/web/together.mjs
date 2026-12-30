@@ -62,7 +62,7 @@ for (const [index, page] of pages.entries()) {
   await save(page, `player_${index + 1}`);
 }
 await pages[0].bringToFront();
-await pages[0].keyboard.press("y");
+await pages[0].keyboard.press("Enter");
 await pages[0].waitForSelector("#say:not([hidden])", { timeout: TIMEOUT });
 await pages[0].keyboard.type(WORDS);
 await save(pages[0], "writing");

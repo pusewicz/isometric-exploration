@@ -201,6 +201,7 @@ app_frame :: proc(seconds: f64) {
   }
   online_request(app)
   window.capture = app.frame.capture
+  window.enter_says = app.frame.enter_says
   audio.audio_set_output_active(&app.audio, window.away == {} && !upright)
   store_game()
   scene := app.frame.stage.scene
