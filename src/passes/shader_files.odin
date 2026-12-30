@@ -33,6 +33,11 @@ PUFF_VERTEX :: #load(SHADERS + "puff.vert.wgsl")
 @(private)
 PUFF_FRAGMENT :: #load(SHADERS + "puff.frag.wgsl")
 
+@(private)
+FIREFLY_VERTEX :: #load(SHADERS + "firefly.vert.wgsl")
+@(private)
+FIREFLY_FRAGMENT :: #load(SHADERS + "firefly.frag.wgsl")
+
 @(private, rodata)
 SCENE_VERTEX := [shared.Scene_Id][]u8 {
   .Camp = #load(SHADERS + "scene_camp.vert.wgsl"),

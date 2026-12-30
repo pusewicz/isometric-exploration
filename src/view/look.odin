@@ -47,6 +47,6 @@ look_prepare :: proc(c: ^Context, rules: ^game.State) -> (lamps: f32) {
   }
   stage.features = rules.features
   stage.resolution = rules.resolution
-  palette_fill(c, rules.palette)
+  palette_fill(c, rules.palette, fireflies_amount(day, &rules.sky) > 0)
   return day.lamps * knob(c, look, "Lamps", 1, 0, 3)
 }

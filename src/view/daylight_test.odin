@@ -19,6 +19,7 @@ the_light_changes_slowly_all_day :: proc(t: ^testing.T) {
     testing.expectf(t, sun < STEP && ambient < STEP, "minute %d", time / MINUTE)
     testing.expectf(t, abs(day.lit - last.lit) < STEP, "minute %d", time / MINUTE)
     testing.expectf(t, abs(day.mist - last.mist) < STEP, "minute %d", time / MINUTE)
+    testing.expectf(t, abs(day.fireflies - last.fireflies) < STEP, "minute %d", time / MINUTE)
     if linalg.distance(day.sun, last.sun) > STEP {
       testing.expectf(t, linalg.max(day.sun_color) < STEP, "minute %d", time / MINUTE)
     }

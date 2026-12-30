@@ -97,6 +97,7 @@ when ODIN_OS == .JS {
 scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
   draw_nodes(c, "ground", {.No_Shadow}, id = GROUND_ID)
   draw_water(c)
+  fireflies_draw(c, rules)
   draw_nodes(c, "prop")
   draw_nodes(c, "tall", {.Cut})
   draw_nodes(c, "wall", {.Cut}, id = WALL_ID)
