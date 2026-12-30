@@ -7,9 +7,9 @@ import "../game"
 import "../shared"
 
 @(private = "file")
-TUFTS_PER_FIREFLY :: 6
+TUFTS_PER_FIREFLY :: 10
 @(private = "file")
-POND_FIREFLIES :: 3
+POND_FIREFLIES :: 2
 @(private = "file")
 POND_REACH :: [2]f32{0.3, 1.25}
 @(private = "file")

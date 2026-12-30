@@ -153,7 +153,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - An instance with `Blended` is not in the scene pass. The pass "Puffs" blends it over the lit picture with `puff.frag.slang`, so it fades without a pattern of dots.
   `puff_draw` sets it for the dust of the steps, and for the smoke and the dust of a shot. The flash stays in the scene pass, because it uses the fire colors.
   The light pass writes 0 in the fourth value of the lit picture for fire, and the puffs add how much they cover. `finish` then shows the smoke in front of a flame.
-- Fireflies have no state: `src/view/fireflies.odin` calculates each one from `rules.tick`, so all players see the same ones. They live at every sixth node with the mesh `grass_tuft`
+- Fireflies have no state: `src/view/fireflies.odin` calculates each one from `rules.tick`, so all players see the same ones. They live at every tenth node with the mesh `grass_tuft`
   and around the pond, but not next to a wall. `Daylight.fireflies` gives the hours, and rain and wind send them away. All their cycles fit in `TIME_WRAP`, so none jumps when the time wraps.
   An instance with `Glowing` is only in the pass "Fireflies": `firefly.frag.slang` adds the bloom and the light on the surfaces near it. They are not in `Stage.lights`, so they cost no shadows.
   While they glow, `palette_fill` puts `FIREFLY_COLORS` in the place of the palest gray colors, because the palette has almost no green. A test counts them, also after `look:palette`.
