@@ -11,7 +11,7 @@ GLYPH_COLUMNS :: 16
 GLYPH_ORIGIN :: [2]f32{0, 16}
 FONT_FIRST :: ' '
 FONT_LAST :: '~'
-FONT_EXTRA :: "äöüÄÖÜß×○□△"
+FONT_EXTRA :: "äöüÄÖÜß×○□△ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
 PROMPT_HEIGHT :: 9
 PROMPT_ROOM :: 5
 @(private = "file")

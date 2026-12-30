@@ -12,6 +12,7 @@ Volume :: enum u8 {
 Language :: enum u8 {
   English,
   German,
+  Polish,
 }
 
 Settings :: struct {
