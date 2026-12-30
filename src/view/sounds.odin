@@ -5,6 +5,9 @@ import "core:math"
 import "../game"
 import "../shared"
 
+@(private = "file")
+MAX_GUEST_STEPS :: 8
+
 Sound :: enum {
   Click,
   Step_Left,
@@ -118,9 +121,18 @@ sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
   fight_sounds(state, rules, frame)
   radio_sounds(rules, frame)
   cat_sounds(state, rules, frame)
-  for &actor, id in rules.actors {
-    if half, landed := foot_landed(state, &actor, id); landed {
-      gain, pan = hear(rules, game.actor_place(&actor))
+  guest_steps := 0
+  for index in 0 ..< game.actor_count(rules) {
+    id := game.Actor_Id(index)
+    actor := game.actor_at(rules, id)
+    if half, landed := foot_landed(state, actor, id); landed {
+      gain, pan = hear(rules, game.actor_place(actor))
+      if game.is_guest(id) {
+        if gain == 0 || guest_steps == MAX_GUEST_STEPS {
+          continue
+        }
+        guest_steps += 1
+      }
       step := Sound.Step_Left if half == 0 else Sound.Step_Right
       shared.frame_sound(frame, int(step), gain = gain * 0.35, pan = pan)
     }

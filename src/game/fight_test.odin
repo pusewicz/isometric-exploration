@@ -82,7 +82,7 @@ tall_objects_stop_a_shot_and_low_objects_give_cover :: proc(t: ^testing.T) {
 water_is_closed_but_gives_no_cover :: proc(t: ^testing.T) {
   count := 0
   for index in 0 ..< COLUMNS * ROWS {
-    hex := Hex{index % COLUMNS, index / COLUMNS}
+    hex := hex_at(index)
     if !level_is_water(hex) {
       continue
     }
@@ -98,7 +98,7 @@ water_is_closed_but_gives_no_cover :: proc(t: ^testing.T) {
 chance_and_damage_fall_with_the_distance :: proc(t: ^testing.T) {
   expected := [?]int{95, 95, 95, 86, 77, 68}
   for chance, index in expected {
-    target := Hex{OPEN_HEX.column - index - 1, OPEN_HEX.row}
+    target := Hex{OPEN_HEX.column - i16(index) - 1, OPEN_HEX.row}
     testing.expect_value(t, hit_chance(OPEN_HEX, target), chance)
   }
   testing.expect_value(t, hit_chance({44, 58}, {44 - SIGHT_RANGE, 58}), LEAST_CHANCE)

@@ -1,5 +1,6 @@
 package game
 
+import "../protocol"
 import "../shared"
 
 UNITS_PER_SECOND :: 30
@@ -15,7 +16,7 @@ HURT_UNITS :: 18
 FALL_UNITS :: 36
 POSE_UNITS :: 3
 
-Actor_Id :: enum u8 {
+Actor_Id :: enum u16 {
   Drifter,
   Tinker,
   Keeper,
@@ -23,7 +24,14 @@ Actor_Id :: enum u8 {
   Cat,
 }
 
+Character :: shared.Character
+
 PLAYER :: Actor_Id.Drifter
+FIRST_GUEST :: Actor_Id(len(Actor_Id))
+ACTORS :: len(Actor_Id) + protocol.MAX_PLAYERS
+
+#assert(ACTORS <= protocol.MAX_ACTORS)
+#assert(PATH_LIMIT <= int(max(u8)))
 
 Activity :: enum u8 {
   Stand,
@@ -42,19 +50,41 @@ Activity :: enum u8 {
 }
 
 Actor :: struct {
-  hex:      Hex,
-  facing:   Direction,
-  activity: Activity,
-  units:    int,
-  stride:   int,
-  path:     Path,
-  at:       int,
-  goal:     Maybe(Hex),
-  spot:     Maybe(Spot_Kind),
-  pets:     bool,
-  wait:     int,
-  health:   int,
-  shells:   int,
+  hex:       Hex,
+  end:       Hex,
+  goal:      Maybe(Hex),
+  facing:    Direction,
+  activity:  Activity,
+  units:     i16,
+  stride:    i16,
+  at:        u8,
+  steps:     u8,
+  spot:      Maybe(Spot_Kind),
+  pets:      bool,
+  character: Character,
+  wait:      int,
+  health:    int,
+  shells:    int,
+}
+
+is_guest :: proc(id: Actor_Id) -> bool {
+  return id >= FIRST_GUEST
+}
+
+guest_at :: proc(state: ^State, id: Actor_Id) -> ^Actor {
+  return &state.guests[int(id) - len(Actor_Id)]
+}
+
+guest_name :: proc(state: ^State, id: Actor_Id) -> ^protocol.Name {
+  return &state.names[int(id) - len(Actor_Id)]
+}
+
+actor_at :: proc(state: ^State, id: Actor_Id) -> ^Actor {
+  return guest_at(state, id) if is_guest(id) else &state.actors[id]
+}
+
+actor_count :: proc(state: ^State) -> int {
+  return len(Actor_Id) + state.guest_slots
 }
 
 actor_next :: proc(actor: ^Actor) -> Hex {
@@ -79,12 +109,26 @@ actor_way :: proc(
   goal: Hex,
   ok: bool,
 ) {
-  from := actor_next(&state.actors[id])
-  goal = path_goal(state, from, wanted, id) or_return
+  others := board_others(state, id)
+  return way_to(state, &others, actor_next(actor_at(state, id)), wanted, spot, path)
+}
+
+@(private = "file")
+way_to :: proc(
+  state: ^State,
+  others: ^Board,
+  from, wanted: Hex,
+  spot: Maybe(Spot_Kind),
+  path: ^Path,
+) -> (
+  goal: Hex,
+  ok: bool,
+) {
+  goal = path_goal(&state.open, others, from, wanted) or_return
   if spot != nil && goal != wanted {
     return goal, false
   }
-  return goal, path_find(state, from, goal, id, path)
+  return goal, path_search(&state.open, others, from, goal, path)
 }
 
 actor_send :: proc(
@@ -94,30 +138,51 @@ actor_send :: proc(
   spot: Maybe(Spot_Kind),
   pets := false,
 ) -> bool {
-  actor := &state.actors[id]
+  actor := actor_at(state, id)
+  others := board_others(state, id)
   path: Path
-  goal := actor_way(state, id, wanted, spot, &path) or_return
+  goal := way_to(state, &others, actor_next(actor), wanted, spot, &path) or_return
   actor.goal = goal
   actor.spot = spot
   actor.pets = pets
   if actor.activity == .Walk {
     return true
   }
-  actor.path = path
-  actor.at = 0
+  way_keep(state, id, &path, goal)
   set_activity(actor, .Walk)
-  if !walk_on(state, id) {
+  if !walk_on(state, id, &others) {
     walk_end(state, id)
   }
   return true
 }
 
-actor_step :: proc(state: ^State, id: Actor_Id, units: int) {
-  actor := &state.actors[id]
+@(private = "file")
+way_keep :: proc(state: ^State, id: Actor_Id, path: ^Path, goal: Hex) {
+  actor := actor_at(state, id)
+  state.ways[int(id)] = way_pack(path)
+  actor.at = 0
+  actor.steps = u8(len(path))
+  actor.end = goal
+}
+
+people_walk :: proc(state: ^State, units: int) {
+  board := board_people(state)
+  for index in 0 ..< actor_count(state) {
+    id := Actor_Id(index)
+    actor := actor_at(state, id)
+    board_remove_actor(&board, actor)
+    actor_step(state, id, units, &board)
+    board_add_actor(&board, actor)
+  }
+}
+
+@(private = "file")
+actor_step :: proc(state: ^State, id: Actor_Id, units: int, others: ^Board) {
+  actor := actor_at(state, id)
   switch actor.activity {
   case .Stand, .Down, .Away:
   case .Sleep, .Play, .Love:
-    actor.units = (actor.units + units) % FIDGET_UNITS
+    actor.units = (actor.units + i16(units)) % FIDGET_UNITS
   case .Fidget:
     activity_step(actor, units, FIDGET_UNITS, .Stand)
   case .Hurt:
@@ -129,19 +194,19 @@ actor_step :: proc(state: ^State, id: Actor_Id, units: int) {
       reload_end(state, id)
     }
   case .Shoot:
-    before := actor.units
+    before := int(actor.units)
     activity_step(actor, units, SHOOT_UNITS, .Stand)
     if before < SHOOT_ACTION && before + units >= SHOOT_ACTION {
       shot_land(state, id)
     }
   case .Use:
-    before := actor.units
-    actor.units += units
+    before := int(actor.units)
+    actor.units += i16(units)
     if before < USE_ACTION && actor.units >= USE_ACTION {
       if spot, ok := actor.spot.?; ok {
         spot_use(state, spot)
       } else if actor.pets {
-        cat_pet(state)
+        cat_pet(state, id)
       }
     }
     if actor.units >= USE_UNITS {
@@ -150,12 +215,12 @@ actor_step :: proc(state: ^State, id: Actor_Id, units: int) {
       set_activity(actor, .Stand)
     }
   case .Walk:
-    actor.units += units
-    actor.stride = (actor.stride + units) % WALK_UNITS
+    actor.units += i16(units)
+    actor.stride = (actor.stride + i16(units)) % WALK_UNITS
     if actor.units >= UNITS_PER_HEX {
       actor.units -= UNITS_PER_HEX
       actor.hex = hex_next(actor.hex, actor.facing)
-      if !walk_on(state, id) {
+      if !walk_on(state, id, others) {
         walk_end(state, id)
       }
     }
@@ -164,8 +229,8 @@ actor_step :: proc(state: ^State, id: Actor_Id, units: int) {
 
 @(private = "file")
 activity_step :: proc(actor: ^Actor, units, length: int, next: Activity) -> bool {
-  actor.units += units
-  if actor.units < length {
+  actor.units += i16(units)
+  if int(actor.units) < length {
     return false
   }
   set_activity(actor, next)
@@ -178,8 +243,8 @@ actor_stop :: proc(actor: ^Actor) {
     actor.goal = actor_next(actor)
     actor.spot = nil
     actor.pets = false
-    clear(&actor.path)
     actor.at = 0
+    actor.steps = 0
   }
 }
 
@@ -188,8 +253,8 @@ actor_halt :: proc(actor: ^Actor, activity: Activity) {
   actor.goal = nil
   actor.spot = nil
   actor.pets = false
-  clear(&actor.path)
   actor.at = 0
+  actor.steps = 0
   set_activity(actor, activity)
 }
 
@@ -201,45 +266,35 @@ set_activity :: proc(actor: ^Actor, activity: Activity) {
 }
 
 @(private = "file")
-walk_on :: proc(state: ^State, id: Actor_Id) -> bool {
-  actor := &state.actors[id]
+walk_on :: proc(state: ^State, id: Actor_Id, others: ^Board) -> bool {
+  actor := actor_at(state, id)
   goal := actor.goal.? or_return
-  end := actor.hex
-  for direction in actor.path[actor.at:] {
-    end = hex_next(end, direction)
-  }
-  if end != goal || is_way_blocked(state, id) {
+  way := &state.ways[int(id)]
+  end := actor.end if actor.at < actor.steps else actor.hex
+  blocked :=
+    actor.at < actor.steps && board_has(others, hex_next(actor.hex, way_step(way, int(actor.at))))
+  if end != goal || blocked {
     path: Path
-    if !path_find(state, actor.hex, goal, id, &path) {
+    if !path_search(&state.open, others, actor.hex, goal, &path) {
       actor.spot = nil
       return false
     }
-    actor.path = path
-    actor.at = 0
+    way_keep(state, id, &path, goal)
   }
-  if actor.at == len(actor.path) {
+  if actor.at == actor.steps {
     return false
   }
   if !fight_pay_step(state, id) {
     return false
   }
-  actor.facing = actor.path[actor.at]
+  actor.facing = way_step(way, int(actor.at))
   actor.at += 1
   return true
 }
 
 @(private = "file")
-is_way_blocked :: proc(state: ^State, id: Actor_Id) -> bool {
-  actor := &state.actors[id]
-  if actor.at == len(actor.path) {
-    return false
-  }
-  return is_occupied(state, hex_next(actor.hex, actor.path[actor.at]), id)
-}
-
-@(private = "file")
 walk_end :: proc(state: ^State, id: Actor_Id) {
-  actor := &state.actors[id]
+  actor := actor_at(state, id)
   actor.goal = nil
   if spot, ok := actor.spot.?; ok {
     actor.facing = LEVEL_SPOTS[spot].facing
@@ -261,9 +316,9 @@ pose_index :: proc(actor: ^Actor) -> int {
   case .Down:
     return FALL_UNITS / POSE_UNITS - 1
   case .Walk:
-    return actor.stride
+    return int(actor.stride)
   case .Fidget, .Use, .Shoot, .Reload, .Hurt, .Fall, .Sleep, .Play, .Love:
-    return actor.units / POSE_UNITS
+    return int(actor.units) / POSE_UNITS
   }
   return 0
 }

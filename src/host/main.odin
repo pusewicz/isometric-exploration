@@ -35,6 +35,9 @@ Options :: struct {
   timings: bool `usage:"Start with the open timing window. F2 opens and closes it."`,
   replay:  string `usage:"Play this replay file. It replaces -seed, -bot and the save."`,
   display: bool `usage:"Write the sizes and scales of the window and the displays to the log, and exit."`,
+  join:    string `usage:"Join this multiplayer server at the start, for example localhost:8020."`,
+  name:    string `usage:"The name for -join."`,
+  person:  shared.Character `usage:"The character for -join."`,
   data:    string `usage:"Keep settings, save and logs in this folder."`,
   crash:   diagnostics.Test_Crash `usage:"Crash after the start, write the report and exit with code 86."`,
   system:  bool `args:"name=crash-to-system" usage:"Let -crash go on to the system after the report, as a real crash does."`,
@@ -61,6 +64,7 @@ App :: struct {
   presented_frames: int,
   tweak:            Tweak_Panel,
   drag:             Drag,
+  online:           Online,
 }
 
 main :: proc() {
@@ -164,6 +168,12 @@ app_start :: proc(user_data: rawptr, window: ^platform.Window) -> bool {
   if app.settings.full_screen {
     platform.window_set_full_screen(window, true)
   }
+  if app.options.join != "" {
+    shared.text_set(&app.settings.server, app.options.join)
+    shared.text_set(&app.settings.name, app.options.name)
+    app.settings.character = int(app.options.person)
+    online_join(app)
+  }
   display_update(app, window)
   diagnostics.crash_test(app.options.crash, to_system = app.options.system)
   return true
@@ -185,6 +195,7 @@ start_game :: proc(app: ^App) -> bool {
 
 app_stop :: proc(user_data: rawptr) {
   app := (^App)(user_data)
+  link_close(&app.online.link)
   session_close(&app.session)
   audio.audio_destroy(&app.audio)
   destroy_renderer(app)
@@ -209,6 +220,7 @@ app_frame :: proc(user_data: rawptr, window: ^platform.Window) {
     session_close(&app.session, .Reload)
   }
   if game_reset {
+    online_leave(app, {.Lost, .None} if app.online.joined else {})
     app.save_revision = 0
     user_data_load_game(&app.user_data, &app.module)
   }
@@ -230,6 +242,7 @@ app_frame :: proc(user_data: rawptr, window: ^platform.Window) {
   drag_update(&app.drag, app.tweak.hovered, is_on_console(app, input.pointer), &input)
   previous := app.settings
   layout := shared.picture_layout(platform.window_size(window))
+  online_update(app)
   app_update(app, input, platform.window_prompts(window), seconds, layout)
   if app.settings != previous {
     app_apply_settings(app, window)
@@ -238,7 +251,9 @@ app_frame :: proc(user_data: rawptr, window: ^platform.Window) {
     }
     user_data_store_settings(&app.user_data, &app.settings)
   }
+  online_request(app)
   window.capture = app.frame.capture
+  platform.window_set_typing(window, app.frame.typing)
   if app.frame.quit {
     platform.window_quit(window)
   }

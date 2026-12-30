@@ -17,7 +17,8 @@ namespace :hooks do
     abort "This folder is not a Git repository. The README tells how to start a game" if git_output("rev-parse", "--git-dir").empty?
 
     current = git_output("config", "--get", "core.hooksPath")
-    next if current == HOOKS_PATH
+    main = File.dirname(File.expand_path(git_output("rev-parse", "--git-common-dir")))
+    next if current == HOOKS_PATH || File.expand_path(current) == "#{main}/#{HOOKS_PATH}"
 
     abort "core.hooksPath is already #{current}. To use the hooks of this repository, run `git config --local core.hooksPath #{HOOKS_PATH}`" unless current.empty?
 

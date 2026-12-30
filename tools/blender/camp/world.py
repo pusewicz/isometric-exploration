@@ -1236,7 +1236,7 @@ def write_level(root):
         at_hex = nearest(*at, lambda h: cells[h] in TALL + LOW)
         print(f"NOTE {name}: stands {math.hypot(hex_place(*stand_hex)[0] - at[0], hex_place(*stand_hex)[1] - at[1]):.2f} units away")
         lines.append(f"  .{name} = {{hex = {code(stand_hex)}, facing = .{facing(stand_hex, at)}, at = {code(at_hex)}, reach = {reach}}},")
-    lines += ["}", "", "@(rodata)", "LEVEL_STARTS := [Actor_Id]Start {"]
+    lines += ["}", "", "@(rodata)", "LEVEL_STARTS := #partial [Actor_Id]Start {"]
     for name, place, way in (("Drifter", (0.4, 6.6), "South_West"), ("Tinker", (-8.9, 7.0), "South_East"), ("Keeper", (6.6, 5.6), "West"), ("Raider", ENTRIES[0], "East"), ("Cat", (-0.6, 3.6), "South_East")):
         lines.append(f"  .{name} = {{hex = {code(nearest(*place, lambda h: h in reached and h not in used.values()))}, facing = .{way}}},")
     entries = [nearest(x, z, lambda h: h in reached) for x, z in ENTRIES]

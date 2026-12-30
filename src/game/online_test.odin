@@ -1,0 +1,269 @@
+#+build !js
+#+build !freestanding
+package game
+
+import "core:fmt"
+import "core:testing"
+
+import "../protocol"
+
+@(private = "file")
+hello_of :: proc(name: string, character := Character.Diver) -> protocol.Hello {
+  made, _ := protocol.name_make(name)
+  return {version = protocol.VERSION, name = made, character = u32(character)}
+}
+
+@(private = "file")
+server_make :: proc() -> ^State {
+  state := new(State)
+  server_init(state, 3)
+  return state
+}
+
+@(private = "file")
+join :: proc(t: ^testing.T, state: ^State, name: string) -> Actor_Id {
+  hello := hello_of(name)
+  id, reason := guest_add(state, &hello)
+  testing.expect_value(t, reason, protocol.Reason.None)
+  return id
+}
+
+@(test)
+players_get_their_own_places :: proc(t: ^testing.T) {
+  server := server_make()
+  defer free(server)
+  for index in 0 ..< protocol.MAX_PLAYERS {
+    join(t, server, fmt.tprintf("Player %d", index))
+    testing.expect(t, state_is_valid(server))
+  }
+  hello := hello_of("One more")
+  _, reason := guest_add(server, &hello)
+  testing.expect_value(t, reason, protocol.Reason.Full)
+  fourth := Actor_Id(len(Actor_Id) + 3)
+  guest_remove(server, fourth)
+  testing.expect_value(t, join(t, server, "One more"), fourth)
+}
+
+@(test)
+bad_visitors_are_refused :: proc(t: ^testing.T) {
+  server := server_make()
+  defer free(server)
+  join(t, server, "Ada")
+  taken, old, nameless, faceless := hello_of("Ada"), hello_of("Bo"), hello_of(""), hello_of("Bo")
+  old.version += 1
+  faceless.character = len(Character)
+  cases := [?]struct {
+    hello:  ^protocol.Hello,
+    reason: protocol.Reason,
+  }{{&taken, .Name_Taken}, {&old, .Version}, {&nameless, .Name}, {&faceless, .Character}}
+  for c in cases {
+    _, reason := guest_add(server, c.hello)
+    testing.expect_value(t, reason, c.reason)
+  }
+}
+
+@(test)
+many_players_walk_and_the_camp_stays_valid :: proc(t: ^testing.T) {
+  server := server_make()
+  defer free(server)
+  random := Random{77}
+  starts: [protocol.MAX_PLAYERS]Hex
+  moved: [protocol.MAX_PLAYERS]bool
+  for index in 0 ..< protocol.MAX_PLAYERS {
+    id := join(t, server, fmt.tprintf("Player %d", index))
+    starts[index] = guest_at(server, id).hex
+  }
+  for tick in 0 ..< 20 * 60 {
+    index := random_below(&random, COLUMNS * ROWS + 50)
+    if index >= COLUMNS * ROWS || level_is_open(hex_at(index)) {
+      guest_order(server, Actor_Id(len(Actor_Id) + tick % protocol.MAX_PLAYERS), u32(index))
+    }
+    state_step(server, {})
+    for &guest, slot in server.guests {
+      moved[slot] |= guest.hex != starts[slot]
+    }
+    if !testing.expectf(t, state_is_valid(server), "tick %d", tick) {
+      return
+    }
+  }
+  still := 0
+  for walked in moved {
+    still += int(!walked)
+  }
+  testing.expectf(t, still < protocol.MAX_PLAYERS / 20, "%d players did not move", still)
+  testing.expect(t, server.actors[PLAYER].activity == .Away)
+  testing.expect(t, server.actors[.Raider].activity == .Away)
+}
+
+@(private = "file")
+deliver :: proc(t: ^testing.T, server, client: ^State, message: protocol.Server_Message) {
+  message := message
+  buffer: [protocol.SERVER_MESSAGE_LIMIT]u8
+  testing.expect(t, online_receive(client, protocol.server_encode(&message, buffer[:])))
+}
+
+@(test)
+a_client_shows_the_people_of_the_server :: proc(t: ^testing.T) {
+  server := server_make()
+  defer free(server)
+  other := join(t, server, "Ada")
+  client := new(State)
+  defer free(client)
+  state_init(client, 9)
+  online_join(client, "Bo", u32(Character.Courier))
+  buffer: [protocol.CLIENT_MESSAGE_LIMIT]u8
+  message, ok := protocol.client_decode(online_send(client, buffer[:]))
+  testing.expect(t, ok)
+  hello := message.(protocol.Hello)
+  testing.expect(t, online_send(client, buffer[:]) == nil)
+  me, reason := guest_add(server, &hello)
+  testing.expect_value(t, reason, protocol.Reason.None)
+  deliver(t, server, client, protocol.Welcome{protocol.VERSION, u32(me)})
+  deliver(t, server, client, roster_take(server))
+  deliver(t, server, client, snapshot_full(server))
+  goal := guest_at(server, other).hex
+  for direction in Direction {
+    if level_is_open(hex_next(goal, direction)) &&
+       !is_occupied(server, hex_next(goal, direction), other) {
+      goal = hex_next(goal, direction)
+      break
+    }
+  }
+  guest_order(server, other, u32(hex_index(goal)))
+  for _ in 0 ..< 300 {
+    state_step(server, {})
+    if is_people_step(server) {
+      deliver(t, server, client, snapshot_take(server))
+    }
+    state_step(client, {})
+    if client.online.shown {
+      testing.expect(t, state_is_valid(client))
+    }
+  }
+  testing.expect_value(t, guest_at(server, other).hex, goal)
+  testing.expect_value(t, guest_at(client, other).hex, goal)
+  testing.expect_value(t, client.actors[PLAYER].hex, guest_at(server, me).hex)
+  testing.expect_value(t, client.actors[PLAYER].character, Character.Courier)
+  testing.expect_value(t, guest_at(client, other).character, Character.Diver)
+  testing.expect(t, guest_at(client, me).activity == .Away)
+  testing.expect_value(t, string(guest_name(client, other)[:]), "Ada")
+  guest_remove(server, other)
+  deliver(t, server, client, snapshot_take(server))
+  for _ in 0 ..< 30 {
+    state_step(client, {})
+  }
+  testing.expect(t, guest_at(client, other).activity == .Away)
+}
+
+@(test)
+a_client_refuses_numbers_out_of_range :: proc(t: ^testing.T) {
+  server := server_make()
+  defer free(server)
+  me := join(t, server, "Ada")
+  client := new(State)
+  defer free(client)
+  state_init(client, 9)
+  online_join(client, "Ada", 0)
+  deliver(t, server, client, protocol.Welcome{protocol.VERSION, u32(me)})
+  changes := [?]proc(snapshot: ^protocol.Snapshot) {
+    proc(snapshot: ^protocol.Snapshot) {snapshot.actors[0].id = ACTORS},
+    proc(snapshot: ^protocol.Snapshot) {snapshot.actors[0].hex = COLUMNS * ROWS},
+    proc(snapshot: ^protocol.Snapshot) {snapshot.actors[0].facing = 6},
+    proc(snapshot: ^protocol.Snapshot) {snapshot.actors[0].activity = 15},
+    proc(snapshot: ^protocol.Snapshot) {snapshot.actors[0].units = 127},
+    proc(snapshot: ^protocol.Snapshot) {camp := &snapshot.camp.?; camp.station = 99},
+    proc(snapshot: ^protocol.Snapshot) {camp := &snapshot.camp.?; clear(&camp.uses)},
+  }
+  buffer: [protocol.SERVER_MESSAGE_LIMIT]u8
+  for change in changes {
+    snapshot := snapshot_full(server)
+    append(&snapshot.actors, protocol.Actor{})
+    change(&snapshot)
+    message: protocol.Server_Message = snapshot
+    testing.expect(t, !online_receive(client, protocol.server_encode(&message, buffer[:])))
+  }
+  message: protocol.Server_Message = protocol.Welcome{protocol.VERSION, 0}
+  testing.expect(t, !online_receive(client, protocol.server_encode(&message, buffer[:])))
+}
+
+@(test)
+a_late_client_follows_a_full_camp_exactly :: proc(t: ^testing.T) {
+  server, client := server_make(), new(State)
+  defer free(server)
+  defer free(client)
+  for index in 0 ..< protocol.MAX_PLAYERS - 1 {
+    join(t, server, fmt.tprintf("Player %d", index))
+  }
+  random := Random{5}
+  me: Actor_Id
+  for tick in 0 ..< 20 * 60 {
+    if tick % 2 == 0 {
+      id := Actor_Id(len(Actor_Id) + random_below(&random, protocol.MAX_PLAYERS - 1))
+      guest_order(server, id, u32(random_below(&random, COLUMNS * ROWS)))
+    }
+    if tick == 300 {
+      state_init(client, 9)
+      online_join(client, "Late", 0)
+      me = join(t, server, "Late")
+      deliver(t, server, client, protocol.Welcome{protocol.VERSION, u32(me)})
+      deliver(t, server, client, roster_take(server))
+      deliver(t, server, client, snapshot_full(server))
+    }
+    if tick == 600 {
+      guest_remove(server, FIRST_GUEST)
+    }
+    if tick == 700 {
+      again := join(t, server, "Again")
+      testing.expect_value(t, again, FIRST_GUEST)
+      deliver(t, server, client, roster_of(server, again))
+    }
+    state_step(server, {})
+    if !is_people_step(server) {
+      continue
+    }
+    snapshot := snapshot_take(server)
+    if tick < 300 {
+      continue
+    }
+    deliver(t, server, client, snapshot)
+    for client.online.count > 0 {
+      state_step(client, {})
+    }
+    for index in 0 ..< ACTORS {
+      id := Actor_Id(index)
+      if id == PLAYER {
+        continue
+      }
+      first := actor_at(server, id)
+      second := actor_at(client, PLAYER if id == me else id)
+      same :=
+        first.activity == second.activity &&
+        (first.activity == .Away ||
+            (!is_guest(id) ||
+                id == me ||
+                string(guest_name(server, id)[:]) == string(guest_name(client, id)[:])) &&
+              (first.hex == second.hex &&
+                  first.facing == second.facing &&
+                  first.units == second.units &&
+                  first.stride == second.stride))
+      if !testing.expectf(t, same, "tick %d, %v: %v and %v", tick, id, first^, second^) {
+        return
+      }
+    }
+  }
+}
+
+@(test)
+orders_out_of_range_are_ignored :: proc(t: ^testing.T) {
+  server := server_make()
+  defer free(server)
+  id := join(t, server, "Ada")
+  hex := guest_at(server, id).hex
+  for order in ([?]u32{COLUMNS * ROWS, COLUMNS * ROWS + 1, 1 << 31, max(u32)}) {
+    guest_order(server, id, order)
+    for _ in 0 ..< 60 {
+      state_step(server, {})
+    }
+    testing.expect_value(t, guest_at(server, id).hex, hex)
+  }
+}

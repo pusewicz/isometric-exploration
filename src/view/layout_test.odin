@@ -199,6 +199,7 @@ Check :: struct {
   layout:  shared.Picture_Layout,
   atlas:   [2]f32,
   scene:   string,
+  online:  shared.Online_Status,
 }
 
 @(private = "file")
@@ -208,6 +209,7 @@ check_frame :: proc(check: ^Check, pressed: shared.Actions = {}, fraction: f32 =
     tick_fraction = fraction,
     pressed       = pressed,
     prompts       = longest_prompts(),
+    online        = check.online,
     touch         = check.layout.scale > shared.picture_layout(check.layout.pixels, .Window).scale,
   }
   fixture := check.fixture
@@ -286,6 +288,54 @@ each_scene_and_menu_page_fits_the_picture :: proc(t: ^testing.T) {
         check.scene = scene.name
         if !check_frame(&check) || !check_menu(&check) {
           return
+        }
+      }
+    }
+  }
+}
+
+@(test)
+the_page_to_play_together_fits_with_long_names :: proc(t: ^testing.T) {
+  check := Check {
+    t     = t,
+    atlas = atlas_size(t),
+    scene = "together",
+  }
+  for language in shared.Language {
+    for layout in each_layout() {
+      fixture := fixture_create()
+      defer free(fixture)
+      fixture.settings.language = language
+      shared.text_set(&fixture.settings.name, "WWWWWWWWWWWWWWWW")
+      shared.text_set(
+        &fixture.settings.server,
+        strings.repeat("w", shared.TEXT_SETTING_BYTES, context.temp_allocator),
+      )
+      fixture.rules.guest_slots = len(fixture.rules.guests)
+      start := fixture.rules.actors[game.PLAYER].hex
+      for &guest, index in fixture.rules.guests {
+        guest.hex = {start.column + i16(index % 16) - 8, start.row + i16(index / 16) - 8}
+        guest.activity = .Walk
+        append(&fixture.rules.names[index], "WWWWWWWWWWWWWWWW")
+      }
+      check.fixture = fixture
+      check.layout = layout
+      check.online = {}
+      if !check_frame(&check) {
+        return
+      }
+      for character in 0 ..< len(game.Character) {
+        fixture.settings.character = character
+        for state in shared.Online_State {
+          for refusal in shared.Online_Refusal {
+            check.online = {state, refusal}
+            fixture.view.menu = {
+              page = .Together,
+            }
+            if !check_frame(&check) {
+              return
+            }
+          }
         }
       }
     }

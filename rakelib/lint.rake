@@ -2,9 +2,10 @@
 
 LAYERS = {
   "shared" => %w[shared],
-  "game" => %w[game shared],
-  "view" => %w[view game shared],
-  "module" => %w[module view game shared]
+  "protocol" => %w[protocol],
+  "game" => %w[game protocol shared],
+  "view" => %w[view game protocol shared],
+  "module" => %w[module view game protocol shared]
 }.freeze
 LAYERS_WITH_ASSETS = %w[view module].freeze
 LAYER_CORE_PACKAGES = %w[
@@ -119,6 +120,9 @@ namespace :lint do
       sh "odin", "check", HOST_PACKAGE, "-target:#{target}", *CHECK_FLAGS, *VET_FLAGS
     end
     sh "odin", "check", HOST_PACKAGE, "-define:HOT_RELOAD=true", *CHECK_FLAGS, *VET_FLAGS
+    SERVER_TARGETS.each do |target|
+      [SERVER_PACKAGE, BOT_PACKAGE].each { |package| sh "odin", "check", package, "-target:#{target}", *CHECK_FLAGS, *VET_FLAGS }
+    end
     FileList["tools/*/*.odin"].pathmap("%d").uniq.each do |tool|
       sh "odin", "check", tool, *CHECK_FLAGS, *VET_FLAGS
     end

@@ -43,6 +43,29 @@ window_set_full_screen :: proc(window: ^Window, full_screen: bool) {
   }
 }
 
+window_set_typing :: proc(window: ^Window, typing: bool) {
+  if window.typing == typing {
+    return
+  }
+  changed := sdl.StartTextInput(window.handle) if typing else sdl.StopTextInput(window.handle)
+  if !changed {
+    log.warnf("Cannot change the text input: %s", sdl.GetError())
+  }
+  window.typing = typing
+  window.devices = {}
+}
+
+@(private)
+window_paste :: proc(window: ^Window) {
+  text := sdl.GetClipboardText()
+  if text != nil {
+    clear(&window.input.typed)
+    append(&window.input.typed, string(cstring(text)))
+    window.input.pasted = true
+    sdl.free(text)
+  }
+}
+
 user_directory :: proc(id: string, allocator := context.allocator) -> (path: string, ok: bool) {
   directory := sdl.GetPrefPath(nil, strings.clone_to_cstring(id, context.temp_allocator))
   if directory == nil {

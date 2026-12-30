@@ -24,6 +24,7 @@ Window :: struct {
   devices:         Device_State,
   codes:           [shared.Device]Codes,
   capture:         Maybe(shared.Action),
+  typing:          bool,
   away:            bit_set[Away],
   callbacks:       Callbacks,
   saved_context:   runtime.Context,

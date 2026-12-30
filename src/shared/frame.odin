@@ -22,16 +22,25 @@ Loop_Request :: struct {
   using request: Sound_Request,
 }
 
+Online_Request :: enum u8 {
+  None,
+  Join,
+  Leave,
+}
+
 Frame :: struct {
   using picture: Picture,
   sounds:        [dynamic; MAX_SOUNDS]Sound_Request,
   loops:         [dynamic; MAX_LOOPS]Loop_Request,
   knobs:         [dynamic; MAX_KNOBS]Knob,
   paused:        bool,
+  blocked:       bool,
   quit:          bool,
   capture:       Maybe(Action),
   order:         Order,
   pressed:       Actions,
+  typing:        bool,
+  online:        Online_Request,
 }
 
 frame_clear :: proc(frame: ^Frame, layout: Picture_Layout) {
@@ -40,10 +49,13 @@ frame_clear :: proc(frame: ^Frame, layout: Picture_Layout) {
   clear(&frame.loops)
   clear(&frame.knobs)
   frame.paused = false
+  frame.blocked = false
   frame.quit = false
   frame.capture = nil
   frame.order = NO_ORDER
   frame.pressed = {}
+  frame.typing = false
+  frame.online = .None
 }
 
 frame_sound :: proc(

@@ -1,7 +1,10 @@
 package view
 
 import "core:math"
+import "core:unicode/utf8"
 
+import "../game"
+import "../protocol"
 import "../shared"
 
 @(private = "file")
@@ -20,6 +23,7 @@ Page :: enum {
   Main,
   Settings,
   Controls,
+  Together,
 }
 
 Menu :: struct {
@@ -33,6 +37,7 @@ Item :: enum {
   Continue,
   Settings,
   Controls,
+  Together,
   Quit,
   Master,
   Effects,
@@ -52,6 +57,10 @@ Item :: enum {
   Reload,
   End_Turn,
   Reset_Controls,
+  Name,
+  Character,
+  Server,
+  Join,
   Back,
 }
 
@@ -64,11 +73,13 @@ PAGE_TITLES := [Page]Text {
   .Main     = .Paused,
   .Settings = .Settings,
   .Controls = .Controls,
+  .Together = .Together,
 }
 
 @(private = "file", rodata)
 ITEM_TEXTS := [Item]Text {
   .Continue       = .Continue,
+  .Together       = .Together,
   .Settings       = .Settings,
   .Controls       = .Controls,
   .Quit           = .Quit,
@@ -90,18 +101,42 @@ ITEM_TEXTS := [Item]Text {
   .Reload         = .Action_Reload,
   .End_Turn       = .Action_End_Turn,
   .Reset_Controls = .Reset_Controls,
+  .Name           = .Name,
+  .Character      = .Character,
+  .Server         = .Server,
+  .Join           = .Join,
   .Back           = .Back,
+}
+
+@(private = "file", rodata)
+CHARACTER_TEXTS := [game.Character]Text {
+  .Drifter     = .Drifter,
+  .Diver       = .Diver,
+  .Lamplighter = .Lamplighter,
+  .Courier     = .Courier,
+}
+
+@(private = "file", rodata)
+REFUSED_TEXTS := [shared.Online_Refusal]Text {
+  .None       = .Together_Lost,
+  .Version    = .Refused_Version,
+  .Name       = .Refused_Name,
+  .Name_Taken = .Refused_Taken,
+  .Character  = .Refused_Character,
+  .Full       = .Refused_Full,
 }
 
 @(private = "file")
 page_items :: proc(page: Page) -> (first, last: Item) {
   switch page {
   case .Closed, .Main:
-    return .Continue, .Controls when ODIN_OS == .JS else .Quit
+    return .Continue, .Together when ODIN_OS == .JS else .Quit
   case .Settings:
     return .Master, .Language
   case .Controls:
     return .Up, .Reset_Controls
+  case .Together:
+    return .Name, .Join
   }
   return
 }
@@ -131,6 +166,8 @@ menu_update :: proc(
   previous_settings := settings^
   if menu.waiting {
     menu.waiting = !input.captured
+  } else if menu.page == .Together && input.online.state == .Playing {
+    menu^ = {}
   } else if menu.page == .Closed {
     if input.interrupted || .Menu in input.pressed {
       menu.page = .Main
@@ -139,6 +176,7 @@ menu_update :: proc(
   } else if .Menu in input.pressed {
     go_back(menu)
   } else {
+    typing_update(menu, input, settings)
     count := item_count(menu.page)
     if .Up in input.pressed {
       menu.item = (menu.item + count - 1) % count
@@ -155,7 +193,8 @@ menu_update :: proc(
       use_item(menu, step, confirmed, input, settings, frame)
     }
   }
-  frame.paused = menu.page != .Closed
+  frame.paused = menu.page != .Closed && input.online.state != .Playing
+  frame.typing = is_typing(menu)
   if menu.waiting {
     first, _ := page_items(.Controls)
     frame.capture = shared.Action(int(item_at(.Controls, menu.item)) - int(first))
@@ -163,6 +202,33 @@ menu_update :: proc(
   if !input.interrupted && (menu^ != before || settings^ != previous_settings) {
     shared.frame_sound(frame, int(Sound.Click), group = .Interface, gain = 0.3)
   }
+}
+
+@(private = "file")
+is_typing :: proc(menu: ^Menu) -> bool {
+  if menu.page != .Together {
+    return false
+  }
+  item := item_at(menu.page, menu.item)
+  return item == .Name || item == .Server
+}
+
+@(private = "file")
+typing_update :: proc(menu: ^Menu, input: ^shared.View_Input, settings: ^shared.Settings) {
+  if !is_typing(menu) {
+    return
+  }
+  setting, letters := &settings.name, protocol.NAME_LETTERS
+  if item_at(menu.page, menu.item) == .Server {
+    setting, letters = &settings.server, shared.TEXT_SETTING_BYTES
+  }
+  for _ in 0 ..< input.erased {
+    shared.text_erase(setting)
+  }
+  if input.pasted {
+    setting^ = {}
+  }
+  shared.text_add(setting, string(input.typed[:]), letters)
 }
 
 @(private = "file")
@@ -225,6 +291,11 @@ go_back :: proc(menu: ^Menu) {
       page = .Main,
       item = int(Item.Controls),
     }
+  case .Together:
+    menu^ = {
+      page = .Main,
+      item = int(Item.Together),
+    }
   }
 }
 
@@ -242,6 +313,32 @@ use_item :: proc(
   case .Continue, .Back:
     if confirmed {
       go_back(menu)
+    }
+  case .Together:
+    if !confirmed {
+      return
+    }
+    if input.online.state == .Playing {
+      frame.online = .Leave
+      menu^ = {}
+    } else if ODIN_OS == .JS {
+      frame.online = .Join
+      menu^ = {}
+    } else {
+      menu^ = {
+        page = .Together,
+      }
+    }
+  case .Name, .Server:
+    if confirmed {
+      menu.item += 1
+    }
+  case .Character:
+    count := len(game.Character)
+    settings.character = (settings.character + (step if step != 0 else 1) + count) % count
+  case .Join:
+    if confirmed && input.online.state != .Joining {
+      frame.online = .Join
     }
   case .Settings:
     if confirmed {
@@ -298,13 +395,36 @@ menu_draw :: proc(
       draw_box(frame, box.position, box.size, MARK_COLOR)
     }
     color := ACCENT if selected else LIGHT
-    text := texts[ITEM_TEXTS[item]]
+    text := texts[item_text(item, input)]
     top := box.position.y + math.floor((box.size.y - GLYPH_EXTENT.y) / 2)
     draw_text(frame, text, {corner.x, top}, color)
     right := [2]f32{corner.x + GLASS_WIDTH, top}
     room := GLASS_WIDTH - text_width(text) - VALUE_GAP
     draw_value(item, selected && menu.waiting, right, room, color, input, settings, frame)
   }
+}
+
+@(private = "file")
+item_text :: proc(item: Item, input: ^shared.View_Input) -> Text {
+  if item == .Together && input.online.state == .Playing {
+    return .Together_Leave
+  }
+  if item == .Join {
+    #partial switch input.online.state {
+    case .Joining:
+      return .Joining
+    case .Refused, .Lost:
+      return REFUSED_TEXTS[input.online.refusal]
+    }
+  }
+  return ITEM_TEXTS[item]
+}
+
+@(private = "file")
+text_end :: proc(text: string, room: f32) -> string {
+  letters := max(int(room / GLYPH_EXTENT.x), 0)
+  count := utf8.rune_count_in_string(text)
+  return text if count <= letters else text[utf8.rune_offset(text, count - letters):]
 }
 
 @(private = "file")
@@ -331,6 +451,15 @@ draw_value :: proc(
     draw_right(frame, texts[.On if settings.full_screen else .Off], right, color)
   case .Language:
     draw_right(frame, texts[.Language_Name], right, color)
+  case .Name, .Server:
+    value := shared.text_of(&settings.name) if item == .Name else shared.text_of(&settings.server)
+    if value == "" {
+      draw_right(frame, texts[.Name_Hint], right, color)
+    } else {
+      draw_right(frame, text_end(value, room), right, color)
+    }
+  case .Character:
+    draw_right(frame, texts[CHARACTER_TEXTS[game.Character(settings.character)]], right, color)
   case .Up ..= .End_Turn:
     if waiting {
       draw_right(frame, texts[.Press_New], right, color)

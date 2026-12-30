@@ -76,14 +76,17 @@ app_update :: proc(
   layout: shared.Picture_Layout,
 ) {
   m := &app.module
-  if !app.frame.paused && !input.interrupted {
+  playing := online_is_playing(app)
+  if !app.frame.paused && (playing || !input.interrupted) {
     if !app.tweak.hovered && !is_on_console(app, input.pointer) {
       app.clock.zoom += input.pointer.wheel
     }
     start := time.tick_now()
-    ticks := clock_advance(&app.clock, seconds, input.pressed)
+    pressed := input.pressed if !app.frame.blocked else {}
+    rules_input := input.input if !app.frame.blocked else {}
+    ticks := clock_advance(&app.clock, seconds, pressed)
     for _ in 0 ..< ticks {
-      step_game(app, input.input) or_break
+      step_game(app, rules_input) or_break
     }
     timing_add_since(&app.tweak.timing, "Rules", start)
   }
@@ -94,7 +97,11 @@ app_update :: proc(
     device        = input.device,
     prompts       = prompts,
     captured      = input.captured != nil,
-    interrupted   = input.interrupted,
+    interrupted   = input.interrupted && !playing,
+    online        = app.online.status,
+    typed         = input.typed,
+    erased        = input.erased,
+    pasted        = input.pasted,
     touch         = input.touch,
     screen_fixed  = input.screen_fixed,
     scenes        = &m.api.assets.picture.scenes,

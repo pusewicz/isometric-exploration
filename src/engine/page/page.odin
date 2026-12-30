@@ -26,4 +26,10 @@ foreign page {
   page_loops_begin :: proc() ---
   page_loop :: proc(handle: i32, sound: i32, group: i32, gain: f32, pan: f32, pitch: f32) ---
   page_loops_end :: proc() ---
+  page_socket_open :: proc(server: string) -> bool ---
+  page_socket_state :: proc() -> i32 ---
+  page_socket_send :: proc(data: []u8) ---
+  page_socket_close :: proc() ---
+  page_join_ask :: proc(name: string, character: i32, server: string) ---
+  page_join_result :: proc(state: i32, refusal: i32) ---
 }

@@ -1,0 +1,6 @@
+snapshot {
+  tick: 5000000000
+  actors: [1651675063105541, 102401]
+  turns: [2068]
+  camp { uses: [0, 1, 300] lamp_on: true station: 2 flare_ticks: 90 pets: 4 }
+}

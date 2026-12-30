@@ -4,7 +4,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 ## Rules
 
-- Test only on macOS and in the browser. Linux and Windows are on hold: do not build, test or package for them, unless the owner asks.
+- Test only on macOS and in the browser. Linux and Windows are on hold: do not build, test or package for them, unless the owner asks. The multiplayer server is an exception: it also runs on Linux.
   Keep their code and tasks. `packaging/linux/Dockerfile` also pins Odin for the web build on GitHub.
 - Do all work through Rake. `rake -T` lists the tasks. Add a task when a command is necessary more than once.
 - Do not write comments in code. The owner writes them by hand: do not remove or change those. If a change makes one wrong, put `// TODO-UPDATE-COMMENT: <reason>` and `// ---` above it.
@@ -36,6 +36,10 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 - `rake web:build`, `web:serve`, `web:check`, `web:publish`: the browser version. `web:publish` uploads a public page for the current branch.
   Its host blocks scripts, so the page runs only after an exception for `/dry-fathom/` in Cloudflare. `web:check` compares 19 pictures with the native ones.
+- `rake server`: build and run the multiplayer server (PORT, SEED). `server:linux` builds it for Linux on ARM and x86 with Docker (ARCH).
+  `server:image` builds the image for Fly.io. `server:tunnel` opens a server and the page to the internet with `cloudflared`. `server:deploy APP=name` deploys it: only the owner does this, because it costs money.
+- `rake server:check`: two pages in Chrome and one desktop window play on a real server. `server:load COUNT=256` fills a server with bots and measures it,
+  `server:bots JOIN=host:port` sends bots to a running one, and `server:speed` measures a full camp without a network.
 - `rake look`, `look:places`, `look:sheet`, `look:video`, `look:palette`, `gpu`, `speed:gpu`, `flicker`: see `rakelib/look.rake`. A pinned seed holds the choice. `pin` in `src/game/state.odin` reads the digits in the same order.
 
 ## Skills
@@ -44,7 +48,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 ## Layers
 
-- `src/shared` imports no project package. `src/game` imports `shared`. `src/view` imports `game` and `shared`.
+- `src/shared` and `src/protocol` import no project package. `src/game` imports `protocol` and `shared`. `src/view` imports `game`, `protocol` and `shared`.
 - They must not import the engine, `vendor:` or system packages. `rake lint:layers` checks this with the compiler: no `engine`
   collection, an empty `vendor` collection, `-sandbox-root`, and a list of permitted `core:` packages in `rakelib/lint.rake`.
 - The check uses the target `freestanding_arm64`. Put `#+build !freestanding` in test files of these packages.
@@ -74,6 +78,29 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `src/view/impact.odin` calculates from the shot where it lands, and draws the dust and the debris. A miss goes past the target, and stops at a wall or at cover.
 - `src/view/talk.odin` has who says which lines and when. It is in the view, so it does not change the states. A pinned seed has no talk.
 - `shared.BOT_LIMIT_SECONDS` is long, because the bot can lose a fight many times.
+
+## Multiplayer
+
+- `src/server` runs the real rules of `src/game` and decides everything. A client sends only its name, its character and the hexagon of a click.
+  It has no fight and no raider. Weather, daylight, camera and look belong to each client.
+- `src/game/online.odin` has both sides: `guest_*`, `roster_*` and `snapshot_*` for the server, `online_*` for the client. A client shows itself
+  as `PLAYER`, and all other players as guests.
+- `Actor_Id` names only the people of the camp. The guests come after them: use `actor_at` and `actor_count` when a loop must include them.
+- A snapshot has only what `known_predict` does not find. Server and client run it in the same steps, so all snapshots must be applied, in order.
+  A person who starts to move in a new way needs a case in it, or each step is sent.
+- `src/protocol/camp.proto` is the protocol, and `protocol.odin` writes it by hand. `Actor_Bits` and `Turn_Bits` give the bits of `actors` and `turns`.
+  After a change, increase `VERSION`, change the samples, and run `rake server:samples`: a test compares our bytes with those of `protoc`.
+- `src/engine/websocket` is for the desktop, the server and the bots. The browser uses its own, see `web/page.js`. 
+  `address_parse` and `serverAddress` in `web/page.js` have the same rules for an address. `secure.odin` adds TLS with `core:crypto/tls`: two threads copy between
+  the TLS socket and a local one, so a `Connection` never waits.
+- `src/visitor` is the bot: one process for each player, with the same client rules.
+- Paths and occupied places are `Board`: one 64-bit number for each row. `path_search` moves whole rows at once with SIMD.
+  `actor_step` gets the board of all other people, and `people_walk` keeps it correct.
+- The menu page "Play together" is for the desktop. The browser uses the dialog in `web/index.html`, because a phone needs a real text field.
+  `?alone=1` hides it, and `?server=host:port` fills in the server.
+- A log must not have the name of a player.
+- `assets:portraits` draws the pictures of the dialog. In `rake look`, `CHARACTER` selects the character. A new character needs a value in `Character`,
+  a dress in `people.py`, its texts, and a row in `web/index.html`.
 
 ## Cat and radio
 

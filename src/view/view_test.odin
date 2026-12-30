@@ -2,6 +2,7 @@
 #+build !freestanding
 package view
 
+import "core:strings"
 import "core:testing"
 
 import "../game"
@@ -41,7 +42,7 @@ a_click_orders_the_hexagon_under_the_pointer :: proc(t: ^testing.T) {
       center := fixture.frame.stage.center
       middle := game.hex_from_place(center)
       for offset in ([][2]int{{0, 0}, {-4, -3}, {5, 2}, {3, -4}}) {
-        hex := game.Hex{middle.column + offset.x, middle.row + offset.y}
+        hex := game.Hex{middle.column + i16(offset.x), middle.row + i16(offset.y)}
         place := game.hex_place(hex)
         pixel := shared.world_to_grid(grid, center, {place.x, 0, place.y}) * f32(grid.step)
         input := shared.View_Input {
@@ -104,7 +105,7 @@ each_clip_has_a_pose_for_each_step_of_the_rules :: proc(t: ^testing.T) {
       }
       for activity in activities {
         buffer: [shared.PACK_NAME]u8
-        name := actor_mesh(buffer[:], id, activity, armed)
+        name := actor_mesh(buffer[:], id, .Drifter, activity, armed)
         mesh, found := shared.pack_mesh(&pack, name)
         if !testing.expectf(t, found, "The pack has no %s", name) {
           continue
@@ -125,4 +126,45 @@ each_clip_has_a_pose_for_each_step_of_the_rules :: proc(t: ^testing.T) {
       }
     }
   }
+}
+
+@(test)
+each_character_has_its_clips :: proc(t: ^testing.T) {
+  assets := SCENE_ASSETS
+  pack, ok := shared.pack_open(assets[.Camp].models)
+  testing.expect(t, ok)
+  for character in game.Character {
+    for activity in ([?]game.Activity{.Stand, .Walk, .Use, .Fidget}) {
+      buffer: [shared.PACK_NAME]u8
+      name := actor_mesh(buffer[:], game.FIRST_GUEST, character, activity, false)
+      _, found := shared.pack_mesh(&pack, name)
+      testing.expectf(t, found, "The pack has no %s", name)
+    }
+  }
+}
+
+@(test)
+a_pasted_address_replaces_the_old_one :: proc(t: ^testing.T) {
+  LONG :: "https://relaxed-camp-with-a-long-name.example.com/?server=relaxed-camp-with-a-long-name.example.com"
+  fixture := fixture_create()
+  defer free(fixture)
+  fixture.view.menu = {
+    page = .Together,
+    item = 2,
+  }
+  input := shared.View_Input {
+    seconds = 1.0 / 60,
+    pasted  = true,
+  }
+  append(&input.typed, LONG)
+  fixture_update(fixture, input)
+  testing.expect_value(t, shared.text_of(&fixture.settings.server), LONG)
+  input = {
+    seconds = 1.0 / 60,
+    erased  = 1,
+  }
+  append(&input.typed, "k")
+  fixture_update(fixture, input)
+  testing.expect(t, strings.has_suffix(shared.text_of(&fixture.settings.server), ".cok"))
+  testing.expect_value(t, len(shared.text_of(&fixture.settings.server)), len(LONG))
 }

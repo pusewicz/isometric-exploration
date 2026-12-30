@@ -1,0 +1,4 @@
+roster {
+  players { id: 5 name: "Ada" }
+  players { id: 6 name: "Bo" character: 1 }
+}

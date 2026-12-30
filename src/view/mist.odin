@@ -86,7 +86,7 @@ Mist :: struct {
   loss:   [shared.MIST_CELLS]f32,
   closed: [shared.MIST_CELLS]bool,
   fire:   [2]f32,
-  places: [game.Actor_Id][2]f32,
+  places: [game.ACTORS][2]f32,
   puffs:  [PUFF_COLUMNS * PUFF_ROWS]f32,
 }
 
@@ -131,8 +131,8 @@ mist_start :: proc(c: ^Context, mist: ^Mist, rules: ^game.State, step: u64) {
   mist.ready = true
   fire := node_place(c, "mark_fire")
   mist.fire = fire.xz
-  for &actor, id in rules.actors {
-    mist.places[id] = game.actor_place(&actor)
+  for index in 0 ..< game.actor_count(rules) {
+    mist.places[index] = game.actor_place(game.actor_at(rules, game.Actor_Id(index)))
   }
   areas: [dynamic; MAX_AREAS][3]f32
   for index in 0 ..< MAX_AREAS {
@@ -176,10 +176,10 @@ cell_place :: proc(index: int) -> [2]f32 {
 mist_step :: proc(mist: ^Mist, rules: ^game.State) {
   puffs_grow(mist)
   mist_push(mist, 1 + STORM_WIND * rules.sky.wind)
-  for &actor, id in rules.actors {
-    place := game.actor_place(&actor)
-    speed := (place - mist.places[id]) / STEP_SECONDS
-    mist.places[id] = place
+  for index in 0 ..< game.actor_count(rules) {
+    place := game.actor_place(game.actor_at(rules, game.Actor_Id(index)))
+    speed := (place - mist.places[index]) / STEP_SECONDS
+    mist.places[index] = place
     if fast := linalg.length(speed); fast > 0 && fast < PERSON_FASTEST {
       mist_stir(mist, place, speed)
     }

@@ -10,6 +10,11 @@ TIME_WRAP :: 3600 * shared.TICKS_PER_SECOND
 @(private = "file")
 STEP_UNITS :: game.WALK_UNITS / 2
 
+World :: struct {
+  role:  game.Role,
+  shown: bool,
+}
+
 State :: struct {
   menu:      Menu,
   changes:   int,
@@ -17,15 +22,18 @@ State :: struct {
   uses:      [game.Spot_Kind]int,
   pets:      int,
   asleep:    bool,
-  strides:   [game.Actor_Id]int,
+  strides:   [game.ACTORS]int,
   shots:     int,
   reloads:   int,
   thunders:  int,
   wins:      int,
   losses:    int,
   phase:     game.Fight_Phase,
+  online:    shared.Online_Status,
+  guests:    Guests,
   events:    Events,
   fallen:    bit_set[game.Actor_Id;u8],
+  world:     World,
   mist:      Mist,
   talk:      Talk,
   footsteps: Footsteps,
@@ -45,11 +53,15 @@ state_update :: proc(
   frame: ^shared.Frame,
 ) {
   input := input
+  if state.world != world_of(rules) {
+    remember(state, rules)
+  }
   sounds_update(state, rules, frame)
-  events_update(state, rules)
+  events_update(state, rules, input.online)
   talk_update(state, rules)
   footsteps_update(state, rules)
   remember(state, rules)
+  state.online = input.online
   frame.background = {0, 0, 0, 1}
   if !rules.pinned || rules.panel || state.menu.page != .Closed {
     frame.layout = shared.layout_with_console(frame.layout)
@@ -68,6 +80,7 @@ state_update :: proc(
   }
   menu_update(&state.menu, &input, &console, settings, frame)
   menu_open := state.menu.page != .Closed
+  frame.blocked = menu_open
   console_arrange(&console, rules, menu_open)
   eye := eye_take(rules, input.tick_fraction, frame.layout)
   hover: Maybe(game.Hex)
@@ -83,6 +96,7 @@ state_update :: proc(
   if !menu_open {
     areas: Areas
     fight_draw(rules, &eye, offer, &areas, &input, language, frame)
+    names_draw(rules, &eye, &areas, frame)
     talk_draw(&state.talk, rules, &eye, &areas, language, frame)
   }
   if console.box.size.x <= 0 {
@@ -103,7 +117,14 @@ state_update :: proc(
 }
 
 @(private = "file")
+world_of :: proc(rules: ^game.State) -> World {
+  return {rules.online.role, rules.online.shown}
+}
+
+@(private = "file")
 remember :: proc(state: ^State, rules: ^game.State) {
+  state.world = world_of(rules)
+  state.guests = guests_of(rules)
   state.changes = rules.changes
   state.orders = rules.orders
   state.uses = rules.uses
@@ -116,8 +137,8 @@ remember :: proc(state: ^State, rules: ^game.State) {
   state.phase = rules.fight.phase
   state.fallen = fallen(rules)
   state.thunders = thunders(rules)
-  for &actor, id in rules.actors {
-    state.strides[id] = stride_half(&actor)
+  for index in 0 ..< game.actor_count(rules) {
+    state.strides[index] = stride_half(game.actor_at(rules, game.Actor_Id(index)))
   }
 }
 
@@ -126,7 +147,7 @@ stride_half :: proc(actor: ^game.Actor) -> int {
   if actor.activity != .Walk {
     return -1
   }
-  return actor.stride / STEP_UNITS
+  return int(actor.stride) / STEP_UNITS
 }
 
 @(private = "file")
@@ -160,7 +181,7 @@ build_stage :: proc(
   stage.beat = f32(tick * rate / shared.TICKS_PER_SECOND) / f32(rate)
   lamps := look_prepare(&c, rules)
   if rules.exhibit != .None {
-    exhibit_draw(&c, rules.exhibit)
+    exhibit_draw(&c, rules.exhibit, rules.actors[game.PLAYER].character)
     return
   }
   stage.center = eye.center
