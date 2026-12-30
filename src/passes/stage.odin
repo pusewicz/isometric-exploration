@@ -429,7 +429,8 @@ draw_surfaces :: proc(
     {texture = pass.fire, sampler = pass.smooth},
   }
   gpu.BindFragmentSamplers(render, 0, raw_data(textures[:]), len(textures))
-  for mesh, index in models.meshes {
+  for index in models.order {
+    mesh := models.meshes[index]
     if counts[index] > 0 {
       gpu.DrawIndexedPrimitives(
         render,
