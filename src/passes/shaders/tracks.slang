@@ -40,12 +40,12 @@ float paws(float2 at) {
 
 float2 track_hex(float2 at, out float2 place) {
   float2 middle = floor(frame.tracks.xy * 0.5);
-  float guess = floor(at.y / frame.tracks.z + 0.5) + middle.y;
+  float first = floor(at.y / frame.tracks.z) + middle.y;
   float2 best = 0.0;
   float nearest = 100.0;
   place = 0.0;
-  for (int i = -1; i <= 1; i++) {
-    float row = guess + float(i);
+  for (int i = 0; i < 2; i++) {
+    float row = first + float(i);
     float shift = 0.5 * float(int(row) & 1);
     float column = floor(at.x + middle.x - shift + 0.5);
     float2 center = float2(column + shift - middle.x, (row - middle.y) * frame.tracks.z);

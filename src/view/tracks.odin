@@ -118,11 +118,14 @@ row_wear :: proc(tracks: ^Tracks, rules: ^game.State, row: int) {
 @(private)
 tracks_draw :: proc(c: ^Context, tracks: ^Tracks) {
   target := &c.stage.tracks
-  target.power = knob(c, "Look", "Footprints", 1, 0, 2)
+  power := knob(c, "Look", "Footprints", 1, 0, 2)
+  deepest: u8
   for &prints, hex in tracks.prints {
     for print, index in prints {
-      depth := math.smoothstep(f32(0), FULL_DEPTH, print.left)
-      target.prints[hex][index] = {print.mark, u8(depth * 255 + 0.5)}
+      depth := u8(math.smoothstep(f32(0), FULL_DEPTH, print.left) * 255 + 0.5)
+      target.prints[hex][index] = {print.mark, depth}
+      deepest = max(deepest, depth)
     }
   }
+  target.power = power if deepest > 0 else 0
 }
