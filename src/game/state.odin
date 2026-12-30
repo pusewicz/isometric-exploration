@@ -464,7 +464,7 @@ state_is_valid :: proc(state: ^State) -> bool {
   }
   for id in FIGHTERS {
     actor := &state.actors[id]
-    if actor.health < 0 || actor.health > FULL_HEALTH {
+    if actor.health < 0 || actor.health > FULL_HEALTH[id] {
       return false
     }
     if actor.shells < 0 || actor.shells > FULL_SHELLS {

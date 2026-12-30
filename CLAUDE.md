@@ -58,7 +58,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 ## Fight
 
-- `src/game/fight.odin` has all numbers and rules of the fight. `src/game/sight.odin` tells what a person can see.
+- `src/game/fight.odin` has all numbers and rules of the fight. `FULL_HEALTH` makes the fight easier or harder: all other numbers are the same for both fighters. `src/game/sight.odin` tells what a person can see.
 - In `LEVEL_CELLS`, `#` is closed and tall: it stops a shot. `x` is closed and low: a shot goes over it, and it gives cover to a person next to it.
   In `world.py`, a block with `low=True` makes `x`. `~` is water: closed, but open to shots and without cover.
 - The fight has its own `Random`, so the errands of the camp do not change it. A pinned seed has no raider.

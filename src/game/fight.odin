@@ -7,7 +7,6 @@ WALK_COST :: 1
 SHOT_COST :: 4
 RELOAD_COST :: 3
 FULL_SHELLS :: 2
-FULL_HEALTH :: 24
 SIGHT_RANGE :: 14
 CLOSE_RANGE :: 3
 CLOSE_CHANCE :: 95
@@ -40,6 +39,12 @@ HIDE_RANGE :: 12
 HIDE_ROOM :: 4
 @(private = "file")
 FAR :: max(int)
+
+@(rodata)
+FULL_HEALTH := #partial [Actor_Id]int {
+  PLAYER  = 30,
+  .Raider = 24,
+}
 
 FIGHTERS :: bit_set[Actor_Id;u8]{PLAYER, .Raider}
 OUT_OF_PLAY :: bit_set[Activity;u16]{.Away, .Down}
@@ -116,7 +121,7 @@ fight_init :: proc(state: ^State) {
   fight.comes_at = u64(RAIDER_FIRST_SECONDS * shared.TICKS_PER_SECOND + jitter)
   set_activity(&state.actors[.Raider], .Away)
   for id in FIGHTERS {
-    fighter_refresh(&state.actors[id])
+    fighter_refresh(state, id)
   }
 }
 
@@ -357,8 +362,9 @@ accept :: proc(state: ^State) {
 }
 
 @(private = "file")
-fighter_refresh :: proc(actor: ^Actor) {
-  actor.health = FULL_HEALTH
+fighter_refresh :: proc(state: ^State, id: Actor_Id) {
+  actor := &state.actors[id]
+  actor.health = FULL_HEALTH[id]
   actor.shells = FULL_SHELLS
 }
 
@@ -429,7 +435,7 @@ raider_enter :: proc(state: ^State) {
     raider.hex = hex
     raider.facing = direction_towards(hex, player)
     raider.wait = 0
-    fighter_refresh(raider)
+    fighter_refresh(state, .Raider)
     actor_halt(raider, .Stand)
     return
   }
@@ -442,7 +448,7 @@ fight_start :: proc(state: ^State) {
     actor_stop(&actor)
   }
   for id in FIGHTERS {
-    fighter_refresh(&state.actors[id])
+    fighter_refresh(state, id)
   }
   fight_begin(state)
 }
@@ -455,7 +461,7 @@ fight_again :: proc(state: ^State) {
     actor_halt(&actor, .Stand)
   }
   for id in FIGHTERS {
-    fighter_refresh(&state.actors[id])
+    fighter_refresh(state, id)
   }
   fight_begin(state)
 }
@@ -472,7 +478,7 @@ fight_begin :: proc(state: ^State) {
 fight_end :: proc(state: ^State) {
   state.fight.phase = .Quiet
   state.fight.points = 0
-  fighter_refresh(&state.actors[PLAYER])
+  fighter_refresh(state, PLAYER)
 }
 
 @(private = "file")
