@@ -78,6 +78,33 @@ only_the_middle_mouse_button_turns_the_camera :: proc(t: ^testing.T) {
   testing.expect(t, !window_take_input(&window).pointer.turning)
 }
 
+@(private = "file")
+send_motion :: proc(window: ^Window, x, y: f32) {
+  event: sdl.Event
+  event.type = .MOUSE_MOTION
+  event.motion.x = x
+  event.motion.y = y
+  input_handle_event(window, event)
+}
+
+@(test)
+the_pointer_is_inside_only_while_the_window_has_it :: proc(t: ^testing.T) {
+  window := window_create_fake()
+  testing.expect(t, !window_take_input(&window).pointer.inside)
+  send_motion(&window, 1, 100)
+  testing.expect(t, window_take_input(&window).pointer.inside)
+  testing.expect(t, window_take_input(&window).pointer.inside)
+  send_window_event(&window, .WINDOW_MOUSE_LEAVE)
+  testing.expect(t, !window_take_input(&window).pointer.inside)
+  send_motion(&window, 1, 100)
+  send_window_event(&window, .WINDOW_FOCUS_LOST)
+  send_motion(&window, 1, 101)
+  testing.expect(t, !window_take_input(&window).pointer.inside)
+  send_window_event(&window, .WINDOW_FOCUS_GAINED)
+  send_motion(&window, 1, 102)
+  testing.expect(t, window_take_input(&window).pointer.inside)
+}
+
 @(test)
 keys_and_stick_move_with_full_speed_at_most :: proc(t: ^testing.T) {
   window := window_create_fake()

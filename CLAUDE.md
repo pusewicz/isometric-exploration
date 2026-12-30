@@ -178,6 +178,9 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   game to the Home Screen. `View_Input.screen_fixed` turns the button off when the game started from there.
 - A phone held upright shows `#turn` of `web/index.html` over the game. `upright` in `web/page.js` owns the rule. The time, the sound and the drawing then stop, but the
   scenes load, and the menu does not open. Android can lock the orientation in full screen. The iPhone cannot, so the player must turn it.
+- `edge_pan` in `src/host/update.odin` moves the view while the pointer is at an edge of the window, not at the left edge of the console. It fills `Input.pan`, because
+  `Input.move` also turns the free camera and selects rows of the look panel. A held button, touch, a menu and a pointer outside the window stop it.
+  `arrow_draw` in `src/view/cursor.odin` then draws an arrow in place of the pointer of the system, dark where the camera is at its limit. `assets/draw.rb` draws the eight arrows.
 - `src/view/events.odin` keeps the last events for the glass. They are in the view, not in the rules or the save.
 
 ## Look

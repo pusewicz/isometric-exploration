@@ -261,3 +261,33 @@ the_turn_button_starts_the_free_camera :: proc(t: ^testing.T) {
   testing.expect(t, state.turning)
   testing.expect(t, state.turn.yaw > 0)
 }
+
+@(test)
+the_edge_pans_to_the_limit_and_an_order_brings_the_view_back :: proc(t: ^testing.T) {
+  state := new(State, context.temp_allocator)
+  state_init(state, 3)
+  start := state.camera.value
+  state.panel = true
+  state_step(state, {pan = {1, 0}})
+  testing.expect(t, state.camera.value.x > start.x, "The panel must not stop the edge")
+  state.panel = false
+  for _ in 0 ..< 10 * shared.TICKS_PER_SECOND {
+    state_step(state, {pan = {1, 0}})
+  }
+  testing.expect_value(t, state.camera.value, [2]f32{CAMERA_LIMIT.x, start.y})
+  testing.expect(t, !state.camera.follows)
+  state_step(state, {pressed = {.Center}})
+  testing.expect(t, state.camera.follows)
+  testing.expect(t, state.camera.value.x < CAMERA_LIMIT.x)
+}
+
+@(test)
+the_edge_does_not_move_the_free_camera :: proc(t: ^testing.T) {
+  state := new(State, context.temp_allocator)
+  state_init(state, 3)
+  state_step(state, {pressed = {.Turn}})
+  center, turn := state.camera.value, state.turn
+  state_step(state, {pan = {1, 1}})
+  testing.expect_value(t, state.camera.value, center)
+  testing.expect_value(t, state.turn, turn)
+}
