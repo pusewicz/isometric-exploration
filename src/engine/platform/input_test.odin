@@ -139,6 +139,21 @@ an_extra_key_works_until_an_action_takes_it :: proc(t: ^testing.T) {
 }
 
 @(test)
+enter_opens_the_chat_until_an_action_takes_it :: proc(t: ^testing.T) {
+  window := window_create_fake()
+  settings := shared.settings_default()
+  window.enter_says = true
+  send_key(&window, .RETURN, true)
+  testing.expect_value(t, window_take_input(&window).pressed, shared.Actions{.Say})
+  send_key(&window, .SPACE, true)
+  testing.expect_value(t, window_take_input(&window).pressed, shared.Actions{.Primary})
+  bindings_assign(&settings, {.Keyboard, .Center, int(sdl.Scancode.RETURN)})
+  window_set_bindings(&window, &settings)
+  send_key(&window, .RETURN, true)
+  testing.expect_value(t, window_take_input(&window).pressed, shared.Actions{.Center})
+}
+
+@(test)
 prompts_follow_the_device_and_the_gamepad_type :: proc(t: ^testing.T) {
   window := window_create_fake()
   send_key(&window, .H, true)

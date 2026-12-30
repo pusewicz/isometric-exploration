@@ -37,7 +37,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `rake web:build`, `web:serve`, `web:check`, `web:publish`: the browser version. `web:publish` uploads a public page for the current branch.
   Its host blocks scripts, so the page runs only after an exception for `/dry-fathom/` in Cloudflare. `web:check` compares 19 pictures with the native ones.
 - `rake server`: build and run the multiplayer server (PORT, SEED). `server:linux` builds it for Linux on ARM and x86 with Docker (ARCH).
-  `server:image` builds the image for Fly.io. `server:tunnel` opens a server and the page to the internet with `cloudflared`. `server:deploy APP=name` deploys it: only the owner does this, because it costs money.
+  `server:image` builds the image for Fly.io. `server:tunnel` opens a server and the page to the internet with `cloudflared`. `server:deploy` deploys it by hand: only the owner does this, because it costs money.
+  A push to `main` does the same after it published the page, see `pages.yml`. `server:upload` skips a server that already runs: the image label is a hash of the files.
 - `rake server:check`: two pages in Chrome and one desktop window play on a real server. `server:load COUNT=256` fills a server with bots and measures it,
   `server:bots JOIN=host:port` sends bots to a running one, and `server:speed` measures a full camp without a network.
 - `rake look`, `look:places`, `look:sheet`, `look:video`, `look:palette`, `gpu`, `speed:gpu`, `flicker`: see `rakelib/look.rake`. A pinned seed holds the choice. `pin` in `src/game/state.odin` reads the digits in the same order.
@@ -102,7 +103,10 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   `actor_step` gets the board of all other people, and `people_walk` keeps it correct.
 - The menu page "Play together" is for the desktop. The browser uses the dialog in `web/index.html`, because a phone needs a real text field.
   `?alone=1` hides it, and `?server=host:port` fills in the server.
-- A log must not have the name of a player.
+- A log must not have the name of a player or the words of a message.
+- Chat: a client sends `Say`, and the server sends `Speech` to all players, also to the one who wrote it. `words_make` in `src/protocol` changes a text to letters that the font has, and
+  the server refuses all other texts. `speech_take` in `src/game/online.odin` limits the messages, and the server permits one more than the client, because messages can arrive together.
+  `src/view/speech.odin` draws the balloons and the line for writing. The browser writes in the form `say` of `web/index.html`. While a player is online, the button "Reload" is "Chat", and Enter opens the chat, not the panel (`Frame.enter_says`).
 - `assets:portraits` draws the pictures of the dialog. In `rake look`, `CHARACTER` selects the character. A new character needs a value in `Character`,
   a dress in `people.py`, its texts, and a row in `web/index.html`.
 

@@ -118,6 +118,28 @@ two_players_see_each_other_walk :: proc(t: ^testing.T) {
   testing.expect_value(t, string(game.guest_name(&bo.rules, me)[:]), "Ada")
   testing.expect_value(t, game.guest_at(&bo.rules, me).character, game.Character.Diver)
 
+  testing.expect(t, game.online_say(&ada.rules, "Is anyone here?"))
+  run(t, server, players[:], 60)
+  testing.expect_value(t, ada.rules.online.hears, 1)
+  testing.expect_value(t, bo.rules.online.hears, 1)
+  heard := &bo.rules.online.heard[0]
+  testing.expect_value(t, heard.who, me)
+  testing.expect_value(t, string(heard.name[:]), "Ada")
+  testing.expect_value(t, string(heard.words[:]), "Is anyone here?")
+  testing.expect_value(t, ada.rules.online.heard[0].who, game.PLAYER)
+
+  data: [protocol.CLIENT_MESSAGE_LIMIT]u8
+  for _ in 0 ..< 10 {
+    words, _ := protocol.words_make("Buy my rope")
+    websocket.send_message(&ada.link, protocol.client_encode(protocol.Say{words}, data[:]))
+  }
+  bad: protocol.Words
+  append(&bad, "a\nb")
+  websocket.send_message(&ada.link, protocol.client_encode(protocol.Say{bad}, data[:]))
+  run(t, server, players[:], 60)
+  testing.expect(t, bo.rules.online.hears > 1 && bo.rules.online.hears <= 5)
+  testing.expect(t, ada.rules.online.status.state == .Playing)
+
   twin := player_make(t, server, "Ada", .Drifter)
   defer free(twin)
   three := [?]^Player{ada, bo, twin}

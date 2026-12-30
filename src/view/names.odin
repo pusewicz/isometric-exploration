@@ -8,7 +8,7 @@ import "../shared"
 
 @(private)
 MAX_NAMES :: 40
-@(private = "file")
+@(private)
 NAME_COLOR :: shared.Color{0.62, 0.88, 0.80, 1}
 
 @(private)

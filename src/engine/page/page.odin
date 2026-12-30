@@ -31,5 +31,6 @@ foreign page {
   page_socket_send :: proc(data: []u8) ---
   page_socket_close :: proc() ---
   page_join_ask :: proc(name: string, character: i32, server: string) ---
+  page_say_ask :: proc(letters: i32) ---
   page_join_result :: proc(state: i32, refusal: i32) ---
 }
