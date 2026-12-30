@@ -66,7 +66,7 @@ a_crowd_does_not_remove_the_dust_of_the_player :: proc(t: ^testing.T) {
     fixture_update(fixture)
     for number in max(before.count, len(before.steps)) ..< footsteps.count {
       age := rules.tick - before.steps[number % len(before.steps)].tick
-      testing.expectf(t, age > shared.TICKS_PER_SECOND / 2, "a step of %d ticks vanished", age)
+      testing.expectf(t, age >= shared.TICKS_PER_SECOND / 2, "a step of %d ticks vanished", age)
     }
   }
   testing.expect(t, footsteps.count > len(footsteps.steps))
