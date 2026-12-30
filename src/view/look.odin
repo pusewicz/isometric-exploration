@@ -87,6 +87,7 @@ look_prepare :: proc(c: ^Context, rules: ^game.State) -> (lamps: f32) {
     9  = knob(c, look, "Figure light", 0.85, 0, 3),
     10 = knob(c, look, "Reflections", 1, 0, 2),
     11 = knob(c, look, "Ripples", 1, 0, 4) * (1 + 2 * rules.sky.rain),
+    13 = knob(c, look, "Smooth edges", 1, 0, 1),
   }
   stage.features = rules.features
   stage.resolution = rules.resolution

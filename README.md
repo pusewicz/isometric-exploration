@@ -26,9 +26,9 @@ Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Bl
 1. The camera is orthographic with a pitch of 25.66 degrees. In the Classic mode one hexagon is 32 x 16 pixels, and rows are 12 pixels apart.
 2. The picture has 720 lines with 2 x 2 samples for each pixel, or 360 lines with 4 x 4 samples in the Classic mode. Both show the same area, and grow in
    whole steps. A screen with 1080 lines uses 540, because 720 does not fit in whole steps.
-3. `finish` makes one pixel from the samples that belong to the same object as the middle one. So a figure is smooth inside and
-   has the hard edge of a sprite. Then it selects the nearest of 256 colors. Only slow
-   gradients get a dither pattern.
+3. `finish` makes one pixel from all its samples, so figures and outlines are smooth. Only fire keeps hard edges, because it has its own
+   palette colors. Then it selects the nearest of 256 colors, from a table that is drawn when the palette changes. Only slow
+   gradients get a weak dither pattern.
 4. Ten colors of the palette move for the embers: five at 5 Hz and five at 7 Hz. The flames are a loop of 48 baked frames, drawn 15 times a second
    in ten more colors.
 5. The people are real meshes. The rules give them one of six directions and one of the baked poses, ten times a second. Position and
