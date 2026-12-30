@@ -99,7 +99,7 @@ fight_draw :: proc(
     text = result
     color = ACCENT
   }
-  health := f32(rules.actors[.Raider].health) / game.FULL_HEALTH
+  health := f32(rules.actors[.Raider].health) / f32(game.FULL_HEALTH[.Raider])
   label_draw(frame, areas, head_of(rules, eye, .Raider), text, color, health)
 }
 

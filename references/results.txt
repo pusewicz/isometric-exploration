@@ -1,11 +1,11 @@
-bot state: 4ce3e85398f43814
-play state: cc0ce7706ed3183a
+bot state: 782c0261d9c942b
+play state: 4e55de5ea20ebfa0
 play sound: f0281c83645bff0154f04d227d4a1477f40cf74231423715012e62a949373bd0
-menu state: 2e19ec61497ae2b0
+menu state: 41377c91ccb0d10e
 menu sound: a989ad66c61a1f6f8554370811812d26d13862779feb93cf5db06eca1baab0d2
-fight state: bb2aa1ffef185a50
+fight state: 5c3928fe157aedce
 fight sound: 06932a38a70092a087109a0bed03a649b401c1fcfb88909818535229e77b49f5
-morning state: a363750d65365add
+morning state: 6701cc637b12331f
 morning sound: 3b7a48a67161dfd48b5bce8896466bafc899b0931eb322031a737f9275bbb10d
-storm state: 55dd7a43c9b850f5
+storm state: 82e4edcc0f3e0353
 storm sound: 31f2ccd18954f542f53b0bbf8a18256a168f4e5db34dd98796be6bbedf157420

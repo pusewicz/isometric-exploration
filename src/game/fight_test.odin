@@ -173,6 +173,13 @@ orders_beyond_the_points_or_the_turn_do_nothing :: proc(t: ^testing.T) {
 }
 
 @(test)
+each_fighter_has_health :: proc(t: ^testing.T) {
+  for id in FIGHTERS {
+    testing.expectf(t, FULL_HEALTH[id] > 0, "%v has no health", id)
+  }
+}
+
+@(test)
 a_lost_fight_starts_again :: proc(t: ^testing.T) {
   raider := Hex{OPEN_HEX.column - 2, OPEN_HEX.row}
   state := fight_create(OPEN_HEX, raider)
@@ -195,7 +202,7 @@ a_lost_fight_starts_again :: proc(t: ^testing.T) {
   testing.expect_value(t, state.fight.phase, Fight_Phase.Fighting)
   testing.expect_value(t, state.fight.losses, 1)
   for id in FIGHTERS {
-    testing.expect_value(t, state.actors[id].health, FULL_HEALTH)
+    testing.expect_value(t, state.actors[id].health, FULL_HEALTH[id])
     testing.expect_value(t, state.actors[id].shells, FULL_SHELLS)
     testing.expect_value(t, state.actors[id].activity, Activity.Stand)
   }
@@ -212,7 +219,7 @@ a_beaten_raider_stays_down :: proc(t: ^testing.T) {
       break
     }
     state.actors[.Raider].health = 1
-    state.actors[PLAYER].health = FULL_HEALTH
+    state.actors[PLAYER].health = FULL_HEALTH[PLAYER]
     state.actors[PLAYER].shells = FULL_SHELLS
     testing.expect(t, wait_for_player(state))
     state_step(state, {order = order_of(state.actors[.Raider].hex)})

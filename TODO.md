@@ -20,7 +20,7 @@
 
 ## Balance of the fight
 
-- The bot loses about as many fights as it wins. This is sufficient for a demo. The numbers are at the top of `src/game/fight.odin`, and `rake fights` measures them.
+- The player has more health than the raider, so the bot loses about one fight in four. A person still has to test this. The numbers are at the top of `src/game/fight.odin`, and `rake fights` measures them.
 
 ## Gamepad
 
