@@ -16,7 +16,7 @@ description: Proves that a change in this game works and breaks nothing else. Us
 6. For the look, use `rake look MOOD=... PLACE=...` and `rake look:sheet`, and open the pictures at full size. Run `rake`. Then run `rake playtest SEEDS=500`: the bot must finish each game with a valid state.
 7. Run `rake reference:check`. It compares the scenes of `game.rb` with `references`. On a difference, it names the scene, and saves the new picture and
    `difference.png` in `build/references/<scene>`. Different pixels are pink.
-8. For the engine, shaders or the window, also run `rake smoke`, and `rake smoke:linux` and `rake smoke:windows` if Docker runs.
+8. For the engine, shaders or the window, also run `rake smoke` and `rake web:check`. Do not run `rake smoke:linux` or `rake smoke:windows`: these systems are on hold.
 
 ## If a reference is different
 
@@ -29,5 +29,5 @@ description: Proves that a change in this game works and breaks nothing else. Us
 
 The bot does not use the menu, a real gamepad, the window or the sound device. Say so if the change is there.
 Sound can be compared, but only a person can say that it sounds good.
-The references are equal on macOS with Metal, and on Linux and Windows with a software Vulkan driver. With an earlier example, picture and sound were also equal on Windows 11 with an NVIDIA GPU. Other GPUs were not tested. A pixel may differ by 2 of 255
+The references are for macOS with Metal. Linux and Windows are on hold and not tested. With an earlier example, picture and sound were also equal on Windows 11 with an NVIDIA GPU. Other GPUs were not tested. A pixel may differ by 2 of 255
 steps for this reason.
