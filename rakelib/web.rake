@@ -17,7 +17,7 @@ WEB_CHECK_TIME = 1
 WEB_CHECK_LIMIT = 0.01
 WEB_CHECK_WORKERS = 6
 WEB_TYPES = {
-  ".html" => "text/html; charset=utf-8", ".js" => "text/javascript", ".css" => "text/css", ".json" => "application/json",
+  ".html" => "text/html; charset=utf-8", ".js" => "text/javascript", ".css" => "text/css", ".json" => "application/json", ".webmanifest" => "application/manifest+json",
   ".wasm" => "application/wasm", ".png" => "image/png", ".flac" => "audio/flac", ".wav" => "audio/wav"
 }.freeze
 

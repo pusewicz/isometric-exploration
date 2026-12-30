@@ -10,6 +10,8 @@
     <meta property="og:image" content="preview.png">
     <meta name="theme-color" content="#14111f">
     <link rel="icon" href="icon.png">
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="manifest" href="page.webmanifest">
     <link rel="stylesheet" href="page.css">
   </head>
   <body>
@@ -21,15 +23,16 @@
       <p>The game needs WebGPU. Use a current version of Chrome, Edge or Safari.</p>
       <img src="preview.png" alt="The camp by day">
     </section>
-    <nav id="touch" aria-label="Controls">
-      <button type="button" data-action="6">Find me</button>
-      <button type="button" data-action="7">Daylight</button>
-      <button type="button" data-action="8">Turn</button>
-      <button type="button" data-action="4">Panel</button>
-      <button type="button" data-action="5">Menu</button>
-      <button type="button" data-action="9" data-shown hidden>Reload</button>
-      <button type="button" data-action="10" data-shown hidden>End turn</button>
-    </nav>
+    <section id="install" role="dialog" aria-labelledby="install-title" hidden>
+      <h1 id="install-title">Full screen</h1>
+      <p>This browser cannot show the game in full screen. On an iPhone, do this:</p>
+      <ol>
+        <li>Tap Share in Safari.</li>
+        <li>Tap Add to Home Screen.</li>
+        <li>Start Dry Fathom from the Home Screen.</li>
+      </ol>
+      <button type="button" id="install-close">Close</button>
+    </section>
     <noscript>The game needs JavaScript.</noscript>
     <script src="odin.js"></script>
     <script src="wgpu.js"></script>

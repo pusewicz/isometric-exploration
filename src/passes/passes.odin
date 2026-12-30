@@ -70,11 +70,9 @@ passes_draw :: proc(
     base,
     target.commands,
     passes.picture,
-    passes.picture_size,
+    picture.layout.world,
     &picture.stage,
   ) or_return
-  view_size :=
-    [2]f32{f32(passes.picture_size.x), f32(passes.picture_size.y)} / f32(picture.layout.scale)
   gpu.TimePass(target.commands, "Sprites")
   sprite_pass_draw(
     &passes.sprites,
@@ -82,7 +80,7 @@ passes_draw :: proc(
     target.commands,
     passes.picture,
     picture.sprites[:],
-    view_size,
+    shared.picture_size(picture),
   ) or_return
   output := [2]f32{f32(passes.picture_size.x), f32(passes.picture_size.y)}
   gpu.TimePass(target.commands, "Debug windows")

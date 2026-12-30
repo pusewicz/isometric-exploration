@@ -12,7 +12,12 @@ import "engine:platform"
 @(private = "file")
 STEPS :: 900
 @(private)
-LAYOUT :: shared.Picture_Layout{shared.CANVAS_SMALLEST, shared.CANVAS_SMALLEST, 1}
+LAYOUT :: shared.Picture_Layout {
+  shared.CANVAS_SMALLEST,
+  shared.CANVAS_SMALLEST,
+  1,
+  shared.CANVAS_SMALLEST,
+}
 
 @(private)
 app_create :: proc(t: ^testing.T, seed: u64) -> ^App {

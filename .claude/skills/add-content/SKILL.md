@@ -38,6 +38,9 @@ description: Lists the files that change together for a new sprite, sound, loop,
 4. `src/view/text.odin`: its name.
 5. `src/game`: use it in the rules.
 
+6. For a button in the console: a place in `COLUMNS` and `ROWS` of `tools/blender/console/console.py`, then `rake assets:console`, and a line in `BUTTON_ACTIONS`
+   and `BUTTON_TEXTS` of `src/view/console.odin`. A wrong number of places is found by the compiler.
+
 The type `Input` changes, so stop `rake run` and start it again.
 
 ## Setting
@@ -53,7 +56,7 @@ The type `Input` changes, so stop `rake run` and start it again.
 2. `src/engine/gpu` has fixed binding sets: vertex uniforms 1, fragment textures 2, fragment uniforms 3. Write them with `vk::binding(slot, set)`, and
    use `TEXTURE_SLOT(n)` for the slot of a texture.
 3. Write the pass in its own file in `src/passes`, with the same procedures as `sprite.odin`: `init`, `load`, `draw`, `destroy`. Load the shaders with their resource
-   counts in `renderer.pipeline_create`. Wrong counts are found only by `rake smoke` and `rake smoke:linux`.
+   counts in `renderer.pipeline_create`. Wrong counts are found only by `rake smoke` and `rake web:check`.
 4. Call it in `src/passes/passes.odin`. Only the first pass that draws in a texture uses `.CLEAR`, the next ones `.LOAD`. A depth target
    with `cycle` needs `.CLEAR` or `.DONT_CARE` for depth and for stencil.
 5. Put its data in `Picture` in `src/shared/picture.odin`, and fill it in `src/view`.

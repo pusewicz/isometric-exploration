@@ -7,7 +7,7 @@ a fixed camera, a grid of hexagons, figures with six directions and stepped fram
 
 ![The camp by day](web/preview.png)
 
-Click the ground to walk. After some time a raider comes, and a fight in turns starts: click the ground to walk, click the raider to shoot, E reloads and T ends the turn. The row "Raider" of the panel switches this off. Hold the middle or right mouse button and drag to turn the camera, and use the wheel to zoom. V also starts this mode and goes back, C makes a slow turn, and C again starts a flight through the camp. Space opens the panel with the time of day, the palette, the resolution and the effects. Escape opens the menu,
+The console on the right shows the state and the last events, and its buttons and menus take clicks. Click the ground to walk. After some time a raider comes, and a fight in turns starts: click the ground to walk, click the raider to shoot, E reloads and T ends the turn. The row "Raider" of the panel switches this off. Hold the middle or right mouse button and drag to turn the camera, and use the wheel to zoom. V also starts this mode and goes back, C makes a slow turn, and C again starts a flight through the camp. Space opens the panel with the time of day, the palette, the resolution and the effects. Escape opens the menu,
 which also shows and changes all keys. F1 shows sliders for all values, and F2 shows the time of each part of a frame, with graphs of the last 120 frames.
 
 ## Build
@@ -90,6 +90,7 @@ Nothing goes over the network.
 
 ## Limits
 
+- Only macOS and the browser are tested at this time. Linux and Windows are on hold.
 - The game needs Metal on macOS, and Vulkan on Linux and Windows. The browser needs WebGPU.
 
 ## Sources and license

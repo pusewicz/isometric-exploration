@@ -1,16 +1,10 @@
 package view
 
 import "core:fmt"
+import "core:math"
 
 import "../game"
 import "../shared"
-
-@(private = "file")
-PANEL_ROW :: 9
-@(private = "file")
-PANEL_WIDTH :: 190
-@(private = "file")
-HINT_TICKS :: 6 * shared.TICKS_PER_SECOND
 
 @(private = "file", rodata)
 ROW_TEXTS := [game.Row]Text {
@@ -27,7 +21,7 @@ ROW_TEXTS := [game.Row]Text {
   .Raider      = .Row_Raider,
 }
 
-@(private = "file", rodata)
+@(rodata)
 MOOD_TEXTS := [shared.Mood]Text {
   .Day     = .Mood_Day,
   .Dusk    = .Mood_Dusk,
@@ -51,63 +45,57 @@ RESOLUTION_TEXTS := [shared.Resolution]Text {
   .Coarse = .Resolution_Coarse,
 }
 
-panel_box :: proc() -> Box {
-  return {{4, 4}, {PANEL_WIDTH, f32(len(game.Row)) * PANEL_ROW + 8}}
+@(private = "file")
+STATUS_ROOM :: GLASS_LINE + 5
+
+panel_shows :: proc(console: ^Console, rules: ^game.State) -> bool {
+  return rules.panel && !(console.compact && rules.fight.phase == .Fighting)
+}
+
+panel_row :: proc(console: ^Console, rules: ^game.State) -> (pointed: game.Row, ok: bool) {
+  if !panel_shows(console, rules) {
+    return {}, false
+  }
+  for row in game.Row {
+    if console_points_at(console, row_box(console, row)) {
+      return row, true
+    }
+  }
+  return {}, false
 }
 
 panel_draw :: proc(
+  console: ^Console,
   rules: ^game.State,
-  input: ^shared.View_Input,
   language: shared.Language,
-  frame: ^shared.Frame,
+  glass: ^Glass,
 ) {
-  if rules.panel {
-    draw_rows(rules, language, frame)
-  } else if rules.fight.phase != .Quiet {
-    return
-  } else if !rules.pinned && rules.turning && rules.tick < rules.turn_hint_until {
-    texts := &TEXTS[language]
-    canvas := shared.picture_canvas(frame)
-    draw_centered(frame, texts[.Turn_Drag], canvas.y - 38, ACCENT)
-    draw_hint(frame, texts[.Turn_Around], &input.prompts[.Center], canvas.y - 26)
-    draw_hint(frame, texts[.Turn_Back], &input.prompts[.Turn], canvas.y - 14)
-  } else if !rules.pinned && !rules.turning && rules.tick < HINT_TICKS {
-    texts := &TEXTS[language]
-    canvas := shared.picture_canvas(frame)
-    draw_centered(frame, texts[.Walk_Hint], canvas.y - 38, ACCENT)
-    if input.device == .Gamepad {
-      draw_hint(frame, texts[.Turn_Hint], &input.prompts[.Turn], canvas.y - 26)
-    } else {
-      draw_centered(frame, texts[.Turn_Mouse], canvas.y - 26, LIGHT)
+  texts := &TEXTS[language]
+  for row in game.Row {
+    box := row_box(console, row)
+    selected := row == rules.row
+    if selected || console_points_at(console, box) {
+      draw_box(glass.frame, box.position, box.size, MARK_COLOR)
     }
-    draw_hint(frame, texts[.Panel_Hint], &input.prompts[.Primary], canvas.y - 14)
+    top := math.floor((box.size.y - GLYPH_EXTENT.y) / 2)
+    color := ACCENT if selected else LIGHT
+    buffer: [32]u8
+    draw_text(glass.frame, texts[ROW_TEXTS[row]], box.position + {1, top}, color)
+    value := row_value(rules, row, language, buffer[:])
+    draw_right(glass.frame, value, box.position + {box.size.x - 1, top}, color)
   }
+  glass.at.y += f32(len(game.Row)) * row_box(console, {}).size.y
 }
 
 @(private = "file")
-draw_rows :: proc(rules: ^game.State, language: shared.Language, frame: ^shared.Frame) {
-  texts := &TEXTS[language]
-  box := panel_box()
-  corner, size := box.position, box.size
-  shade := DARK
-  shade.a = 0.86
-  draw_box(frame, corner, size, shade)
-  for row in game.Row {
-    top := corner.y + 5 + f32(row) * PANEL_ROW
-    selected := row == rules.row
-    if selected {
-      draw_box(frame, {corner.x + 2, top - 1}, {size.x - 4, PANEL_ROW}, {1, 1, 1, 0.14})
-    }
-    color := ACCENT if selected else LIGHT
-    buffer: [32]u8
-    draw_text(frame, texts[ROW_TEXTS[row]], {corner.x + 5, top}, color)
-    draw_right(
-      frame,
-      row_value(rules, row, language, buffer[:]),
-      {corner.x + size.x - 6, top},
-      color,
-    )
+row_box :: proc(console: ^Console, row: game.Row) -> Box {
+  height: f32 = GLASS_LINE
+  if console.touch {
+    room := (console.glass.size.y - STATUS_ROOM) / f32(len(game.Row))
+    height = clamp(math.floor(room), GLASS_LINE, MOST_TOUCH_ROW_HEIGHT)
   }
+  corner := console.glass.position + {-1, f32(row) * height - 1}
+  return {corner, {GLASS_WIDTH + 2, height}}
 }
 
 @(private = "file")

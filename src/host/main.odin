@@ -105,7 +105,7 @@ main :: proc() {
     title   = game_info.WINDOW_TITLE,
     id      = game_info.BUNDLE_ID,
     version = game_info.VERSION,
-    size    = shared.CANVAS_SMALLEST * 4,
+    size    = shared.CANVAS_SMALLEST * 2,
     minimum = shared.CANVAS_SMALLEST,
     on_top  = app.options.frames > 0,
   }
@@ -227,7 +227,7 @@ app_frame :: proc(user_data: rawptr, window: ^platform.Window) {
   if input.timing {
     app.tweak.timing.open = !app.tweak.timing.open
   }
-  drag_update(&app.drag, app.tweak.hovered, &input)
+  drag_update(&app.drag, app.tweak.hovered, is_on_console(app, input.pointer), &input)
   previous := app.settings
   layout := shared.picture_layout(platform.window_size(window))
   app_update(app, input, platform.window_prompts(window), seconds, layout)

@@ -18,7 +18,6 @@ TURN_SHOW :: 18
 TURN_DIRECTIONS :: 8
 TURN_SPEED :: 0.02
 TURN_SECONDS :: 20
-TURN_HINT_TICKS :: 8 * shared.TICKS_PER_SECOND
 TILT_LOW :: -0.20
 TILT_HIGH :: 0.94
 ZOOM_LIMIT :: [2]f32{-1, 1.6}
@@ -97,7 +96,6 @@ State :: struct {
   spinning:        bool,
   turn:            shared.Turn,
   turn_previous:   shared.Turn,
-  turn_hint_until: u64,
   actors:          [Actor_Id]Actor,
   ordered:         Maybe(Hex),
   orders:          int,
@@ -152,6 +150,9 @@ state_step :: proc(state: ^State, input: shared.Input) {
   }
   if hex, ok := order_hex(input.order); ok {
     order(state, hex)
+  } else if row, chosen := order_row(input.order); chosen && state.panel {
+    state.row = row
+    change(state, row, 1)
   }
   fight_press(state, input.pressed)
   if .Turn in input.pressed {
@@ -350,7 +351,6 @@ change :: proc(state: ^State, row: Row, step: int) {
     state.spinning = false
     state.flying = false
     state.panel = false
-    state.turn_hint_until = state.tick + TURN_HINT_TICKS
   case .Raider:
     fight_switch(state)
   }

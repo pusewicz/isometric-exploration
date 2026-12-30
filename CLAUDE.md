@@ -4,6 +4,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 ## Rules
 
+- Test only on macOS and in the browser. Linux and Windows are on hold: do not build, test or package for them, unless the owner asks.
+  Keep their code and tasks. `packaging/linux/Dockerfile` also pins Odin for the web build on GitHub.
 - Do all work through Rake. `rake -T` lists the tasks. Add a task when a command is necessary more than once.
 - Do not write comments in code. The owner writes them by hand: do not remove or change those. If a change makes one wrong, put `// TODO-UPDATE-COMMENT: <reason>` and `// ---` above it.
 - Use two spaces in all files, never tabs. Write imperative, procedural Odin.
@@ -25,7 +27,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `rake playtest SEEDS=500`: the bot must finish each seed, and `state_is_valid` must accept each state. It prints a hash of the last states.
 - `rake reference:check`: compare pictures, sound and states with `references`. Only a person decides about `reference:update`.
 - `rake speed`: measure the rules and the building of the frame. It warns above the limits in `game.rb`.
-- `rake smoke`: present frames with Metal validation. It needs an unlocked display. `smoke:linux` and `smoke:windows` use Docker.
+- `rake smoke`: present frames with Metal validation. It needs an unlocked display. `smoke:linux` and `smoke:windows` use Docker, and are on hold.
 - `rake smoke:crash`: crash in four ways and check the reports. `-crash` ends with code 86 after the report. `-crash-to-system` gives the crash to the system,
   as a real crash does, and macOS opens a window. No task uses it.
 - `rake replay FILE=...`: play a session of a player again. `replay:record` does it without a window.
@@ -63,11 +65,10 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The bot and the raider use `fight_decide`. The bot changes its tactic after each loss.
 - After a change of its numbers, run `rake fights`: it prints the length, the losses and the hits.
 - `fight_offer` tells what a click does, its cost, its chance and why it is refused. The orders, the cursor and the display all use it.
-- `src/view/fight.odin` draws the display. Text over the picture goes through `label_draw`, which keeps it away from the interface.
+- `src/view/fight.odin` draws the labels in the world. They go through `label_draw`, which keeps them away from each other.
   `src/view/eye.odin` changes a place in the world to the canvas, and the pointer to a hexagon. It needs no scene, so tests can use it.
 - `src/view/shot.odin` draws the flash and the smoke of a shot from the tick of the shot, without a state. They use the mesh `flame`:
   `custom` selects flash (1) or smoke (2), and its fraction is the age. The flash uses the fire colors, because it is fire.
-- `Frame.actions` tells the browser page which touch buttons to show.
 - `shared.BOT_LIMIT_SECONDS` is long, because the bot can lose a fight many times.
 
 ## Weather
@@ -88,6 +89,23 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The wind and the rain change the fire, the smoke, the mist, the flags and the grass. With clear weather, pictures and sounds are the same as before.
 - `rake flicker` counts falling rain as flicker. Measure with `WEATHER=overcast`.
 - `rake look:weathers PLACE=1` shows all weathers in all times of day. `WEATHER` works in all tasks that take `MOOD`.
+
+## Console
+
+- The interface is one console on the right, 160 of 640 canvas pixels. With 16:9, the world keeps a 4:3 picture. `src/view/console.odin` draws it, and also the text
+  in its glass: hints, events, the look panel and the menu. Only labels of persons stay over the world.
+- One canvas pixel is one Classic pixel. The buttons keep their size, and the glass takes the rest of the height.
+- `rake assets:console` renders `tools/blender/console/console.py`, writes all places to `src/view/console_data.odin`, and joins `assets/console.png` with the
+  font to `assets/atlas.png`. Do not edit these files.
+- A pinned seed has no console, so the pictures of `rake look` show only the world.
+- A button sends its action in `Frame.pressed`, as a key does. A click on a row of the look panel is an `Order`, see `order_of_row`.
+- On a touch screen, `picture_layout` gets the density and makes one canvas pixel at least `TOUCH_PIXEL_POINTS` high, if `CANVAS_SMALLEST_TOUCH` still fits.
+  This does not change the size of the world. `View_Input.touch` hides the key names and selects texts with "Tap".
+- Below 360 canvas lines the console is compact: the menu and the look panel cover the gauges and the first two rows of buttons. A fight closes that view
+  of the look panel. `console_arrange` owns the glass, and `button_box` is empty for a hidden button.
+- The button for full screen changes the setting and is not an `Action`. Safari on the iPhone has no full screen for a page, so `web/page.js` shows how to add the
+  game to the Home Screen. `View_Input.screen_fixed` turns the button off when the game started from there.
+- `src/view/events.odin` keeps the last events for the glass. They are in the view, not in the rules or the save.
 
 ## Look
 
@@ -120,6 +138,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `src/engine/renderer` is the base: device, window, frame, capture, textures, buffers and pipelines. It imports no project package.
 - `src/passes` belongs to the game: `passes_draw` is the list of passes. The host calls it, the view only fills `Picture`.
 - `picture_layout` in `src/shared/picture.odin` gives the size of the picture. The rules use `CANVAS_SMALLEST`, never the size of the window.
+  `layout.world` is the part of the picture for the world, on the left of the console.
 - `layout_test.odin` checks scenes, menu pages and a bot game in all languages: no text over a text, all in the picture and in the atlas.
 
 - `src/engine/gpu` draws with WebGPU everywhere: wgpu-native on the desktop, the browser on the web. It keeps the names and types of SDL_GPU, but does not call it.

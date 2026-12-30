@@ -5,6 +5,9 @@ const gpu = new odin.WebGPUInterface(memory);
 const canvas = document.getElementById("picture");
 const loading = document.getElementById("loading");
 const failure = document.getElementById("failure");
+const install = document.getElementById("install");
+const touch = matchMedia("(pointer: coarse)");
+const installed = matchMedia("(display-mode: standalone)");
 const options = new URLSearchParams(location.search);
 const STORAGE = "dry-fathom.";
 
@@ -64,23 +67,25 @@ const page = {
     return Number.isFinite(value) ? value : missing;
   },
   page_full_screen(on) {
+    if (!document.fullscreenEnabled) {
+      install.hidden = false;
+      setTimeout(() => memory.exports.web_full_screen(false));
+      return;
+    }
     const change = on ? document.documentElement.requestFullscreen() : document.exitFullscreen();
     change.catch(() => memory.exports.web_full_screen(document.fullscreenElement !== null));
+  },
+  page_touch() {
+    return touch.matches;
+  },
+  page_screen_fixed() {
+    return installed.matches && !document.fullscreenEnabled;
   },
   page_load_scene(scene, name, length) {
     loadScene(scene, memory.loadString(name, length));
   },
   page_show_loading(on) {
     loading.hidden = !on;
-  },
-  page_actions(shown) {
-    for (const button of document.querySelectorAll("#touch button[data-shown]")) {
-      const action = Number(button.dataset.action);
-      button.hidden = ((shown >> action) & 1) === 0;
-      if (button.hidden) {
-        memory.exports.web_press(action, false);
-      }
-    }
   },
   page_fail(message, length) {
     showFailure(memory.loadString(message, length));
@@ -147,13 +152,9 @@ canvas.addEventListener("mousedown", (event) => {
 document.addEventListener("fullscreenchange", () => {
   memory.exports.web_full_screen(document.fullscreenElement !== null);
 });
-for (const button of document.querySelectorAll("#touch button")) {
-  const action = Number(button.dataset.action);
-  button.addEventListener("pointerdown", () => memory.exports.web_press(action, true));
-  for (const kind of ["pointerup", "pointercancel", "pointerleave"]) {
-    button.addEventListener(kind, () => memory.exports.web_press(action, false));
-  }
-}
+document.getElementById("install-close").addEventListener("click", () => {
+  install.hidden = true;
+});
 
 let files;
 

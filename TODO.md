@@ -11,11 +11,10 @@
 
 ## Interface on a phone
 
-- The interface needs its own work session, mainly for tests on a phone in the browser. Known points:
-  - The touch buttons are a row of the page at the top, and the display of the fight is in the picture. They do not look like one interface.
-  - The picture shows the keys E and T also on a touch screen, where "Reload" and "End turn" are buttons.
+- Tests on real phones are necessary, mainly for the edges near the camera and the full screen from the Home Screen. Known points:
+  - A phone held upright gives half of its width to the console. There the console needs a place at the bottom.
+  - The page tells only in English how to add the game to the Home Screen.
   - A touch has no hover, so the cost of a walk does not show before the tap.
-  - The touch buttons are only in English.
   - The camera follows only the drifter. In a small picture, the raider or the drifter is often outside or at the edge in a fight.
     The camera could show the middle between them.
 
@@ -28,14 +27,13 @@
 - A gamepad cannot walk or shoot, because these orders need a pointer. It can only reload, end the turn, move the camera and use the menus.
   It needs a cursor that moves from hexagon to hexagon.
 
-## Linux pictures
+## Linux pictures (on hold, with all work for Linux and Windows)
 
 - `rake smoke:linux` stops at `reference:check`: all five pictures are different from the macOS pictures (10 to 18 % of the pixels). In `play` and `storm`, the mean color difference is below 0.4 %. States and sound are equal.
   Commit 8c32144, before the mist, has the same fault.
 - The possible cause is the palette, which can make small differences between drivers larger. This is not proven.
 - **Question:** can I test reference pictures with `PALETTE=off`? I recommend this. The alternative is pictures for each system.
 - The crash reports on Linux were not tested after the mist, because the task stops before them.
-- The skill `verify-change` says that the references are equal on macOS and Linux. Correct the skill, or correct the pictures.
 
 ## Shaders
 

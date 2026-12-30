@@ -8,7 +8,7 @@ import "../../shared"
 @(private = "file")
 WANTED :: [2]int{1280, 720}
 @(private = "file")
-MINIMUM :: [2]int{320, 180}
+MINIMUM :: [2]int{640, 360}
 
 @(test)
 the_first_window_fits_the_scale_and_the_display :: proc(t: ^testing.T) {
@@ -18,17 +18,17 @@ the_first_window_fits_the_scale_and_the_display :: proc(t: ^testing.T) {
     available:        [2]int,
     size, minimum:    [2]int,
   } {
-    {"Windows 100 %", 1, 1, {2560, 1360}, {1280, 720}, {320, 180}},
-    {"Windows 125 %", 1, 1.25, {1920, 1000}, {1600, 900}, {640, 360}},
-    {"Windows 150 %", 1, 1.5, {2560, 1360}, {1920, 1080}, {640, 360}},
-    {"Windows 200 %", 1, 2, {3840, 2064}, {2560, 1440}, {640, 360}},
-    {"Windows 200 %, small", 1, 2, {1920, 990}, {1760, 990}, {640, 360}},
-    {"macOS", 2, 2, {1728, 1000}, {1280, 720}, {320, 180}},
-    {"macOS without Retina", 1, 1, {1920, 1000}, {1280, 720}, {320, 180}},
-    {"Wayland 150 %", 1.5, 1.5, {1707, 900}, {1280, 720}, {427, 240}},
-    {"Wayland 200 %", 2, 2, {1920, 1040}, {1280, 720}, {320, 180}},
-    {"X11 200 %", 1, 2, {3840, 2100}, {2560, 1440}, {640, 360}},
-    {"Narrow display", 1, 1, {600, 1000}, {600, 338}, {320, 180}},
+    {"Windows 100 %", 1, 1, {2560, 1360}, {1280, 720}, {640, 360}},
+    {"Windows 125 %", 1, 1.25, {1920, 1000}, {1600, 900}, {1280, 720}},
+    {"Windows 150 %", 1, 1.5, {2560, 1360}, {1920, 1080}, {1280, 720}},
+    {"Windows 200 %", 1, 2, {3840, 2064}, {2560, 1440}, {1280, 720}},
+    {"Windows 200 %, small", 1, 2, {1920, 990}, {1760, 990}, {1280, 720}},
+    {"macOS", 2, 2, {1728, 1000}, {1280, 720}, {640, 360}},
+    {"macOS without Retina", 1, 1, {1920, 1000}, {1280, 720}, {640, 360}},
+    {"Wayland 150 %", 1.5, 1.5, {1707, 900}, {1280, 720}, {854, 480}},
+    {"Wayland 200 %", 2, 2, {1920, 1040}, {1280, 720}, {640, 360}},
+    {"X11 200 %", 1, 2, {3840, 2100}, {2560, 1440}, {1280, 720}},
+    {"Narrow display", 1, 1, {600, 1000}, {600, 338}, {600, 360}},
   }
   for c in cases {
     scale := Window_Scale {
@@ -62,11 +62,11 @@ the_window_stays_in_the_display_when_its_scale_changes :: proc(t: ^testing.T) {
   }
   window := Area{{1200, 600}, {2560, 1440}}
   placement := follow_display(MINIMUM, double, window, usable, true, true)
-  testing.expect_value(t, placement, Placement{{640, 360}, {2560, 1360}, true, {0, 0}})
+  testing.expect_value(t, placement, Placement{{1280, 720}, {2560, 1360}, true, {0, 0}})
 
   window = {{1500, 500}, {1280, 720}}
   placement = follow_display(MINIMUM, double, window, usable, true, true)
-  testing.expect_value(t, placement, Placement{{640, 360}, {1280, 720}, true, {1280, 500}})
+  testing.expect_value(t, placement, Placement{{1280, 720}, {1280, 720}, true, {1280, 500}})
   placement = follow_display(MINIMUM, double, window, usable, false, true)
   testing.expect(t, !placement.move)
   placement = follow_display(MINIMUM, double, window, usable, true, false)
@@ -75,5 +75,5 @@ the_window_stays_in_the_display_when_its_scale_changes :: proc(t: ^testing.T) {
   window = {{-1900, 40}, {400, 200}}
   usable = {{-1920, 30}, {1920, 1050}}
   placement = follow_display(MINIMUM, double, window, usable, true, true)
-  testing.expect_value(t, placement, Placement{{640, 360}, {640, 360}, false, {-1900, 40}})
+  testing.expect_value(t, placement, Placement{{1280, 720}, {1280, 720}, false, {-1900, 40}})
 }

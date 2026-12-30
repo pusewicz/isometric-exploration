@@ -154,14 +154,8 @@ window_full_screen_changed :: proc(window: ^Window, on: bool) {
   input_handle_event(window, event)
 }
 
-window_press :: proc(window: ^Window, action: shared.Action, down: bool) {
-  held := &window.devices.held[.Keyboard]
-  if down {
-    held^ += {action}
-    window.input.pressed += {action}
-  } else {
-    held^ -= {action}
-  }
+window_touch_density :: proc() -> f32 {
+  return f32(js.device_pixel_ratio()) if page.page_touch() else 0
 }
 
 window_poll_gamepad :: proc(window: ^Window) {
