@@ -49,6 +49,7 @@ Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Bl
 | `tools/music.rb` | the notes and the guitar of the music. `rake assets:music` makes it again |
 | `src/view/mist.odin` | the simulation of the morning mist. `MIST` in `world.py` has its areas |
 | `src/view/fire.odin` | the simulation of the flames and sparks |
+| `src/view/talk.odin` | who says which lines and when. The texts are in `src/view/text.odin` |
 | `src/view/look.odin` | light of each time of day, and all look values |
 | `src/game/weather.odin` | kinds of weather, and how they change |
 | `src/view/clouds.odin` | light under clouds |

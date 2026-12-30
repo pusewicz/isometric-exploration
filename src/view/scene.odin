@@ -110,6 +110,7 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, fire: ^Fire, lamps: f32) {
   }
   draw_fire(c, fire, lamps)
   shot_draw(c, rules)
+  impact_draw(c, rules)
   draw_lamps(c, rules, lamps)
   if goal, walking := rules.actors[game.PLAYER].goal.?; walking {
     cursor_place(c, "cursor_walk", goal)

@@ -8,6 +8,14 @@ import "../game"
 import "../shared"
 
 @(private = "file")
+ABOVE_STEP :: 8
+@(private = "file")
+LABEL_ROOM :: 5
+@(private = "file")
+LABEL_LINE :: 10
+@(private = "file")
+LABEL_EDGE :: 2
+@(private = "file")
 RESULT_WAIT :: shared.TICKS_PER_SECOND / 5
 @(private = "file")
 RESULT_TICKS :: 3 * shared.TICKS_PER_SECOND / 2
@@ -37,10 +45,16 @@ REFUSAL_TEXTS := [game.Refusal]Text {
 
 Areas :: [dynamic; 8]Box
 
+Label_Side :: enum {
+  Around,
+  Above,
+}
+
 fight_draw :: proc(
   rules: ^game.State,
   eye: ^Eye,
   offer: Maybe(game.Offer),
+  areas: ^Areas,
   input: ^shared.View_Input,
   language: shared.Language,
   frame: ^shared.Frame,
@@ -56,13 +70,12 @@ fight_draw :: proc(
   if eye.bent {
     return
   }
-  areas: Areas
   buffer: [48]u8
   result_buffer: [16]u8
   result := result_text(rules, texts, result_buffer[:])
   target := game.fight_enemy(fight.shot.shooter)
   if result != "" && (target == game.PLAYER || fight.phase != .Fighting) {
-    label_draw(frame, &areas, head_of(rules, eye, target), result, ACCENT)
+    label_draw(frame, areas, head_of(rules, eye, target), result, ACCENT)
   }
   if fight.phase != .Fighting {
     return
@@ -70,7 +83,7 @@ fight_draw :: proc(
   chosen, chosen_ok := offer.?
   if chosen_ok && chosen.kind == .Walk && chosen.refusal == .None {
     text := fmt.bprintf(buffer[:], texts[.Walk_Cost], chosen.cost)
-    label_draw(frame, &areas, input.pointer.position / eye.scale - {0, 4}, text, LIGHT)
+    label_draw(frame, areas, input.pointer.position / eye.scale - {0, 4}, text, LIGHT)
   }
   text := ""
   if game.fight_may_act(rules, game.PLAYER) {
@@ -87,7 +100,7 @@ fight_draw :: proc(
     color = ACCENT
   }
   health := f32(rules.actors[.Raider].health) / game.FULL_HEALTH
-  label_draw(frame, &areas, head_of(rules, eye, .Raider), text, color, health)
+  label_draw(frame, areas, head_of(rules, eye, .Raider), text, color, health)
 }
 
 @(private = "file")
@@ -116,7 +129,7 @@ fade_of :: proc(rules: ^game.State) -> f32 {
   return clamp((since - game.LOST_TICKS) / FADE_IN_TICKS, 0, 1)
 }
 
-@(private = "file")
+@(private)
 head_of :: proc(rules: ^game.State, eye: ^Eye, id: game.Actor_Id) -> [2]f32 {
   place := game.actor_place(&rules.actors[id])
   return eye_canvas(eye, {place.x, FIGURE_HEIGHT, place.y})
@@ -130,7 +143,7 @@ bar_draw :: proc(frame: ^shared.Frame, position, size: [2]f32, part: f32) {
   }
 }
 
-@(private = "file")
+@(private)
 label_draw :: proc(
   frame: ^shared.Frame,
   areas: ^Areas,
@@ -138,25 +151,34 @@ label_draw :: proc(
   text: string,
   color: shared.Color,
   health: Maybe(f32) = nil,
+  side := Label_Side.Around,
 ) {
   part, barred := health.?
-  size := [2]f32{text_width(text) + 5, 0}
+  canvas := shared.world_canvas(frame)
+  lines := [2]string{text, ""}
+  if text_width(text) + LABEL_ROOM > canvas.x - 2 * LABEL_EDGE {
+    lines[0], lines[1] = text_halves(text)
+  }
+  size := [2]f32{max(text_width(lines[0]), text_width(lines[1])) + LABEL_ROOM, 0}
   if text != "" {
     size.y += GLYPH_EXTENT.y + 3
+  }
+  if lines[1] != "" {
+    size.y += LABEL_LINE
   }
   if barred {
     size.x = max(size.x, 28)
     size.y += 4
   }
-  position, ok := label_place(areas, shared.world_canvas(frame), anchor, size)
+  position, ok := label_place(areas, canvas, anchor, size, side)
   if !ok {
     return
   }
   append(areas, Box{position, size})
   draw_box(frame, position, size, BACK_COLOR)
-  if text != "" {
-    left := math.floor((size.x - text_width(text)) / 2)
-    draw_text(frame, text, position + {left, 2}, color)
+  for line, index in lines {
+    left := math.floor((size.x - text_width(line)) / 2)
+    draw_text(frame, line, position + {left, 2 + f32(index) * LABEL_LINE}, color)
   }
   if barred {
     bar_draw(frame, position + {2, size.y - 3}, {size.x - 4, 2}, part)
@@ -164,7 +186,14 @@ label_draw :: proc(
 }
 
 @(private = "file")
-label_place :: proc(areas: ^Areas, canvas, anchor, size: [2]f32) -> (position: [2]f32, ok: bool) {
+label_place :: proc(
+  areas: ^Areas,
+  canvas, anchor, size: [2]f32,
+  side: Label_Side,
+) -> (
+  position: [2]f32,
+  ok: bool,
+) {
   above := anchor - {size.x / 2, size.y}
   ways := [?][2]f32 {
     {},
@@ -173,8 +202,15 @@ label_place :: proc(areas: ^Areas, canvas, anchor, size: [2]f32) -> (position: [
     {-size.x / 2 - 12, size.y},
     {0, size.y + 24},
   }
+  if side == .Above {
+    for &way, step in ways {
+      way = {0, -f32(step) * ABOVE_STEP}
+    }
+  }
   places: for way in ways {
-    position = linalg.floor(linalg.clamp(above + way, [2]f32{2, 2}, canvas - size - 2))
+    position = linalg.floor(
+      linalg.clamp(above + way, [2]f32{LABEL_EDGE, LABEL_EDGE}, canvas - size - LABEL_EDGE),
+    )
     for area in areas {
       if boxes_overlap(area, {position, size}) {
         continue places

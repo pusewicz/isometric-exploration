@@ -69,6 +69,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   `src/view/eye.odin` changes a place in the world to the canvas, and the pointer to a hexagon. It needs no scene, so tests can use it.
 - `src/view/shot.odin` draws the flash and the smoke of a shot from the tick of the shot, without a state. They use the mesh `flame`:
   `custom` selects flash (1) or smoke (2), and its fraction is the age. The flash uses the fire colors, because it is fire.
+- `src/view/impact.odin` calculates from the shot where it lands, and draws the dust and the debris. A miss goes past the target, and stops at a wall or at cover.
+- `src/view/talk.odin` has who says which lines and when. It is in the view, so it does not change the states. A pinned seed has no talk.
 - `shared.BOT_LIMIT_SECONDS` is long, because the bot can lose a fight many times.
 
 ## Weather

@@ -24,7 +24,7 @@ eye_of :: proc(fixture: ^Fixture) -> Eye {
   return eye_take(&fixture.rules, 0, shared.layout_with_console(LAYOUT))
 }
 
-@(private = "file")
+@(private)
 shows :: proc(frame: ^shared.Frame, text: string) -> bool {
   wanted := new(shared.Frame, context.temp_allocator)
   draw_text(wanted, text, {}, LIGHT)
@@ -213,7 +213,7 @@ the_console_has_room_for_its_texts :: proc(t: ^testing.T) {
   }
 }
 
-@(private = "file")
+@(private)
 shoot_at_raider :: proc(fixture: ^Fixture) {
   rules := &fixture.rules
   shots := rules.fight.shots

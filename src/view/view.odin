@@ -26,6 +26,7 @@ State :: struct {
   fallen:   bit_set[game.Actor_Id;u8],
   mist:     Mist,
   fire:     Fire,
+  talk:     Talk,
 }
 
 state_init :: proc(state: ^State, rules: ^game.State) {
@@ -44,6 +45,7 @@ state_update :: proc(
   input := input
   sounds_update(state, rules, frame)
   events_update(state, rules)
+  talk_update(state, rules)
   remember(state, rules)
   frame.background = {0, 0, 0, 1}
   if !rules.pinned || rules.panel || state.menu.page != .Closed {
@@ -75,7 +77,9 @@ state_update :: proc(
   }
   build_stage(state, rules, &input, &eye, hover, frame)
   if !menu_open {
-    fight_draw(rules, &eye, offer, &input, language, frame)
+    areas: Areas
+    fight_draw(rules, &eye, offer, &areas, &input, language, frame)
+    talk_draw(&state.talk, rules, &eye, &areas, language, frame)
   }
   if console.box.size.x <= 0 {
     return
