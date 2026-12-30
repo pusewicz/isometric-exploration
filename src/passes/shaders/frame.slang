@@ -112,12 +112,22 @@ int samples() {
   return int(frame.grid.z + 0.5);
 }
 
-uint hash_bits(uint3 v) {
-  uint h = v.x * 0x8da6b343u ^ v.y * 0xd8163841u ^ v.z * 0xcb1ab31fu;
+static const uint3 HASH_STEP = uint3(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu);
+
+uint4 hash_mixed(uint4 h) {
   h ^= h >> 13;
   h *= 0x5bd1e995u;
   h ^= h >> 15;
   return h;
+}
+
+float4 hash_values(uint4 h) {
+  return float4(hash_mixed(h) & 0xffffffu) / 16777216.0;
+}
+
+uint hash_bits(uint3 v) {
+  uint3 h = v * HASH_STEP;
+  return hash_mixed(uint4(h.x ^ h.y ^ h.z)).x;
 }
 
 float hash1(float n) {
@@ -136,20 +146,25 @@ float noise2(float2 p) {
   float2 i = floor(p);
   float2 f = p - i;
   f = f * f * (3.0 - 2.0 * f);
-  float a = lerp(hash2(i), hash2(i + float2(1, 0)), f.x);
-  float b = lerp(hash2(i + float2(0, 1)), hash2(i + float2(1, 1)), f.x);
-  return lerp(a, b, f.y);
+  uint2 low = uint2(int2(i)) * HASH_STEP.xy;
+  uint2 high = low + HASH_STEP.xy;
+  float4 corners = hash_values(uint4(low.x, high.x, low.x, high.x) ^ uint4(low.y, low.y, high.y, high.y) ^ (7u * HASH_STEP.z));
+  float2 rows = lerp(corners.xz, corners.yw, f.x);
+  return lerp(rows.x, rows.y, f.y);
 }
 
 float noise3(float3 p) {
   float3 i = floor(p);
   float3 f = p - i;
   f = f * f * (3.0 - 2.0 * f);
-  float a = lerp(hash3(i), hash3(i + float3(1, 0, 0)), f.x);
-  float b = lerp(hash3(i + float3(0, 1, 0)), hash3(i + float3(1, 1, 0)), f.x);
-  float c = lerp(hash3(i + float3(0, 0, 1)), hash3(i + float3(1, 0, 1)), f.x);
-  float d = lerp(hash3(i + float3(0, 1, 1)), hash3(i + float3(1, 1, 1)), f.x);
-  return lerp(lerp(a, b, f.y), lerp(c, d, f.y), f.z);
+  uint3 low = uint3(int3(i)) * HASH_STEP;
+  uint3 high = low + HASH_STEP;
+  uint4 plane = uint4(low.x, high.x, low.x, high.x) ^ uint4(low.y, low.y, high.y, high.y);
+  float4 near = hash_values(plane ^ low.z);
+  float4 far = hash_values(plane ^ high.z);
+  float4 rows = lerp(float4(near.xz, far.xz), float4(near.yw, far.yw), f.x);
+  float2 planes = lerp(rows.xz, rows.yw, f.y);
+  return lerp(planes.x, planes.y, f.z);
 }
 
 float fbm2(float2 p) {
