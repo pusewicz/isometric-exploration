@@ -2,6 +2,7 @@ package passes
 
 import "core:log"
 import "core:slice"
+import "core:strings"
 import sdl "vendor:sdl3"
 
 import "../shared"
@@ -17,6 +18,7 @@ Model_Set :: struct {
   indices:  ^sdl.GPUBuffer,
   tiles:    ^sdl.GPUTexture,
   meshes:   [dynamic; MAX_MESHES]Mesh_Range,
+  order:    [dynamic; MAX_MESHES]int,
 }
 
 @(private)
@@ -72,10 +74,28 @@ model_set_create :: proc(
       Mesh_Range{u32(mesh.first_index), u32(mesh.index_count), i32(mesh.first_vertex)},
     )
   }
+  order_meshes(set, pack)
   set.vertices = buffer_load(base, {.VERTEX}, slice.to_bytes(pack.vertices)) or_return
   set.indices = buffer_load(base, {.INDEX}, pack.indices) or_return
   set.tiles = tiles_load(base, textures) or_return
   return true
+}
+
+@(private = "file")
+order_meshes :: proc(set: ^Model_Set, pack: ^shared.Pack) {
+  is_ground: [MAX_MESHES]bool
+  for &node in pack.nodes {
+    if node.mesh >= 0 && strings.has_prefix(shared.pack_text(&node.name), "ground") {
+      is_ground[node.mesh] = true
+    }
+  }
+  for ground in ([?]bool{false, true}) {
+    for index in 0 ..< len(set.meshes) {
+      if is_ground[index] == ground {
+        append(&set.order, index)
+      }
+    }
+  }
 }
 
 @(private = "file")
