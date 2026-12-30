@@ -5,7 +5,7 @@ import "core:fmt"
 import "../game"
 import "../shared"
 
-@(private = "file")
+@(private)
 TIME_WRAP :: 3600 * shared.TICKS_PER_SECOND
 @(private = "file")
 STEP_UNITS :: game.WALK_UNITS / 2
@@ -166,6 +166,7 @@ build_stage :: proc(
   stage.turn = eye.turn
   stage.focus = {stage.center.x, 0, stage.center.y}
   flight_draw(&c, rules, input.tick_fraction)
+  dust_prepare(&c, rules)
   scene_draw(&c, rules, lamps)
   mist_draw(&c, &state.mist, rules)
   if hex, ok := hover.?; ok && input.pointer.clicked {

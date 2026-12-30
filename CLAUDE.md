@@ -99,8 +99,11 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   more than three flashes in a second can cause seizures. In a pinned storm, the first strike comes after 2 seconds. The thunder comes later when the strike is far, and always before the next strike.
 - The fire has no state: `src/view/fire.odin` takes the frame, the size and the lean from the rules. `rake assets:fire` writes `assets/fire.png`,
   `src/shared/fire_data.odin` and `src/passes/shaders/fire_data.slang`. Do not edit these files.
-- The wind and the rain change the fire, the smoke, the mist, the flags and the grass. With clear weather, pictures and sounds are the same as before.
+- The wind and the rain change the fire, the smoke, the mist, the flags and the grass.
 - `rake flicker` counts falling rain as flicker. Measure with `WEATHER=overcast`.
+- `src/view/wind.odin` owns the direction of the wind and the gusts. A gust is a sum of waves that travel with the wind. `gust_at` is there and in `frame.slang`:
+  both read the same waves, so keep the two formulas equal. The flags, the grass, the dust, the fire and the smoke of a shot use it. The mist has its own gusts.
+- The dust has no state: `dust.vert.slang` calculates each grain and wisp from the time. It shows only in a gust, on dry ground, and more in overcast weather.
 - `rake look:weathers PLACE=1` shows all weathers in all times of day. `WEATHER` works in all tasks that take `MOOD`.
 
 ## Console

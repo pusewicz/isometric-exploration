@@ -18,6 +18,8 @@ SMOKE_PUFFS :: 11
 @(private = "file")
 PUFF_WIND :: 0.6
 @(private = "file")
+PUFF_GUST :: [2]f32{0.7, 1.9}
+@(private = "file")
 STORM_WIND :: 1.5
 @(private = "file")
 FLASH_RADIUS :: 9
@@ -69,7 +71,7 @@ shot_draw :: proc(c: ^Context, rules: ^game.State) {
     }
   }
   time := f32(shown) * SHOWN_SECONDS
-  drift := puff_drift(rules)
+  drift := puff_drift(rules, fight.shot.tick, muzzle.xz)
   for index in 0 ..< SMOKE_PUFFS {
     values: [5]f32
     for &value, salt in values {
@@ -91,8 +93,9 @@ shot_draw :: proc(c: ^Context, rules: ^game.State) {
 }
 
 @(private)
-puff_drift :: proc(rules: ^game.State) -> [2]f32 {
-  return WIND * PUFF_WIND * (1 + STORM_WIND * rules.sky.wind)
+puff_drift :: proc(rules: ^game.State, tick: u64, place: [2]f32) -> [2]f32 {
+  gust := math.lerp(PUFF_GUST[0], PUFF_GUST[1], gust_at_tick(rules, tick, place))
+  return WIND * PUFF_WIND * gust * (1 + STORM_WIND * rules.sky.wind)
 }
 
 @(private)

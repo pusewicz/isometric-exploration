@@ -57,6 +57,11 @@ Frame_Data :: struct {
   room_size:       [4]f32,
   wet:             [4]f32,
   water:           [4]f32,
+  wind:            [4]f32,
+  gust_edges:      [4]f32,
+  gusts:           [shared.GUST_WAVES]shared.Gust_Wave,
+  dust:            [4]f32,
+  dust_counts:     [4]u32,
   counts:          [4]u32,
   look:            [shared.LOOK_VALUES]f32,
   palette:         [shared.MAX_PALETTE]u32,
@@ -122,7 +127,7 @@ frame_data :: proc(
   data.clock = {stage.time, stage.beat, stage.fade, shared.MIST_DENSEST}
   sun := linalg.normalize(stage.sun)
   data.sun_projection = map_projection(sun, center, stage.shadow_radius, shadow_size)
-  data.sun = extend(sun, stage.wind)
+  data.sun = extend(sun, 0)
   data.sun_color = extend(stage.sun_color, stage.shadow_radius * 2 / shadow_size)
   data.ambient_up = extend(stage.ambient_up, 0)
   data.ambient_down = extend(stage.ambient_down, 0)
@@ -142,6 +147,7 @@ frame_data :: proc(
   clouds := &stage.clouds
   data.clouds = {clouds.cover, clouds.light, clouds.drift.x, clouds.drift.y}
   rain_data(data, &stage.rain, center, stage.shadow_radius)
+  wind_data(data, stage, center)
   if room := &stage.room; room.open {
     data.room = {room.center.x, room.center.y, room.along.x, room.along.y}
     data.room_size = {room.half.x, room.half.y, room.height, 1}
@@ -189,6 +195,23 @@ rain_data :: proc(data: ^Frame_Data, rain: ^shared.Rain, center: [3]f32, radius:
     RAIN_DRIPS if rain.drips > 0 else 0,
     0,
   }
+}
+
+@(private = "file")
+DUST_AREA :: 48
+@(private = "file")
+DUST_GRAINS :: 6000
+@(private = "file")
+DUST_WISPS :: 260
+
+@(private = "file")
+wind_data :: proc(data: ^Frame_Data, stage: ^shared.Stage, center: [3]f32) {
+  wind := &stage.wind
+  data.wind = {wind.way.x, wind.way.y, wind.strength, 0}
+  data.gust_edges.xy = wind.edges
+  data.gusts = wind.waves
+  data.dust = {center.x, center.z, DUST_AREA, stage.dust}
+  data.dust_counts = {u32(DUST_GRAINS * stage.dust), u32(DUST_WISPS * stage.dust), 0, 0}
 }
 
 @(private)

@@ -26,6 +26,8 @@ MATERIAL_SLOT :: 3
 @(private = "file")
 DISTANCE_SLOT :: 4
 @(private = "file")
+SHADOW_SLOT :: 5
+@(private = "file")
 OCCLUSION_SLOT :: 6
 @(private = "file")
 MIST_SLOT :: 7
@@ -57,6 +59,7 @@ Stage_Pass :: struct {
   occlusion:        ^sdl.GPUGraphicsPipeline,
   light:            ^sdl.GPUGraphicsPipeline,
   rain:             ^sdl.GPUGraphicsPipeline,
+  dust:             ^sdl.GPUGraphicsPipeline,
   palette:          ^sdl.GPUGraphicsPipeline,
   finish:           ^sdl.GPUGraphicsPipeline,
   present:          ^sdl.GPUGraphicsPipeline,
@@ -135,7 +138,8 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
   }
   pass.occlusion = screen_pipeline(base, OCCLUSION_FRAGMENT, OCCLUSION_FORMAT) or_return
   pass.light = screen_pipeline(base, LIGHT_FRAGMENT, LIT_FORMAT) or_return
-  pass.rain = rain_pipeline(base) or_return
+  pass.rain = particle_pipeline(base, RAIN_VERTEX, RAIN_FRAGMENT) or_return
+  pass.dust = particle_pipeline(base, DUST_VERTEX, DUST_FRAGMENT) or_return
   pass.palette = screen_pipeline(base, PALETTE_FRAGMENT, renderer.PICTURE_FORMAT) or_return
   table_size := [2]int{PALETTE_TABLE_SIZE, PALETTE_TABLE_SIZE}
   usage := sdl.GPUTextureUsageFlags{.SAMPLER, .COLOR_TARGET}
@@ -198,6 +202,7 @@ stage_pass_ready :: proc(pass: ^Stage_Pass, scene: shared.Scene_Id) -> bool {
     pass.occlusion,
     pass.light,
     pass.rain,
+    pass.dust,
     pass.palette,
     pass.finish,
     pass.present,
@@ -215,7 +220,7 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
     gpu.ReleaseGraphicsPipeline(base.device, pass.scene_pipelines[scene])
     gpu.ReleaseGraphicsPipeline(base.device, pass.shadow_pipelines[scene])
   }
-  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.occlusion, pass.light, pass.rain, pass.palette, pass.finish, pass.present}) {
+  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.occlusion, pass.light, pass.rain, pass.dust, pass.palette, pass.finish, pass.present}) {
     gpu.ReleaseGraphicsPipeline(base.device, pipeline)
   }
   for sampler in ([?]^sdl.GPUSampler{pass.nearest, pass.repeat, pass.smooth}) {
@@ -314,9 +319,15 @@ stage_pass_draw :: proc(
   textures := screen_textures(pass, mirror)
   gpu.TimePass(commands, "Light")
   draw_screen(pass, commands, pass.light, targets.lit, textures[:], &frame)
+  if stage.dust > 0 {
+    gpu.TimePass(commands, "Dust")
+    count := frame.dust_counts.x + frame.dust_counts.y
+    draw_particles(pass, commands, pass.dust, count, textures[:], &frame)
+  }
   if rain_is_drawn(&stage.rain) {
     gpu.TimePass(commands, "Rain")
-    draw_rain(pass, commands, textures[:], &frame)
+    count := frame.rain_counts.x + frame.rain_counts.y + frame.rain_counts.z
+    draw_particles(pass, commands, pass.rain, count, textures[:], &frame)
   }
   draw_palette_table(pass, commands, stage, &frame)
   textures = screen_textures(pass, targets.lit)
@@ -493,14 +504,15 @@ draw_screen :: proc(
 }
 
 @(private = "file")
-draw_rain :: proc(
+draw_particles :: proc(
   pass: ^Stage_Pass,
   commands: ^sdl.GPUCommandBuffer,
+  pipeline: ^sdl.GPUGraphicsPipeline,
+  count: u32,
   textures: []sdl.GPUTextureSamplerBinding,
   frame: ^Frame_Data,
 ) {
-  counts := frame.rain_counts
-  if counts.x + counts.y + counts.z == 0 {
+  if count == 0 {
     return
   }
   target := sdl.GPUColorTargetInfo {
@@ -511,9 +523,9 @@ draw_rain :: proc(
   gpu.PushVertexUniformData(commands, 0, frame, size_of(Frame_Data))
   gpu.PushFragmentUniformData(commands, 0, frame, size_of(Frame_Data))
   render := gpu.BeginRenderPass(commands, &target, 1, nil)
-  gpu.BindGraphicsPipeline(render, pass.rain)
+  gpu.BindGraphicsPipeline(render, pipeline)
   gpu.BindFragmentSamplers(render, 0, raw_data(textures), u32(len(textures)))
-  gpu.DrawPrimitives(render, (counts.x + counts.y + counts.z) * 6, 1, 0, 0)
+  gpu.DrawPrimitives(render, count * 6, 1, 0, 0)
   gpu.EndRenderPass(render)
 }
 
@@ -767,7 +779,13 @@ screen_pipeline :: proc(
 }
 
 @(private = "file")
-rain_pipeline :: proc(base: ^renderer.Renderer) -> (pipeline: ^sdl.GPUGraphicsPipeline, ok: bool) {
+particle_pipeline :: proc(
+  base: ^renderer.Renderer,
+  vertex, fragment: []u8,
+) -> (
+  pipeline: ^sdl.GPUGraphicsPipeline,
+  ok: bool,
+) {
   target := sdl.GPUColorTargetDescription {
     format = LIT_FORMAT,
     blend_state = {
@@ -782,12 +800,15 @@ rain_pipeline :: proc(base: ^renderer.Renderer) -> (pipeline: ^sdl.GPUGraphicsPi
   }
   return renderer.pipeline_create(
     base,
-    {code = RAIN_VERTEX, uniform_buffers = 1},
+    {code = vertex, uniform_buffers = 1},
     {
-      code = RAIN_FRAGMENT,
+      code = fragment,
       samplers = SCREEN_TEXTURES,
       uniform_buffers = 1,
-      slots = {linear = {MIST_SLOT}, vertex = {MATERIAL_SLOT, DISTANCE_SLOT, RAIN_SLOT}},
+      slots = {
+        linear = {MIST_SLOT},
+        vertex = {MATERIAL_SLOT, DISTANCE_SLOT, SHADOW_SLOT, RAIN_SLOT},
+      },
     },
     {
       primitive_type = .TRIANGLELIST,

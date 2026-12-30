@@ -25,8 +25,8 @@ Fragment_Input vertex_main(Vertex_Input input) {
   float bend = input.surface.w;
   if (bend > 0.0) {
     float phase = dot(world.xz, float2(0.8, 0.5)) + input.params.y * 6.283;
-    float gust = noise2(world.xz * 0.2 + float2(-beat() * 0.7, 0.0));
-    world.xz += float2(0.9, -0.3) * bend * (0.10 * sin(beat() * 3.1 + phase) + 0.22 * gust) * (1.0 + frame.sun.w);
+    float gust = gust_at(world.xz);
+    world.xz += frame.wind.xy * bend * (0.10 * sin(beat() * 3.1 + phase) * (0.5 + 0.5 * gust) + 0.34 * gust) * frame.wind.z;
   }
   Fragment_Input output;
   output.clip = mul(frame.view_projection, float4(world, 1.0));

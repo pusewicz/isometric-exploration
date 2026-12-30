@@ -25,6 +25,8 @@ RAIN_LOSS :: 0.3
 SIDE_LEAN :: -0.05
 @(private = "file")
 STORM_LEAN :: -0.35
+@(private = "file")
+GUST_LEAN :: -0.16
 
 #assert(shared.TICKS_PER_SECOND % SHOWN_PER_SECOND == 0)
 
@@ -41,11 +43,12 @@ fire_at :: proc(rules: ^game.State) -> Fire {
   frame := int(shown % shared.FIRE_FRAMES)
   flare := flare_strength(rules, shown * SHOWN_TICKS)
   scale := [2]f32{math.lerp(f32(1), FLARE_SIZE.x, flare), math.lerp(f32(1), FLARE_SIZE.y, flare)}
+  gust := gust_at_tick(rules, shown * SHOWN_TICKS, game.hex_place(game.LEVEL_SPOTS[.Brazier].at))
   scale.y *= 1 - RAIN_LOSS * rules.sky.rain
   return {
     frame = frame,
     size = SIZE * scale,
-    lean = math.lerp(f32(SIDE_LEAN), STORM_LEAN, rules.sky.wind),
+    lean = math.lerp(f32(SIDE_LEAN), STORM_LEAN, rules.sky.wind) + GUST_LEAN * gust,
     glow = shared.FIRE_GLOW[frame] * scale.x * scale.y,
   }
 }

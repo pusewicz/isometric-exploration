@@ -5,7 +5,7 @@
 - **Lantern shadows in the morning:** they are off, because with them the GPU time was about 6.0 ms, which is the limit. Without them it is 5.7 ms or less.
   The difference is hard to see. Can they stay off?
 - **Look of the mist:** are the thickness, the height and the speed of the drift correct? F1 has sliders for amount and height.
-  The speed is `WIND` in `src/view/mist.odin`.
+  The speed is `WIND` in `src/view/wind.odin`.
 - **Depth of the mist:** the drawing is a volume, but the simulation is a flat grid seen from above, and the shader makes the height.
   Is this sufficient, or must the mist also move up and down?
 

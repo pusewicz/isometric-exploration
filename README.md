@@ -37,8 +37,9 @@ Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Bl
    pose change in the same step.
 7. In the morning, mist lies in some areas. A grid of cells simulates it ten times a second: areas feed it, wind and its own weight move it, walls stop
    it, the fire dries it, and people open it when they walk. `finish` draws it as a volume with the shadows of the sun.
-8. The roof goes when the drifter is in the shop. Walls and other high things open around the drifter.
-9. The pond shows a real reflection: the scene is drawn a second time through a camera mirrored at the water, only for the part of the picture with the pond.
+8. Gusts of wind cross the camp. They bend the grass, the flags and the fire, and take dust with them when the ground is dry.
+9. The roof goes when the drifter is in the shop. Walls and other high things open around the drifter.
+10. The pond shows a real reflection: the scene is drawn a second time through a camera mirrored at the water, only for the part of the picture with the pond.
    Ripples move the reflection by whole pixels.
 
 ## Change the world
@@ -53,6 +54,7 @@ Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Bl
 | `tools/music.rb` | the notes and the guitar of the music. `rake assets:music` makes it again |
 | `src/view/mist.odin` | the simulation of the morning mist. `MIST` in `world.py` has its areas |
 | `src/view/fire.odin` | size, wind and light of the flames |
+| `src/view/wind.odin` | direction of the wind, gusts and dust |
 | `tools/fire.rb` | the frames of the flames. `rake assets:fire` makes them |
 | `src/view/talk.odin` | who says which lines and when. The texts are in `src/view/text.odin` |
 | `src/view/look.odin` | light of each time of day, and all look values |
