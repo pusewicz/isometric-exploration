@@ -33,6 +33,7 @@ Seat :: struct {
   player:   Maybe(game.Actor_Id),
   since:    time.Tick,
   messages: int,
+  say_at:   u64,
   leaving:  bool,
 }
 
@@ -183,6 +184,7 @@ take_visitors :: proc(server: ^Server) {
     }
     seat.since = time.tick_now()
     seat.messages = 0
+    seat.say_at = 0
     seat.leaving = false
     websocket.accept(&seat.link, socket)
   }
@@ -225,6 +227,12 @@ seat_update :: proc(server: ^Server, seat: ^Seat, readable: bool) {
       if id, playing := seat.player.?; playing {
         game.guest_order(&server.rules, id, body.hex)
       }
+    case protocol.Say:
+      id, playing := seat.player.?
+      if playing && game.guest_say(&server.rules, &body.words, &seat.say_at) {
+        speech: protocol.Server_Message = protocol.Speech{u32(id), body.words}
+        send_to_players(server, &speech)
+      }
     }
   }
   late := seat.player == nil && time.tick_since(seat.since) > HELLO_LIMIT
@@ -245,7 +253,7 @@ seat_join :: proc(server: ^Server, seat: ^Seat, hello: ^protocol.Hello) {
   }
   id, reason := game.guest_add(&server.rules, hello)
   if reason != .None {
-    refusal: protocol.Server_Message = protocol.Refusal{reason}
+    refusal: protocol.Server_Message = protocol.Refusal{reason, protocol.VERSION}
     send_to(seat, &refusal)
     seat.leaving = true
     log.infof("A visitor was refused: %v", reason)

@@ -1,6 +1,7 @@
 package view
 
 import "../game"
+import "../protocol"
 import "../shared"
 
 EVENT_LIMIT :: 32
@@ -8,6 +9,8 @@ EVENT_LIMIT :: 32
 Event :: struct {
   text:  Text,
   value: int,
+  name:  protocol.Name,
+  words: protocol.Words,
 }
 
 Events :: struct {
@@ -40,6 +43,8 @@ events_update :: proc(state: ^State, rules: ^game.State, online: shared.Online_S
       event_add(events, .Together_Joined)
     case .Lost:
       event_add(events, .Together_Lost)
+    case .Refused:
+      event_add(events, REFUSED_TEXTS[online.refusal])
     }
   }
   guests := guests_of(rules)
@@ -83,6 +88,10 @@ events_update :: proc(state: ^State, rules: ^game.State, online: shared.Online_S
 }
 
 event_add :: proc(events: ^Events, text: Text, value := 0) {
-  events.entries[events.count % EVENT_LIMIT] = {text, value}
+  event_put(events, {text = text, value = value})
+}
+
+event_put :: proc(events: ^Events, event: Event) {
+  events.entries[events.count % EVENT_LIMIT] = event
   events.count += 1
 }

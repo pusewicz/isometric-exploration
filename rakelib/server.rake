@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "digest"
+require "json"
 require "resolv"
 
 SERVER_PACKAGE = "src/server"
@@ -17,12 +19,20 @@ LOAD_LONGEST_GAP_MS = 250
 SERVER_LINUX_FOLDERS = { "arm64" => "linux-aarch64", "amd64" => "linux-x86_64" }.freeze
 TOGETHER_DIR = "#{BUILD_DIR}/together".freeze
 TOGETHER_FRAMES = 1200
-CLIENT_SAMPLES = %w[hello walk].freeze
+CLIENT_SAMPLES = %w[hello walk say].freeze
 TUNNEL_LOG = "#{BUILD_DIR}/tunnel.log".freeze
 TUNNEL_SECONDS = 30
 TUNNEL_NAME_SECONDS = 900
 FLY_DIR = "#{BUILD_DIR}/fly".freeze
 FLY_SIZE = "shared-cpu-1x"
+FLY_FILES = %w[Dockerfile fly.toml server].freeze
+FLY_DOMAIN = ".fly.dev"
+FLYCTL_VERSION = "0.5.45"
+FLYCTL_CHECKSUM = "e0085b27f106b814b3a11105619212332db7afd5c5e707e91906cbc0dddc24f5"
+FLYCTL_DIR = "#{TOOLS_DIR}/flyctl-#{FLYCTL_VERSION}-linux-x86_64".freeze
+SERVER_ANSWER = "426"
+SERVER_ANSWER_ATTEMPTS = 12
+SERVER_ANSWER_SECONDS = 5
 
 def build_linux_server(architecture)
   folder = SERVER_LINUX_FOLDERS.fetch(architecture) { abort "ARCH must be one of: #{SERVER_LINUX_FOLDERS.keys.join(", ")}" }
@@ -49,6 +59,39 @@ def write_fly_files
   cp "#{BUILD_DIR}/#{SERVER_LINUX_FOLDERS.fetch("amd64")}/release/#{GAME.fetch(:id)}-server", "#{FLY_DIR}/server", verbose: false
   cp "packaging/fly/Dockerfile", FLY_DIR, verbose: false
   File.write("#{FLY_DIR}/fly.toml", ERB.new(File.read("packaging/fly/fly.toml.erb")).result_with_hash(values))
+end
+
+def fly_app
+  ENV.fetch("APP") do
+    File.read("web/page.js")[/^const PUBLIC_SERVER = "([a-z0-9-]+)#{Regexp.escape(FLY_DOMAIN)}"/, 1] or abort "The server of the page is not on Fly.io. Set APP"
+  end
+end
+
+def fly_command
+  File.exist?("#{FLYCTL_DIR}/flyctl") ? File.expand_path("#{FLYCTL_DIR}/flyctl") : "fly"
+end
+
+def fly_label
+  missing = FLY_FILES.reject { |name| File.exist?("#{FLY_DIR}/#{name}") }
+  abort "#{FLY_DIR} has no #{missing.join(", ")}. Run `rake server:files`" if missing.any?
+  "server-#{Digest::SHA256.hexdigest(FLY_FILES.map { |name| Digest::SHA256.file("#{FLY_DIR}/#{name}").hexdigest }.join)[0, 16]}"
+end
+
+def fly_runs?(app, label)
+  output, status = Open3.capture2(fly_command, "machine", "list", "--app", app, "--json")
+  abort "Fly.io does not tell the machines of #{app}" unless status.success?
+  machines = JSON.parse(output)
+  machines.any? && machines.all? { |machine| machine.dig("image_ref", "tag") == label }
+end
+
+def wait_for_server(host)
+  answer = nil
+  SERVER_ANSWER_ATTEMPTS.times do
+    answer, = Open3.capture2("curl", "--silent", "--output", File::NULL, "--write-out", "%{http_code}", "--max-time", SERVER_ANSWER_SECONDS.to_s, "https://#{host}/")
+    return if answer == SERVER_ANSWER
+    sleep SERVER_ANSWER_SECONDS
+  end
+  abort "#{host} does not answer as the server does: #{answer} and not #{SERVER_ANSWER}"
 end
 
 def docker_address
@@ -92,9 +135,10 @@ def run_bots(address, count, seconds)
   mkdir_p LOAD_DIR, verbose: false
   finish = Time.now + seconds + count * BOT_START_SECONDS
   stay = ENV["STAY"] ? ["-stay:#{ENV["STAY"]}"] : []
+  talk = ENV["TALK"] ? ["-talk:#{ENV["TALK"]}"] : []
   bots = Array.new(count) do |index|
     sleep BOT_START_SECONDS
-    Process.spawn(BOT_BINARY, "-join:#{address}", "-name:Bot #{index + 1}", "-seconds:#{(finish - Time.now).ceil}", *stay,
+    Process.spawn(BOT_BINARY, "-join:#{address}", "-name:Bot #{index + 1}", "-seconds:#{(finish - Time.now).ceil}", *stay, *talk,
                   %i[out err] => "#{LOAD_DIR}/bot_#{index + 1}.log")
   end
   failed = bots.each_index.reject { |index| Process.wait2(bots[index]).last.success? }
@@ -104,6 +148,7 @@ def run_bots(address, count, seconds)
   abort "No bot finished" if reports.empty?
   gaps = reports.map { |report| report["longest"] }.sort
   puts format("%d of %d bots finished, %d joins, %d orders, %d steps", reports.size, count, *%w[joins orders moves].map { |key| reports.sum { |report| report[key] } })
+  puts format("%d messages said, each bot heard %.0f", reports.sum { |report| report["says"] }, reports.sum { |report| report["heard"] } / reports.size) if ENV["TALK"]
   puts format("each bot received %.1f KB/s", reports.sum { |report| report["bytes"] } / reports.size / seconds / 1000)
   puts format("longest time between two snapshots: half of the bots below %.0f ms, all below %.0f ms", gaps[gaps.size / 2], gaps.last)
   [failed.size, gaps.last, reports.count { |report| report["moves"] < 2 }]
@@ -122,7 +167,7 @@ namespace :server do
     build_server_tool SERVER_PACKAGE, SERVER_BINARY
   end
 
-  desc "Send bots to a server, one process for each (JOIN, COUNT, SECONDS, STAY: seconds until a bot leaves and joins again)"
+  desc "Send bots to a server, one process for each (JOIN, COUNT, SECONDS, STAY: seconds until a bot leaves and joins again, TALK: seconds until a bot says something again)"
   task bots: "server:bot" do
     failed, = run_bots(ENV.fetch("JOIN", "localhost:#{SERVER_PORT}"), Integer(ENV.fetch("COUNT", "32")), Integer(ENV.fetch("SECONDS", "60")))
     abort "#{failed} bots failed. See #{LOAD_DIR}" if failed.positive?
@@ -137,7 +182,7 @@ namespace :server do
     sh build_tool("crowd")
   end
 
-  desc "Start a server, fill it with bots and measure it (COUNT, SECONDS, STAY)"
+  desc "Start a server, fill it with bots and measure it (COUNT, SECONDS, STAY, TALK)"
   task load: ["server:build", "server:bot"] do
     port = free_port
     log = "#{BUILD_DIR}/load_server.log"
@@ -160,20 +205,39 @@ namespace :server do
     architectures.each { |architecture| build_linux_server architecture }
   end
 
-  desc "Build the container image of the server for Fly.io, without a deploy; needs Docker"
-  task :image do
+  desc "Write the server and its settings for Fly.io to #{FLY_DIR} (SIZE); needs Docker"
+  task :files do
     write_fly_files
+  end
+
+  desc "Build the container image of the server for Fly.io, without a deploy; needs Docker"
+  task image: :files do
     sh "docker", "build", "--quiet", "--platform", "linux/amd64", "--tag", container_image(:fly), FLY_DIR
   end
 
-  desc "Deploy the server to the Fly.io app APP (REGION, SIZE); this costs money, and disconnects all players"
-  task :deploy do
-    app = ENV["APP"] or abort "Set APP to the name of your Fly.io app. `fly apps create <name>` makes one"
-    region = ENV["REGION"] ? ["--primary-region", ENV["REGION"]] : []
-    write_fly_files
-    sh({ "DOCKER_HOST" => docker_address }, "fly", "deploy", "--app", app, *region, "--ha=false", "--local-only", chdir: FLY_DIR)
-    puts "Join with #{app}.fly.dev"
+  desc "Install the pinned flyctl #{FLYCTL_VERSION} for Linux, for a computer without it"
+  task :flyctl do
+    abort "This flyctl is for linux-x86_64" unless HOST_PLATFORM == "linux-x86_64"
+    install_archive "https://github.com/superfly/flyctl/releases/download/v#{FLYCTL_VERSION}/flyctl_#{FLYCTL_VERSION}_Linux_x86_64.tar.gz", FLYCTL_CHECKSUM, FLYCTL_DIR
   end
+
+  desc "Deploy the files in #{FLY_DIR} to the Fly.io app APP (REGION), if it does not run them; this costs money, and disconnects all players"
+  task :upload do
+    app = fly_app
+    label = fly_label
+    region = ENV["REGION"] ? ["--primary-region", ENV["REGION"]] : []
+    if fly_runs?(app, label)
+      puts "#{app} already runs #{label}. The players stay connected"
+    else
+      chmod 0o755, "#{FLY_DIR}/server", verbose: false
+      sh({ "DOCKER_HOST" => docker_address }, fly_command, "deploy", "--app", app, *region, "--image-label", label, "--ha=false", "--local-only", "--yes", chdir: FLY_DIR)
+    end
+    wait_for_server "#{app}#{FLY_DOMAIN}"
+    puts "Join with #{app}#{FLY_DOMAIN}"
+  end
+
+  desc "Build the server and deploy it to the Fly.io app APP (REGION, SIZE), if it changed; this costs money, and disconnects all players"
+  task deploy: %i[files upload]
 
   desc "Start a server and the page, and open both to the internet with a Cloudflare quick tunnel until Ctrl-C (SEED); needs cloudflared"
   task tunnel: ["server:build", "web:build"] do

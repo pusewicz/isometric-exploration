@@ -26,6 +26,7 @@ Online_Request :: enum u8 {
   None,
   Join,
   Leave,
+  Say,
 }
 
 Frame :: struct {
@@ -40,7 +41,9 @@ Frame :: struct {
   order:         Order,
   pressed:       Actions,
   typing:        bool,
+  enter_says:    bool,
   online:        Online_Request,
+  said:          Text_Setting,
 }
 
 frame_clear :: proc(frame: ^Frame, layout: Picture_Layout) {
@@ -55,7 +58,9 @@ frame_clear :: proc(frame: ^Frame, layout: Picture_Layout) {
   frame.order = NO_ORDER
   frame.pressed = {}
   frame.typing = false
+  frame.enter_says = false
   frame.online = .None
+  frame.said = {}
 }
 
 frame_sound :: proc(

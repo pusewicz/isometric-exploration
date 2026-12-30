@@ -106,5 +106,11 @@ online_request :: proc(app: ^App) {
     online_ask(app)
   case .Leave:
     online_leave(app, {})
+  case .Say:
+    online_ask_words(app)
+  }
+  if app.frame.said.size > 0 {
+    m := &app.module
+    m.api.game_say(m.game, shared.text_of(&app.frame.said))
   }
 }

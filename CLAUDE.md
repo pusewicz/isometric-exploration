@@ -37,7 +37,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `rake web:build`, `web:serve`, `web:check`, `web:publish`: the browser version. `web:publish` uploads a public page for the current branch.
   Its host blocks scripts, so the page runs only after an exception for `/dry-fathom/` in Cloudflare. `web:check` compares 19 pictures with the native ones.
 - `rake server`: build and run the multiplayer server (PORT, SEED). `server:linux` builds it for Linux on ARM and x86 with Docker (ARCH).
-  `server:image` builds the image for Fly.io. `server:tunnel` opens a server and the page to the internet with `cloudflared`. `server:deploy APP=name` deploys it: only the owner does this, because it costs money.
+  `server:image` builds the image for Fly.io. `server:tunnel` opens a server and the page to the internet with `cloudflared`. `server:deploy` deploys it by hand: only the owner does this, because it costs money.
+  A push to `main` does the same after it published the page, see `pages.yml`. `server:upload` skips a server that already runs: the image label is a hash of the files.
 - `rake server:check`: two pages in Chrome and one desktop window play on a real server. `server:load COUNT=256` fills a server with bots and measures it,
   `server:bots JOIN=host:port` sends bots to a running one, and `server:speed` measures a full camp without a network.
 - `rake look`, `look:places`, `look:sheet`, `look:video`, `look:palette`, `gpu`, `speed:gpu`, `flicker`: see `rakelib/look.rake`. A pinned seed holds the choice. `pin` in `src/game/state.odin` reads the digits in the same order.
@@ -90,6 +91,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   A person who starts to move in a new way needs a case in it, or each step is sent.
 - `src/protocol/camp.proto` is the protocol, and `protocol.odin` writes it by hand. `Actor_Bits` and `Turn_Bits` give the bits of `actors` and `turns`.
   After a change, increase `VERSION`, change the samples, and run `rake server:samples`: a test compares our bytes with those of `protoc`.
+- Do not change the numbers of `Hello`, `Refusal` and `Reason`: older and newer clients must still read a refusal. A server without `Refusal.version` counts as older.
 - `src/engine/websocket` is for the desktop, the server and the bots. The browser uses its own, see `web/page.js`. 
   `address_parse` and `serverAddress` in `web/page.js` have the same rules for an address. `secure.odin` adds TLS with `core:crypto/tls`: two threads copy between
   the TLS socket and a local one, so a `Connection` never waits.
@@ -100,7 +102,10 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   `?server=host:port` opens it at the start and fills in the server. While it is open, `View_Input.asking` pauses the game.
 - The game starts on `Page.Start` of the menu: play alone or play together. The host asks for it once with `View_Input.starting`. `-alone` and `?alone=1` skip it,
   and so do the bot, a replay, `-join`, `-paused` and `-frames`.
-- A log must not have the name of a player.
+- A log must not have the name of a player or the words of a message.
+- Chat: a client sends `Say`, and the server sends `Speech` to all players, also to the one who wrote it. `words_make` in `src/protocol` changes a text to letters that the font has, and
+  the server refuses all other texts. `speech_take` in `src/game/online.odin` limits the messages, and the server permits one more than the client, because messages can arrive together.
+  `src/view/speech.odin` draws the balloons and the line for writing. The browser writes in the form `say` of `web/index.html`. While a player is online, the button "Reload" is "Chat", and Enter opens the chat, not the panel (`Frame.enter_says`).
 - `assets:portraits` draws the pictures of the dialog. In `rake look`, `CHARACTER` selects the character. A new character needs a value in `Character`,
   a dress in `people.py`, its texts, and a row in `web/index.html`.
 
@@ -117,6 +122,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - Rain waits for the clouds, and the clouds wait for the end of the rain. A pinned seed is clear, or has its weather complete at the start.
 - `src/view/clouds.odin` changes the light. `cloud_light` in `frame.slang` gives the part of the sun at a place.
 - The rain has no state: `rain.vert.slang` calculates each drop, splash and drip from the time. The pass "Rain" blends them over the lit picture.
+  Do not divide the time by a value that changes, such as the wetness: the drips then move backwards. Change how many fall, not their period.
 - The rain map is the scene from the direction of the rain, as the shadow map is from the sun. `rain_hit` gives the surface that the rain meets.
   Instances with `Only_Rain` are only in this map, with a negative depth: the open roof of the shop.
   `Stage.room` is the box between the walls of the open shop. Drops do not show in front of surfaces in it, but they do on the outer walls.

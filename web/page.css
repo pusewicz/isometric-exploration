@@ -32,7 +32,8 @@ body {
 #turn[hidden],
 #failure[hidden],
 #install[hidden],
-#join[hidden] {
+#join[hidden],
+#say[hidden] {
   display: none;
 }
 
@@ -138,6 +139,31 @@ button[hidden] {
   }
 }
 
+#say {
+  position: fixed;
+  bottom: 12px;
+  left: max(12px, env(safe-area-inset-left));
+  display: flex;
+  gap: 8px;
+  width: min(560px, 68%);
+}
+
+#say button {
+  background: #14111f;
+}
+
+#say button:focus-visible {
+  outline: 2px solid #ffc46b;
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  #say {
+    top: max(8px, env(safe-area-inset-top));
+    bottom: auto;
+  }
+}
+
 #join {
   position: fixed;
   inset: 0;
@@ -165,6 +191,7 @@ button[hidden] {
   padding: 0;
 }
 
+#say input,
 #join input[type="text"] {
   width: 100%;
   min-height: 44px;
@@ -217,6 +244,7 @@ button[hidden] {
 }
 
 #join fieldset label:has(:focus-visible),
+#say input:focus-visible,
 #join input[type="text"]:focus-visible,
 #join button:focus-visible {
   outline: 2px solid #ffc46b;

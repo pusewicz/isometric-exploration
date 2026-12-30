@@ -17,18 +17,27 @@ const join = document.getElementById("join");
 const joinForm = document.getElementById("join-form");
 const joinStatus = document.getElementById("join-status");
 const joinButton = document.getElementById("join-button");
+const sayForm = document.getElementById("say");
+const sayWords = document.getElementById("say-words");
+const sayButton = document.getElementById("say-button");
+const joinReload = document.getElementById("join-reload");
 const SERVER_PORT = 8020;
 const PUBLIC_SERVER = "dry-fathom.fly.dev";
 const ONLINE = { joining: 1, playing: 2, refused: 3, lost: 4 };
 const LINK = { closed: 0, opening: 1, open: 2 };
 const REFUSALS = [
   "The server refused the connection.",
-  "The game and the server have different versions. Load the page again.",
+  "The server has a new version of the game. Reload the page to get it.",
   "Use 1 to 16 letters, digits or spaces for the name.",
   "Someone in the camp has this name. Choose another one.",
   "The server does not know this character.",
   "The camp is full. Try again later.",
+  "The server still has an older version of the game. Try again later.",
 ];
+const saying = { fresh: false };
+const REFUSED_VERSION = 1;
+const NOT_PUBLISHED = "The server has a new version of the game, but this page does not have it yet. Try again in a few minutes.";
+const CHECK_MS = 5000;
 const link = { socket: null, state: LINK.closed };
 
 function showTurn() {
@@ -144,11 +153,68 @@ function joinShow(name, character, server) {
 function joinBusy(busy) {
   joinButton.disabled = busy;
   joinButton.textContent = busy ? "Connecting" : "Join";
+  joinButton.hidden = false;
+  joinReload.hidden = true;
+}
+
+async function newVersionPublished() {
+  try {
+    const response = await fetch("files.json", { cache: "no-cache", signal: AbortSignal.timeout(CHECK_MS) });
+    return (await response.json()).program !== files.program;
+  } catch (error) {
+    console.warn("The page cannot look for a new version", error);
+    return true;
+  }
+}
+
+async function joinOfferReload() {
+  const published = await newVersionPublished();
+  if (join.hidden || joinButton.disabled || joinStatus.textContent !== REFUSALS[REFUSED_VERSION]) {
+    return;
+  }
+  if (!published) {
+    joinStatus.textContent = NOT_PUBLISHED;
+    return;
+  }
+  joinButton.hidden = true;
+  joinReload.hidden = false;
+  joinReload.focus();
+}
+
+async function reloadPage() {
+  joinReload.disabled = true;
+  const parts = [...document.querySelectorAll("script[src], link[rel=stylesheet]")].map((part) => part.src || part.href);
+  await Promise.allSettled(parts.map(async (part) => {
+    const response = await fetch(part, { cache: "reload", signal: AbortSignal.timeout(CHECK_MS) });
+    await response.arrayBuffer();
+  }));
+  location.reload();
 }
 
 function joinHide() {
   join.hidden = true;
   canvas.focus();
+}
+
+function sayShow(letters) {
+  saying.fresh = document.activeElement !== sayWords;
+  sayWords.maxLength = letters;
+  sayForm.hidden = false;
+  sayChanged();
+  sayWords.focus();
+}
+
+function sayHide() {
+  if (!sayForm.hidden) {
+    sayWords.value = "";
+    sayForm.hidden = true;
+    canvas.focus();
+  }
+}
+
+function sayChanged() {
+  sayWords.setCustomValidity("");
+  sayButton.textContent = sayWords.value.trim() ? "Send" : "Close";
 }
 
 async function loadScene(scene, name) {
@@ -282,13 +348,20 @@ const page = {
   page_invited() {
     return options.has("server");
   },
+  page_say_ask: sayShow,
   page_join_result(state, refusal) {
+    if (state !== ONLINE.playing) {
+      sayHide();
+    }
     if (state === ONLINE.playing) {
       joinHide();
     } else if (state === ONLINE.refused || state === ONLINE.lost) {
       joinStatus.textContent = state === ONLINE.lost ? "The server does not answer." : REFUSALS[refusal];
       joinBusy(false);
       join.hidden = false;
+      if (state === ONLINE.refused && refusal === REFUSED_VERSION) {
+        joinOfferReload();
+      }
     }
   },
 };
@@ -317,6 +390,13 @@ upright.addEventListener("change", showTurn);
 showTurn();
 
 joinForm.elements.server.addEventListener("focus", (event) => event.target.select());
+joinForm.elements.server.addEventListener("input", () => {
+  if (!joinReload.hidden) {
+    joinStatus.textContent = "";
+    joinBusy(false);
+  }
+});
+joinReload.addEventListener("click", reloadPage);
 for (const kind of ["keydown", "keyup"]) {
   join.addEventListener(kind, (event) => event.stopPropagation());
 }
@@ -330,6 +410,30 @@ joinForm.addEventListener("submit", (event) => {
   const namePointer = copyIn(name);
   const serverPointer = copyIn(server);
   memory.exports.web_join(namePointer, name.length, Number(joinForm.elements.character.value), serverPointer, server.length);
+});
+sayWords.addEventListener("input", sayChanged);
+sayForm.addEventListener("keydown", (event) => {
+  event.stopPropagation();
+  saying.fresh &&= event.repeat;
+  if (saying.fresh) {
+    event.preventDefault();
+  } else if (event.key === "Escape") {
+    sayHide();
+  }
+});
+sayForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const words = new TextEncoder().encode(sayWords.value.trim());
+  if (words.length === 0) {
+    sayHide();
+    return;
+  }
+  if (memory.exports.web_say(copyIn(words), words.length)) {
+    sayHide();
+  } else {
+    sayWords.setCustomValidity("Wait a moment, then send it again.");
+    sayWords.reportValidity();
+  }
 });
 document.getElementById("join-alone").addEventListener("click", () => {
   if (joinButton.disabled) {

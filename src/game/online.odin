@@ -9,11 +9,25 @@ import "../shared"
 MOMENT_LIMIT :: 8
 @(private = "file")
 MOMENTS_LATE :: 3
+SPEECH_LIMIT :: 32
+@(private = "file")
+SPEECH_TICKS :: 2 * shared.TICKS_PER_SECOND
+@(private = "file")
+SPEECH_BURST :: 3
+@(private = "file")
+SPEECH_BURST_SERVER :: SPEECH_BURST + 1
 
 Role :: enum u8 {
   Alone,
   Server,
   Client,
+}
+
+Speech :: struct {
+  who:   Actor_Id,
+  name:  protocol.Name,
+  words: protocol.Words,
+  tick:  u64,
 }
 
 Online :: struct {
@@ -30,6 +44,10 @@ Online :: struct {
   count:   int,
   wait:    int,
   shown:   bool,
+  said:    Maybe(protocol.Words),
+  say_at:  u64,
+  heard:   [SPEECH_LIMIT]Speech,
+  hears:   int,
 }
 
 server_init :: proc(state: ^State, seed: u64) {
@@ -105,6 +123,27 @@ guest_order :: proc(state: ^State, id: Actor_Id, index: u32) {
   if index < COLUMNS * ROWS {
     order_send(state, id, hex_at(int(index)))
   }
+}
+
+guest_say :: proc(state: ^State, words: ^protocol.Words, say_at: ^u64) -> bool {
+  if !protocol.words_are_valid(string(words[:])) {
+    return false
+  }
+  return speech_take(say_at, state.tick, SPEECH_BURST_SERVER)
+}
+
+@(private = "file")
+speech_is_ready :: proc(say_at, tick: u64, burst: u64) -> bool {
+  return say_at <= tick + (burst - 1) * SPEECH_TICKS
+}
+
+@(private = "file")
+speech_take :: proc(say_at: ^u64, tick: u64, burst: u64) -> bool {
+  if !speech_is_ready(say_at^, tick, burst) {
+    return false
+  }
+  say_at^ = max(say_at^, tick) + SPEECH_TICKS
+  return true
 }
 
 @(private = "file")
@@ -318,6 +357,25 @@ online_join :: proc(state: ^State, name: string, character: u32) {
   }
 }
 
+online_say :: proc(state: ^State, text: string) -> bool {
+  online := &state.online
+  if online.status.state != .Playing || online.said != nil {
+    return false
+  }
+  words := protocol.words_make(text) or_return
+  speech_take(&online.say_at, state.tick, SPEECH_BURST) or_return
+  online.said = words
+  return true
+}
+
+online_can_say :: proc(state: ^State) -> bool {
+  online := &state.online
+  if online.status.state != .Playing || online.said != nil {
+    return false
+  }
+  return speech_is_ready(online.say_at, state.tick, SPEECH_BURST)
+}
+
 online_send :: proc(state: ^State, data: []u8) -> []u8 {
   online := &state.online
   if hello, ok := online.hello.?; ok {
@@ -327,6 +385,10 @@ online_send :: proc(state: ^State, data: []u8) -> []u8 {
   if hex, ok := online.wanted.?; ok {
     online.wanted = nil
     return protocol.client_encode(protocol.Walk{u32(hex_index(hex))}, data)
+  }
+  if words, ok := online.said.?; ok {
+    online.said = nil
+    return protocol.client_encode(protocol.Say{words}, data)
   }
   return nil
 }
@@ -341,7 +403,7 @@ online_receive :: proc(state: ^State, data: []u8) -> bool {
   switch &body in message {
   case protocol.Welcome:
     if body.version != protocol.VERSION {
-      online_refuse(state, .Version)
+      online_refuse(state, .Version, body.version)
       return true
     }
     if body.you >= ACTORS || !is_guest(Actor_Id(body.you)) {
@@ -350,7 +412,7 @@ online_receive :: proc(state: ^State, data: []u8) -> bool {
     online.me = Actor_Id(body.you)
     online.status.state = .Playing
   case protocol.Refusal:
-    online_refuse(state, body.reason)
+    online_refuse(state, body.reason, body.version)
   case protocol.Roster:
     return roster_apply(state, &body)
   case protocol.Snapshot:
@@ -363,16 +425,47 @@ online_receive :: proc(state: ^State, data: []u8) -> bool {
     }
     online.moments[(online.first + online.count) % MOMENT_LIMIT] = body
     online.count += 1
+  case protocol.Speech:
+    if online.status.state != .Playing {
+      return true
+    }
+    return speech_hear(state, &body)
   }
   return true
 }
 
 @(private = "file")
-online_refuse :: proc(state: ^State, reason: protocol.Reason) {
-  state.online.status = {.Refused, shared.Online_Refusal(reason)}
+speech_hear :: proc(state: ^State, speech: ^protocol.Speech) -> bool {
+  if speech.id >= ACTORS || !is_guest(Actor_Id(speech.id)) {
+    return false
+  }
+  if !protocol.words_are_valid(string(speech.words[:])) {
+    return false
+  }
+  online := &state.online
+  heard := &online.heard[online.hears % SPEECH_LIMIT]
+  heard^ = {
+    who   = actor_of(state, speech.id),
+    words = speech.words,
+    tick  = state.tick,
+  }
+  if is_guest(heard.who) {
+    heard.name = guest_name(state, heard.who)^
+  }
+  online.hears += 1
+  return true
 }
 
-#assert(len(shared.Online_Refusal) == len(protocol.Reason))
+@(private = "file")
+online_refuse :: proc(state: ^State, reason: protocol.Reason, server_version: u32 = 0) {
+  refusal := shared.Online_Refusal(reason)
+  if reason == .Version && server_version < protocol.VERSION {
+    refusal = .Server_Old
+  }
+  state.online.status = {.Refused, refusal}
+}
+
+#assert(int(shared.Online_Refusal.Server_Old) == len(protocol.Reason))
 
 @(private = "file")
 moment_apply :: proc(state: ^State) {

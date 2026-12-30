@@ -31,9 +31,20 @@ Up to 256 people walk in one camp. The server runs the rules, and there is no fi
 - `rake server:bots JOIN=localhost:8020 COUNT=20` sends bots, one process for each.
 - `rake server:linux` builds the server for 64-bit Linux: `arm64` for a Raspberry Pi or an ODROID, `amd64` for a PC. `ARCH` selects one. It is one file without dependencies.
 
+Enter, Y or the button "Chat" writes a message to all people in the camp. It shows over the head of the player and in the glass of the console. A message has at most 80 letters, and
+after three quick messages a player must wait. The server keeps no messages. It has no word filter, and a player cannot block another one.
+
 On Fly.io, `fly apps create <name>` makes an app, and `rake server:deploy APP=<name>` puts the server there. Fly.io has the certificate, so the browser and the
 desktop game join with `<name>.fly.dev`. `REGION` and `SIZE` select the place and the machine. The machine stops when nobody plays.
-There is only one machine, because the camp is in its memory: a stop or a deploy starts a new camp.
+There is only one machine, because the camp is in its memory: a stop or a deploy starts a new camp. Without `APP`, the task uses the server of the page.
+
+A push to `main` publishes the page, and then deploys the server. If the server did not change, it keeps running and nobody is disconnected. If the page fails, the old server stays.
+If only the server fails, run the failed job again on GitHub. The secret `FLY_API_TOKEN` of the repository has a deploy token of Fly.io, which can change only this app:
+
+    fly tokens create deploy --app dry-fathom --name github | gh secret set FLY_API_TOKEN --repo pusewicz/isometric-exploration
+
+A player with another version than the server cannot join, and the game tells which side is old. The page offers a button that loads the new version, and the desktop game asks
+for an update. If only the page is new, it says that the server still has the older version. The version is `VERSION` in `src/protocol/protocol.odin`.
 
 `PUBLIC_SERVER` in `web/page.js` is the server that the public page suggests. A player can write another one, and the page keeps it.
 
@@ -109,7 +120,7 @@ The folder is `~/Library/Application Support/<id>` on macOS, `~/.local/share/<id
 - `replay-*.dat`: the last five sessions, with the seed, the save and the actions, but no typed text. `crash.txt` names its file.
   `rake replay FILE=<file>` plays one again.
 
-Only "Play together" uses the network. It sends your name, your character and your clicks to the server that you select. The logs do not have the name.
+Only "Play together" uses the network. It sends your name, your character, your clicks and your chat messages to the server that you select, and it sends the messages to all players there. The logs do not have the name or the messages.
 
 ## Release
 

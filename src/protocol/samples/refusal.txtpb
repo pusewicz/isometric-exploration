@@ -1,1 +1,1 @@
-refusal { reason: REASON_NAME_TAKEN }
+refusal { reason: REASON_NAME_TAKEN version: 1 }

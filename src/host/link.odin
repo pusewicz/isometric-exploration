@@ -119,6 +119,9 @@ online_ask :: proc(app: ^App) {
   online_join(app)
 }
 
+online_ask_words :: proc(app: ^App) {
+}
+
 online_begin :: proc(app: ^App) {
   session_close(&app.session)
 }

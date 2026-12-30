@@ -17,6 +17,10 @@
   <body>
     <canvas id="picture" tabindex="0" aria-label="The camp"></canvas>
     <p id="loading" role="status">Loading</p>
+    <form id="say" autocomplete="off" novalidate hidden>
+      <input id="say-words" name="words" type="text" aria-label="Message to the camp" placeholder="Say something" enterkeyhint="send">
+      <button type="submit" id="say-button">Close</button>
+    </form>
     <section id="turn" role="alert" hidden>
       <div id="phone"></div>
       <p>Turn your phone sideways to play.</p>
@@ -45,6 +49,7 @@
         <p id="join-status" role="alert"></p>
         <div>
           <button type="submit" id="join-button">Join</button>
+          <button type="button" id="join-reload" hidden>Reload</button>
           <button type="button" id="join-alone">Play alone</button>
         </div>
       </form>

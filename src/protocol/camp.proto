@@ -6,6 +6,7 @@ message ClientMessage {
   oneof body {
     Hello hello = 1;
     Walk walk = 2;
+    Say say = 3;
   }
 }
 
@@ -19,12 +20,17 @@ message Walk {
   uint32 hex = 1;
 }
 
+message Say {
+  string words = 1;
+}
+
 message ServerMessage {
   oneof body {
     Welcome welcome = 1;
     Refusal refusal = 2;
     Roster roster = 3;
     Snapshot snapshot = 4;
+    Speech speech = 5;
   }
 }
 
@@ -44,6 +50,7 @@ enum Reason {
 
 message Refusal {
   Reason reason = 1;
+  uint32 version = 2;
 }
 
 message Player {
@@ -69,4 +76,9 @@ message Snapshot {
   repeated uint64 actors = 2;
   repeated uint32 turns = 3;
   Camp camp = 4;
+}
+
+message Speech {
+  uint32 id = 1;
+  string words = 2;
 }

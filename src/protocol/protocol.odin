@@ -1,18 +1,23 @@
 package protocol
 
+import "core:strings"
 import "core:unicode/utf8"
 
-VERSION :: 1
+VERSION :: 2
 MAX_PLAYERS :: 256
 MAX_ACTORS :: 8 + MAX_PLAYERS
 MAX_USES :: 16
 NAME_LETTERS :: 16
 NAME_BYTES :: NAME_LETTERS * 2
+WORDS_LETTERS :: 80
+WORDS_BYTES :: WORDS_LETTERS * 2
 CLIENT_MESSAGE_LIMIT :: 256
 SERVER_MESSAGE_LIMIT :: 16 * 1024
 NAME_EXTRA :: "äöüÄÖÜßąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
+WORDS_EXTRA :: NAME_EXTRA + "ß"
 
 Name :: [dynamic; NAME_BYTES]u8
+Words :: [dynamic; WORDS_BYTES]u8
 
 Hello :: struct {
   version:   u32,
@@ -24,9 +29,14 @@ Walk :: struct {
   hex: u32,
 }
 
+Say :: struct {
+  words: Words,
+}
+
 Client_Message :: union {
   Hello,
   Walk,
+  Say,
 }
 
 Welcome :: struct {
@@ -44,7 +54,8 @@ Reason :: enum u32 {
 }
 
 Refusal :: struct {
-  reason: Reason,
+  reason:  Reason,
+  version: u32,
 }
 
 Player :: struct {
@@ -112,11 +123,17 @@ Turn_Bits :: bit_field u32 {
   id:     u32 | 9,
 }
 
+Speech :: struct {
+  id:    u32,
+  words: Words,
+}
+
 Server_Message :: union {
   Welcome,
   Refusal,
   Roster,
   Snapshot,
+  Speech,
 }
 
 name_make :: proc(text: string) -> (name: Name, ok: bool) {
@@ -157,6 +174,62 @@ letter_is_valid :: proc(letter: rune) -> bool {
   return false
 }
 
+words_make :: proc(text: string) -> (words: Words, ok: bool) {
+  count := 0
+  for letter in strings.trim_space(text) {
+    if count == WORDS_LETTERS {
+      break
+    }
+    bytes, size := utf8.encode_rune(words_letter(letter))
+    append(&words, ..bytes[:size])
+    count += 1
+  }
+  for len(words) > 0 && words[len(words) - 1] == ' ' {
+    pop(&words)
+  }
+  return words, words_are_valid(string(words[:]))
+}
+
+words_are_valid :: proc(text: string) -> bool {
+  count := utf8.rune_count_in_string(text)
+  if count == 0 || count > WORDS_LETTERS || len(text) > WORDS_BYTES {
+    return false
+  }
+  if text[0] == ' ' || text[len(text) - 1] == ' ' {
+    return false
+  }
+  for letter in text {
+    if words_letter(letter) != letter {
+      return false
+    }
+  }
+  return true
+}
+
+@(private = "file")
+words_letter :: proc(letter: rune) -> rune {
+  switch letter {
+  case ' ' ..= '~':
+    return letter
+  case '\t', '\n', '\r', '\u00a0':
+    return ' '
+  case '‘', '’', '‚':
+    return '\''
+  case '“', '”', '„':
+    return '"'
+  case '–', '—':
+    return '-'
+  case '…':
+    return '.'
+  }
+  for extra in WORDS_EXTRA {
+    if letter == extra {
+      return letter
+    }
+  }
+  return '?'
+}
+
 client_encode :: proc(message: Client_Message, data: []u8) -> []u8 {
   w := Writer {
     data = data,
@@ -172,6 +245,10 @@ client_encode :: proc(message: Client_Message, data: []u8) -> []u8 {
   case Walk:
     start := message_begin(&w, 2)
     put_number(&w, 1, u64(body.hex))
+    message_end(&w, start)
+  case Say:
+    start := message_begin(&w, 3)
+    put_text(&w, 1, string(body.words[:]))
     message_end(&w, start)
   }
   return writer_result(&w)
@@ -191,6 +268,8 @@ client_decode :: proc(data: []u8) -> (message: Client_Message, ok: bool) {
       message = hello_decode(field.bytes) or_return
     case 2:
       message = walk_decode(field.bytes) or_return
+    case 3:
+      message = say_decode(field.bytes) or_return
     }
   }
   return message, message != nil
@@ -207,7 +286,7 @@ hello_decode :: proc(data: []u8) -> (hello: Hello, ok: bool) {
     case 1:
       hello.version = number(field) or_return
     case 2:
-      hello.name = text(field) or_return
+      hello.name = text(field, Name) or_return
     case 3:
       hello.character = number(field) or_return
     }
@@ -229,6 +308,20 @@ walk_decode :: proc(data: []u8) -> (walk: Walk, ok: bool) {
   return walk, true
 }
 
+@(private = "file")
+say_decode :: proc(data: []u8) -> (say: Say, ok: bool) {
+  r := Reader {
+    data = data,
+  }
+  for has_field(&r) {
+    field := take_field(&r) or_return
+    if field.number == 1 {
+      say.words = text(field, Words) or_return
+    }
+  }
+  return say, true
+}
+
 server_encode :: proc(message: ^Server_Message, data: []u8) -> []u8 {
   w := Writer {
     data = data,
@@ -242,6 +335,7 @@ server_encode :: proc(message: ^Server_Message, data: []u8) -> []u8 {
   case Refusal:
     start := message_begin(&w, 2)
     put_number(&w, 1, u64(body.reason))
+    put_number(&w, 2, u64(body.version))
     message_end(&w, start)
   case Roster:
     start := message_begin(&w, 3)
@@ -256,6 +350,11 @@ server_encode :: proc(message: ^Server_Message, data: []u8) -> []u8 {
   case Snapshot:
     start := message_begin(&w, 4)
     snapshot_encode(&w, &body)
+    message_end(&w, start)
+  case Speech:
+    start := message_begin(&w, 5)
+    put_number(&w, 1, u64(body.id))
+    put_text(&w, 2, string(body.words[:]))
     message_end(&w, start)
   }
   return writer_result(&w)
@@ -328,6 +427,8 @@ server_decode :: proc(data: []u8, message: ^Server_Message) -> bool {
       message^ = roster_decode(field.bytes) or_return
     case 4:
       message^ = snapshot_decode(field.bytes) or_return
+    case 5:
+      message^ = speech_decode(field.bytes) or_return
     }
   }
   return message^ != nil
@@ -357,9 +458,12 @@ refusal_decode :: proc(data: []u8) -> (refusal: Refusal, ok: bool) {
   }
   for has_field(&r) {
     field := take_field(&r) or_return
-    if field.number == 1 {
+    switch field.number {
+    case 1:
       value := number(field) or_return
       refusal.reason = Reason(value) if value < len(Reason) else .None
+    case 2:
+      refusal.version = number(field) or_return
     }
   }
   return refusal, true
@@ -397,7 +501,7 @@ player_decode :: proc(outer: Field) -> (player: Player, ok: bool) {
     case 1:
       player.id = number(field) or_return
     case 2:
-      player.name = text(field) or_return
+      player.name = text(field, Name) or_return
     case 3:
       player.character = number(field) or_return
     }
@@ -425,6 +529,23 @@ snapshot_decode :: proc(data: []u8) -> (snapshot: Snapshot, ok: bool) {
     }
   }
   return snapshot, true
+}
+
+@(private = "file")
+speech_decode :: proc(data: []u8) -> (speech: Speech, ok: bool) {
+  r := Reader {
+    data = data,
+  }
+  for has_field(&r) {
+    field := take_field(&r) or_return
+    switch field.number {
+    case 1:
+      speech.id = number(field) or_return
+    case 2:
+      speech.words = text(field, Words) or_return
+    }
+  }
+  return speech, true
 }
 
 @(private = "file")
@@ -527,10 +648,10 @@ number :: proc(field: Field) -> (value: u32, ok: bool) {
 }
 
 @(private = "file")
-text :: proc(field: Field) -> (name: Name, ok: bool) {
-  if field.wire != .Bytes || len(field.bytes) > NAME_BYTES {
+text :: proc(field: Field, $T: typeid) -> (value: T, ok: bool) {
+  if field.wire != .Bytes || len(field.bytes) > cap(value) {
     return {}, false
   }
-  append(&name, ..field.bytes)
-  return name, true
+  append(&value, ..field.bytes)
+  return value, true
 }

@@ -10,6 +10,8 @@ import "../shared"
 @(private = "file")
 TITLE_HEIGHT :: 12
 @(private = "file")
+LEAST_ROW_HEIGHT :: GLYPH_EXTENT.y + 1
+@(private = "file")
 MOST_ROW_HEIGHT :: 14
 @(private)
 MOST_TOUCH_ROW_HEIGHT :: 22
@@ -58,6 +60,7 @@ Item :: enum {
   Turn,
   Reload,
   End_Turn,
+  Say,
   Reset_Controls,
   Name,
   Character,
@@ -108,6 +111,7 @@ ITEM_TEXTS := [Item]Text {
   .Turn           = .Action_Turn,
   .Reload         = .Action_Reload,
   .End_Turn       = .Action_End_Turn,
+  .Say            = .Action_Say,
   .Reset_Controls = .Reset_Controls,
   .Name           = .Name,
   .Character      = .Character,
@@ -124,7 +128,7 @@ CHARACTER_TEXTS := [game.Character]Text {
   .Courier     = .Courier,
 }
 
-@(private = "file", rodata)
+@(private, rodata)
 REFUSED_TEXTS := [shared.Online_Refusal]Text {
   .None       = .Together_Lost,
   .Version    = .Refused_Version,
@@ -132,6 +136,7 @@ REFUSED_TEXTS := [shared.Online_Refusal]Text {
   .Name_Taken = .Refused_Taken,
   .Character  = .Refused_Character,
   .Full       = .Refused_Full,
+  .Server_Old = .Refused_Server_Old,
 }
 
 @(private = "file")
@@ -287,7 +292,7 @@ menu_row :: proc(menu: ^Menu, console: ^Console) -> (row: int, ok: bool) {
 item_box :: proc(page: Page, console: ^Console, index: int) -> Box {
   room := (console.glass.size.y - TITLE_HEIGHT) / f32(item_count(page))
   most: f32 = MOST_TOUCH_ROW_HEIGHT if console.touch else MOST_ROW_HEIGHT
-  height := clamp(math.floor(room), GLASS_LINE, most)
+  height := clamp(math.floor(room), LEAST_ROW_HEIGHT, most)
   corner := console.glass.position + {-1, TITLE_HEIGHT + f32(index) * height}
   return {corner, {console.glass.size.x + 2, height}}
 }
@@ -383,7 +388,7 @@ use_item :: proc(
     count := len(shared.Language)
     next := int(settings.language) + (step if step != 0 else 1) + count
     settings.language = shared.Language(next % count)
-  case .Up ..= .End_Turn:
+  case .Up ..= .Say:
     menu.waiting = confirmed
   case .Reset_Controls:
     if confirmed {
@@ -438,7 +443,7 @@ item_text :: proc(item: Item, input: ^shared.View_Input) -> Text {
   return ITEM_TEXTS[item]
 }
 
-@(private = "file")
+@(private)
 text_end :: proc(text: string, room: f32) -> string {
   letters := max(int(room / GLYPH_EXTENT.x), 0)
   count := utf8.rune_count_in_string(text)
@@ -478,7 +483,7 @@ draw_value :: proc(
     }
   case .Character:
     draw_right(frame, texts[CHARACTER_TEXTS[game.Character(settings.character)]], right, color)
-  case .Up ..= .End_Turn:
+  case .Up ..= .Say:
     if waiting {
       draw_right(frame, texts[.Press_New], right, color)
     } else {

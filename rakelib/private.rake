@@ -6,7 +6,7 @@ require "zlib"
 
 SHORTEST_PRIVATE_WORD = 5
 
-def private_places(home: Dir.home, project: Dir.pwd, user: Etc.getlogin)
+def private_places(home: Dir.home, project: Dir.pwd, user: Etc.getlogin || Etc.getpwuid.name)
   { "home folder" => home, "project folder" => project, "user name" => user }
 end
 

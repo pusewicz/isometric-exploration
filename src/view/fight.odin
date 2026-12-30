@@ -11,6 +11,12 @@ import "../shared"
 ABOVE_STEP :: 8
 @(private = "file")
 LABEL_ROOM :: 5
+@(private)
+LABEL_HEIGHT :: GLYPH_EXTENT.y + 3
+@(private)
+LABEL_MARGIN :: LABEL_ROOM + 2 * LABEL_EDGE
+@(private = "file")
+LABEL_LINES :: 8
 @(private = "file")
 LABEL_LINE :: 10
 @(private = "file")
@@ -29,7 +35,7 @@ FADE_IN_TICKS :: shared.TICKS_PER_SECOND / 2
 HEALTH_COLOR :: shared.Color{0.86, 0.42, 0.30, 1}
 @(private = "file")
 SPENT_COLOR :: shared.Color{1, 1, 1, 0.16}
-@(private = "file")
+@(private)
 BACK_COLOR :: shared.Color{DARK.r, DARK.g, DARK.b, 0.86}
 
 @(rodata)
@@ -43,7 +49,7 @@ REFUSAL_TEXTS := [game.Refusal]Text {
   .No_Points = .No_Points,
 }
 
-Areas :: [dynamic; 8 + MAX_NAMES]Box
+Areas :: [dynamic; 8 + MAX_BALLOONS + MAX_NAMES]Box
 
 Label_Side :: enum {
   Around,
@@ -152,19 +158,31 @@ label_draw :: proc(
   color: shared.Color,
   health: Maybe(f32) = nil,
   side := Label_Side.Around,
+  letters := 0,
 ) {
   part, barred := health.?
   canvas := shared.world_canvas(frame)
-  lines := [2]string{text, ""}
-  if text_width(text) + LABEL_ROOM > canvas.x - 2 * LABEL_EDGE {
-    lines[0], lines[1] = text_halves(text)
+  lines: [dynamic; LABEL_LINES]string
+  if letters > 0 {
+    rest := text
+    for line in next_line(&rest, letters) {
+      append(&lines, line)
+    }
+  } else if text_width(text) > canvas.x - LABEL_MARGIN {
+    first, second := text_halves(text)
+    append(&lines, first)
+    if second != "" {
+      append(&lines, second)
+    }
+  } else if text != "" {
+    append(&lines, text)
   }
-  size := [2]f32{max(text_width(lines[0]), text_width(lines[1])) + LABEL_ROOM, 0}
-  if text != "" {
-    size.y += GLYPH_EXTENT.y + 3
+  size := [2]f32{LABEL_ROOM, 0}
+  for line in lines {
+    size.x = max(size.x, text_width(line) + LABEL_ROOM)
   }
-  if lines[1] != "" {
-    size.y += LABEL_LINE
+  if len(lines) > 0 {
+    size.y = LABEL_HEIGHT + f32(len(lines) - 1) * LABEL_LINE
   }
   if barred {
     size.x = max(size.x, 28)

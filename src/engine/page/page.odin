@@ -33,5 +33,6 @@ foreign page {
   page_join_ask :: proc(name: string, character: i32, server: string) ---
   page_join_asking :: proc() -> bool ---
   page_invited :: proc() -> bool ---
+  page_say_ask :: proc(letters: i32) ---
   page_join_result :: proc(state: i32, refusal: i32) ---
 }
