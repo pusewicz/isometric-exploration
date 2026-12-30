@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 TEST_PACKAGES = FileList["src/**/*_test.odin"].pathmap("%d").uniq
-ENGINE_PACKAGES = %r{\Asrc/(engine|host|passes)}
+ENGINE_PACKAGES = %r{\Asrc/(engine|host|passes|server)}
 
 def refusal_pattern(import)
   package = Regexp.escape(import.delete_prefix("core:"))

@@ -21,6 +21,22 @@ It needs Odin `dev-2026-12a`, Ruby with Rake, CMake, Ninja and `mold`.
 
 Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Blender 5. The Linux and Windows builds need Docker.
 
+## Play together
+
+Up to 256 people walk in one camp. The server runs the rules, and there is no fight.
+
+- `rake server` starts a server on port 8020. `PORT` and `SEED` change it.
+- Browser: `rake web:serve`, then write a name, select a character and give the address of the server.
+- Desktop: "Play together" in the menu, or `-join:localhost:8020 -name:Ada -person:Diver`.
+- `rake server:bots JOIN=localhost:8020 COUNT=20` sends bots, one process for each.
+- `rake server:linux` builds the server for 64-bit Linux: `arm64` for a Raspberry Pi or an ODROID, `amd64` for a PC. `ARCH` selects one. It is one file without dependencies.
+
+On Fly.io, `fly apps create <name>` makes an app, and `rake server:deploy APP=<name>` puts the server there. Fly.io has the certificate, so the browser joins with
+`<name>.fly.dev`, and the desktop game with `<name>.fly.dev:80`. `REGION` and `SIZE` select the place and the machine. The machine stops when nobody plays.
+There is only one machine, because the camp is in its memory: a stop or a deploy starts a new camp.
+
+A page from `https` can only connect to `wss`. The server has no TLS, so put a proxy with a certificate in front of it. The desktop game knows only `ws`.
+
 ## How the look is made
 
 1. The camera is orthographic with a pitch of 25.66 degrees. In the Classic mode one hexagon is 32 x 16 pixels, and rows are 12 pixels apart.
@@ -87,7 +103,7 @@ The folder is `~/Library/Application Support/<id>` on macOS, `~/.local/share/<id
 - `replay-*.dat`: the last five sessions, with the seed, the save and the actions, but no typed text. `crash.txt` names its file.
   `rake replay FILE=<file>` plays one again.
 
-Nothing goes over the network.
+Only "Play together" uses the network. It sends your name, your character and your clicks to the server that you select. The logs do not have the name.
 
 ## Release
 
