@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 def build_tool(name)
-  binary = "#{HOST_BUILD_DIR}/tools/#{name}"
+  binary = "#{HOST_BUILD_DIR}/tools/#{name}#{EXECUTABLE}"
   mkdir_p File.dirname(binary), verbose: false
   sh "odin", "build", "tools/#{name}", "-out:#{binary}", "-o:speed", *engine_flags(HOST_PLATFORM), *VET_FLAGS, *HOST_FLAGS,
      *link_flags(*engine_link_arguments)

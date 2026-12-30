@@ -270,10 +270,6 @@ glass_draw :: proc(
   chosen, _ := offer.?
   switch rules.fight.phase {
   case .Quiet:
-    if console.compact && !console.open && rules.orders == 0 {
-      glass_write(&glass, texts[.Touch_Walk if console.touch else .Walk_Hint], LIGHT)
-      break
-    }
     glass_write(&glass, texts[MOOD_TEXTS[game.time_mood(rules)]], ACCENT)
   case .Fighting:
     if rules.fight.turn == game.PLAYER {
@@ -356,7 +352,9 @@ hints_draw :: proc(
     return
   }
   if input.touch {
-    glass_write(glass, texts[.Touch_Turn if rules.turning else .Touch_Walk], LIGHT)
+    if rules.turning {
+      glass_write(glass, texts[.Touch_Turn], LIGHT)
+    }
     return
   }
   if rules.turning {
@@ -365,11 +363,8 @@ hints_draw :: proc(
     hint_draw(glass, texts[.Turn_Back], &input.prompts[.Turn])
     return
   }
-  glass_write(glass, texts[.Walk_Hint], LIGHT)
   if input.device == .Gamepad {
     hint_draw(glass, texts[.Turn_Hint], &input.prompts[.Turn])
-  } else {
-    glass_write(glass, texts[.Turn_Mouse], LIGHT)
   }
   if rules.online.status.state == .Playing {
     says := Text.Say_Hint if input.device == .Gamepad else .Say_Hint_Enter

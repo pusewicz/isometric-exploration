@@ -5,14 +5,14 @@ require "json"
 require "resolv"
 
 SERVER_PACKAGE = "src/server"
-SERVER_BINARY = "#{HOST_BUILD_DIR}/release/#{GAME.fetch(:id)}-server".freeze
+SERVER_BINARY = "#{HOST_BUILD_DIR}/release/#{GAME.fetch(:id)}-server#{EXECUTABLE}".freeze
 SERVER_TARGETS = %w[darwin_arm64 linux_arm64 linux_amd64].freeze
 SERVER_DEFAULT_PORT = Integer(File.read("src/shared/settings.odin")[/^SERVER_DEFAULT :: "localhost:(\d+)"/, 1])
 SERVER_PORT = Integer(ENV.fetch("PORT", SERVER_DEFAULT_PORT))
 PROTOCOL_FILE = "src/protocol/camp.proto"
 PROTOCOL_SAMPLES = "src/protocol/samples"
 BOT_PACKAGE = "src/visitor"
-BOT_BINARY = "#{HOST_BUILD_DIR}/release/#{GAME.fetch(:id)}-bot".freeze
+BOT_BINARY = "#{HOST_BUILD_DIR}/release/#{GAME.fetch(:id)}-bot#{EXECUTABLE}".freeze
 BOT_START_SECONDS = 0.01
 LOAD_DIR = "#{BUILD_DIR}/load".freeze
 LOAD_LONGEST_GAP_MS = 250

@@ -2,11 +2,12 @@
 
 SLANG_VERSION = "2026.24.2"
 SLANG_CHECKSUMS = {
+  "windows-x86_64" => "b02d0ed88d9268734266d41f42b9b813aa55df7aef0d7356bce8f27eaf14bf60",
   "linux-x86_64" => "3f44ec49175057f46ec4391d632c0ee32088e44c84b621694f744684cf39bafc",
   "macos-aarch64" => "e32ec16326f23a1fe707d8006c185497f74e85075645ecf87c628d7d7b1f362f"
 }.freeze
 SLANG_DIR = "#{TOOLS_DIR}/slang-#{SLANG_VERSION}-#{HOST_PLATFORM}".freeze
-SLANG_COMPILER = "#{SLANG_DIR}/bin/slangc".freeze
+SLANG_COMPILER = "#{SLANG_DIR}/bin/slangc#{EXECUTABLE}".freeze
 
 SHADER_SOURCE_DIR = "src/passes/shaders"
 SHADER_DIR = "#{BUILD_DIR}/shaders".freeze
@@ -56,8 +57,9 @@ multitask :shaders
 namespace :slang do
   desc "Install the pinned slangc #{SLANG_VERSION}"
   task :install do
-    checksum = SLANG_CHECKSUMS.fetch(HOST_PLATFORM) { abort "Slang has no pinned release for #{HOST_PLATFORM}" }
-    name = "slang-#{SLANG_VERSION}-#{HOST_PLATFORM}.tar.gz"
+    platform = HOST_PLATFORM.delete_suffix("-msvc")
+    checksum = SLANG_CHECKSUMS.fetch(platform) { abort "Slang has no pinned release for #{HOST_PLATFORM}" }
+    name = "slang-#{SLANG_VERSION}-#{platform}.tar.gz"
     install_archive "https://github.com/shader-slang/slang/releases/download/v#{SLANG_VERSION}/#{name}",
                     checksum, SLANG_DIR
   end

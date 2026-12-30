@@ -117,12 +117,12 @@ namespace :package do
     pack("linux.tar.gz", directory) { |archive| write_tar(archive, directory) }
   end
 
-  desc "Pack the Windows version in #{PACKAGE_DIR}; needs Docker"
-  task windows: "build:windows" do
+  desc "Pack the Windows version in #{PACKAGE_DIR}; needs Docker, except on Windows"
+  task windows: HOST_OS == :windows ? "build:release" : "build:windows" do
     directory = package_directory(:windows)
-    cp WINDOWS_BINARY, directory, verbose: false
+    cp HOST_OS == :windows ? host_binary(:release) : WINDOWS_BINARY, directory, verbose: false
     pack("windows.zip", directory) do |archive|
-      cd(File.dirname(directory), verbose: false) { sh "zip", "-q", "-X", "-r", archive, GAME.fetch(:id) }
+      write_zip archive, File.dirname(directory), GAME.fetch(:id)
     end
   end
 end

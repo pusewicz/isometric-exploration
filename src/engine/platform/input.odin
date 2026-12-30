@@ -97,7 +97,7 @@ input_handle_event :: proc(window: ^Window, event: sdl.Event) {
       pointer.down = event.button.down
       pointer.pressed |= event.button.down
       pointer.released |= !event.button.down
-    } else if event.button.button == sdl.BUTTON_MIDDLE || event.button.button == sdl.BUTTON_RIGHT {
+    } else if event.button.button == sdl.BUTTON_MIDDLE {
       window.input.pointer.turning = event.button.down
     }
   case .MOUSE_WHEEL:

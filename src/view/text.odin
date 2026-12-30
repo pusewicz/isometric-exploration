@@ -6,12 +6,9 @@ PROMPT_MARK :: '@'
 
 Text :: enum {
   Turn_Hint,
-  Turn_Mouse,
   Turn_Drag,
   Turn_Around,
   Turn_Back,
-  Walk_Hint,
-  Touch_Walk,
   Touch_Turn,
   Touch_Fight,
   Row_Weather,
@@ -158,12 +155,9 @@ Text :: enum {
 TEXTS := [shared.Language][Text]string {
   .English = {
     .Turn_Hint = "@ turns the camera",
-    .Turn_Mouse = "Right drag turns the camera",
     .Turn_Drag = "Drag to turn, wheel to zoom",
     .Turn_Around = "@ turns, then flies",
     .Turn_Back = "@ goes back",
-    .Walk_Hint = "Click the ground to walk",
-    .Touch_Walk = "Tap the ground to walk",
     .Touch_Turn = "Drag to turn the camera",
     .Touch_Fight = "Tap to walk or shoot",
     .Row_Weather = "Weather",
@@ -307,12 +301,9 @@ TEXTS := [shared.Language][Text]string {
   },
   .German = {
     .Turn_Hint = "@ dreht die Kamera",
-    .Turn_Mouse = "Ziehen mit rechter Taste dreht",
     .Turn_Drag = "Ziehen dreht, Mausrad zoomt",
     .Turn_Around = "@ dreht, dann fliegt",
     .Turn_Back = "@ geht zurück",
-    .Walk_Hint = "Klick auf den Boden zum Gehen",
-    .Touch_Walk = "Tippe auf den Boden",
     .Touch_Turn = "Ziehen dreht die Kamera",
     .Touch_Fight = "Tippe auf Boden oder Feind",
     .Row_Weather = "Wetter",
@@ -456,12 +447,9 @@ TEXTS := [shared.Language][Text]string {
   },
   .Polish = {
     .Turn_Hint = "@ obraca kamerę",
-    .Turn_Mouse = "Ciągnij prawym, by obrócić",
     .Turn_Drag = "Ciągnij: obrót, kółko: zoom",
     .Turn_Around = "@ obraca, potem leci",
     .Turn_Back = "@ wraca",
-    .Walk_Hint = "Kliknij ziemię, by iść",
-    .Touch_Walk = "Dotknij ziemi, by iść",
     .Touch_Turn = "Przeciągnij, by obrócić kamerę",
     .Touch_Fight = "Dotknij, by iść lub strzelić",
     .Row_Weather = "Pogoda",
