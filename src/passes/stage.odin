@@ -14,7 +14,7 @@ NORMAL_FORMAT :: sdl.GPUTextureFormat.R16G16B16A16_FLOAT
 @(private = "file")
 DISTANCE_FORMAT :: sdl.GPUTextureFormat.R32_FLOAT
 @(private = "file")
-OCCLUSION_FORMAT :: sdl.GPUTextureFormat.R8_UNORM
+OCCLUSION_FORMAT :: sdl.GPUTextureFormat.R16G16_FLOAT
 @(private = "file")
 DEPTH_FORMAT :: sdl.GPUTextureFormat.D32_FLOAT
 @(private = "file")
@@ -49,6 +49,7 @@ Targets :: struct {
   material:  ^sdl.GPUTexture,
   distance:  ^sdl.GPUTexture,
   occlusion: ^sdl.GPUTexture,
+  whole:     ^sdl.GPUTexture,
   lit:       ^sdl.GPUTexture,
   finished:  ^sdl.GPUTexture,
 }
@@ -58,6 +59,9 @@ Stage_Pass :: struct {
   shadow_pipelines: [shared.Scene_Id]^sdl.GPUGraphicsPipeline,
   occlusion:        ^sdl.GPUGraphicsPipeline,
   light:            ^sdl.GPUGraphicsPipeline,
+  light_whole:      ^sdl.GPUGraphicsPipeline,
+  light_spread:     ^sdl.GPUGraphicsPipeline,
+  light_edges:      ^sdl.GPUGraphicsPipeline,
   rain:             ^sdl.GPUGraphicsPipeline,
   dust:             ^sdl.GPUGraphicsPipeline,
   puffs:            ^sdl.GPUGraphicsPipeline,
@@ -143,6 +147,9 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
   }
   pass.occlusion = screen_pipeline(base, OCCLUSION_FRAGMENT, OCCLUSION_FORMAT) or_return
   pass.light = screen_pipeline(base, LIGHT_FRAGMENT, LIT_FORMAT) or_return
+  pass.light_whole = screen_pipeline(base, LIGHT_WHOLE_FRAGMENT, LIT_FORMAT) or_return
+  pass.light_spread = screen_pipeline(base, LIGHT_SPREAD_FRAGMENT, LIT_FORMAT, true) or_return
+  pass.light_edges = screen_pipeline(base, LIGHT_FRAGMENT, LIT_FORMAT, true) or_return
   pass.rain = particle_pipeline(base, RAIN_VERTEX, RAIN_FRAGMENT) or_return
   pass.dust = particle_pipeline(base, DUST_VERTEX, DUST_FRAGMENT) or_return
   pass.puffs = particle_pipeline(base, PUFF_VERTEX, PUFF_FRAGMENT, surface_input(), true) or_return
@@ -207,6 +214,9 @@ stage_pass_ready :: proc(pass: ^Stage_Pass, scene: shared.Scene_Id) -> bool {
     pass.shadow_pipelines[scene],
     pass.occlusion,
     pass.light,
+    pass.light_whole,
+    pass.light_spread,
+    pass.light_edges,
     pass.rain,
     pass.dust,
     pass.puffs,
@@ -227,7 +237,7 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
     gpu.ReleaseGraphicsPipeline(base.device, pass.scene_pipelines[scene])
     gpu.ReleaseGraphicsPipeline(base.device, pass.shadow_pipelines[scene])
   }
-  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.occlusion, pass.light, pass.rain, pass.dust, pass.puffs, pass.palette, pass.finish, pass.present}) {
+  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.occlusion, pass.light, pass.light_whole, pass.light_spread, pass.light_edges, pass.rain, pass.dust, pass.puffs, pass.palette, pass.finish, pass.present}) {
     gpu.ReleaseGraphicsPipeline(base.device, pipeline)
   }
   for sampler in ([?]^sdl.GPUSampler{pass.nearest, pass.repeat, pass.smooth}) {
@@ -331,7 +341,9 @@ stage_pass_draw :: proc(
   }
   textures := screen_textures(pass, mirror)
   gpu.TimePass(commands, "Light")
-  draw_screen(pass, commands, pass.light, targets.lit, textures[:], &frame)
+  draw_screen(pass, commands, pass.light_whole, targets.whole, textures[:], &frame)
+  gpu.TimePass(commands, "Light edges")
+  draw_edges(pass, commands, textures[:], &frame)
   draw_puffs(pass, commands, stage, targets.lit, textures[:], &frame)
   if stage.dust > 0 {
     gpu.TimePass(commands, "Dust")
@@ -530,6 +542,40 @@ draw_screen :: proc(
 }
 
 @(private = "file")
+draw_edges :: proc(
+  pass: ^Stage_Pass,
+  commands: ^sdl.GPUCommandBuffer,
+  textures: []sdl.GPUTextureSamplerBinding,
+  frame: ^Frame_Data,
+) {
+  target := sdl.GPUColorTargetInfo {
+    texture  = pass.targets.lit,
+    load_op  = .DONT_CARE,
+    store_op = .STORE,
+    cycle    = true,
+  }
+  depth := sdl.GPUDepthStencilTargetInfo {
+    texture          = pass.targets.depth,
+    clear_depth      = 1,
+    load_op          = .CLEAR,
+    store_op         = .DONT_CARE,
+    stencil_load_op  = .DONT_CARE,
+    stencil_store_op = .DONT_CARE,
+    cycle            = true,
+  }
+  whole := screen_textures(pass, pass.targets.whole)
+  gpu.PushFragmentUniformData(commands, 0, frame, size_of(Frame_Data))
+  render := gpu.BeginRenderPass(commands, &target, 1, &depth)
+  gpu.BindGraphicsPipeline(render, pass.light_spread)
+  gpu.BindFragmentSamplers(render, 0, raw_data(whole[:]), len(whole))
+  gpu.DrawPrimitives(render, 3, 1, 0, 0)
+  gpu.BindGraphicsPipeline(render, pass.light_edges)
+  gpu.BindFragmentSamplers(render, 0, raw_data(textures), u32(len(textures)))
+  gpu.DrawPrimitives(render, 3, 1, 0, 0)
+  gpu.EndRenderPass(render)
+}
+
+@(private = "file")
 draw_puffs :: proc(
   pass: ^Stage_Pass,
   commands: ^sdl.GPUCommandBuffer,
@@ -693,7 +739,8 @@ targets_resize :: proc(
   targets.normal = renderer.texture_create(base, size, usage, NORMAL_FORMAT) or_return
   targets.material = renderer.texture_create(base, size, usage) or_return
   targets.distance = renderer.texture_create(base, size, usage, DISTANCE_FORMAT) or_return
-  targets.occlusion = renderer.texture_create(base, size, usage, OCCLUSION_FORMAT) or_return
+  targets.occlusion = renderer.texture_create(base, native, usage, OCCLUSION_FORMAT) or_return
+  targets.whole = renderer.texture_create(base, native, usage, LIT_FORMAT) or_return
   targets.lit = renderer.texture_create(base, size, usage, LIT_FORMAT) or_return
   targets.mirror = renderer.texture_create(base, size, usage, LIT_FORMAT) or_return
   targets.depth = renderer.texture_create(
@@ -717,6 +764,7 @@ targets_destroy :: proc(targets: ^Targets, base: ^renderer.Renderer) {
     targets.material,
     targets.distance,
     targets.occlusion,
+    targets.whole,
     targets.lit,
     targets.mirror,
     targets.finished,
@@ -834,6 +882,7 @@ screen_pipeline :: proc(
   base: ^renderer.Renderer,
   fragment: []u8,
   format: sdl.GPUTextureFormat,
+  once := false,
 ) -> (
   pipeline: ^sdl.GPUGraphicsPipeline,
   ok: bool,
@@ -852,7 +901,17 @@ screen_pipeline :: proc(
     },
     {
       primitive_type = .TRIANGLELIST,
-      target_info = {color_target_descriptions = &target, num_color_targets = 1},
+      depth_stencil_state = {
+        compare_op = .LESS,
+        enable_depth_test = once,
+        enable_depth_write = once,
+      },
+      target_info = {
+        color_target_descriptions = &target,
+        num_color_targets = 1,
+        depth_stencil_format = DEPTH_FORMAT if once else .INVALID,
+        has_depth_stencil_target = once,
+      },
     },
   )
 }
