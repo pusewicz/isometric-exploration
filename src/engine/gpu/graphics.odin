@@ -103,6 +103,7 @@ Input_Buffer :: struct {
 Color :: struct {
   format: wgpu.TextureFormat,
   blends: bool,
+  blend:  wgpu.BlendState,
 }
 
 @(private)
@@ -426,6 +427,9 @@ CreateGraphicsPipeline :: proc(
       format = texture_format(description.format),
       blends = description.blend_state.enable_blend,
     }
+    if color.blends {
+      color.blend = blend_state(description.blend_state)
+    }
     assert(append(&pipeline.colors, color) == 1, "MAX_COLORS is too small")
   }
   pipeline.textures = texture_layout_create(&pipeline.fragment)
@@ -468,15 +472,11 @@ pipeline_compile :: proc(pipeline: ^Pipeline) {
       attributes     = raw_data(buffer.attributes[:]),
     }
   }
-  blend := wgpu.BlendState {
-    color = {operation = .Add, srcFactor = .SrcAlpha, dstFactor = .OneMinusSrcAlpha},
-    alpha = {operation = .Add, srcFactor = .One, dstFactor = .OneMinusSrcAlpha},
-  }
   targets: [MAX_COLORS]wgpu.ColorTargetState
-  for color, index in pipeline.colors {
+  for &color, index in pipeline.colors {
     targets[index] = {
       format    = color.format,
-      blend     = &blend if color.blends else nil,
+      blend     = &color.blend if color.blends else nil,
       writeMask = wgpu.ColorWriteMaskFlags_All,
     }
   }
@@ -865,6 +865,38 @@ DrawIndexedPrimitives :: proc(
     first_vertex,
     first_instance,
   )
+}
+
+@(private = "file")
+blend_state :: proc(state: sdl.GPUColorTargetBlendState) -> wgpu.BlendState {
+  assert(state.color_blend_op == .ADD && state.alpha_blend_op == .ADD, "Only ADD can blend")
+  return {
+    color = {
+      operation = .Add,
+      srcFactor = blend_factor(state.src_color_blendfactor),
+      dstFactor = blend_factor(state.dst_color_blendfactor),
+    },
+    alpha = {
+      operation = .Add,
+      srcFactor = blend_factor(state.src_alpha_blendfactor),
+      dstFactor = blend_factor(state.dst_alpha_blendfactor),
+    },
+  }
+}
+
+@(private = "file")
+blend_factor :: proc(factor: sdl.GPUBlendFactor) -> wgpu.BlendFactor {
+  #partial switch factor {
+  case .ZERO:
+    return .Zero
+  case .ONE:
+    return .One
+  case .SRC_ALPHA:
+    return .SrcAlpha
+  case .ONE_MINUS_SRC_ALPHA:
+    return .OneMinusSrcAlpha
+  }
+  panic("The blend factor has no name in WebGPU")
 }
 
 @(private = "file")
