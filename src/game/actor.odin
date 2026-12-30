@@ -20,6 +20,7 @@ Actor_Id :: enum u8 {
   Tinker,
   Keeper,
   Raider,
+  Cat,
 }
 
 PLAYER :: Actor_Id.Drifter
@@ -35,6 +36,9 @@ Activity :: enum u8 {
   Fall,
   Down,
   Away,
+  Sleep,
+  Play,
+  Love,
 }
 
 Actor :: struct {
@@ -47,6 +51,7 @@ Actor :: struct {
   at:       int,
   goal:     Maybe(Hex),
   spot:     Maybe(Spot_Kind),
+  pets:     bool,
   wait:     int,
   health:   int,
   shells:   int,
@@ -82,12 +87,19 @@ actor_way :: proc(
   return goal, path_find(state, from, goal, id, path)
 }
 
-actor_send :: proc(state: ^State, id: Actor_Id, wanted: Hex, spot: Maybe(Spot_Kind)) -> bool {
+actor_send :: proc(
+  state: ^State,
+  id: Actor_Id,
+  wanted: Hex,
+  spot: Maybe(Spot_Kind),
+  pets := false,
+) -> bool {
   actor := &state.actors[id]
   path: Path
   goal := actor_way(state, id, wanted, spot, &path) or_return
   actor.goal = goal
   actor.spot = spot
+  actor.pets = pets
   if actor.activity == .Walk {
     return true
   }
@@ -95,7 +107,7 @@ actor_send :: proc(state: ^State, id: Actor_Id, wanted: Hex, spot: Maybe(Spot_Ki
   actor.at = 0
   set_activity(actor, .Walk)
   if !walk_on(state, id) {
-    walk_end(actor)
+    walk_end(state, id)
   }
   return true
 }
@@ -104,6 +116,8 @@ actor_step :: proc(state: ^State, id: Actor_Id, units: int) {
   actor := &state.actors[id]
   switch actor.activity {
   case .Stand, .Down, .Away:
+  case .Sleep, .Play, .Love:
+    actor.units = (actor.units + units) % FIDGET_UNITS
   case .Fidget:
     activity_step(actor, units, FIDGET_UNITS, .Stand)
   case .Hurt:
@@ -126,10 +140,13 @@ actor_step :: proc(state: ^State, id: Actor_Id, units: int) {
     if before < USE_ACTION && actor.units >= USE_ACTION {
       if spot, ok := actor.spot.?; ok {
         spot_use(state, spot)
+      } else if actor.pets {
+        cat_pet(state)
       }
     }
     if actor.units >= USE_UNITS {
       actor.spot = nil
+      actor.pets = false
       set_activity(actor, .Stand)
     }
   case .Walk:
@@ -139,7 +156,7 @@ actor_step :: proc(state: ^State, id: Actor_Id, units: int) {
       actor.units -= UNITS_PER_HEX
       actor.hex = hex_next(actor.hex, actor.facing)
       if !walk_on(state, id) {
-        walk_end(actor)
+        walk_end(state, id)
       }
     }
   }
@@ -160,6 +177,7 @@ actor_stop :: proc(actor: ^Actor) {
   if actor.activity == .Walk {
     actor.goal = actor_next(actor)
     actor.spot = nil
+    actor.pets = false
     clear(&actor.path)
     actor.at = 0
   }
@@ -169,6 +187,7 @@ actor_stop :: proc(actor: ^Actor) {
 actor_halt :: proc(actor: ^Actor, activity: Activity) {
   actor.goal = nil
   actor.spot = nil
+  actor.pets = false
   clear(&actor.path)
   actor.at = 0
   set_activity(actor, activity)
@@ -219,12 +238,18 @@ is_way_blocked :: proc(state: ^State, id: Actor_Id) -> bool {
 }
 
 @(private = "file")
-walk_end :: proc(actor: ^Actor) {
+walk_end :: proc(state: ^State, id: Actor_Id) {
+  actor := &state.actors[id]
   actor.goal = nil
   if spot, ok := actor.spot.?; ok {
     actor.facing = LEVEL_SPOTS[spot].facing
     set_activity(actor, .Use)
+  } else if cat := state.actors[.Cat].hex;
+     actor.pets && hex_distance(actor.hex, cat) <= CAT_REACH {
+    actor.facing = direction_towards(actor.hex, cat)
+    set_activity(actor, .Use)
   } else {
+    actor.pets = false
     set_activity(actor, .Stand)
   }
 }
@@ -237,7 +262,7 @@ pose_index :: proc(actor: ^Actor) -> int {
     return FALL_UNITS / POSE_UNITS - 1
   case .Walk:
     return actor.stride
-  case .Fidget, .Use, .Shoot, .Reload, .Hurt, .Fall:
+  case .Fidget, .Use, .Shoot, .Reload, .Hurt, .Fall, .Sleep, .Play, .Love:
     return actor.units / POSE_UNITS
   }
   return 0

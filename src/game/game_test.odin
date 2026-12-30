@@ -39,7 +39,7 @@ the_bot_uses_each_place_and_finishes :: proc(t: ^testing.T) {
   for seed in u64(1) ..= 5 {
     state: State
     testing.expect(t, play(&state, seed))
-    for spot in ([?]Spot_Kind{.Pump, .Lamp, .Brazier, .Bench}) {
+    for spot in ([?]Spot_Kind{.Pump, .Lamp, .Brazier, .Bench, .Radio}) {
       testing.expectf(t, state.uses[spot] > 0, "seed %d: %v has no use", seed, spot)
     }
     again: State

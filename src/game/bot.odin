@@ -10,7 +10,7 @@ TOUR_WAIT :: 2 * shared.TICKS_PER_SECOND
 RETRY_TICKS :: 30
 
 @(private = "file", rodata)
-TOUR := [?]Maybe(Spot_Kind){.Pump, .Lamp, nil, .Brazier, .Bench}
+TOUR := [?]Maybe(Spot_Kind){.Pump, .Lamp, nil, .Brazier, .Bench, .Radio}
 
 @(private = "file")
 SHOW_START :: 5 * shared.TICKS_PER_SECOND
@@ -65,6 +65,9 @@ tour_input :: proc(state: ^State) -> shared.Input {
     if spot, missing := missed_spot(state).?; missing {
       return {order = order_of(LEVEL_SPOTS[spot].at)}
     }
+    if misses_cat(state) {
+      return {order = order_of(state.actors[.Cat].hex)}
+    }
     return {pressed = {.Mood}} if state.save_revision == 0 else {}
   }
   if spot, ok := TOUR[state.orders].?; ok {
@@ -81,6 +84,11 @@ missed_spot :: proc(state: ^State) -> Maybe(Spot_Kind) {
     }
   }
   return nil
+}
+
+@(private = "file")
+misses_cat :: proc(state: ^State) -> bool {
+  return !state.pinned && state.cat.pets == 0
 }
 
 @(private = "file")
@@ -109,5 +117,11 @@ bot_finished :: proc(state: ^State) -> bool {
     return toured
   }
   fought := !state.fight.on || (state.fight.wins > 0 && state.fight.phase == .Quiet)
-  return toured && fought && missed_spot(state) == nil && state.save_revision > 0
+  return(
+    toured &&
+    fought &&
+    missed_spot(state) == nil &&
+    !misses_cat(state) &&
+    state.save_revision > 0 \
+  )
 }

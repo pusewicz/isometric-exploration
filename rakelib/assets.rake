@@ -38,6 +38,7 @@ namespace :assets do
   desc "Make all sounds again, without the music"
   task :sounds do
     ruby "tools/sounds.rb"
+    ruby "tools/sounds_camp.rb"
   end
 
   desc "Make the fire animation again from the CC0 flames of Unity"

@@ -37,6 +37,10 @@ state_hash :: proc(state: ^State) -> u64 {
   add_sky(&hash, &state.sky)
   add(&hash, u64(state.save.mood))
   add(&hash, u64(state.save.weather))
+  add(&hash, state.cat.random.state)
+  add(&hash, state.cat.follow_until)
+  add(&hash, u64(state.cat.pets))
+  add(&hash, u64(state.station))
   return hash
 }
 
@@ -90,6 +94,7 @@ add_actor :: proc(hash: ^u64, actor: ^Actor) {
   add(hash, u64(actor.units))
   add(hash, u64(actor.stride))
   add(hash, u64(actor.wait))
+  add(hash, u64(actor.pets))
   add(hash, u64(actor.health))
   add(hash, u64(actor.shells))
   add(hash, u64(len(actor.path) - actor.at))

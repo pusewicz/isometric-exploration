@@ -15,6 +15,8 @@ State :: struct {
   changes:  int,
   orders:   int,
   uses:     [game.Spot_Kind]int,
+  pets:     int,
+  asleep:   bool,
   strides:  [game.Actor_Id]int,
   shots:    int,
   reloads:  int,
@@ -103,6 +105,8 @@ remember :: proc(state: ^State, rules: ^game.State) {
   state.changes = rules.changes
   state.orders = rules.orders
   state.uses = rules.uses
+  state.pets = rules.cat.pets
+  state.asleep = rules.actors[.Cat].activity == .Sleep
   state.shots = rules.fight.shots
   state.reloads = rules.fight.reloads
   state.wins = rules.fight.wins

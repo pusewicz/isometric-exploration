@@ -1,6 +1,7 @@
 package view
 
 import "../game"
+import "../shared"
 
 EVENT_LIMIT :: 32
 
@@ -12,6 +13,22 @@ Event :: struct {
 Events :: struct {
   entries: [EVENT_LIMIT]Event,
   count:   int,
+}
+
+@(private = "file", rodata)
+STATION_TEXTS := [game.Station]Text {
+  .Off    = .Radio_Off,
+  .Static = .Radio_Static,
+  .Voice  = .Radio_Voice,
+  .Tune   = .Radio_Tune,
+}
+
+@(private = "file", rodata)
+FORECAST_TEXTS := [shared.Weather]Text {
+  .Clear    = .Next_Clear,
+  .Overcast = .Next_Overcast,
+  .Rain     = .Next_Rain,
+  .Storm    = .Next_Storm,
 }
 
 events_update :: proc(state: ^State, rules: ^game.State) {
@@ -36,6 +53,12 @@ events_update :: proc(state: ^State, rules: ^game.State) {
   }
   if fight.losses != state.losses {
     event_add(events, .You_Fell)
+  }
+  if rules.uses[.Radio] != state.uses[.Radio] {
+    event_add(events, STATION_TEXTS[rules.station])
+    if rules.station == .Voice {
+      event_add(events, FORECAST_TEXTS[game.weather_forecast(rules)])
+    }
   }
 }
 

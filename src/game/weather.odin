@@ -100,6 +100,11 @@ weather_choose :: proc(state: ^State, choice: shared.Weather_Choice) {
   }
 }
 
+weather_forecast :: proc(state: ^State) -> shared.Weather {
+  sky := state.sky
+  return weather_next(&sky)
+}
+
 @(private)
 weather_step :: proc(state: ^State) {
   sky := &state.sky

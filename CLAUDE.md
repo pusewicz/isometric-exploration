@@ -75,6 +75,13 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `src/view/talk.odin` has who says which lines and when. It is in the view, so it does not change the states. A pinned seed has no talk.
 - `shared.BOT_LIMIT_SECONDS` is long, because the bot can lose a fight many times.
 
+## Cat and radio
+
+- `src/game/cat.odin` owns the cat. It has its own `Random`, sleeps by the fire, and goes to the shop when it rains. A click on it sends the player to pet it, and then it follows for 45 seconds.
+- A pinned seed has no cat. The clips of the cat have their own lengths, see `cat_pose` in `src/view/scene.odin`.
+- The radio is a place like the pump. Each use selects the next `Station`. The station "Voice" tells the next weather with `weather_forecast`.
+- `tools/blender/camp/extras.py` makes both models, and `tools/sounds_camp.rb` their sounds.
+
 ## Weather
 
 - `src/game/weather.odin` owns the weather: clouds, rain, wind and wetness, each from 0 to 1. It has its own `Random`, so it does not change the errands or the fight.

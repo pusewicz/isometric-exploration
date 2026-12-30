@@ -6,6 +6,7 @@ Spot_Kind :: enum u8 {
   Bench,
   Lamp,
   Bell,
+  Radio,
 }
 
 Spot :: struct {

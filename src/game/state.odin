@@ -103,6 +103,8 @@ State :: struct {
   flare_until:     u64,
   lamp_on:         bool,
   uses:            [Spot_Kind]int,
+  cat:             Cat,
+  station:         Station,
   idle_ticks:      int,
   fight:           Fight,
   sky:             Sky,
@@ -130,6 +132,7 @@ state_init :: proc(state: ^State, seed: u64) {
   }
   fight_init(state)
   weather_init(state)
+  cat_init(state)
 }
 
 state_step :: proc(state: ^State, input: shared.Input) {
@@ -175,6 +178,7 @@ state_step :: proc(state: ^State, input: shared.Input) {
       errand_step(state, id)
     }
     fidget_step(state)
+    cat_step(state)
   }
   fight_step(state)
   if player_is_idle(state) {
@@ -201,8 +205,12 @@ order_target :: proc(state: ^State, hex: Hex) -> (wanted: Hex, spot: Maybe(Spot_
 }
 
 order_is_possible :: proc(state: ^State, hex: Hex) -> bool {
-  wanted, spot := order_target(state, hex) or_return
   path: Path
+  if cat_is_at(state, hex) {
+    _, reached := actor_way(state, PLAYER, state.actors[.Cat].hex, nil, &path)
+    return reached
+  }
+  wanted, spot := order_target(state, hex) or_return
   _, ok := actor_way(state, PLAYER, wanted, spot, &path)
   if !ok && spot != nil {
     _, ok = actor_way(state, PLAYER, wanted, nil, &path)
@@ -216,6 +224,12 @@ order :: proc(state: ^State, hex: Hex) {
     fight_order(state, hex)
     return
   }
+  if cat_is_at(state, hex) {
+    if actor_send(state, PLAYER, state.actors[.Cat].hex, nil, pets = true) {
+      order_accept(state, hex)
+    }
+    return
+  }
   wanted, spot, ok := order_target(state, hex)
   if !ok {
     return
@@ -227,6 +241,11 @@ order :: proc(state: ^State, hex: Hex) {
     }
     return
   }
+  order_accept(state, hex)
+}
+
+@(private = "file")
+order_accept :: proc(state: ^State, hex: Hex) {
   state.ordered = hex
   state.orders += 1
   state.idle_ticks = 0
@@ -249,6 +268,8 @@ spot_use :: proc(state: ^State, spot: Spot_Kind) {
     state.flare_until = state.tick + FLARE_TICKS
   case .Lamp:
     state.lamp_on = !state.lamp_on
+  case .Radio:
+    state.station = Station((int(state.station) + 1) % len(Station))
   case .Pump, .Bench, .Bell:
   }
 }
