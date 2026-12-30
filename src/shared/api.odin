@@ -47,6 +47,8 @@ View_Input :: struct {
   touch:         bool,
   screen_fixed:  bool,
   online:        Online_Status,
+  starting:      bool,
+  asking:        bool,
   typed:         Typed,
   erased:        int,
   pasted:        bool,
