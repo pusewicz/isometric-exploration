@@ -276,6 +276,12 @@ const page = {
     joinStatus.textContent = "";
     joinShow(memory.loadString(name, nameLength), character, memory.loadString(server, serverLength));
   },
+  page_join_asking() {
+    return !join.hidden;
+  },
+  page_invited() {
+    return options.has("server");
+  },
   page_join_result(state, refusal) {
     if (state === ONLINE.playing) {
       joinHide();

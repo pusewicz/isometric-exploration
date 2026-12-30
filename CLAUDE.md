@@ -97,7 +97,9 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - Paths and occupied places are `Board`: one 64-bit number for each row. `path_search` moves whole rows at once with SIMD.
   `actor_step` gets the board of all other people, and `people_walk` keeps it correct.
 - The menu page "Play together" is for the desktop. The browser uses the dialog in `web/index.html`, because a phone needs a real text field.
-  `?alone=1` hides it, and `?server=host:port` fills in the server.
+  `?server=host:port` opens it at the start and fills in the server. While it is open, `View_Input.asking` pauses the game.
+- The game starts on `Page.Start` of the menu: play alone or play together. The host asks for it once with `View_Input.starting`. `-alone` and `?alone=1` skip it,
+  and so do the bot, a replay, `-join`, `-paused` and `-frames`.
 - A log must not have the name of a player.
 - `assets:portraits` draws the pictures of the dialog. In `rake look`, `CHARACTER` selects the character. A new character needs a value in `Character`,
   a dress in `people.py`, its texts, and a row in `web/index.html`.

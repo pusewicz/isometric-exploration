@@ -10,6 +10,7 @@ Online :: struct {
   status: shared.Online_Status,
   asked:  bool,
   joined: bool,
+  asking: bool,
 }
 
 Link_State :: enum u8 {

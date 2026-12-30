@@ -20,6 +20,7 @@ VALUE_GAP :: 6
 
 Page :: enum {
   Closed,
+  Start,
   Main,
   Settings,
   Controls,
@@ -30,6 +31,7 @@ Menu :: struct {
   page:    Page,
   item:    int,
   waiting: bool,
+  first:   Page,
 }
 
 @(private = "file")
@@ -61,6 +63,7 @@ Item :: enum {
   Character,
   Server,
   Join,
+  Alone,
   Back,
 }
 
@@ -68,8 +71,12 @@ Item :: enum {
 #assert(int(Item.Reset_Controls) - int(Item.Up) == len(shared.Action))
 
 @(private = "file", rodata)
+START_ITEMS := [?]Item{.Alone, .Together, .Settings, .Controls, .Quit}
+
+@(private = "file", rodata)
 PAGE_TITLES := [Page]Text {
   .Closed   = .Paused,
+  .Start    = .Title,
   .Main     = .Paused,
   .Settings = .Settings,
   .Controls = .Controls,
@@ -79,6 +86,7 @@ PAGE_TITLES := [Page]Text {
 @(private = "file", rodata)
 ITEM_TEXTS := [Item]Text {
   .Continue       = .Continue,
+  .Alone          = .Alone,
   .Together       = .Together,
   .Settings       = .Settings,
   .Controls       = .Controls,
@@ -129,7 +137,7 @@ REFUSED_TEXTS := [shared.Online_Refusal]Text {
 @(private = "file")
 page_items :: proc(page: Page) -> (first, last: Item) {
   switch page {
-  case .Closed, .Main:
+  case .Closed, .Start, .Main:
     return .Continue, .Together when ODIN_OS == .JS else .Quit
   case .Settings:
     return .Master, .Language
@@ -143,6 +151,9 @@ page_items :: proc(page: Page) -> (first, last: Item) {
 
 @(private = "file")
 item_count :: proc(page: Page) -> int {
+  if page == .Start {
+    return len(START_ITEMS) - 1 when ODIN_OS == .JS else len(START_ITEMS)
+  }
   first, last := page_items(page)
   count := int(last) - int(first) + 1
   return count if page == .Main else count + 1
@@ -150,6 +161,9 @@ item_count :: proc(page: Page) -> int {
 
 @(private = "file")
 item_at :: proc(page: Page, index: int) -> Item {
+  if page == .Start {
+    return START_ITEMS[index]
+  }
   first, last := page_items(page)
   item := Item(int(first) + index)
   return item if item <= last else .Back
@@ -164,14 +178,15 @@ menu_update :: proc(
 ) {
   before := menu^
   previous_settings := settings^
-  if menu.waiting {
+  if input.starting {
+    page_open(menu, .Start)
+  } else if menu.waiting {
     menu.waiting = !input.captured
-  } else if menu.page == .Together && input.online.state == .Playing {
+  } else if (menu.page == .Together || menu.page == .Start) && input.online.state == .Playing {
     menu^ = {}
   } else if menu.page == .Closed {
     if input.interrupted || .Menu in input.pressed {
-      menu.page = .Main
-      menu.item = 0
+      page_open(menu, .Main)
     }
   } else if .Menu in input.pressed {
     go_back(menu)
@@ -193,13 +208,14 @@ menu_update :: proc(
       use_item(menu, step, confirmed, input, settings, frame)
     }
   }
-  frame.paused = menu.page != .Closed && input.online.state != .Playing
+  asking := input.asking || frame.online == .Join
+  frame.paused = (menu.page != .Closed || asking) && input.online.state != .Playing
   frame.typing = is_typing(menu)
   if menu.waiting {
     first, _ := page_items(.Controls)
     frame.capture = shared.Action(int(item_at(.Controls, menu.item)) - int(first))
   }
-  if !input.interrupted && (menu^ != before || settings^ != previous_settings) {
+  if !input.interrupted && !input.starting && (menu^ != before || settings^ != previous_settings) {
     shared.frame_sound(frame, int(Sound.Click), group = .Interface, gain = 0.3)
   }
 }
@@ -277,24 +293,32 @@ item_box :: proc(page: Page, console: ^Console, index: int) -> Box {
 }
 
 @(private = "file")
+page_open :: proc(menu: ^Menu, page: Page) {
+  first := page if page == .Start || page == .Main else menu.first
+  menu^ = {
+    page  = page,
+    first = first,
+  }
+}
+
+@(private = "file")
 go_back :: proc(menu: ^Menu) {
+  item: Item
   switch menu.page {
-  case .Closed, .Main:
+  case .Closed, .Start, .Main:
     menu^ = {}
+    return
   case .Settings:
-    menu^ = {
-      page = .Main,
-      item = int(Item.Settings),
-    }
+    item = .Settings
   case .Controls:
-    menu^ = {
-      page = .Main,
-      item = int(Item.Controls),
-    }
+    item = .Controls
   case .Together:
-    menu^ = {
-      page = .Main,
-      item = int(Item.Together),
+    item = .Together
+  }
+  page_open(menu, .Start if menu.first == .Start else .Main)
+  for index in 0 ..< item_count(menu.page) {
+    if item_at(menu.page, index) == item {
+      menu.item = index
     }
   }
 }
@@ -310,7 +334,7 @@ use_item :: proc(
 ) {
   item := item_at(menu.page, menu.item)
   switch item {
-  case .Continue, .Back:
+  case .Continue, .Alone, .Back:
     if confirmed {
       go_back(menu)
     }
@@ -325,9 +349,7 @@ use_item :: proc(
       frame.online = .Join
       menu^ = {}
     } else {
-      menu^ = {
-        page = .Together,
-      }
+      page_open(menu, .Together)
     }
   case .Name, .Server:
     if confirmed {
@@ -342,15 +364,11 @@ use_item :: proc(
     }
   case .Settings:
     if confirmed {
-      menu^ = {
-        page = .Settings,
-      }
+      page_open(menu, .Settings)
     }
   case .Controls:
     if confirmed {
-      menu^ = {
-        page = .Controls,
-      }
+      page_open(menu, .Controls)
     }
   case .Quit:
     frame.quit = confirmed

@@ -168,3 +168,76 @@ a_pasted_address_replaces_the_old_one :: proc(t: ^testing.T) {
   testing.expect(t, strings.has_suffix(shared.text_of(&fixture.settings.server), ".cok"))
   testing.expect_value(t, len(shared.text_of(&fixture.settings.server)), len(LONG))
 }
+
+@(private = "file")
+press :: proc(fixture: ^Fixture, pressed: shared.Actions, input := shared.View_Input{}) {
+  input := input
+  input.seconds = 1.0 / 60
+  input.pressed = pressed
+  fixture_update(fixture, input)
+}
+
+@(test)
+the_game_waits_on_the_start_page_for_a_choice :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  menu := &fixture.view.menu
+  press(fixture, {}, {starting = true})
+  testing.expect_value(t, menu.page, Page.Start)
+  testing.expect(t, fixture.frame.paused && fixture.frame.blocked)
+  press(fixture, {})
+  testing.expect(t, fixture.frame.paused)
+  press(fixture, {.Primary})
+  testing.expect_value(t, menu.page, Page.Closed)
+  testing.expect(t, !fixture.frame.paused && !fixture.frame.blocked)
+  testing.expect_value(t, fixture.frame.online, shared.Online_Request.None)
+  press(fixture, {.Menu})
+  testing.expect_value(t, menu.page, Page.Main)
+}
+
+@(test)
+a_page_goes_back_to_the_page_that_opened_it :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  menu := &fixture.view.menu
+  press(fixture, {}, {starting = true})
+  for page in ([?]Page{.Together, .Settings, .Controls}) {
+    press(fixture, {.Down})
+    item := menu.item
+    press(fixture, {.Primary})
+    testing.expect_value(t, menu.page, page)
+    press(fixture, {.Menu})
+    testing.expect_value(t, menu.page, Page.Start)
+    testing.expect_value(t, menu.item, item)
+  }
+  press(fixture, {.Menu})
+  testing.expect_value(t, menu.page, Page.Closed)
+  press(fixture, {.Menu})
+  press(fixture, {.Down})
+  press(fixture, {.Primary})
+  testing.expect_value(t, menu.page, Page.Settings)
+  press(fixture, {.Menu})
+  testing.expect_value(t, menu.page, Page.Main)
+  testing.expect_value(t, menu.item, 1)
+}
+
+@(test)
+the_start_page_closes_in_the_camp_of_a_server :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  press(fixture, {}, {starting = true, online = {state = .Joining}})
+  testing.expect_value(t, fixture.view.menu.page, Page.Start)
+  press(fixture, {}, {online = {state = .Playing}})
+  testing.expect_value(t, fixture.view.menu.page, Page.Closed)
+  testing.expect(t, !fixture.frame.paused)
+}
+
+@(test)
+the_game_waits_while_the_browser_asks_for_a_server :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  press(fixture, {}, {asking = true})
+  testing.expect(t, fixture.frame.paused && fixture.frame.blocked)
+  press(fixture, {})
+  testing.expect(t, !fixture.frame.paused && !fixture.frame.blocked)
+}

@@ -35,6 +35,7 @@ Options :: struct {
   timings: bool `usage:"Start with the open timing window. F2 opens and closes it."`,
   replay:  string `usage:"Play this replay file. It replaces -seed, -bot and the save."`,
   display: bool `usage:"Write the sizes and scales of the window and the displays to the log, and exit."`,
+  alone:   bool `usage:"Start the game of one player, without the start page."`,
   join:    string `usage:"Join this multiplayer server at the start, for example localhost:8020."`,
   name:    string `usage:"The name for -join."`,
   person:  shared.Character `usage:"The character for -join."`,
@@ -59,6 +60,7 @@ App :: struct {
   replay:           Replay,
   save_revision:    int,
   menu_opened:      bool,
+  starting:         bool,
   started:          time.Tick,
   last_frame:       time.Tick,
   presented_frames: int,
@@ -174,6 +176,7 @@ app_start :: proc(user_data: rawptr, window: ^platform.Window) -> bool {
     app.settings.character = int(app.options.person)
     online_join(app)
   }
+  app.starting = options_show_start(&app.options)
   display_update(app, window)
   diagnostics.crash_test(app.options.crash, to_system = app.options.system)
   return true
@@ -283,6 +286,17 @@ step_game :: proc(app: ^App, input: shared.Input) -> bool {
   session_hash(&app.session, m)
   replay_hash(&app.replay, m)
   return true
+}
+
+options_show_start :: proc(options: ^Options) -> bool {
+  return(
+    !options.alone &&
+    !options.bot &&
+    !options.paused &&
+    options.join == "" &&
+    options.replay == "" &&
+    options.frames == 0 \
+  )
 }
 
 options_open_menu :: proc(app: ^App) -> bool {
