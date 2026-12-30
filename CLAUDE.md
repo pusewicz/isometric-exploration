@@ -27,8 +27,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `rake playtest SEEDS=500`: the bot must finish each seed, and `state_is_valid` must accept each state. It prints a hash of the last states.
 - `rake reference:check`: compare pictures, sound and states with `references`. Only a person decides about `reference:update`.
 - `rake speed`: measure the rules and the building of the frame. It warns above the limits in `game.rb`.
-- On Windows, all tasks for the game work without Docker, see `rakelib/windows.rake`. The platform is `windows-x86_64-msvc`, so its files stay apart from the Docker build.
-  `src/server` needs POSIX, so it does not build there. `reference:check` gives equal states and sounds, but different pixels, because the references come from Metal.
+- On Windows, the tasks to build, run, test and pack the game work without Docker, see `rakelib/windows.rake`. The platform is `windows-x86_64-msvc`, so its files stay apart from the Docker build.
+  `src/server` needs POSIX, so it does not build there. `rake crash` finds no names for this build, because it keeps no symbols. `reference:check` gives equal states and sounds, but different pixels, because the references come from Metal.
 - `rake smoke`: present frames with Metal validation. It needs an unlocked display. `smoke:linux` and `smoke:windows` use Docker, and are on hold.
 - `rake smoke:crash`: crash in four ways and check the reports. `-crash` ends with code 86 after the report. `-crash-to-system` gives the crash to the system,
   as a real crash does, and macOS opens a window. No task uses it.
@@ -288,6 +288,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - Give `engine_link_arguments` to each target that uses the engine. Without them, Odin links the Homebrew SDL without a message.
 - Odin always links macOS programs with `-L/opt/homebrew/lib -lSDL3`, before our flags. If Homebrew has SDL, the linker prints a warning about
   its `libSDL3.0.dylib`. `-force_load` and `-dead_strip_dylibs` keep it out of the binary. Each build of the game checks this with `otool -L`.
+- `packaging/linux/Dockerfile` also gives the Odin release for Windows. After a change there, change `WINDOWS_ODIN_CHECKSUM` too.
 - The host and `packaging/linux/Dockerfile` must have the same Odin release. Homebrew has `dev-2026-12a` but prints `dev-2026-12`. The real
   `dev-2026-12` stops with "ODIN_MATH_PURE is unused".
 - wgpu on macOS draws nothing while other windows cover the game. `-frames` therefore keeps the window on top.

@@ -136,7 +136,8 @@ Only "Play together" uses the network. It sends your name, your character, your 
 
 ## Limits
 
-- Only macOS and the browser are tested at this time. Linux and Windows are on hold.
+- Only macOS and the browser are tested regularly. The Windows version was tested on Windows 11 with an NVIDIA GPU. Linux is on hold, except for the server.
+- `rake crash` does not find the names of procedures for a game that was built on Windows. It does for the Docker build.
 - The game needs Metal on macOS, and Vulkan on Linux and Windows. The browser needs WebGPU.
 
 ## Sources and license
