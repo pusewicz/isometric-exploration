@@ -472,7 +472,8 @@ draw_meshes :: proc(
   buffers := [?]sdl.GPUBufferBinding{{buffer = models.vertices}, {buffer = pass.instances.buffer}}
   gpu.BindVertexBuffers(render, 0, raw_data(buffers[:]), len(buffers))
   gpu.BindIndexBuffer(render, {buffer = models.indices}, ._32BIT)
-  for mesh, index in models.meshes {
+  for index in models.order {
+    mesh := models.meshes[index]
     if counts[index] > 0 {
       gpu.DrawIndexedPrimitives(
         render,

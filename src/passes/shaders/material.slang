@@ -65,11 +65,16 @@ Dirt dirt_of(Pixel p, float hidden, bool fixed) {
   } else if (fixed) {
     float side = 1.0 - smoothstep(0.35, 0.75, abs(p.normal.y));
     float patch = noise3(p.world * 1.7 + 150.0) * 0.75 + noise3(p.world * 6.7 + 15.0) * 0.25;
-    float run = noise3(p.world * float3(6.5, 0.55, 6.5) + 110.0);
-    float streak = smoothstep(0.48, 0.70, run) * side * smoothstep(0.25, 0.5, patch);
+    float streak = 0.0;
+    if (side > 0.0) {
+      float run = noise3(p.world * float3(6.5, 0.55, 6.5) + 110.0);
+      streak = smoothstep(0.48, 0.70, run) * side * smoothstep(0.25, 0.5, patch);
+      if (p.world.y < MUD_HEIGHT * 1.5) {
+        float splash = MUD_HEIGHT * (0.6 + 0.9 * noise3(p.world * float3(3.1, 0.0, 3.1) + 30.0));
+        dirt.mud = smoothstep(splash, splash * 0.15, p.world.y) * side * 0.75;
+      }
+    }
     dirt.grime = saturate(corner * 0.7 + streak * 0.72 + smoothstep(0.53, 0.68, patch) * 0.42);
-    float splash = MUD_HEIGHT * (0.6 + 0.9 * noise3(p.world * float3(3.1, 0.0, 3.1) + 30.0));
-    dirt.mud = smoothstep(splash, splash * 0.15, p.world.y) * side * 0.75;
   }
   dirt.grime = saturate(dirt.grime * look(14));
   dirt.mud = saturate(dirt.mud * look(14));
@@ -96,8 +101,10 @@ Material material_of(Pixel p, float hidden) {
     float blotches = saturate((noise3(p.world * 2.6 + 90.0) * 0.65 + noise3(p.world * 6.1 + 20.0) * 0.35 - 0.3) * 2.2);
     m.albedo *= lerp(0.74, 1.06, blotches);
     float up = saturate(p.normal.y * 1.25 - 0.25);
-    float settled = up * (0.35 + 0.65 * noise3(p.world * 8.0 + 70.0)) * look(12);
-    m.albedo = lerp(m.albedo, DUST_TONE, saturate(settled * (p.kind == METAL ? 0.45 : 1.0)));
+    if (up > 0.0) {
+      float settled = up * (0.35 + 0.65 * noise3(p.world * 8.0 + 70.0)) * look(12);
+      m.albedo = lerp(m.albedo, DUST_TONE, saturate(settled * (p.kind == METAL ? 0.45 : 1.0)));
+    }
   }
   Dirt dirt = dirt_of(p, hidden, fixed);
   m.albedo = lerp(m.albedo, MUD_TONE, dirt.mud);

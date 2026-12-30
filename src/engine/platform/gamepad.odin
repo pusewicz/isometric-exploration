@@ -52,3 +52,8 @@ pointer_density :: proc(window: ^Window) -> f32 {
   density := sdl.GetWindowPixelDensity(window.handle)
   return density if density > 0 else 1
 }
+
+@(private)
+shift_is_held :: proc(window: ^Window) -> bool {
+  return sdl.GetModState() & sdl.KMOD_SHIFT != {}
+}

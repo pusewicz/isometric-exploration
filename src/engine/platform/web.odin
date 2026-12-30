@@ -284,7 +284,13 @@ on_pointer :: proc(e: js.Event) {
     event.button.x = f32(mouse.client.x)
     event.button.y = f32(mouse.client.y)
   }
+  window.shift = mouse.shift
   input_handle_event(window, event)
+}
+
+@(private)
+shift_is_held :: proc(window: ^Window) -> bool {
+  return window.shift
 }
 
 @(private = "file")

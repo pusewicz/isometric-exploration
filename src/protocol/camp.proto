@@ -18,6 +18,7 @@ message Hello {
 
 message Walk {
   uint32 hex = 1;
+  bool runs = 2;
 }
 
 message Say {

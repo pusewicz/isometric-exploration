@@ -88,6 +88,7 @@ view_pointer :: proc(
     inside = inside,
     down = inside && app.drag.down,
     clicked = inside && app.drag.clicked,
+    runs = pointer.shift,
   }
 }
 

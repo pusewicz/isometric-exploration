@@ -31,6 +31,7 @@ View_Pointer :: struct {
   inside:   bool,
   down:     bool,
   clicked:  bool,
+  runs:     bool,
 }
 
 View_Input :: struct {

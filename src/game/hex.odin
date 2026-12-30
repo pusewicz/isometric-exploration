@@ -116,8 +116,18 @@ direction_step :: proc(direction: Direction) -> [2]f32 {
   return {}
 }
 
-order_of :: proc(hex: Hex) -> shared.Order {
-  return shared.Order(hex_index(hex) + 1) if hex_is_inside(hex) else shared.NO_ORDER
+RUN_ORDER :: shared.Order(1 << 31)
+
+order_of :: proc(hex: Hex, runs := false) -> shared.Order {
+  if !hex_is_inside(hex) {
+    return shared.NO_ORDER
+  }
+  order := shared.Order(hex_index(hex) + 1)
+  return order | RUN_ORDER if runs else order
+}
+
+order_runs :: proc(order: shared.Order) -> bool {
+  return order & RUN_ORDER != 0
 }
 
 order_of_row :: proc(row: Row) -> shared.Order {
@@ -133,7 +143,7 @@ order_row :: proc(order: shared.Order) -> (row: Row, ok: bool) {
 }
 
 order_hex :: proc(order: shared.Order) -> (hex: Hex, ok: bool) {
-  index := int(order) - 1
+  index := int(order &~ RUN_ORDER) - 1
   if index < 0 || index >= COLUMNS * ROWS {
     return {}, false
   }
