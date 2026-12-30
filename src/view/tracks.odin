@@ -59,13 +59,7 @@ tracks_update :: proc(state: ^State, rules: ^game.State) {
 }
 
 @(private = "file")
-track_add :: proc(
-  tracks: ^Tracks,
-  hex: game.Hex,
-  facing: game.Direction,
-  half: int,
-  paw: bool,
-) {
+track_add :: proc(tracks: ^Tracks, hex: game.Hex, facing: game.Direction, half: int, paw: bool) {
   prints := &tracks.prints[game.hex_index(hex)]
   oldest := 0
   for print, index in prints {

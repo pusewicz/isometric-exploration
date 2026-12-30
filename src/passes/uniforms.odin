@@ -145,12 +145,7 @@ frame_data :: proc(
   mist_size := [2]f32{f32(shared.MIST_SIZE.x), f32(shared.MIST_SIZE.y)} * shared.MIST_CELL
   data.mist_bounds.xy = -shared.mist_corner() / mist_size
   data.mist_bounds.zw = 1 / mist_size
-  data.tracks = {
-    shared.TRACK_COLUMNS,
-    shared.TRACK_ROWS,
-    shared.ROW_DEPTH,
-    stage.tracks.power,
-  }
+  data.tracks = {shared.TRACK_COLUMNS, shared.TRACK_ROWS, shared.ROW_DEPTH, stage.tracks.power}
   clouds := &stage.clouds
   data.clouds = {clouds.cover, clouds.light, clouds.drift.x, clouds.drift.y}
   rain_data(data, &stage.rain, center, stage.shadow_radius)
