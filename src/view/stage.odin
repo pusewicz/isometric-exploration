@@ -136,6 +136,11 @@ node_place :: proc(c: ^Context, name: string) -> [3]f32 {
   return {rows[0].w, rows[1].w, rows[2].w}
 }
 
+node_yaw :: proc(c: ^Context, name: string) -> f32 {
+  rows := node_rows(c, name)
+  return math.atan2(rows[0].z, rows[0].x)
+}
+
 light :: proc(c: ^Context, at: [3]f32, radius: f32, color: [3]f32, shadow := false) {
   append(&c.stage.lights, shared.Light{at, radius, color, 1 if shadow else 0})
 }
