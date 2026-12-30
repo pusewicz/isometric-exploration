@@ -106,6 +106,17 @@ no value`
   expected := shared.settings_default()
   expected.full_screen = true
   testing.expect_value(t, settings, expected)
+  testing.expect_value(
+    t,
+    settings_parse("language = Klingon", .Polish).language,
+    shared.Language.Polish,
+  )
+  testing.expect_value(t, settings_parse("", .Polish).language, shared.Language.Polish)
+  testing.expect_value(
+    t,
+    settings_parse("language = English", .Polish).language,
+    shared.Language.English,
+  )
   conflict := settings_parse("key.Up = 44\nkey.Down = 44\nvolume.Master = 1")
   testing.expect_value(t, conflict.keys, [shared.Action]int{})
   testing.expect_value(t, conflict.volumes[.Master], 1)

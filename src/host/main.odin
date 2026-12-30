@@ -158,7 +158,7 @@ app_start :: proc(user_data: rawptr, window: ^platform.Window) -> bool {
     log.warn("The game runs without sound")
   }
   load_assets(app) or_return
-  app.settings = user_data_load_settings(&app.user_data)
+  app.settings = user_data_load_settings(&app.user_data, platform.preferred_language())
   start_game(app) or_return
   app_apply_settings(app, window)
   if app.settings.full_screen {

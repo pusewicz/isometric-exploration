@@ -59,17 +59,20 @@ add_fact :: proc(name, value: string) {
   diagnostics.crash_set_fact(name, value)
 }
 
-user_data_load_settings :: proc(data: ^User_Data) -> shared.Settings {
+user_data_load_settings :: proc(
+  data: ^User_Data,
+  language := shared.Language.English,
+) -> shared.Settings {
   path := user_path(data, SETTINGS_NAME)
   if data.directory == "" || !os.exists(path) {
-    return shared.settings_default()
+    return shared.settings_default(language)
   }
   text, error := os.read_entire_file(path, context.temp_allocator)
   if error != nil {
     log.warnf("Cannot read the settings: %v", error)
-    return shared.settings_default()
+    return shared.settings_default(language)
   }
-  return settings_parse(string(text))
+  return settings_parse(string(text), language)
 }
 
 user_data_store_settings :: proc(data: ^User_Data, settings: ^shared.Settings) {
