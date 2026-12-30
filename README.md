@@ -35,7 +35,7 @@ On Fly.io, `fly apps create <name>` makes an app, and `rake server:deploy APP=<n
 desktop game join with `<name>.fly.dev`. `REGION` and `SIZE` select the place and the machine. The machine stops when nobody plays.
 There is only one machine, because the camp is in its memory: a stop or a deploy starts a new camp.
 
-`PUBLIC_SERVER` in `web/page.js` is the server that the public page suggests, for example `<name>.fly.dev`. A player can write another one, and the page keeps it.
+`PUBLIC_SERVER` in `web/page.js` is the server that the public page suggests. A player can write another one, and the page keeps it.
 
 To play with others over the internet from this computer, run `rake server:tunnel`. It needs `cloudflared` and no account. It prints one link: open it in a browser, or paste it
 as the server in the desktop game. Anyone with the link can join. The link works until Ctrl-C, and is new each time.
