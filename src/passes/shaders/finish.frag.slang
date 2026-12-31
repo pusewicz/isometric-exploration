@@ -3,7 +3,7 @@
 
 static const float FIRE_COVERED = 0.1;
 static const float2 GHOST_COVERED = float2(0.015, 0.07);
-static const float GHOST_DITHER = 0.16;
+static const float GHOST_DITHER = 0.32;
 
 float4 resolve(int2 native, int id) {
   int count = samples();

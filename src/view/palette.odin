@@ -59,7 +59,7 @@ FIREFLY_COLORS := [?]u32 {
 @(private, rodata)
 GHOST_COLORS := [?]u32 {
   0x10307a,
-  0x1e4da0,
+  0x8799bb,
   0x2960bb,
   0x3d80dc,
   0x5094ea,
@@ -70,7 +70,7 @@ GHOST_COLORS := [?]u32 {
   0x3f506f,
   0x4a5f88,
   0x4a6cb0,
-  0x3a72d0,
+  0xa2aec4,
   0x5a7cba,
   0x6e86b4,
   0x86a4d4,
