@@ -13,7 +13,7 @@ def pack_atlas
   ruby "tools/atlas.rb", verbose: false
 end
 
-desc "Pack the pictures of assets/sprites to one atlas, and write the place of each one for Odin"
+desc "Pack the pictures of assets/sprites to one atlas, and write the place of each one"
 task :atlas do
   pack_atlas
 end

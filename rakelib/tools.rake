@@ -1,21 +1,13 @@
 # frozen_string_literal: true
 
-def build_tool(name, *flags)
-  binary = "#{HOST_BUILD_DIR}/tools/#{name}#{EXECUTABLE}"
-  mkdir_p File.dirname(binary), verbose: false
-  sh "odin", "build", "tools/#{name}", "-out:#{binary}", "-o:speed", *flags, *engine_flags(HOST_PLATFORM), *VET_FLAGS, *HOST_FLAGS,
-     *link_flags(*engine_link_arguments)
-  binary
-end
-
 desc "Let the bot play SEEDS seeds (default 100); fails if it does not finish each game with a valid state"
-task playtest: :generated do
-  sh build_tool("playtest"), "-seeds:#{ENV.fetch("SEEDS", "100")}"
+task playtest: :sources do
+  sh build_tool("playtest"), ENV.fetch("SEEDS", "100")
 end
 
 desc "Let the bot play SEEDS seeds (default 500), and print the length, the losses and the hits of the fights"
-task fights: :generated do
-  sh build_tool("fights"), "-seeds:#{ENV.fetch("SEEDS", "500")}"
+task fights: :sources do
+  sh build_tool("fights"), ENV.fetch("SEEDS", "500")
 end
 
 desc "Measure the rules with the bot and the building of the frame, and warn above the limits in game.rb"
@@ -31,12 +23,12 @@ end
 
 namespace :save do
   desc "Fail if the newest save version has no sample; app:release runs it"
-  task check: :generated do
-    sh build_tool("save_sample"), "src/game/saves", "-check"
+  task check: :sources do
+    sh build_tool("save_sample"), "src/game/saves", "--check"
   end
 
   desc "Keep a sample of the newest save version in src/game/saves, before a release"
-  task sample: :generated do
+  task sample: :sources do
     sh build_tool("save_sample"), "src/game/saves"
   end
 end

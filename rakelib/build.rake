@@ -1,21 +1,8 @@
 # frozen_string_literal: true
 
-MACOS_MINIMUM_VERSION = "27.0"
-HOST_FLAGS = HOST_OS == :macos ? ["-minimum-os-version:#{MACOS_MINIMUM_VERSION}"] : []
-VET_FLAGS = %w[-vet -strict-style -disallow-do -warnings-as-errors].freeze
-MATH_FLAGS = %w[-define:ODIN_MATH_PURE=true].freeze
-ENGINE_FLAGS = %w[-collection:engine=src/engine].freeze
-LINKER = ENV.fetch("LINKER", HOST_OS == :windows ? "default" : "mold")
-LINKER_CHOICES = (HOST_OS == :windows ? %w[default] : %w[mold default]).freeze
-MOLD_INSTALL = { macos: "brew install mold", linux: "apt-get install mold" }[HOST_OS]
-CONFIG_FLAGS = {
-  debug: %w[-debug -o:minimal],
-  release: %w[-o:speed -source-code-locations:filename]
-}.freeze
-FAST_BUILD_FLAGS = %w[-use-separate-modules].freeze
-LIBRARY_EXTENSION = { macos: ".dylib", linux: ".so", windows: ".dll" }.fetch(HOST_OS)
-MODULE_LIBRARY = "#{HOST_BUILD_DIR}/debug/module#{LIBRARY_EXTENSION}".freeze
-MODULE_INPUTS = %w[src/module src/game src/view src/shared assets].freeze
+ASSETS_DIR = "#{BUILD_DIR}/assets".freeze
+MODULE_LIBRARY = "#{HOST_BUILD_DIR}/debug/module.library".freeze
+MODULE_INPUTS = %w[src/module src/exchange src/game src/view src/shared src/protocol assets].freeze
 SYSTEM_LIBRARY_PATHS = %w[/usr/lib/ /System/].freeze
 WATCH_INTERVAL_SECONDS = 0.25
 
@@ -34,37 +21,23 @@ def in_parallel(items)
   results.map(&:first)
 end
 
-def check_linker
-  abort "LINKER must be #{LINKER_CHOICES.join(" or ")}" unless LINKER_CHOICES.include?(LINKER)
-  return if LINKER == "default" || system("mold", "--version", out: File::NULL)
-
-  abort "The linker mold is missing. Install it with `#{MOLD_INSTALL}`, or use the system linker with `LINKER=default rake ...`"
-end
-
-def link_flags(*arguments, linker: LINKER)
-  check_linker
-  load_visual_studio
-  flags = []
-  if linker == "mold"
-    HOST_OS == :macos ? arguments.unshift("-fuse-ld=mold") : flags << "-linker:mold"
-  end
-  flags << "-extra-linker-flags:#{arguments.join(" ")}" if arguments.any?
-  flags
-end
-
-def engine_flags(platform)
-  [*ENGINE_FLAGS, "-collection:libraries=#{libraries_directory(platform)}", *wgpu_flags(platform), *box3d_flags(platform), *MATH_FLAGS,
-   *("-collection:vendor=#{WINDOWS_VENDOR_DIR}" if platform == WINDOWS_NATIVE_PLATFORM)]
-end
-
-def engine_link_arguments
-  abort "miniaudio is missing or old. Run `rake miniaudio:install`" unless miniaudio_current?(HOST_PLATFORM)
-  check_wgpu HOST_PLATFORM
-  sdl_link_arguments
-end
-
 def host_binary(config)
   "#{HOST_BUILD_DIR}/#{config}/#{GAME.fetch(:id)}#{EXECUTABLE}"
+end
+
+def game_options(**values)
+  values.compact.flat_map do |name, value|
+    option = "--#{name}"
+    case value
+    when true then [option]
+    when false then []
+    else [option, value.to_s]
+    end
+  end
+end
+
+def game_size
+  %w[WIDTH HEIGHT].to_h { |name| [name.downcase.to_sym, ENV[name]] }
 end
 
 def check_linked_libraries(binary)
@@ -76,27 +49,45 @@ def check_linked_libraries(binary)
   abort "#{binary} uses libraries that other computers do not have:\n  #{outside.join("\n  ")}" if outside.any?
 end
 
-def build_host(config, *flags, output: host_binary(config), linker: LINKER)
-  mkdir_p File.dirname(output), verbose: false
-  flags << "-resource:#{build_windows_resource(config)}" if HOST_OS == :windows
-  flags << "-subsystem:windows" if HOST_OS == :windows && config == :release
-  symbols = config == :release ? { windows: ["/MAP:#{output.ext("map")}"], macos: ["-Wl,-S"] }.fetch(HOST_OS, []) : []
-  sh "odin", "build", HOST_PACKAGE, "-out:#{output}", *flags, *CONFIG_FLAGS.fetch(config),
-     *engine_flags(HOST_PLATFORM), *VET_FLAGS, *HOST_FLAGS, *link_flags(*engine_link_arguments, *symbols, linker:)
-  check_linked_libraries output if HOST_OS == :macos
-  return unless HOST_OS == :windows
+def symbols_binary(binary)
+  "#{File.dirname(binary)}/symbols/#{File.basename(binary)}"
+end
 
-  check_windows_libraries output
-  check_windows_manifest output
+def build_shipped(entry, binary, *flags, **options)
+  return build_program(entry, binary, *flags, **options) if HOST_OS == :windows
+
+  symbols = build_program(entry, symbols_binary(binary), "--symbols", *flags, **options)
+  sh "strip", *("-S" if HOST_OS == :macos), "-o", binary, symbols, verbose: false
+  binary
+end
+
+def link_assets(directory)
+  target = "#{directory}/assets"
+  return if File.exist?(target)
+
+  HOST_OS == :windows ? cp_r(ASSETS_DIR, target, verbose: false) : ln_sf(File.expand_path(ASSETS_DIR), target, verbose: false)
+end
+
+def build_game
+  binary = build_shipped("desktop.main", host_binary(:release))
+  link_assets File.dirname(binary)
+  check_linked_libraries binary if HOST_OS == :macos
+  check_windows_libraries binary if HOST_OS == :windows
+  binary
 end
 
 def build_module
   pack_atlas
-  staged = "#{HOST_BUILD_DIR}/debug/staged/module#{LIBRARY_EXTENSION}"
-  mkdir_p File.dirname(staged), verbose: false
-  sh "odin", "build", MODULE_PACKAGE, "-build-mode:dll", "-out:#{staged}", *CONFIG_FLAGS.fetch(:debug),
-     *layer_flags("module"), *MATH_FLAGS, *VET_FLAGS, *HOST_FLAGS, *link_flags
+  staged = "#{HOST_BUILD_DIR}/debug/module.staged"
+  build_program "module.module_call", staged, "--dev", "--emit", "dylib", "--state-type", "exchange.Exchange"
   mv staged, MODULE_LIBRARY, verbose: false
+end
+
+def build_workbench
+  rm_f FileList["#{MODULE_LIBRARY}.*"], verbose: false
+  build_module
+  build_program "workbench.main", host_binary(:debug), "--dev", "--export-rt"
+  link_assets File.dirname(host_binary(:debug))
 end
 
 def module_stamp
@@ -115,7 +106,7 @@ def run_with_hot_reload(*command)
 
     stamp = current
     begin
-      block_given? ? yield : build_module
+      build_module
     rescue RuntimeError => error
       warn error.message
     end
@@ -133,53 +124,50 @@ def game_commit
 end
 
 task :game_info do
-  constants = GAME.merge(commit: game_commit).map { |key, value| "#{key.upcase} :: #{value.dump}" }
-  text = "package game_info\n\n#{constants.join("\n")}\n"
-  next if File.exist?(GAME_INFO) && File.read(GAME_INFO) == text
-
-  mkdir_p File.dirname(GAME_INFO), verbose: false
-  File.write(GAME_INFO, text)
-end
-
-task :blood_game_info do
-  folder = File.dirname(GAME_INFO)
   constants = GAME.merge(commit: game_commit).map { |key, value| "pub const #{key.upcase}: str = #{value.dump}" }
-  mkdir_p folder, verbose: false
+  mkdir_p GAME_INFO_DIR, verbose: false
   { "package.blood" => "Package { name: \"game_info\" }\n", "game_info.blood" => "namespace game_info\n\n#{constants.join("\n")}\n" }.each do |name, text|
-    path = "#{folder}/#{name}"
+    path = "#{GAME_INFO_DIR}/#{name}"
     File.write(path, text) unless File.exist?(path) && File.read(path) == text
   end
 end
 
-task generated: %i[game_info shaders atlas]
+task assets_folder: %i[shaders atlas] do
+  FileList["#{SHADER_DIR}/*.wgsl"].each { |path| update_file path, "#{ASSETS_DIR}/shaders/#{File.basename(path)}" }
+  ["#{ATLAS_DIR}/atlas.png", "assets/fire.png", "assets/icon.png"].each { |path| update_file path, "#{ASSETS_DIR}/#{File.basename(path)}" }
+  %w[scenes sounds].each { |name| update_folder "assets/#{name}", "#{ASSETS_DIR}/#{name}" }
+end
+
+task sources: %i[game_info atlas]
+task generated: %i[libraries sources assets_folder]
 
 desc "Build the debug binary and the hot-reload library"
 task build: "build:debug"
 
 namespace :build do
   desc "Build only the hot-reload library; a running debug binary loads it"
-  task :module do
+  task module: :game_info do
     build_module
   end
 
-  task debug: %i[generated module] do
-    build_host :debug, "-define:HOT_RELOAD=true"
+  task debug: :generated do
+    build_workbench
   end
 
   desc "Build the release binary"
   task release: :generated do
-    build_host :release
+    build_game
   end
 end
 
-desc "Run the debug binary, and reload the game, the view and the assets when they change"
+desc "Run the debug binary, and reload the game and the view when they change (ARGS)"
 task run: "build:debug" do
-  run_with_hot_reload host_binary(:debug)
+  run_with_hot_reload host_binary(:debug), *ENV.fetch("ARGS", "").split
 end
 
 namespace :run do
-  desc "Build and run the release binary"
+  desc "Build and run the release binary (ARGS)"
   task release: "build:release" do
-    sh host_binary(:release)
+    sh host_binary(:release), *ENV.fetch("ARGS", "").split
   end
 end

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-MARKED_SOURCES = FileList["game.rb", "{src,assets}/**/*.{odin,slang,c,rb}"]
+MARKED_SOURCES = FileList["game.rb", "{src,assets}/**/*.{blood,slang,c,rb}"]
 GAME_MARK = %r{\A\s*(?://|#)\s*GAME:\s*(.*)}
 
 namespace :game do

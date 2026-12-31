@@ -1,23 +1,22 @@
 # frozen_string_literal: true
 
-LOOK_SOURCE = "src/shared/look.odin"
-RULES_SOURCE = "src/game/state.odin"
-SETTINGS_SOURCE = "src/shared/settings.odin"
+LOOK_SOURCE = "src/shared/look.blood"
+RULES_SOURCE = "src/game/state.blood"
+SETTINGS_SOURCE = "src/shared/settings.blood"
 LOOK_DIR = "#{BUILD_DIR}/look".freeze
 SHEET_CLIPS = { "walk" => 8, "use" => 14, "fidget" => 12, "stalk" => 8, "shoot" => 12, "reload" => 16, "hurt" => 6, "fall" => 12 }.freeze
 SHEET_COLUMN = 72
 SHEET_HEIGHT = 480
 PORTRAIT_CROP = "60x86+150+157"
-PINNED_SEEDS = File.read(RULES_SOURCE)[/^PINNED_SEEDS :: ([\d_]+)/, 1].delete("_").to_i
-CAMERA_PLACES = File.read(RULES_SOURCE)[/^CAMERA_PLACES :: (\d+)/, 1].to_i
-TURN_POSES = File.read(RULES_SOURCE)[/^TURN_POSES :: (\d+)/, 1].to_i
-PINNED_FLASH = File.read("src/game/weather.odin")[/^PINNED_STRIKE_SECONDS :: (\d+)/, 1].to_i + 0.05
+PINNED_SEEDS = blood_number(RULES_SOURCE, "PINNED_SEEDS")
+CAMERA_PLACES = blood_number(RULES_SOURCE, "CAMERA_PLACES")
+TURN_POSES = blood_number(RULES_SOURCE, "TURN_POSES")
+PINNED_FLASH = blood_number("src/game/weather.blood", "PINNED_STRIKE_SECONDS") + 0.05
 FRAME_TIME_LIMIT_MS = 6.0
-DAY_HOURS = File.read("src/game/clock.odin")[/^DAY_HOURS :: (\d+)/, 1].to_i
+DAY_HOURS = blood_number("src/game/clock.blood", "DAY_HOURS")
 
 def look_values(type, source = LOOK_SOURCE)
-  body = File.read(source)[/^#{type} :: enum \w+ \{(.*?)^\}/m, 1]
-  body.scan(/^\s+(\w+)/).flatten.map(&:downcase)
+  blood_values(source, type)
 end
 
 def look_digit(values, name)
@@ -28,8 +27,8 @@ end
 def pinned_seed(mood: "day", palette: "full", rate: "rate_10", resolution: "fine", off: [], exhibit: "none", place: 0, turn: 0, weather: "clear", character: "drifter", hour: nil)
   features = look_values("Feature")
   hidden = off.sum { |name| 1 << look_digit(features, name).first }
-  digits = [look_digit(look_values("Mood"), mood), look_digit(look_values("Palette_Choice"), palette),
-            look_digit(look_values("Rate_Choice"), rate), look_digit(look_values("Resolution"), resolution),
+  digits = [look_digit(look_values("Mood"), mood), look_digit(look_values("PaletteChoice"), palette),
+            look_digit(look_values("RateChoice"), rate), look_digit(look_values("Resolution"), resolution),
             [hidden, 1 << features.size], look_digit(look_values("Exhibit", RULES_SOURCE), exhibit), [Integer(place), CAMERA_PLACES],
             [Integer(turn), TURN_POSES], look_digit(look_values("Weather"), weather),
             look_digit(look_values("Character", SETTINGS_SOURCE), character), [hour ? Integer(hour) + 1 : 0, DAY_HOURS + 1]]
@@ -44,8 +43,7 @@ end
 
 def look_shot(output, at: 1, width: 1280, height: 720, bot: true, **choice)
   directory = output.delete_suffix(".png")
-  text, status = Open3.capture2e(host_binary(:release), "-record:#{directory}", "-seed:#{pinned_seed(**choice)}", "-from:#{at}",
-                                 "-width:#{width}", "-height:#{height}", *("-bot" if bot))
+  text, status = Open3.capture2e(host_binary(:release), *game_options(record: directory, seed: pinned_seed(**choice), from: at, width:, height:, bot:))
   abort text unless status.success?
   mv "#{directory}/picture.png", output, verbose: false
   rm_rf directory, verbose: false
@@ -104,9 +102,8 @@ namespace :look do
   desc "Save a video of the bot (the variables of look, and SECONDS)"
   task video: "build:release" do
     directory = ENV.fetch("OUT", "#{LOOK_DIR}/video")
-    size = %w[WIDTH HEIGHT].filter_map { |name| "-#{name.downcase}:#{ENV[name]}" if ENV[name] }
-    sh host_binary(:release), "-record:#{directory}", "-bot", "-seed:#{pinned_seed(**look_choice)}", "-from:#{ENV.fetch("AT", "0")}",
-       "-seconds:#{ENV.fetch("SECONDS", "20")}", *size, verbose: false
+    sh host_binary(:release), *game_options(record: directory, bot: true, seed: pinned_seed(**look_choice), from: ENV.fetch("AT", "0"),
+                                            seconds: ENV.fetch("SECONDS", "20"), **game_size), verbose: false
     join_video directory
   end
 
@@ -132,8 +129,8 @@ task gpu: "build:debug" do
   choices += look_values("Resolution").map { |resolution| { resolution: } }
   choices += [{ off: look_values("Feature") }, { palette: "small" }, { exhibit: "keeper_walk" }]
   choices.each do |choice|
-    output, status = Open3.capture2e(GPU_VALIDATION, host_binary(:debug), "-record:#{LOOK_DIR}/validation", "-bot",
-                                     "-seed:#{pinned_seed(**choice)}", "-from:0.1")
+    output, status = Open3.capture2e(GPU_VALIDATION, host_binary(:debug),
+                                     *game_options(record: "#{LOOK_DIR}/validation", bot: true, seed: pinned_seed(**choice), from: 0.1))
     unexpected = output.lines.grep_v(/Validation Enabled|INFO/).grep(/validation|assert|error/i)
     abort "#{choice}:\n#{output}" if !status.success? || unexpected.any?
   end
@@ -143,8 +140,8 @@ end
 desc "Measure the picture time on the graphics card (the variables of look)"
 task "speed:gpu": "build:release" do
   (ENV["MOOD"] ? [ENV["MOOD"].downcase] : look_values("Mood")).each do |mood|
-    text, status = Open3.capture2e(host_binary(:release), "-record:#{LOOK_DIR}/measure", "-bot", "-seed:#{pinned_seed(**look_choice, mood:)}", "-from:#{ENV.fetch("AT", "1")}",
-                                   "-width:#{ENV.fetch("WIDTH", "2560")}", "-height:#{ENV.fetch("HEIGHT", "1440")}", "-measure")
+    text, status = Open3.capture2e(host_binary(:release), *game_options(record: "#{LOOK_DIR}/measure", bot: true, seed: pinned_seed(**look_choice, mood:), from: ENV.fetch("AT", "1"),
+                                                                            width: ENV.fetch("WIDTH", "2560"), height: ENV.fetch("HEIGHT", "1440"), measure: true))
     abort text unless status.success?
     time = text[/median ([\d.]+) ms/, 1].to_f
     puts format("%-7s %.2f ms", mood, time)

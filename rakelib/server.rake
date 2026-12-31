@@ -4,19 +4,24 @@ require "digest"
 require "json"
 require "resolv"
 
-SERVER_PACKAGE = "src/server"
 SERVER_BINARY = "#{HOST_BUILD_DIR}/release/#{GAME.fetch(:id)}-server#{EXECUTABLE}".freeze
-SERVER_TARGETS = %w[darwin_arm64 linux_arm64 linux_amd64].freeze
-SERVER_DEFAULT_PORT = Integer(File.read("src/shared/settings.odin")[/^SERVER_DEFAULT :: "localhost:(\d+)"/, 1])
+SERVER_DEFAULT_PORT = Integer(blood_constant("src/shared/settings.blood", "SERVER_DEFAULT").delete_prefix("localhost:"))
 SERVER_PORT = Integer(ENV.fetch("PORT", SERVER_DEFAULT_PORT))
 PROTOCOL_FILE = "src/protocol/camp.proto"
 PROTOCOL_SAMPLES = "src/protocol/samples"
-BOT_PACKAGE = "src/visitor"
 BOT_BINARY = "#{HOST_BUILD_DIR}/release/#{GAME.fetch(:id)}-bot#{EXECUTABLE}".freeze
 BOT_START_SECONDS = 0.01
 LOAD_DIR = "#{BUILD_DIR}/load".freeze
 LOAD_LONGEST_GAP_MS = 250
 LOAD_PLAYERS = HOST_OS == :windows ? 255 : 256
+MUSL_URL = "http://deb.debian.org/debian/pool/main"
+MUSL_PACKAGES = {
+  "amd64" => { "m/musl/musl-dev_1.2.3-1" => "7c34f29a0c1aa12f6da1d25ed6de6fe6bbd9e048ee76b3dcb88c5e51fb65507f",
+               "g/gcc-12/libgcc-12-dev_12.2.0-14+deb12u1" => "d720259380a84f2ffc6fe516eff5cbe9c8a005138e8d6a5748747ba4b3404a82" },
+  "arm64" => { "m/musl/musl-dev_1.2.3-1" => "55c2ca4bc3041c8ed8ac7dc3ef6080d9551a21650568b2fd7610b59eaf98a4f4",
+               "g/gcc-12/libgcc-12-dev_12.2.0-14+deb12u1" => "c83d28b7c3397c25f15ae17783fce78716a3d7cd415940940cc2af8dc4db8d6d" }
+}.freeze
+MUSL_START_FILES = %w[crtbeginT.o crtend.o libgcc.a libgcc_eh.a].freeze
 SERVER_LINUX_FOLDERS = { "arm64" => "linux-aarch64", "amd64" => "linux-x86_64" }.freeze
 TOGETHER_DIR = "#{BUILD_DIR}/together".freeze
 TOGETHER_FRAMES = 1200
@@ -35,29 +40,44 @@ SERVER_ANSWER = "426"
 SERVER_ANSWER_ATTEMPTS = 12
 SERVER_ANSWER_SECONDS = 5
 
+def install_musl(architecture)
+  directory = "#{TOOLS_DIR}/musl-#{architecture}"
+  return directory if File.directory?(directory)
+
+  staged = "#{directory}.staged"
+  rm_rf staged, verbose: false
+  mkdir_p staged, verbose: false
+  MUSL_PACKAGES.fetch(architecture).each do |name, checksum|
+    archive = "#{staged}/package.deb"
+    puts "Downloading #{File.basename(name)}"
+    sh "curl", "--fail", "--silent", "--show-error", "--location", "--output", archive, "#{MUSL_URL}/#{name}_#{architecture}.deb", verbose: false
+    abort "The checksum of #{name} is wrong" unless Digest::SHA256.file(archive).hexdigest == checksum
+    sh "ar", "x", "package.deb", "data.tar.xz", chdir: staged, verbose: false
+    sh "tar", "-xJf", "data.tar.xz", chdir: staged, verbose: false
+    rm ["#{staged}/data.tar.xz", archive], verbose: false
+  end
+  libraries = Dir["#{staged}/usr/lib/*-linux-musl"].first
+  cp MUSL_START_FILES.map { |name| Dir["#{staged}/usr/lib/gcc/*/12/#{name}"].first }, libraries, verbose: false
+  mv staged, directory, verbose: false
+  directory
+end
+
 def build_linux_server(architecture)
   folder = SERVER_LINUX_FOLDERS.fetch(architecture) { abort "ARCH must be one of: #{SERVER_LINUX_FOLDERS.keys.join(", ")}" }
-  platform = "linux/#{architecture}"
-  binary = "#{BUILD_DIR}/#{folder}/release/#{GAME.fetch(:id)}-server"
-  object = "#{binary}.o"
-  image = container_image("server-#{architecture}")
-  mkdir_p File.dirname(binary), verbose: false
-  sh "odin", "build", SERVER_PACKAGE, "-target:linux_#{architecture}", "-build-mode:obj", "-use-single-module", "-out:#{object}",
-     *CONFIG_FLAGS.fetch(:release), *ENGINE_FLAGS, *MATH_FLAGS, *VET_FLAGS
-  sh "docker", "build", "--quiet", "--platform", platform, "--tag", image, "packaging/server"
-  sh "docker", "run", "--rm", "--platform", platform, "--volume", "#{Dir.pwd}:/game", image, "gcc", "-static", "-s", "-o", binary, object, "-lm"
-  rm object, verbose: false
+  binary = "#{BUILD_DIR}/#{folder}/server/#{GAME.fetch(:id)}-server"
+  build_program "server.main", binary, "--target", "#{folder.delete_prefix("linux-")}-unknown-linux-musl",
+                environment: { "BLOOD_MUSL_SYSROOT" => File.expand_path(install_musl(architecture)) }
   check_private_paths binary
   puts binary
+  binary
 end
 
 def write_fly_files
-  players = Integer(File.read("src/protocol/protocol.odin")[/^MAX_PLAYERS :: (\d+)/, 1])
-  connections = players + Integer(File.read("#{SERVER_PACKAGE}/server.odin")[/^MAX_CONNECTIONS :: protocol\.MAX_PLAYERS \+ (\d+)/, 1])
+  players = blood_number("src/protocol/protocol.blood", "MAX_PLAYERS")
+  connections = players + Integer(blood_constant("src/server/server.blood", "MAX_CONNECTIONS")[/\Aprotocol\.MAX_PLAYERS \+ (\d+)\z/, 1])
   values = { port: SERVER_DEFAULT_PORT, size: ENV.fetch("SIZE", FLY_SIZE), players:, connections: }
   mkdir_p FLY_DIR, verbose: false
-  build_linux_server "amd64"
-  cp "#{BUILD_DIR}/#{SERVER_LINUX_FOLDERS.fetch("amd64")}/release/#{GAME.fetch(:id)}-server", "#{FLY_DIR}/server", verbose: false
+  cp build_linux_server("amd64"), "#{FLY_DIR}/server", verbose: false
   cp "packaging/fly/Dockerfile", FLY_DIR, verbose: false
   File.write("#{FLY_DIR}/fly.toml", ERB.new(File.read("packaging/fly/fly.toml.erb")).result_with_hash(values))
 end
@@ -122,11 +142,6 @@ def protocol_bytes(sample)
   bytes
 end
 
-def build_server_tool(package, output)
-  mkdir_p File.dirname(output), verbose: false
-  sh "odin", "build", package, "-out:#{output}", *CONFIG_FLAGS.fetch(:release), *ENGINE_FLAGS, *MATH_FLAGS, *VET_FLAGS, *HOST_FLAGS, *link_flags
-end
-
 def stop_process(pid)
   Process.kill(HOST_OS == :windows ? "KILL" : "TERM", pid)
 end
@@ -139,11 +154,11 @@ def run_bots(address, count, seconds)
   rm_rf LOAD_DIR, verbose: false
   mkdir_p LOAD_DIR, verbose: false
   finish = Time.now + seconds + count * BOT_START_SECONDS
-  stay = ENV["STAY"] ? ["-stay:#{ENV["STAY"]}"] : []
-  talk = ENV["TALK"] ? ["-talk:#{ENV["TALK"]}"] : []
+  stay = ENV["STAY"] ? ["--stay", ENV["STAY"]] : []
+  talk = ENV["TALK"] ? ["--talk", ENV["TALK"]] : []
   bots = Array.new(count) do |index|
     sleep BOT_START_SECONDS
-    Process.spawn(BOT_BINARY, "-join:#{address}", "-name:Bot #{index + 1}", "-seconds:#{(finish - Time.now).ceil}", *stay, *talk,
+    Process.spawn(BOT_BINARY, "--join", address, "--name", "Bot #{index + 1}", "--seconds", (finish - Time.now).ceil.to_s, *stay, *talk,
                   %i[out err] => "#{LOAD_DIR}/bot_#{index + 1}.log")
   end
   failed = bots.each_index.reject { |index| Process.wait2(bots[index]).last.success? }
@@ -161,8 +176,7 @@ end
 
 desc "Build the multiplayer server and run it (PORT, SEED, HOUR)"
 task server: "server:build" do
-  hour = ENV["HOUR"] ? ["-hour:#{ENV["HOUR"]}"] : []
-  sh SERVER_BINARY, "-port:#{SERVER_PORT}", "-seed:#{ENV.fetch("SEED", "0")}", *hour
+  sh SERVER_BINARY, *game_options(port: SERVER_PORT, seed: ENV.fetch("SEED", "0"), hour: ENV["HOUR"])
 rescue Interrupt
   puts
 end
@@ -170,7 +184,7 @@ end
 namespace :server do
   desc "Build the multiplayer server"
   task :build do
-    build_server_tool SERVER_PACKAGE, SERVER_BINARY
+    build_program "server.main", SERVER_BINARY
   end
 
   desc "Send bots to a server, one process for each (JOIN, COUNT, SECONDS, STAY: seconds until a bot leaves and joins again, TALK: seconds until a bot says something again)"
@@ -180,7 +194,7 @@ namespace :server do
   end
 
   task :bot do
-    build_server_tool BOT_PACKAGE, BOT_BINARY
+    build_program "visitor.main", BOT_BINARY
   end
 
   desc "Measure the rules, the messages and the frame with a full camp, without a network"
@@ -192,7 +206,7 @@ namespace :server do
   task load: ["server:build", "server:bot"] do
     port = free_port
     log = "#{BUILD_DIR}/load_server.log"
-    server = Process.spawn(SERVER_BINARY, "-port:#{port}", "-seed:3", %i[out err] => log)
+    server = Process.spawn(SERVER_BINARY, "--port", port.to_s, "--seed", "3", %i[out err] => log)
     sleep 0.5
     failed, gap, idle = run_bots("localhost:#{port}", Integer(ENV.fetch("COUNT", LOAD_PLAYERS)), Integer(ENV.fetch("SECONDS", "40")))
     puts File.readlines(log).grep(/ tick /).map { |line| line[/\d+ players.*/] }
@@ -205,13 +219,13 @@ namespace :server do
     stop_process server if server
   end
 
-  desc "Build the multiplayer server for Linux, as one file without dependencies (ARCH=arm64 or amd64, default both); needs Docker"
+  desc "Build the multiplayer server for Linux, as one file without dependencies (ARCH=arm64 or amd64, default both)"
   task :linux do
     architectures = ENV["ARCH"] ? [ENV["ARCH"]] : SERVER_LINUX_FOLDERS.keys
     architectures.each { |architecture| build_linux_server architecture }
   end
 
-  desc "Write the server and its settings for Fly.io to #{FLY_DIR} (SIZE); needs Docker"
+  desc "Write the server and its settings for Fly.io to #{FLY_DIR} (SIZE)"
   task :files do
     write_fly_files
   end
@@ -252,7 +266,7 @@ namespace :server do
     port = free_port
     pages = TCPServer.new("127.0.0.1", 0)
     Thread.new { loop { Thread.new(pages.accept) { |client| web_answer(client, port) } } }
-    server = Process.spawn(SERVER_BINARY, "-port:#{port}", "-seed:#{ENV.fetch("SEED", "0")}")
+    server = Process.spawn(SERVER_BINARY, "--port", port.to_s, "--seed", ENV.fetch("SEED", "0"))
     tunnel = Process.spawn("cloudflared", "--config", File::NULL, "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:#{pages.addr[1]}", %i[out err] => TUNNEL_LOG)
     finish = Time.now + TUNNEL_SECONDS
     until (text = File.read(TUNNEL_LOG)).include?("Registered tunnel connection")
@@ -285,10 +299,10 @@ namespace :server do
     pages = TCPServer.new("127.0.0.1", 0)
     Thread.new { loop { Thread.new(pages.accept) { |client| web_answer(client, port) } } }
     log = "#{TOGETHER_DIR}/server.log"
-    server = Process.spawn(SERVER_BINARY, "-port:#{port}", "-seed:3", %i[out err] => log)
+    server = Process.spawn(SERVER_BINARY, "--port", port.to_s, "--seed", "3", %i[out err] => log)
     sleep 0.5
-    window = Process.spawn(host_binary(:release), "-join:localhost:#{port}", "-name:Cy", "-person:Lamplighter", "-mute",
-                           "-data:#{TOGETHER_DIR}/data", "-frames:#{TOGETHER_FRAMES}", %i[out err] => "#{TOGETHER_DIR}/window.log")
+    window = Process.spawn(host_binary(:release), *game_options(join: "localhost:#{port}", name: "Cy", person: "Lamplighter", mute: true,
+                                                                       data: "#{TOGETHER_DIR}/data", frames: TOGETHER_FRAMES), %i[out err] => "#{TOGETHER_DIR}/window.log")
     browser = system("node", "tools/web/together.mjs", library, "http://localhost:#{pages.addr[1]}", "http://localhost:#{pages.addr[1]}", TOGETHER_DIR)
     desktop = Process.wait2(window).last.success?
     sleep 0.5

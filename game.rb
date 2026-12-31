@@ -9,9 +9,9 @@ GAME = {
 }.freeze
 
 REFERENCE_SCENES = {
-  "play" => %w[-seed:7 -from:8],
-  "menu" => %w[-seed:7 -paused],
-  "fight" => %w[-seed:10 -from:46.6]
+  "play" => %w[--seed 7 --from 8],
+  "menu" => %w[--seed 7 --paused],
+  "fight" => %w[--seed 10 --from 46.6]
 }.freeze
 
 REFERENCE_LOOKS = {

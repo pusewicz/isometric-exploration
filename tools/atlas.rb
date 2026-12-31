@@ -95,28 +95,11 @@ def draw(sprites, width, height)
   rows
 end
 
-def manifest(sprites, width, height)
-  boxes = sprites.map { |sprite| "#{sprite.name} :: Box{{#{sprite.x}, #{sprite.y}}, {#{sprite.width}, #{sprite.height}}}" }
-  <<~ODIN
-    package atlas
-
-    PICTURE :: #load("atlas.png")
-    SIZE :: [2]f32{#{width}, #{height}}
-
-    Box :: struct {
-      position: [2]f32,
-      size:     [2]f32,
-    }
-
-    #{boxes.join("\n")}
-  ODIN
-end
-
 def number(value)
   "#{value}.0"
 end
 
-def blood_manifest(sprites, width, height)
+def manifest(sprites, width, height)
   boxes = sprites.map do |sprite|
     position = "shared.V2 { x: #{number(sprite.x)}, y: #{number(sprite.y)} }"
     size = "shared.V2 { x: #{number(sprite.width)}, y: #{number(sprite.height)} }"
@@ -159,7 +142,6 @@ abort "A sprite cannot have the name #{taken.first.downcase}" if taken.any?
 smallest = [SMALLEST_WIDTH, sprites.map(&:width).max].max
 width = (smallest..smallest * 4).min_by { |wide| [wide * pack(sprites, wide), wide] }
 height = pack(sprites, width)
-changed = [update("atlas.png", png_file(width, draw(sprites, width, height))), update("atlas.odin", manifest(sprites, width, height)),
-           update("package.blood", BLOOD_PACKAGE), update("atlas.blood", blood_manifest(sprites, width, height))].any?
+changed = [update("atlas.png", png_file(width, draw(sprites, width, height))), update("package.blood", BLOOD_PACKAGE), update("atlas.blood", manifest(sprites, width, height))].any?
 used = sprites.sum { |sprite| sprite.width * sprite.height }
 puts "The atlas has #{sprites.size} sprites in #{width} x #{height} pixels, #{used * 100 / (width * height)} % used" if changed

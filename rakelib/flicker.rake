@@ -14,7 +14,7 @@ SAND_TICKS = (306..327)
 SAND_BLOCKS = [32, 18].freeze
 SAND_LIMIT = 1.5
 SAND_SHOTS = 4
-FIRE_TICKS = 60 / File.read("src/view/fire.odin")[/^SHOWN_PER_SECOND :: (\d+)/, 1].to_i
+FIRE_TICKS = blood_number("src/view/fire.blood", "FIRE_SHOWN_TICKS")
 BEAT_TICKS = 6
 
 def native_rows(path)

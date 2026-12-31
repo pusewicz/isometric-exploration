@@ -1,12 +1,5 @@
 # frozen_string_literal: true
 
-WINDOWS_NATIVE_PLATFORM = "windows-x86_64-msvc"
-WINDOWS_ODIN_CHECKSUM = "d5553b2200d810cdaf8b0a5bb9926a9b69d5626e7d857640327395a8045400d3"
-WINDOWS_ODINFMT_URL = "https://github.com/DanielGavin/ols/releases/download/dev-2026-12/ols-x86_64-pc-windows-msvc.zip"
-WINDOWS_ODINFMT_CHECKSUM = "2a675dffce68ed9c644046b5d7f3c18fd5cf379ae8e695e51ea02fd56dc08909"
-WINDOWS_NATIVE_WORK_DIR = "#{BUILD_DIR}/work/windows-native".freeze
-WINDOWS_VENDOR_DIR = "#{TOOLS_DIR}/vendor-#{WINDOWS_NATIVE_PLATFORM}".freeze
-WINDOWS_VENDOR_PACKAGES = %w[sdl3 vulkan x11/xlib microui].freeze
 WINDOWS_TAR = "#{ENV.fetch("SystemRoot", "C:/Windows").tr("\\", "/")}/System32/tar.exe".freeze
 VSWHERE = "#{ENV.fetch("ProgramFiles(x86)", "C:/Program Files (x86)").tr("\\", "/")}/Microsoft Visual Studio/Installer/vswhere.exe".freeze
 VISUAL_CPP = "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
@@ -28,24 +21,6 @@ def load_visual_studio
     ENV[name] = value if value && !name.empty?
   end
   abort "vcvars64.bat did not select the compiler for x64" unless ENV["VSCMD_ARG_TGT_ARCH"] == "x64"
-end
-
-def copy_windows_vendor(library)
-  WINDOWS_VENDOR_PACKAGES.each do |name|
-    mkdir_p "#{WINDOWS_VENDOR_DIR}/#{name}", verbose: false
-    cp FileList["#{odin_root}/vendor/#{name}/*.odin"], "#{WINDOWS_VENDOR_DIR}/#{name}", verbose: false
-  end
-  cp library, "#{WINDOWS_VENDOR_DIR}/sdl3/SDL3.lib", verbose: false
-end
-
-def build_windows_resource(config)
-  load_visual_studio
-  work = "#{WINDOWS_NATIVE_WORK_DIR}/#{config}"
-  render_template "packaging/windows/game.rc.erb", "#{work}/game.rc"
-  sh "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "packaging/windows/icon.ps1",
-     File.expand_path("assets/icon.png"), File.expand_path("#{work}/icon.ico"), verbose: false
-  sh "rc.exe", "/nologo", "/i", work, "/fo", "#{work}/game.res", "#{work}/game.rc", verbose: false
-  "#{work}/game.res"
 end
 
 def check_windows_libraries(binary)
@@ -72,29 +47,4 @@ def zip_commands(path)
   return [["unzip", "-Z1", path], ["unzip", "-p", path]] unless HOST_OS == :windows
 
   [[WINDOWS_TAR, "-t", "-f", path], [WINDOWS_TAR, "-x", "-O", "-f", path]]
-end
-
-def windows_odin_url
-  pinned_linux_odin.first.sub("odin-linux-", "odin-windows-").sub(/\.tar\.gz\z/, ".zip")
-end
-
-def install_pinned_tool(url, checksum, target, *tar_flags)
-  stamp = "pinned.txt"
-  return if File.exist?("#{target}/#{stamp}") && File.read("#{target}/#{stamp}") == checksum
-
-  fresh = "#{target}-new"
-  rm_rf fresh, verbose: false
-  install_archive url, checksum, fresh, *tar_flags
-  yield fresh if block_given?
-  File.write("#{fresh}/#{stamp}", checksum)
-  rm_rf target, verbose: false
-  mv fresh, target, verbose: false
-end
-
-def install_windows_odin
-  install_pinned_tool windows_odin_url, WINDOWS_ODIN_CHECKSUM, ODIN_DIR, "--strip-components=1"
-  install_pinned_tool(WINDOWS_ODINFMT_URL, WINDOWS_ODINFMT_CHECKSUM, ODINFMT_DIR) do |folder|
-    formatter = FileList["#{folder}/odinfmt*.exe"].first or abort "The archive has no odinfmt"
-    mv formatter, "#{folder}/odinfmt.exe", verbose: false unless File.basename(formatter) == "odinfmt.exe"
-  end
 end

@@ -2,31 +2,20 @@
 
 require "etc"
 
-BOX3D_LIBRARIES = {
-  "macos-aarch64" => "lib/darwin/libbox3d.a",
-  "linux-x86_64" => "lib/linux-amd64/libbox3d.a",
-  "linux-aarch64" => "lib/linux-arm64/libbox3d.a",
-  "windows-x86_64-msvc" => "lib/box3d.lib",
-  "web" => "lib/box3d_wasm.o"
-}.freeze
+BOX3D_COMMIT = "3fc20f5b453ba9e14cdf54ecafa87a2a4bcdf53c"
+BOX3D_CHECKSUM = "3ce36c2c5c39d24a811e880910327c9a3cc31e4c6278d8d2e5da2b0a48f94df6"
+BOX3D_SOURCE_DIR = "#{TOOLS_DIR}/box3d-#{BOX3D_COMMIT[0, 10]}-source".freeze
 BOX3D_LICENSE = "packaging/box3d-license.txt"
-BOX3D_SMALLEST_LIBRARY = 100_000
-BOX3D_FLAGS = %w[-w -O2 -std=gnu17 -ffp-contract=off -Iinclude].freeze
+BOX3D_FLAGS = %w[-w -O2 -std=gnu17 -ffp-contract=off].freeze
+BOX3D_WEB_HEADERS = "src/browser/include"
 
-def box3d_directory(platform)
-  "#{TOOLS_DIR}/box3d-#{platform}"
+def box3d_library(platform)
+  "#{TOOLS_DIR}/box3d-#{BOX3D_COMMIT[0, 10]}-#{platform}/#{platform == WINDOWS_PLATFORM ? "box3d.lib" : "libbox3d.a"}"
 end
 
-def copy_box3d_bindings(directory)
-  mkdir_p directory, verbose: false
-  cp FileList["#{odin_root}/vendor/box3d/*.odin"], directory, verbose: false
-end
-
-def box3d_bindings_current?(platform)
-  Dir["#{odin_root}/vendor/box3d/*.odin"].all? do |path|
-    copy = "#{box3d_directory(platform)}/box3d/#{File.basename(path)}"
-    File.exist?(copy) && FileUtils.identical?(path, copy)
-  end
+def box3d_source
+  install_archive "https://github.com/erincatto/box3d/archive/#{BOX3D_COMMIT}.tar.gz", BOX3D_CHECKSUM, BOX3D_SOURCE_DIR, "--strip-components=1"
+  BOX3D_SOURCE_DIR
 end
 
 def web_compiler
@@ -35,73 +24,48 @@ def web_compiler
     abort("No clang can compile for wasm32. Install one with `brew install llvm`, or set WASM_CC")
 end
 
-def box3d_compiler(platform)
-  case platform_system(platform)
-  when :macos then ["clang", "-arch", "arm64", "-mmacosx-version-min=#{MACOS_MINIMUM_VERSION}"]
-  when :linux then %w[cc -fPIC]
-  else abort "The Box3D of this Odin has no library for #{platform}"
-  end
+def web_archiver
+  folder = File.dirname(web_compiler)
+  choices = [("#{folder}/llvm-ar" if folder != "."), "llvm-ar", *Dir["/usr/lib/llvm-*/bin/llvm-ar"]].compact
+  choices.find { |archiver| Open3.capture2e(archiver, "--version").last.success? rescue false } || abort("There is no llvm-ar next to clang")
 end
 
-def compile_box3d(platform, library)
-  source = "#{odin_root}/vendor/box3d/src"
-  work = File.expand_path("#{BUILD_DIR}/work/box3d-#{platform}")
-  rm_rf work, verbose: false
-  mkdir_p work, verbose: false
-  sources = Dir["#{source}/src/*.c"]
-  if platform == "web"
-    compiler = [web_compiler, "--target=wasm32", "--sysroot=#{odin_root}/vendor/libc-shim", "-include", "wasm_compat.h", "-DBOX3D_DISABLE_SIMD", "-DNDEBUG"]
-    sources << "#{source}/wasm_compat.c"
-  else
-    compiler = box3d_compiler(platform)
+def box3d_commands(platform, sources, work, library)
+  includes = ["-I#{BOX3D_SOURCE_DIR}/include"]
+  if platform == WINDOWS_PLATFORM
+    compile = ["cl.exe", "/nologo", "/O2", "/MT", "/std:c17", "/fp:precise", "/w", "/I", "#{BOX3D_SOURCE_DIR}/include"]
+    return [->(source, object) { [*compile, "/c", source, "/Fo#{object}"] }, ["lib.exe", "/nologo", "/out:#{library}"]]
   end
-  objects = sources.each_slice(Etc.nprocessors).flat_map do |paths|
-    runs = paths.map do |path|
-      object = "#{work}/#{File.basename(path, ".c")}.o"
-      [object, Process.spawn(*compiler, *BOX3D_FLAGS, "-c", path, "-o", object, chdir: source)]
-    end
-    runs.map { |object, pid| Process.wait2(pid).last.success? ? object : abort("Box3D does not compile for #{platform}") }
-  end
-  platform == "web" ? sh("wasm-ld", "-r", "-o", library, *objects, verbose: false) : sh("ar", "rcs", library, *objects, verbose: false)
-end
-
-def box3d_windows_library
-  "#{box3d_directory(WINDOWS_PLATFORM)}/box3d/lib/box3d.lib"
-end
-
-def box3d_windows_build_commands
-  directory = "#{box3d_directory(WINDOWS_PLATFORM)}/box3d"
-  copy_box3d_bindings directory
-  rm_rf "#{directory}/src", verbose: false
-  cp_r "#{odin_root}/vendor/box3d/src", directory, verbose: false
-  mkdir_p "#{directory}/lib", verbose: false
-  compile = "cd #{directory}/src && x86_64-w64-mingw32-gcc #{BOX3D_FLAGS.join(" ")} -c src/*.c && x86_64-w64-mingw32-ar rcs ../lib/box3d.lib *.o && rm *.o"
-  [["sh", "-c", compile]]
+  compiler, archiver = case platform_system(platform)
+                       when :web then [[web_compiler, "--target=wasm32", "-isystem", BOX3D_WEB_HEADERS, "-DBOX3D_DISABLE_SIMD", "-DNDEBUG"], web_archiver]
+                       when :macos then [["clang", "-arch", "arm64", "-mmacosx-version-min=#{MACOS_MINIMUM_VERSION}"], "ar"]
+                       else [%w[cc -fPIC], "ar"]
+                       end
+  [->(source, object) { [*compiler, *BOX3D_FLAGS, *includes, "-c", source, "-o", object] }, [archiver, "rcs", library]]
 end
 
 def install_box3d(platform)
-  name = BOX3D_LIBRARIES.fetch(platform) { return }
-  library = File.expand_path("#{box3d_directory(platform)}/box3d/#{name}")
-  return if File.exist?(library) && box3d_bindings_current?(platform)
+  library = box3d_library(platform)
+  return library if File.exist?(library)
 
-  rm_rf box3d_directory(platform), verbose: false
-  copy_box3d_bindings "#{box3d_directory(platform)}/box3d"
-  mkdir_p File.dirname(library), verbose: false
-  shipped = "#{odin_root}/vendor/box3d/#{name}"
-  if File.exist?(shipped) && File.size(shipped) > BOX3D_SMALLEST_LIBRARY
-    cp shipped, library, verbose: false
-  else
-    compile_box3d platform, library
+  load_visual_studio
+  sources = FileList["#{box3d_source}/src/*.c"]
+  work = "#{BUILD_DIR}/work/box3d-#{platform}"
+  rm_rf work, verbose: false
+  mkdir_p [work, File.dirname(library)], verbose: false
+  compile, archive = box3d_commands(platform, sources, work, library)
+  puts "Compiling Box3D for #{platform}"
+  objects = sources.map { |source| "#{work}/#{File.basename(source, ".c")}.o" }
+  sources.zip(objects).each_slice(Etc.nprocessors) do |pairs|
+    runs = pairs.map { |source, object| Process.spawn(*compile.call(source, object)) }
+    abort "Box3D does not compile for #{platform}" unless runs.map { |pid| Process.wait2(pid).last.success? }.all?
   end
-end
-
-def box3d_flags(platform)
-  install_box3d platform
-  ["-collection:box3d=#{box3d_directory(platform)}"]
+  sh(*archive, *objects, verbose: false)
+  library
 end
 
 namespace :box3d do
-  desc "Install Box3D for this computer; without a library in Odin it compiles the source"
+  desc "Build the pinned static Box3D"
   task :install do
     install_box3d HOST_PLATFORM
   end

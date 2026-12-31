@@ -6,9 +6,6 @@ require "fileutils"
 STAGED_DIR = "build/staged"
 GIT_VARIABLES = ENV.keys.grep(/\AGIT_/).to_h { |name| [name, nil] }
 
-LOCAL_TOOLS = %w[.tools/odin .tools/odinfmt].map { |folder| File.expand_path(folder) }.select { |folder| File.directory?(folder) }
-ENV["PATH"] = [*LOCAL_TOOLS, ENV.fetch("PATH")].join(File::PATH_SEPARATOR)
-
 FileUtils.rm_rf(STAGED_DIR)
 system("git", "checkout-index", "--all", "--prefix=#{STAGED_DIR}/", exception: true)
 passed = system(GIT_VARIABLES, "rake", "--silent", "commit:check", chdir: STAGED_DIR)

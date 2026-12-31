@@ -9,7 +9,6 @@ WEB_DIR = "#{BUILD_DIR}/web".freeze
 WEB_PROGRAM = "#{BUILD_DIR}/web_program/game.wasm".freeze
 WEB_PAGE_FILES = FileList["web/*.*"]
 WEB_STACK = 4 * 1024 * 1024
-WEB_LINK_FLAGS = "--export-table -z stack-size=#{WEB_STACK}".freeze
 WEB_PORT = Integer(ENV.fetch("PORT", "8010"))
 WEB_CHECK_DIR = "#{BUILD_DIR}/web_check".freeze
 WEB_CHECK_TIME = 1
@@ -17,7 +16,7 @@ WEB_CHECK_LIMIT = 0.01
 WEB_CHECK_WORKERS = 6
 WEB_TYPES = {
   ".html" => "text/html; charset=utf-8", ".js" => "text/javascript", ".css" => "text/css", ".json" => "application/json", ".webmanifest" => "application/manifest+json",
-  ".wasm" => "application/wasm", ".png" => "image/png", ".flac" => "audio/flac", ".wav" => "audio/wav"
+  ".wasm" => "application/wasm", ".wgsl" => "text/plain; charset=utf-8", ".png" => "image/png", ".flac" => "audio/flac", ".wav" => "audio/wav"
 }.freeze
 
 def web_store(name, extension, bytes, directory = WEB_DIR)
@@ -49,6 +48,13 @@ def web_sounds(directory = WEB_DIR)
   FileList["assets/sounds/*"].to_h do |path|
     name = File.basename(path, ".*")
     [name, web_store("sounds/#{name}", File.extname(path), File.binread(path), directory)]
+  end
+end
+
+def web_assets(directory = WEB_DIR)
+  named = FileList["#{SHADER_DIR}/*.wgsl"].to_h { |path| ["shaders/#{File.basename(path)}", path] }
+  named.merge("atlas.png" => "#{ATLAS_DIR}/atlas.png", "fire.png" => "assets/fire.png").transform_values do |path|
+    web_store("assets/#{File.basename(path, ".*")}", File.extname(path), File.binread(path), directory)
   end
 end
 
@@ -96,20 +102,18 @@ ensure
 end
 
 namespace :web do
-  task program: %i[game_info shaders atlas] do
-    mkdir_p File.dirname(WEB_PROGRAM), verbose: false
-    copy_wgpu_bindings "#{wgpu_directory("web")}/wgpu"
-    sh "odin", "build", HOST_PACKAGE, "-target:js_wasm32", "-out:#{WEB_PROGRAM}", *CONFIG_FLAGS.fetch(:release),
-       *ENGINE_FLAGS, *wgpu_flags("web"), *box3d_flags("web"), *MATH_FLAGS, *VET_FLAGS, "-extra-linker-flags:#{WEB_LINK_FLAGS}"
+  task program: %i[sources shaders] do
+    update_file install_box3d("web"), "src/browser/vendor/lib/libbox3d.a"
+    build_program "src/browser", WEB_PROGRAM, "--target", "wasm32-unknown-unknown", "--emit", "cdylib", "--wasm-stack-size", WEB_STACK.to_s,
+                  environment: { "BLOOD_CC" => web_compiler }
   end
 
   desc "Build the browser version in #{WEB_DIR}"
   task build: :program do
     rm_rf WEB_DIR, verbose: false
     mkdir_p WEB_DIR, verbose: false
-    root = odin_root
-    cp ["#{root}/core/sys/wasm/js/odin.js", "#{root}/vendor/wgpu/wgpu.js", "assets/icon.png", BOX3D_LICENSE, *WEB_PAGE_FILES], WEB_DIR, verbose: false
-    files = { program: web_store("game", ".wasm", File.binread(WEB_PROGRAM)), scenes: web_scenes, sounds: web_sounds }
+    cp ["assets/icon.png", BOX3D_LICENSE, *WEB_PAGE_FILES], WEB_DIR, verbose: false
+    files = { program: web_store("game", ".wasm", File.binread(WEB_PROGRAM)), scenes: web_scenes, sounds: web_sounds, assets: web_assets }
     File.write("#{WEB_DIR}/files.json", JSON.generate(files))
     puts format("%s: %.1f MB, the program has %.1f MB", WEB_DIR, FileList["#{WEB_DIR}/**/*"].sum { |path| File.file?(path) ? File.size(path) : 0 } / 1e6,
                 File.size(WEB_PROGRAM) / 1e6)
@@ -145,7 +149,7 @@ namespace :web do
       Thread.new do
         while (name, (seed, from) = queue.pop(timeout: 0))
           directory = "#{WEB_CHECK_DIR}/native/#{name}"
-          text, = Open3.capture2e(host_binary(:release), "-record:#{directory}", "-seed:#{seed}", "-from:#{from}")
+          text, = Open3.capture2e(host_binary(:release), *game_options(record: directory, seed:, from:))
           faults << "#{name}: the state differs" unless hashes[name] && hashes[name] == text[/hash (\h+)/, 1]
           compared, = Open3.capture2e("magick", "compare", "-metric", "MAE", "#{directory}/picture.png", "#{WEB_CHECK_DIR}/#{name}.png", "null:")
           differences[name] = compared[/\(([\d.e-]+)\)/, 1]&.to_f || 1.0

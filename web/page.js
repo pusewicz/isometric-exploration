@@ -1,7 +1,5 @@
 "use strict";
 
-const memory = new odin.WasmMemoryInterface();
-const gpu = new odin.WebGPUInterface(memory);
 const canvas = document.getElementById("picture");
 const loading = document.getElementById("loading");
 const failure = document.getElementById("failure");
@@ -38,7 +36,9 @@ const saying = { fresh: false };
 const REFUSED_VERSION = 1;
 const NOT_PUBLISHED = "The server has a new version of the game, but this page does not have it yet. Try again in a few minutes.";
 const CHECK_MS = 5000;
-const link = { socket: null, state: LINK.closed };
+const link = { socket: null, state: LINK.closed, messages: [] };
+const LOG = [console.info, console.warn, console.error];
+const assets = new Map();
 
 function showTurn() {
   turn.hidden = !upright.matches;
@@ -69,19 +69,11 @@ async function fetchBytes(path, packed) {
   return new Uint8Array(await new Response(body).arrayBuffer());
 }
 
-function copyIn(bytes) {
-  const pointer = memory.exports.web_allocate(bytes.length);
-  if (pointer === 0) {
-    throw new Error("The browser has no memory for the scene");
-  }
-  new Uint8Array(memory.memory.buffer, pointer, bytes.length).set(bytes);
-  return pointer;
-}
-
 function linkClose() {
   const socket = link.socket;
   link.socket = null;
   link.state = LINK.closed;
+  link.messages = [];
   socket?.close();
 }
 
@@ -121,13 +113,7 @@ function linkOpen(server) {
     if (socket !== link.socket || !(event.data instanceof ArrayBuffer)) {
       return;
     }
-    const pointer = memory.exports.web_message_buffer(event.data.byteLength);
-    if (pointer === 0) {
-      linkClose();
-      return;
-    }
-    new Uint8Array(memory.memory.buffer, pointer, event.data.byteLength).set(new Uint8Array(event.data));
-    memory.exports.web_message(event.data.byteLength);
+    link.messages.push(new Uint8Array(event.data));
   });
   return true;
 }
@@ -217,44 +203,59 @@ function sayChanged() {
   sayButton.textContent = sayWords.value.trim() ? "Send" : "Close";
 }
 
-async function loadScene(scene, name) {
+async function loadScene(name) {
   try {
     const [models, textures] = await Promise.all([
       fetchBytes(files.scenes[name].models, true),
       fetchBytes(files.scenes[name].textures, false),
     ]);
-    const modelsPointer = copyIn(models);
-    const texturesPointer = copyIn(textures);
-    memory.exports.web_scene_loaded(scene, modelsPointer, models.length, texturesPointer, textures.length);
+    assets.set(`scenes/${name}/models.pack`, models);
+    assets.set(`scenes/${name}/textures.png`, textures);
   } catch (error) {
     console.error(error);
-    setTimeout(() => memory.exports.web_scene_failed(scene), 2000);
+    setTimeout(() => loadScene(name), 2000);
   }
 }
 
 const page = {
-  page_canvas_size(pointer) {
+  page_now: () => performance.now(),
+  page_wall: () => Date.now(),
+  page_log: (level, text, length) => LOG[level](programText(text, length)),
+  page_asset_size: (name, length) => assets.get(programText(name, length))?.length ?? 0,
+  page_asset_take(name, length, data, size) {
+    const path = programText(name, length);
+    programBytes(data, size).set(assets.get(path) ?? []);
+    if (path.startsWith("scenes/")) {
+      assets.delete(path);
+    }
+  },
+  page_canvas_width() {
     const width = Math.round(canvas.clientWidth * devicePixelRatio);
-    const height = Math.round(canvas.clientHeight * devicePixelRatio);
-    if (canvas.width !== width || canvas.height !== height) {
+    if (canvas.width !== width) {
       canvas.width = width;
+    }
+    return width;
+  },
+  page_canvas_height() {
+    const height = Math.round(canvas.clientHeight * devicePixelRatio);
+    if (canvas.height !== height) {
       canvas.height = height;
     }
-    memory.storeI32(pointer, width);
-    memory.storeI32(pointer + 4, height);
+    return height;
   },
+  page_density: () => devicePixelRatio,
   page_option(name, length, missing) {
-    const value = Number(options.get(memory.loadString(name, length)) ?? NaN);
+    const value = Number(options.get(programText(name, length)) ?? NaN);
     return Number.isFinite(value) ? value : missing;
   },
   page_full_screen(on) {
     if (!document.fullscreenEnabled) {
       install.hidden = false;
-      setTimeout(() => memory.exports.web_full_screen(false));
+      eventAdd(EVENTS.fullScreen, [0]);
       return;
     }
     const change = on ? enterFullScreen() : document.exitFullscreen();
-    change.catch(() => memory.exports.web_full_screen(document.fullscreenElement !== null));
+    change.catch(() => eventAdd(EVENTS.fullScreen, [Number(document.fullscreenElement !== null)]));
   },
   page_hide_pointer(hidden) {
     canvas.style.cursor = hidden ? "none" : "";
@@ -269,43 +270,43 @@ const page = {
     return installed.matches && !document.fullscreenEnabled;
   },
   page_languages(data, length) {
-    const text = navigator.languages.join(",").slice(0, length);
-    return new TextEncoder().encodeInto(text, memory.loadBytes(data, length)).written;
+    return programWrite(navigator.languages.join(","), data, length);
   },
-  page_load_scene(scene, name, length) {
-    loadScene(scene, memory.loadString(name, length));
+  page_scene_load(name, length) {
+    loadScene(programText(name, length));
   },
+  page_scene_ready: (name, length) => assets.has(`scenes/${programText(name, length)}/textures.png`),
   page_show_loading(on) {
     loading.hidden = !on;
   },
   page_fail(message, length) {
-    showFailure(memory.loadString(message, length));
+    showFailure(programText(message, length));
   },
   page_report(message, length) {
-    document.title = memory.loadString(message, length);
+    document.title = programText(message, length);
   },
   page_store(name, nameLength, data, dataLength) {
-    const bytes = memory.loadBytes(data, dataLength);
+    const bytes = programBytes(data, dataLength);
     try {
-      localStorage.setItem(STORAGE + memory.loadString(name, nameLength), btoa(String.fromCharCode(...bytes)));
+      localStorage.setItem(STORAGE + programText(name, nameLength), btoa(String.fromCharCode(...bytes)));
     } catch (error) {
       console.warn("The browser keeps no settings", error);
     }
   },
   page_stored(name, nameLength, data, dataLength) {
     try {
-      const text = atob(localStorage.getItem(STORAGE + memory.loadString(name, nameLength)) ?? "");
+      const text = atob(localStorage.getItem(STORAGE + programText(name, nameLength)) ?? "");
       if (text.length > dataLength) {
         return -1;
       }
-      memory.loadBytes(data, dataLength).set(Uint8Array.from(text, (letter) => letter.charCodeAt(0)));
+      programBytes(data, dataLength).set(Uint8Array.from(text, (letter) => letter.charCodeAt(0)));
       return text.length;
     } catch (error) {
       return -1;
     }
   },
   page_sound_name(index, name, length) {
-    sound.names[index] = memory.loadString(name, length);
+    sound.names[index] = programText(name, length);
   },
   page_sound_volume(master, effects, music, interfaceLevel) {
     sound.volumes = [master, effects, music, interfaceLevel];
@@ -330,20 +331,26 @@ const page = {
   },
   page_loops_end: soundLoopsEnd,
   page_socket_open(server, length) {
-    return linkOpen(memory.loadString(server, length));
+    return linkOpen(programText(server, length));
   },
   page_socket_state() {
     return link.state;
   },
+  page_socket_size() {
+    return link.messages[0]?.length ?? -1;
+  },
+  page_socket_take(data, length) {
+    programBytes(data, length).set(link.messages.shift());
+  },
   page_socket_send(data, length) {
     if (link.state === LINK.open) {
-      link.socket.send(memory.loadBytes(data, length).slice());
+      link.socket.send(programBytes(data, length).slice());
     }
   },
   page_socket_close: linkClose,
   page_join_ask(name, nameLength, character, server, serverLength) {
     joinStatus.textContent = "";
-    joinShow(memory.loadString(name, nameLength), character, memory.loadString(server, serverLength));
+    joinShow(programText(name, nameLength), character, programText(server, serverLength));
   },
   page_join_asking() {
     return !join.hidden;
@@ -352,6 +359,14 @@ const page = {
     return options.has("server");
   },
   page_say_ask: sayShow,
+  page_say_result(sent) {
+    if (sent) {
+      sayHide();
+    } else {
+      sayWords.setCustomValidity("Wait a moment, then send it again.");
+      sayWords.reportValidity();
+    }
+  },
   page_join_result(state, refusal) {
     if (state !== ONLINE.playing) {
       sayHide();
@@ -379,7 +394,7 @@ canvas.addEventListener("mousedown", (event) => {
   }
 });
 document.addEventListener("fullscreenchange", () => {
-  memory.exports?.web_full_screen(document.fullscreenElement !== null);
+  eventAdd(EVENTS.fullScreen, [Number(document.fullscreenElement !== null)]);
 });
 document.getElementById("install-close").addEventListener("click", () => {
   install.hidden = true;
@@ -405,14 +420,10 @@ for (const kind of ["keydown", "keyup"]) {
 }
 joinForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  const encoder = new TextEncoder();
-  const name = encoder.encode(joinForm.elements.name.value.trim());
-  const server = encoder.encode(joinForm.elements.server.value.trim());
   joinStatus.textContent = "";
   joinBusy(true);
-  const namePointer = copyIn(name);
-  const serverPointer = copyIn(server);
-  memory.exports.web_join(namePointer, name.length, Number(joinForm.elements.character.value), serverPointer, server.length);
+  const { name, character, server } = joinForm.elements;
+  eventAdd(EVENTS.join, [Number(character.value)], `${name.value.trim()}\n${server.value.trim()}`);
 });
 sayWords.addEventListener("input", sayChanged);
 sayForm.addEventListener("keydown", (event) => {
@@ -426,21 +437,16 @@ sayForm.addEventListener("keydown", (event) => {
 });
 sayForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  const words = new TextEncoder().encode(sayWords.value.trim());
+  const words = sayWords.value.trim();
   if (words.length === 0) {
     sayHide();
     return;
   }
-  if (memory.exports.web_say(copyIn(words), words.length)) {
-    sayHide();
-  } else {
-    sayWords.setCustomValidity("Wait a moment, then send it again.");
-    sayWords.reportValidity();
-  }
+  eventAdd(EVENTS.say, [], words);
 });
 document.getElementById("join-alone").addEventListener("click", () => {
   if (joinButton.disabled) {
-    memory.exports.web_leave();
+    eventAdd(EVENTS.alone);
   }
   joinHide();
 });
@@ -454,10 +460,19 @@ async function start() {
   }
   files = await (await fetch("files.json", { cache: "no-cache" })).json();
   sound.files = files.sounds;
-  await odin.runWasm(files.program, null, { page, wgpu: gpu.getInterface() }, memory);
-  if (document.fullscreenElement) {
-    memory.exports.web_full_screen(true);
+  await Promise.all(Object.entries(files.assets).map(async ([name, path]) => assets.set(name, await fetchBytes(path, false))));
+  cardStart(canvas).catch((error) => {
+    console.error(error);
+    cardFail("The browser could not start WebGPU");
+  });
+  await programStart(files.program, { ...page, ...inputImports, ...cardImports });
+  if (!options.has("shot")) {
+    inputListen(canvas);
   }
+  if (document.fullscreenElement) {
+    eventAdd(EVENTS.fullScreen, [1]);
+  }
+  programRun(() => showFailure("The game stopped after a fault. Load the page again."));
 }
 
 start().catch((error) => {
