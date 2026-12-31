@@ -263,8 +263,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `src/passes/plan.odin` cuts the models of the camp at four heights when they load, and makes this map: color, how much light a cell stops, and if a roof is over it.
   People, doors and all other things that move are not in it. A new prefix for solid nodes needs a line in `SOLID_NODES`.
 - The map around the camera has `SWEEP_CELLS` cells of `PLAN_CELL` units, and moves only by whole cells. Without this, the light flickers when the camera moves.
-- One workgroup of `sweep.comp.slang` does one of the eight sides for all columns, because `front` fits exactly in the memory that WebGPU promises for a workgroup:
-  1536 of at most 2048 values. More cells or more than eight `WAYS` need another plan.
+- One workgroup of `sweep.comp.slang` does one of the eight sides for all columns, because `front` fits in the memory that WebGPU promises for a workgroup:
+  it has 1536 of at most 2048 values. More cells or more than eight `WAYS` need another plan.
 - The light goes through two sweeps: the first has the lamps and the sun, and the second also has what the ground and the walls give back.
 - `swept_at` in `swept.slang` reads it. It replaces `bounce_light`, and the lamps without a shadow. The sun, and the lamps with a shadow, stay as they are.
 - The group "Swept light" of F1 changes it. "Amount" at 0 gives the old light and skips the passes.
