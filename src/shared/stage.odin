@@ -142,6 +142,7 @@ Stage :: struct {
   cloths:           [CLOTHS]Cloth,
   features:         Features,
   look:             [LOOK_VALUES]f32,
+  materials:        [MAX_MATERIALS][2]u32,
   palette_fixed:    int,
   palette:          [dynamic; MAX_PALETTE][3]u8,
   lights:           [dynamic; MAX_LIGHTS]Light,
@@ -188,5 +189,6 @@ stage_clear :: proc(stage: ^Stage) {
   stage.cloths = {}
   stage.features = {}
   stage.look = {}
+  stage.materials = {}
   stage.palette_fixed = 0
 }

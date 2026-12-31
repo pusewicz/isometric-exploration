@@ -47,7 +47,7 @@ model_set_load :: proc(
     return false
   }
   created: Model_Set
-  if !model_set_create(&created, base, &pack, assets.textures) {
+  if !model_set_create(&created, base, &pack, assets) {
     model_set_destroy(&created, base)
     return false
   }
@@ -70,7 +70,7 @@ model_set_create :: proc(
   set: ^Model_Set,
   base: ^renderer.Renderer,
   pack: ^shared.Pack,
-  textures: []u8,
+  assets: shared.Scene_Assets,
 ) -> bool {
   for mesh in pack.meshes {
     range := Mesh_Range {
@@ -87,9 +87,9 @@ model_set_create :: proc(
   order_meshes(set, pack)
   set.vertices = buffer_load(base, {.VERTEX}, slice.to_bytes(pack.vertices)) or_return
   set.indices = buffer_load(base, {.INDEX}, pack.indices) or_return
-  image := renderer.image_decode(textures, context.temp_allocator) or_return
+  image := renderer.image_decode(assets.textures, context.temp_allocator) or_return
   set.tiles = tiles_load(base, image) or_return
-  set.plan = plan_load(base, pack, image) or_return
+  set.plan = plan_load(base, pack, assets.materials, image) or_return
   return true
 }
 

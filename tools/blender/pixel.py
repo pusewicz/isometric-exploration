@@ -11,25 +11,18 @@ from mathutils import Euler, Matrix, Vector
 import overlap
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", ".."))
-SOLID, FOLIAGE, WATER, UNLIT, ACTOR, GLASS, LEAF = range(7)
-FIRST_OWN_KIND = 8
+SCENES = os.path.join(ROOT, "assets", "scenes")
 NAME_SIZE = 32
-NO_LAYER = 255
+MATERIAL_LIMIT = 128
+TILE_SCALE = 4.0
+TONE_STEPS = 1023
+TONE_LIMIT = 2.0
 BASIS = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))
-VERTEX = np.dtype([("position", "<f4", 3), ("normal", "i1", 4), ("uv", "<f4", 2), ("color", "u1", 4),
-                   ("layer", "u1"), ("kind", "u1"), ("glow", "u1"), ("bend", "u1")])
+VERTEX = np.dtype([("position", "<f4", 3), ("normal", "i1", 4), ("uv", "<f4", 2), ("tone", "<u4"),
+                   ("material", "u1"), ("glow", "u1"), ("bend", "u1"), ("spare", "u1")])
 assert VERTEX.itemsize == 32
 
-_materials = {}
 _baked = []
-
-
-def reset(seed=1):
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    _materials.clear()
-    _baked.clear()
-    random.seed(seed)
-    np.random.seed(seed)
 
 
 def color(value):
@@ -39,11 +32,31 @@ def color(value):
     return tuple(value[:3])
 
 
-def material(name, base="#ffffff", kind=SOLID, layer=None, glow=0.0, shine=0.0, smooth=False):
-    made = bpy.data.materials.new(name)
-    made.diffuse_color = (*color(base), 1)
-    _materials[made.name] = {"color": color(base), "kind": kind, "layer": NO_LAYER if layer is None else layer,
-                             "glow": glow, "shine": shine, "smooth": smooth}
+def read_looks(scene):
+    with open(os.path.join(SCENES, scene, "materials.txt")) as file:
+        head, *rows = [line.split() for line in file if line.strip()]
+    looks = {}
+    for number, row in enumerate(rows):
+        look = dict(zip(head, row, strict=True))
+        looks[look["name"]] = {"number": number, "color": color(look["color"]), "smooth": look["smooth"] == "yes",
+                               "scale": TILE_SCALE if look["scale"] == "-" else float(look["scale"])}
+    assert len(looks) == len(rows) <= MATERIAL_LIMIT, "Two materials have one name, or there are too many"
+    return looks
+
+
+LOOKS = read_looks("camp")
+
+
+def reset(seed=1):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    _baked.clear()
+    random.seed(seed)
+    np.random.seed(seed)
+
+
+def material(name):
+    made = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    made.diffuse_color = (*LOOKS[name]["color"], 1)
     return made
 
 
@@ -54,7 +67,7 @@ def _finish(name, bm, mats, at, rotate, scale):
     mats = mats if isinstance(mats, (list, tuple)) else [mats]
     for one in mats:
         data.materials.append(one)
-    if mats and _materials[mats[0].name]["smooth"]:
+    if mats and LOOKS[mats[0].name]["smooth"]:
         data.shade_smooth()
     made = bpy.data.objects.new(name, data)
     made.location = at
@@ -280,16 +293,23 @@ def _vertices(made, graph, matrix):
         glow = np.round(values[corners[loops]] * 255)
     slots = np.repeat(slots, 3)
     for index, slot in enumerate(made.material_slots):
-        look = _materials[slot.material.name]
+        look = LOOKS[slot.material.name]
         mask = slots == index
-        shade = np.clip(np.array(look["color"], np.float32) * tones[mask], 0, 1)
-        result["color"][mask, :3] = np.round(shade * 255)
-        result["color"][mask, 3] = round(look["shine"] * 255)
-        result["layer"][mask] = look["layer"]
-        result["kind"][mask] = look["kind"]
-        result["glow"][mask] = glow[mask] if lit else round(look["glow"] * 255)
+        result["tone"][mask] = _tones(look["color"], tones[mask])
+        result["material"][mask] = look["number"]
+        if lit:
+            result["glow"][mask] = glow[mask]
     evaluated.to_mesh_clear()
     return result
+
+
+def _tones(base, tones):
+    base = np.round(np.array(base) * 255)
+    shades = np.round(np.clip(base.astype(np.float32) / 255 * tones, 0, 1) * 255)
+    parts = shades / np.maximum(base, 1)
+    assert parts.max(initial=0) <= TONE_LIMIT, "A tone is too bright for its material"
+    steps = np.round(parts / TONE_LIMIT * TONE_STEPS).astype(np.uint32)
+    return steps[:, 0] | steps[:, 1] << 10 | steps[:, 2] << 20
 
 
 def _name(text):
@@ -344,12 +364,12 @@ def export(scene):
     for name, poses in _baked:
         add(name, poses)
 
-    folder = os.path.join(ROOT, "assets", "scenes", scene)
+    folder = os.path.join(SCENES, scene)
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, "models.pack")
     with open(path, "wb") as file:
-        file.write(struct.pack("<4s4I", b"PIX2", len(entries), len(nodes), totals["vertices"], totals["indices"]))
-        for part in (*entries, *nodes, *chunks, *index_chunks):
+        file.write(struct.pack("<4s5I", b"PIX3", len(LOOKS), len(entries), len(nodes), totals["vertices"], totals["indices"]))
+        for part in (*[_name(name) for name in LOOKS], *entries, *nodes, *chunks, *index_chunks):
             file.write(part)
     print(f"PACK {scene}: {len(entries)} meshes, {len(nodes)} nodes, {totals['vertices']} vertices, "
           f"{totals['indices'] // 3} stored triangles, {os.path.getsize(path) // 1024} KB")
@@ -363,7 +383,7 @@ def tiles(scene, layers):
     image.colorspace_settings.name = "Non-Color"
     image.alpha_mode = "CHANNEL_PACKED"
     image.pixels.foreach_set(np.flipud(strip).astype(np.float32).ravel())
-    folder = os.path.join(ROOT, "assets", "scenes", scene)
+    folder = os.path.join(SCENES, scene)
     os.makedirs(folder, exist_ok=True)
     image.filepath_raw = os.path.join(folder, "textures.png")
     image.file_format = "PNG"

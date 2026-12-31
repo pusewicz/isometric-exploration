@@ -4,6 +4,7 @@ import "core:fmt"
 import "core:math"
 import "core:strings"
 
+import "../../build/materials"
 import "../game"
 import "../shared"
 
@@ -93,6 +94,12 @@ when ODIN_OS == .JS {
       textures = #load("../../assets/scenes/camp/textures.png"),
     },
   }
+}
+
+scene_assets :: proc() -> [shared.Scene_Id]shared.Scene_Assets {
+  assets := SCENE_ASSETS
+  assets[.Camp].materials = materials.MATERIALS[:]
+  return assets
 }
 
 @(private)

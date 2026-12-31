@@ -26,6 +26,8 @@ static const int LAMP_GLASS = 12;
 static const int PAINT = 13;
 static const int METAL = 14;
 
+static const int MAX_MATERIALS = 128;
+
 struct Light {
   float4 position_radius;
   float4 color_shadow;
@@ -79,6 +81,7 @@ struct Frame {
   float4 look[4];
   uint4 palette[PALETTE_WORDS];
   Light lights[MAX_LIGHTS];
+  uint4 materials[MAX_MATERIALS / 2];
 }
 
 #ifdef VERTEX_STAGE

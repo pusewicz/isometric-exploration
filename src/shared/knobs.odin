@@ -1,6 +1,6 @@
 package shared
 
-MAX_KNOBS :: 96
+MAX_KNOBS :: 256
 MAX_TWEAKS :: 512
 
 @(private = "file")

@@ -322,7 +322,9 @@ web_scene_loaded :: proc "c" (
   context = app.ctx
   defer free_all(context.temp_allocator)
   id := shared.Scene_Id(scene)
-  assets := shared.Scene_Assets{models[:models_size], textures[:textures_size]}
+  assets := app.module.api.assets.picture.scenes[id]
+  assets.models = models[:models_size]
+  assets.textures = textures[:textures_size]
   if !passes.passes_load_scene(&app.passes, &app.renderer, id, assets) {
     app.stopped = true
     page.page_fail("The scene is damaged. Load the page again.")

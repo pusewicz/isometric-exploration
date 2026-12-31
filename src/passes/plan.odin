@@ -15,8 +15,6 @@ PLAN_MIDDLE :: [2]int{192, 368}
 @(private = "file")
 COVER_HEIGHT :: 1.6
 @(private = "file")
-CUTOUT_KIND :: 9
-@(private = "file")
 OPAQUE :: 127
 @(private = "file")
 COVERED :: 128
@@ -44,13 +42,14 @@ Plan_Cell :: struct {
 plan_load :: proc(
   base: ^renderer.Renderer,
   pack: ^shared.Pack,
+  materials: []shared.Material,
   tiles: renderer.Image,
 ) -> (
   texture: ^sdl.GPUTexture,
   ok: bool,
 ) {
   cells := make([]Plan_Cell, PLAN_SIZE.x * PLAN_SIZE.y, context.temp_allocator)
-  plan_fill(cells, pack, tile_colors(tiles))
+  plan_fill(cells, pack, materials, tile_colors(tiles))
   pixels := make([][4]u8, len(cells), context.temp_allocator)
   for &cell, index in cells {
     color := cell.color / max(cell.weight, 1e-6)
@@ -67,7 +66,18 @@ plan_load :: proc(
   return texture, true
 }
 
-plan_fill :: proc(cells: []Plan_Cell, pack: ^shared.Pack, colors: [][3]f32) {
+plan_fill :: proc(
+  cells: []Plan_Cell,
+  pack: ^shared.Pack,
+  materials: []shared.Material,
+  colors: [][3]f32,
+) {
+  looks: [shared.MAX_MATERIALS]shared.Material
+  for &name, index in pack.materials {
+    if found, ok := shared.material_named(materials, shared.pack_text(&name), index); ok {
+      looks[index] = materials[found]
+    }
+  }
   indices := slice.reinterpret([]u32le, pack.indices)
   for &node in pack.nodes {
     if node.mesh < 0 || !is_solid(shared.pack_text(&node.name)) {
@@ -79,21 +89,23 @@ plan_fill :: proc(cells: []Plan_Cell, pack: ^shared.Pack, colors: [][3]f32) {
     for first := 0; first < len(part); first += 3 {
       corners: [3][3]f32
       paint: [3]f32
-      kind: u8
+      kind: shared.Material_Kind
       for &corner, index in corners {
         vertex := &pack.vertices[int(mesh.first_vertex) + int(part[first + index])]
         at := [3]f32{f32(vertex.position.x), f32(vertex.position.y), f32(vertex.position.z)}
         for axis in 0 ..< 3 {
           corner[axis] = linalg.dot(rows[axis].xyz, at) + rows[axis].w
         }
-        tone := [3]f32{f32(vertex.color.r), f32(vertex.color.g), f32(vertex.color.b)} / 255
-        if int(vertex.layer) < len(colors) {
-          tone *= colors[vertex.layer]
+        look := &looks[vertex.material]
+        color := [3]f32{f32(look.color.r), f32(look.color.g), f32(look.color.b)}
+        tone := linalg.floor(linalg.min(color * shared.pack_tone(vertex), 255) + 0.5) / 255
+        if int(look.layer) < len(colors) {
+          tone *= colors[look.layer]
         }
         paint += tone / 3
-        kind = vertex.kind
+        kind = look.kind
       }
-      if kind == CUTOUT_KIND {
+      if kind == .Cutout {
         continue
       }
       for cut in SLICES {
