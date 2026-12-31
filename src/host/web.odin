@@ -179,7 +179,7 @@ app_frame :: proc(seconds: f64) {
   }
   tweak_toggle(&app.tweak, input.tweak, input.timing)
   tweak_aim(&app.tweak, input.pointer)
-  drag_update(&app.drag, app.tweak.hovered, is_on_console(app, input.pointer), &input)
+  drag_update(app, &input)
   upright := page.page_upright()
   if upright {
     input.pressed = {}
@@ -289,7 +289,9 @@ step_game :: proc(app: ^App, input: shared.Input) -> bool {
   tick_input := input
   tick_input.pressed, tick_input.order = clock_take(&app.clock)
   tick_input.zoom = app.clock.zoom
+  tick_input.drag = app.clock.drag
   app.clock.zoom = 0
+  app.clock.drag = {}
   if app.options.bot {
     tick_input = m.api.game_bot(m.game)
   }

@@ -8,8 +8,8 @@ import "engine:audio"
 import "engine:physics"
 import "engine:platform"
 
-DRAG_SPEED :: 0.35
-DRAG_LIMIT :: 6.0
+DRAG_TURN :: 0.35
+DRAG_TURN_LIMIT :: 6.0
 CLICK_ROOM :: 5.0
 EDGE_WIDTH :: 4
 
@@ -17,6 +17,7 @@ Drag :: struct {
   down:    bool,
   fixed:   bool,
   way:     f32,
+  place:   [2]f32,
   clicked: bool,
 }
 
@@ -25,16 +26,31 @@ is_on_console :: proc(app: ^App, pointer: platform.Pointer) -> bool {
   return world != {} && pointer.position.x >= f32(world.x)
 }
 
-drag_update :: proc(drag: ^Drag, hovered, on_console: bool, input: ^platform.Window_Input) {
+@(private = "file")
+drag_units :: proc(app: ^App, pixels: [2]f32) -> [2]f32 {
+  grid := shared.stage_grid(app.frame.layout.world, app.frame.stage.resolution)
+  return pixels / f32(grid.step) * grid.unit
+}
+
+@(private = "file")
+drag_turn :: proc(motion: [2]f32) -> [2]f32 {
+  return linalg.clamp(motion * -DRAG_TURN, -DRAG_TURN_LIMIT, DRAG_TURN_LIMIT)
+}
+
+drag_update :: proc(app: ^App, input: ^platform.Window_Input) {
+  drag := &app.drag
+  hovered := app.tweak.hovered
+  on_console := is_on_console(app, input.pointer)
   pointer := &input.pointer
   drag.clicked = false
   if pointer.turning && !hovered && !on_console {
-    input.turn = linalg.clamp(pointer.motion * -DRAG_SPEED, -DRAG_LIMIT, DRAG_LIMIT)
+    input.turn = drag_turn(pointer.motion)
   }
   if pointer.pressed && !hovered {
     drag.down = true
     drag.fixed = on_console
     drag.way = 0
+    drag.place = pointer.position
   } else if drag.down {
     drag.way += linalg.length(pointer.motion)
   }
@@ -42,9 +58,13 @@ drag_update :: proc(drag: ^Drag, hovered, on_console: bool, input: ^platform.Win
     return
   }
   if drag.way > CLICK_ROOM && pointer.down && !drag.fixed {
-    move := input.move + pointer.motion * -DRAG_SPEED
-    input.move = linalg.clamp(move, -DRAG_LIMIT, DRAG_LIMIT)
+    if app.frame.turning {
+      input.turn = drag_turn(pointer.motion)
+    } else {
+      input.drag = drag_units(app, drag.place - pointer.position)
+    }
   }
+  drag.place = pointer.position
   if pointer.released {
     drag.clicked = drag.way <= CLICK_ROOM
     drag.down = false
@@ -112,6 +132,7 @@ app_update :: proc(
     pressed := input.pressed if !app.frame.blocked else {}
     rules_input := input.input if !app.frame.blocked else {}
     ticks := clock_advance(&app.clock, seconds, pressed)
+    app.clock.drag += rules_input.drag
     for _ in 0 ..< ticks {
       step_game(app, rules_input) or_break
     }
@@ -140,6 +161,7 @@ app_update :: proc(
     physics       = physics.physics_of(&app.physics),
     pointer       = view_pointer(app, input.pointer, layout),
     pan           = input.pan,
+    drag          = app.clock.drag,
   }
   shared.frame_clear(&app.frame, layout)
   start := time.tick_now()

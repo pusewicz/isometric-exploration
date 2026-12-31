@@ -48,6 +48,7 @@ View_Input :: struct {
   physics:       Physics,
   pointer:       View_Pointer,
   pan:           [2]f32,
+  drag:          [2]f32,
   scenes:        ^[Scene_Id]Scene_Assets,
   touch:         bool,
   screen_fixed:  bool,
