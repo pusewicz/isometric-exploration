@@ -330,14 +330,20 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 ## East
 
 - `tools/blender/camp/east.py` makes the mountains, the bunker, the road and what stands at it. `BUNKER`, `EAST_WAY` and the foot of the mountains are in `world.py`, because the ground uses them.
-  The bunker stands at the east edge and has the angle of the shop, but its door faces the camp: `BUNKER_TURN`. Use `put`, `close_box` and `bunker_place` there. They multiply by `BUNKER_SCALE`. Its door stays closed until there is a place behind it. `LEVEL_BUNKER` is the hexagon in front of the door.
+  The bunker stands at the east edge and has the angle of the shop, but its door faces the camp: `BUNKER_TURN`. Use `put`, `close_box` and `bunker_place` there. They multiply by `BUNKER_SCALE`. `LEVEL_BUNKER` is the hexagon in front of the door.
 - `range_depth` tells how far a place is inside the mountains. `LEDGES` cuts this into steps, and `buttress` turns the cliffs to the camera, also at the angle of the shop.
   Without it, the long west side shows only its flat tops.
   In the south the mountains get lower, so that the picture never shows their end.
 - The nodes are `yonder_*`: the name comes after `yard`, so it does not change the sway of older things. `yonder_draw` in `src/view/yonder.odin` leaves out the nodes that are not in the view and cast no shadow into it.
 - The sun rises behind the mountains. Their shadows to the west have at most `LONGEST_SHADOW_ON_CAMP` units: a lower copy casts them, so the camp keeps its morning light, and no shadow appears in one frame.
 - The letters on the door are a mesh of thin strips, see `make_sign`. The door is seen from the side, so `BRUSH_SHAPE` makes the lines thinner across than up. The lamp over it is lit when the lanterns are.
-- `yonder_beacon_0` and `yonder_beacon_1` are the two rotating emergency lights. They are off. They must turn on when a person tries to open the door, but this is not built yet.
+- A click on the bunker door or its panel sends the player to the panel on the right pillar, the spot `Door`, see `is_on_door` in `src/view/eye.odin`. Its use starts the alarm.
+  `src/game/door.odin` owns the only state: `alarm_until`, the tick when the alarm ends. A second use during the alarm changes nothing. The door always closes again, because there is no place behind it yet.
+  Online the server starts it, and `Camp.alarm_ticks` in a snapshot gives the time that is left, so a player who joins late sees the rest.
+- `src/view/bunker.odin` calculates all of the sequence from the age of the alarm: the red lights, the wheel, the three jerks of the door, the jam, the fall, the dust, the stones and the sounds.
+  The constants at its start are the timeline in seconds, and all must fit in `ALARM_SECONDS`: a test checks this. `bunker_pose` moves the nodes, and `bunker_draw` adds the lights and the dust.
+- Each lamp turns once in `BEACON_TURN_SECONDS` and flashes `BEACON_FLASHES` times in this time. The two lamps together must stay at three flashes in a second or less, because more can cause seizures. A test counts them.
+- The nodes `yonder_beacon_<n>` are the glass, `yonder_beam_<n>` the bright strip that turns in it, `yonder_cage_<n>` the cage, and `yonder_wheel` the wheel of the door.
 
 ## Hot reload
 
