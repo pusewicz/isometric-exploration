@@ -1,0 +1,211 @@
+namespace audio
+
+pub const SAMPLE_RATE: u64 = 48000
+pub const VOICE_COUNT: u64 = 32
+pub const LOOP_COUNT: u64 = shared.MAX_LOOPS * 2
+pub const LIMITER_CEILING: f32 = 0.9
+const FADE_FRAMES: u64 = SAMPLE_RATE / 20
+const SMOOTH_FRAMES: u64 = SAMPLE_RATE / 100
+const LONG_FRAMES: u64 = SAMPLE_RATE * 4
+priv const LIMITER_RELEASE: f32 = 0.00010416667
+priv const GROUPS: u64 = 3
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct MixerHandle { priv raw: u64 }
+
+pub shareable extern service Mix {
+  priv fn create(rate: u32, slots: u32, smooth_frames: u64) -> Option<MixerHandle> = "mixer_create"
+  priv fn destroy(mixer: MixerHandle) = "mixer_destroy"
+  priv fn clips_reset(mixer: MixerHandle, count: u32) -> bool = "mixer_clips_reset"
+  priv fn clip_load(mixer: MixerHandle, index: u32, file: [u8], long_frames: u64) -> bool = "mixer_clip_load"
+  priv fn clip_set(mixer: MixerHandle, index: u32, samples: [f32]) -> bool = "mixer_clip_set"
+  priv fn clip_read(mixer: MixerHandle, index: u32, mut samples: [f32]) -> u64 = "mixer_clip_read"
+  priv fn clip_streams(mixer: MixerHandle, index: u32) -> bool = "mixer_clip_streams"
+  priv fn adjust(mixer: MixerHandle, slot: u32, gain: f32, pan: f32, pitch: f32) = "mixer_adjust"
+  priv fn open_slot(mixer: MixerHandle, slot: u32, clip: u32, group: u32) -> bool = "mixer_open_slot"
+  priv fn start(mixer: MixerHandle, slot: u32) -> bool = "mixer_start"
+  priv fn stop(mixer: MixerHandle, slot: u32) = "mixer_stop"
+  priv fn halt(mixer: MixerHandle, slot: u32) = "mixer_halt"
+  priv fn loop_(mixer: MixerHandle, slot: u32, fade_frames: u64) = "mixer_loop"
+  priv fn fade_out(mixer: MixerHandle, slot: u32, fade_frames: u64) = "mixer_fade_out"
+  priv fn at_end(mixer: MixerHandle, slot: u32) -> bool = "mixer_at_end"
+  priv fn is_playing(mixer: MixerHandle, slot: u32) -> bool = "mixer_is_playing"
+  priv fn cursor(mixer: MixerHandle, slot: u32) -> u64 = "mixer_cursor"
+  priv fn volume(mixer: MixerHandle, master: f32, effects: f32, music: f32, interface_: f32) = "mixer_volume"
+  priv fn group_pause(mixer: MixerHandle, group: u32, paused: bool, smooth_frames: u64) = "mixer_group_pause"
+  priv fn render(mixer: MixerHandle, mut samples: [f32]) = "mixer_render"
+  priv fn output_open(mixer: MixerHandle) -> bool = "mixer_output_open"
+  priv fn output_activate(mixer: MixerHandle, active: bool) -> bool = "mixer_output_activate"
+  priv fn lock(mixer: MixerHandle) = "mixer_lock"
+  priv fn unlock(mixer: MixerHandle) = "mixer_unlock"
+  priv fn time(mixer: MixerHandle) -> u64 = "mixer_time"
+  priv fn allocations(mixer: MixerHandle) -> u64 = "mixer_allocations"
+  priv fn gain_reset(mixer: MixerHandle) = "mixer_gain_reset"
+}
+
+@derive(Copy)
+struct Voice {
+  active: bool = false
+  ending: bool = false
+  handle: u64 = 0
+  started: u64 = 0
+}
+
+pub struct Audio {
+  mixer: MixerHandle
+  system: bool = false
+  paused: std.Flags32<shared.SoundGroup> = std.Flags32.empty()
+  voices: Vec<Voice> = []
+  play_count: u64 = 0
+}
+
+@export("audio_limit")
+pub fn audio_limit(mut gain: f32, mut samples: [f32]) {
+  let i: u64 = 0
+  let count = samples.len()
+  while i + 1 < count {
+    gain += (1.0 - gain) * LIMITER_RELEASE
+    let left = samples[i].abs()
+    let right = samples[i + 1].abs()
+    let peak = if left > right { left } else { right }
+    if peak * gain > LIMITER_CEILING { gain = LIMITER_CEILING / peak }
+    samples[i] = samples[i] * gain
+    samples[i + 1] = samples[i + 1] * gain
+    i += 2
+  }
+}
+
+pub fn audio_create() -> Option<Audio> needs { Mix } {
+  let .Some(mixer) = Mix.create(SAMPLE_RATE.to_u32(), (VOICE_COUNT + LOOP_COUNT).to_u32(), SMOOTH_FRAMES) else { return .None }
+  .Some(Audio { mixer, voices: Vec.filled(VOICE_COUNT + LOOP_COUNT, Voice {}) })
+}
+
+pub fn audio_open_output(mut audio: Audio) -> bool needs { Mix, sdl.Sdl, shared.Log } {
+  if !sdl.Sdl.init_sub_system(sdl.INIT_AUDIO) {
+    shared.log_warning("Cannot start the sound system: ${sdl.error()}")
+    return false
+  }
+  audio.system = true
+  if Mix.output_open(audio.mixer) { return true }
+  shared.log_warning("Cannot open the sound output: ${sdl.error()}")
+  false
+}
+
+pub fn audio_destroy(audio: Audio) needs { Mix, sdl.Sdl } {
+  Mix.destroy(audio.mixer)
+  if audio.system { sdl.Sdl.quit_sub_system(sdl.INIT_AUDIO) }
+}
+
+pub fn audio_set_sounds(mut audio: Audio, files: [Vec<u8>]) -> bool needs { Mix, shared.Log } {
+  Mix.lock(audio.mixer)
+  audio.voices = Vec.filled(VOICE_COUNT + LOOP_COUNT, Voice {})
+  let done = Mix.clips_reset(audio.mixer, files.len().to_u32())
+  for i in 0..files.len() {
+    if !done { break }
+    done = Mix.clip_load(audio.mixer, i.to_u32(), files[i], LONG_FRAMES)
+    if !done { shared.log_error("Cannot read the sound ${i}") }
+  }
+  if !done { let _ = Mix.clips_reset(audio.mixer, 0) }
+  Mix.unlock(audio.mixer)
+  done
+}
+
+pub fn audio_update(mut audio: Audio, sounds: [shared.SoundRequest], loops: [shared.LoopRequest]) needs { Mix } {
+  Mix.lock(audio.mixer)
+  for slot in 0..VOICE_COUNT {
+    if audio.voices[slot].active && Mix.at_end(audio.mixer, slot.to_u32()) { voice_stop(mut audio, slot) }
+  }
+  for request in sounds {
+    let slot = oldest_voice(audio, 0, VOICE_COUNT)
+    let _ = voice_start(mut audio, slot, request, false)
+  }
+  update_loops(mut audio, loops)
+  Mix.unlock(audio.mixer)
+}
+
+pub fn audio_set_volume(audio: Audio, master: f32, effects: f32, music: f32, interface_: f32) needs { Mix } {
+  Mix.lock(audio.mixer)
+  Mix.volume(audio.mixer, master, effects, music, interface_)
+  Mix.unlock(audio.mixer)
+}
+
+pub fn audio_set_paused(mut audio: Audio, paused: std.Flags32<shared.SoundGroup>) needs { Mix } {
+  if paused == audio.paused { return }
+  Mix.lock(audio.mixer)
+  for i in 0..GROUPS {
+    let group = shared.Listed.at<shared.SoundGroup>(i)
+    if paused.contains(group) != audio.paused.contains(group) {
+      Mix.group_pause(audio.mixer, i.to_u32(), paused.contains(group), SMOOTH_FRAMES)
+    }
+  }
+  Mix.unlock(audio.mixer)
+  audio.paused = paused
+}
+
+pub fn audio_set_output_active(audio: Audio, active: bool) needs { Mix, sdl.Sdl, shared.Log } {
+  if !Mix.output_activate(audio.mixer, active) { shared.log_warning("Cannot pause or resume the sound output: ${sdl.error()}") }
+}
+
+pub fn audio_render(audio: Audio, mut samples: [f32]) needs { Mix } {
+  Mix.render(audio.mixer, mut samples)
+}
+
+fn update_loops(mut audio: Audio, requests: [shared.LoopRequest]) needs { Mix } {
+  for slot in VOICE_COUNT..VOICE_COUNT + LOOP_COUNT {
+    let voice = audio.voices[slot]
+    if !voice.active { continue }
+    if voice.ending {
+      if !Mix.is_playing(audio.mixer, slot.to_u32()) { voice_stop(mut audio, slot) }
+      continue
+    }
+    let wanted = false
+    for request in requests { wanted = wanted || request.handle == voice.handle }
+    if !wanted {
+      audio.voices[slot].ending = true
+      Mix.fade_out(audio.mixer, slot.to_u32(), FADE_FRAMES)
+    }
+  }
+  for request in requests {
+    if find_loop(audio, request.handle) is .Some(slot) {
+      Mix.adjust(audio.mixer, slot.to_u32(), request.request.gain, request.request.pan, request.request.pitch)
+      continue
+    }
+    let slot = oldest_voice(audio, VOICE_COUNT, LOOP_COUNT)
+    if voice_start(mut audio, slot, request.request, true) { audio.voices[slot].handle = request.handle }
+  }
+}
+
+fn find_loop(audio: Audio, handle: u64) -> Option<u64> {
+  for slot in VOICE_COUNT..VOICE_COUNT + LOOP_COUNT {
+    let voice = audio.voices[slot]
+    if voice.active && !voice.ending && voice.handle == handle { return .Some(slot) }
+  }
+  .None
+}
+
+fn oldest_voice(audio: Audio, first: u64, count: u64) -> u64 {
+  let chosen = first
+  for slot in first..first + count {
+    let voice = audio.voices[slot]
+    if !voice.active { return slot }
+    if voice.started < audio.voices[chosen].started { chosen = slot }
+  }
+  chosen
+}
+
+fn voice_start(mut audio: Audio, slot: u64, request: shared.SoundRequest, looping: bool) -> bool needs { Mix } {
+  let index = slot.to_u32()
+  voice_stop(mut audio, slot)
+  if !Mix.open_slot(audio.mixer, index, request.sound.to_u32(), request.group.index().to_u32()) { return false }
+  audio.play_count += 1
+  audio.voices[slot] = Voice { active: true, started: audio.play_count }
+  Mix.adjust(audio.mixer, index, request.gain, request.pan, request.pitch)
+  if looping { Mix.loop_(audio.mixer, index, FADE_FRAMES) }
+  Mix.start(audio.mixer, index)
+}
+
+fn voice_stop(mut audio: Audio, slot: u64) needs { Mix } {
+  Mix.stop(audio.mixer, slot.to_u32())
+  audio.voices[slot] = Voice {}
+}

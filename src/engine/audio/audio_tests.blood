@@ -1,0 +1,283 @@
+namespace audio
+
+const LEVEL: f32 = 0.25
+const NEVER: u64 = 1000000000000
+const FULL: shared.SoundRequest = shared.SoundRequest { sound: 0 }
+
+fn fixture(frames: u64, level: f32, count: u64) -> Audio needs { Mix } {
+  let audio = audio_create() ?? Audio { mixer: MixerHandle { raw: 0 } }
+  let _ = Mix.clips_reset(audio.mixer, count.to_u32())
+  let samples: Vec<f32> = Vec.filled(frames * 2, level)
+  for i in 0..count { let _ = Mix.clip_set(audio.mixer, i.to_u32(), samples) }
+  audio
+}
+
+fn play(mut audio: Audio, request: shared.SoundRequest) needs { Mix } {
+  audio_update(mut audio, [request], [])
+}
+
+fn loop_play(mut audio: Audio, request: shared.SoundRequest) needs { Mix } {
+  audio_update(mut audio, [], [shared.LoopRequest { handle: 3, request }])
+}
+
+fn output(frames: u64) -> Vec<f32> { Vec.filled(frames * 2, 0.0f32) }
+
+fn is_silent(samples: [f32]) -> bool {
+  for sample in samples {
+    if sample != 0.0 { return false }
+  }
+  true
+}
+
+fn near(value: f32, expected: f32) -> bool { (value - expected).abs() < 0.001 }
+
+fn same(a: [f32], b: [f32]) -> bool {
+  if a.len() != b.len() { return false }
+  for i in 0..a.len() {
+    if a[i].to_bits() != b[i].to_bits() { return false }
+  }
+  true
+}
+
+test "a sound plays one time with its gain and pan" {
+  provide { Mix, sdl.Sdl } {
+    let audio = fixture(1000, LEVEL, 1)
+    play(mut audio, shared.SoundRequest { gain: 0.5, pan: -1.0, ..FULL })
+    let out = output(2000)
+    audio_render(audio, mut out[..])
+    assert near(out[1000], LEVEL / 2.0)
+    assert near(out[1001], 0.0)
+    assert is_silent(out[2200..])
+    audio_update(mut audio, [], [])
+    assert !audio.voices[0].active
+    audio_destroy(audio)
+  }
+}
+
+test "the pitch changes the length" {
+  provide { Mix, sdl.Sdl } {
+    let audio = fixture(1000, LEVEL, 1)
+    play(mut audio, shared.SoundRequest { pitch: 2.0, ..FULL })
+    let out = output(1000)
+    audio_render(audio, mut out[..])
+    assert near(out[900], LEVEL)
+    assert is_silent(out[1200..])
+    audio_destroy(audio)
+  }
+}
+
+test "a loop plays until nobody requests it" {
+  provide { Mix, sdl.Sdl } {
+    let audio = fixture(100, LEVEL, 1)
+    let out = output(FADE_FRAMES * 4)
+    loop_play(mut audio, FULL)
+    audio_render(audio, mut out[..])
+    assert out[0] < LEVEL / 10.0
+    assert near(out[out.len() - 2], LEVEL)
+    loop_play(mut audio, FULL)
+    assert !audio.voices[VOICE_COUNT + 1].active
+    audio_update(mut audio, [], [])
+    audio_render(audio, mut out[..])
+    assert out[0] > LEVEL * 0.9
+    assert is_silent(out[FADE_FRAMES * 4..])
+    audio_update(mut audio, [], [])
+    assert !audio.voices[VOICE_COUNT].active
+    audio_destroy(audio)
+  }
+}
+
+test "a group has its volume and pauses alone" {
+  provide { Mix, sdl.Sdl } {
+    let audio = fixture(SAMPLE_RATE, LEVEL, 1)
+    let out = output(SMOOTH_FRAMES * 4)
+    let last = out.len() - 2
+    audio_set_volume(audio, 0.5, 1.0, 0.5, 0.0)
+    play(mut audio, shared.SoundRequest { group: .Music, ..FULL })
+    play(mut audio, shared.SoundRequest { group: .Interface, ..FULL })
+    audio_render(audio, mut out[..])
+    assert near(out[last], LEVEL / 4.0)
+    play(mut audio, FULL)
+    audio_set_paused(mut audio, std.Flags32.of(shared.SoundGroup.Effects))
+    audio_render(audio, mut out[..])
+    assert near(out[last], LEVEL / 4.0)
+    let cursor = Mix.cursor(audio.mixer, 2)
+    audio_render(audio, mut out[..])
+    assert Mix.cursor(audio.mixer, 2) == cursor
+    audio_set_paused(mut audio, std.Flags32.empty())
+    audio_render(audio, mut out[..])
+    assert near(out[last], LEVEL * 0.75)
+    audio_destroy(audio)
+  }
+}
+
+test "many loud voices stay below the ceiling" {
+  provide { Mix, sdl.Sdl } {
+    let audio = fixture(2000, 1.0, 1)
+    for _ in 0..VOICE_COUNT * 2 { play(mut audio, FULL) }
+    let out = output(1000)
+    audio_render(audio, mut out[..])
+    for sample in out { assert sample.abs() <= LIMITER_CEILING + 0.0001 }
+    audio_destroy(audio)
+  }
+}
+
+fn play_script() -> Vec<f32> needs { Mix, sdl.Sdl } {
+  let audio = fixture(5000, LEVEL, 3)
+  let out: Vec<f32> = []
+  for block in 0..SAMPLE_RATE / 800 {
+    let request = shared.SoundRequest {
+      sound: block % 3
+      pan: (block % 5).to_f32() / 2.0 - 1.0
+      pitch: 1.0 + (block % 7).to_f32() / 10.0
+    }
+    if block % 2 == 0 { play(mut audio, request) } else { loop_play(mut audio, request) }
+    let part = output(800)
+    audio_render(audio, mut part[..])
+    out.append_copy(part)
+  }
+  audio_destroy(audio)
+  out
+}
+
+test "two runs give the same bytes and a used voice leaves nothing" {
+  provide { Mix, sdl.Sdl } {
+    let first = play_script()
+    let second = play_script()
+    assert !is_silent(first)
+    assert same(first, second)
+
+    let fresh = fixture(900, 0.1, 1)
+    let used = fixture(900, 0.1, 1)
+    let small = output(37)
+    for _ in 0u32..1000 {
+      play(mut used, shared.SoundRequest { gain: 4.0, pan: 1.0, pitch: 1.7, ..FULL })
+      audio_render(used, mut small[..])
+    }
+    for slot in 0..VOICE_COUNT {
+      if used.voices[slot].active { Mix.halt(used.mixer, slot.to_u32()) }
+    }
+    Mix.gain_reset(used.mixer)
+    play(mut used, FULL)
+    play(mut fresh, FULL)
+    let a = output(1000)
+    let b = output(1000)
+    audio_render(used, mut a[..])
+    audio_render(fresh, mut b[..])
+    assert same(a, b)
+    audio_destroy(used)
+    audio_destroy(fresh)
+  }
+}
+
+fn long_sound() -> Vec<u8> needs { std.sys.Fs } {
+  try { std.sys.Fs.read("src/engine/audio/samples/long.flac")? } catch { _ => [] }
+}
+
+test "rendering does not allocate" {
+  provide { Mix, sdl.Sdl, std.os.Libc, std.sys.SystemFs } {
+    let audio = fixture(3000, LEVEL, 2)
+    let file = long_sound()
+    assert file.len() > 0
+    assert Mix.clip_load(audio.mixer, 1, file, LONG_FRAMES)
+    assert Mix.clip_streams(audio.mixer, 1)
+    assert Mix.allocations(audio.mixer) > 0
+    let out = output(800)
+    for step in 0u64..200 {
+      let pitch = 1.0 + (step % 9).to_f32() / 10.0
+      let request = shared.SoundRequest { pitch, ..FULL }
+      play(mut audio, request)
+      loop_play(mut audio, if step % 50 < 20 { request } else { shared.SoundRequest { sound: 1, pitch, ..FULL } })
+      audio_set_paused(mut audio, if step % 11 == 0 { std.Flags32.of(shared.SoundGroup.Music) } else { std.Flags32.empty() })
+      let before = Mix.allocations(audio.mixer)
+      audio_render(audio, mut out[..])
+      assert Mix.allocations(audio.mixer) == before
+    }
+    audio_destroy(audio)
+  }
+}
+
+fn push_all(mut bytes: Vec<u8>, values: [u8]) {
+  for value in values { bytes.push(value) }
+}
+
+fn wave_head(channels: u8, size: u64) -> Vec<u8> {
+  let bytes: Vec<u8> = []
+  push_all(mut bytes, std.bytes.of_str("RIFF"))
+  push_number(mut bytes, 36 + size)
+  push_all(mut bytes, std.bytes.of_str("WAVEfmt "))
+  push_all(mut bytes, [16, 0, 0, 0, 1, 0, channels, 0, 0x80, 0xbb, 0, 0])
+  push_number(mut bytes, 96000 * channels.to_u64())
+  push_all(mut bytes, [channels * 2, 0, 16, 0])
+  push_all(mut bytes, std.bytes.of_str("data"))
+  push_number(mut bytes, size)
+  bytes
+}
+
+fn push_number(mut bytes: Vec<u8>, value: u64) {
+  for shift in 0u64..4 { bytes.push((value >> (shift * 8) & 0xff).to_u8()) }
+}
+
+test "the decoder makes stereo samples" {
+  provide { Mix, sdl.Sdl } {
+    let audio = fixture(1, LEVEL, 1)
+    let wave = wave_head(1, 4)
+    push_all(mut wave, [0, 0x40, 0, 0xc0])
+    assert Mix.clip_load(audio.mixer, 0, wave, LONG_FRAMES)
+    let samples = output(2)
+    assert Mix.clip_read(audio.mixer, 0, mut samples[..]) == 2
+    assert same(samples, [0.5, 0.5, -0.5, -0.5])
+    audio_destroy(audio)
+  }
+}
+
+fn streamed(file: [u8], long_frames: u64, frames: u64) -> Vec<f32> needs { Mix, sdl.Sdl } {
+  let audio = fixture(1, LEVEL, 1)
+  let _ = Mix.clip_load(audio.mixer, 0, file, long_frames)
+  let out = output(frames)
+  if Mix.clip_streams(audio.mixer, 0) == (long_frames == NEVER) { out.clear() }
+  loop_play(mut audio, FULL)
+  if out.len() > 0 { audio_render(audio, mut out[..]) }
+  audio_destroy(audio)
+  out
+}
+
+test "a long file streams the same samples over its end" {
+  provide { Mix, sdl.Sdl, std.os.Libc, std.sys.SystemFs } {
+    let wave = wave_head(2, LONG_FRAMES * 4)
+    for i in 0..LONG_FRAMES {
+      let left = i % 8000
+      let right = (65536 - i % 5000) % 65536
+      push_all(mut wave, [(left & 0xff).to_u8(), (left >> 8).to_u8(), (right & 0xff).to_u8(), (right >> 8).to_u8()])
+    }
+    let frames = LONG_FRAMES * 2 + 1000
+    let first = streamed(wave, LONG_FRAMES, frames)
+    assert first.len() > 0 && !is_silent(first)
+    assert same(first, streamed(wave, NEVER, frames))
+    let file = long_sound()
+    let second = streamed(file, LONG_FRAMES, frames)
+    assert second.len() > 0 && !is_silent(second)
+    assert same(second, streamed(file, NEVER, frames))
+  }
+}
+
+test "the game and the sound thread run together" {
+  provide { Mix, sdl.Sdl, shared.Log.Quiet, std.os.Libc, std.sys.Clock.Live } {
+    assert sdl.hint_set("SDL_AUDIO_DRIVER", "dummy")
+    let audio = fixture(500, LEVEL, 1)
+    assert audio_open_output(mut audio)
+    for step in 0u64..20000 {
+      let request = shared.SoundRequest { pitch: 1.0 + (step % 13).to_f32() / 10.0, ..FULL }
+      play(mut audio, request)
+      if step % 3 == 0 { loop_play(mut audio, request) }
+      audio_set_paused(mut audio, if step % 50 < 5 { std.Flags32.of(shared.SoundGroup.Music) } else { std.Flags32.empty() })
+      audio_set_output_active(audio, step % 200 != 0)
+    }
+    let rendered = Mix.time(audio.mixer)
+    for _ in 0u32..3000 {
+      if Mix.time(audio.mixer) > rendered { break }
+      std.sys.Clock.sleep(std.time.nanos(10000000))
+    }
+    assert Mix.time(audio.mixer) > rendered
+    audio_destroy(audio)
+  }
+}

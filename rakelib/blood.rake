@@ -82,10 +82,10 @@ def blood_bindings
   }
 end
 
-def blood_library(package, library)
+def blood_library(package, library, name = File.basename(library))
   directory = "src/engine/#{package}/vendor/lib"
   mkdir_p directory, verbose: false
-  copy = "#{directory}/#{File.basename(library)}"
+  copy = "#{directory}/#{name}"
   cp library, copy, verbose: false unless File.exist?(copy) && FileUtils.identical?(library, copy)
 end
 
@@ -116,6 +116,10 @@ namespace :blood do
   end
 
   task libraries: ["box3d:install", "wgpu:install"] do
+    blood_library "audio", miniaudio_library(HOST_PLATFORM), "libminiaudio.a"
+    mkdir_p "src/engine/audio/vendor/include", verbose: false
+    cp "#{MINIAUDIO_SOURCE_DIR}/miniaudio.h", "src/engine/audio/vendor/include", verbose: false
+    cp_r "#{sdl_directory(HOST_PLATFORM)}/include/SDL3", "src/engine/audio/vendor/include", verbose: false
     blood_library "sdl", sdl_library(HOST_PLATFORM)
     cp_r "#{sdl_directory(HOST_PLATFORM)}/include", "src/engine/sdl/vendor", verbose: false
     blood_library "physics", "#{box3d_directory(HOST_PLATFORM)}/box3d/#{BOX3D_LIBRARIES.fetch(HOST_PLATFORM)}"

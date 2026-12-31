@@ -3,7 +3,7 @@ namespace shared
 pub const MAX_SOUNDS: u64 = 32
 pub const MAX_LOOPS: u64 = 10
 
-@derive(Copy, Eq, Show, shared.Listed)
+@derive(Copy, Eq, Show, std.BitFlags, shared.Listed)
 pub enum SoundGroup { Effects, Music, Interface }
 
 @derive(Copy, Eq, Show)
