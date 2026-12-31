@@ -193,7 +193,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `src/view/daylight.odin` mixes the light of the moods from the height of the sun, not from the hour, so it follows the seasons. `mood_at` does the same for the names.
   There is one directional light: the sun, or the moon after the sun is gone. Each one fades to zero before the other starts, and a test permits only small steps.
   A shadow also darkens the ambient light, so `shadow` must fade together with the light that casts it.
-- Under a cloud the edge of a shadow gets wide: `sun_part` in `light.slang` takes `cloud_shade` of the place. The clouds also dim the light, see `clouds.odin`.
+- Under a cloud the edge of a shadow gets wide: `sun_part` in `light.slang` takes `cloud_shade` of the place. Where the shade is above `CLOUDED`, a whole pixel uses two patterns, not four:
+  the shadow is weak there, and four cost 0.2 ms in a storm on a GTX 1080 Ti. The clouds also dim the light, see `clouds.odin`.
 - F3 moves the time by one hour, and the slider "Hour of the day" of F1 selects any time. Both are for tests. F3 does nothing while a player is online, and the slider is not there.
   The slider sends an `Order`, see `order_of_time`, so the clock, the save and a replay follow it. `rake server HOUR=18` starts a server at another hour.
 - "Days since the start" in F1 selects the date, for the phases of the moon and the seasons. It sends `order_of_day`.
