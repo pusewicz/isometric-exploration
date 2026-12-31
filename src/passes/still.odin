@@ -5,7 +5,6 @@ import "core:math/linalg"
 
 import "../shared"
 
-KEEP_UNITS :: 0.6
 @(private = "file")
 NEAR_VALUE :: 0.02
 @(private = "file")
@@ -70,7 +69,7 @@ Still :: struct {
 
 @(private)
 still_margin :: proc(grid: shared.Stage_Grid) -> int {
-  return int(math.round(KEEP_UNITS / grid.unit))
+  return int(math.round(shared.KEEP_UNITS / grid.unit))
 }
 
 @(private)

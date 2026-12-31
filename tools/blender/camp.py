@@ -3,7 +3,9 @@ import sys
 
 sys.path[:0] = [os.path.dirname(os.path.realpath(__file__)), os.path.join(os.path.dirname(os.path.realpath(__file__)), "camp")]
 
+import cemetery
 import extras
+import ghost
 import north
 import people
 import pixel
@@ -15,6 +17,8 @@ world.make(tiles.LAYER)
 extras.make()
 people.bake(tiles.LAYER)
 north.make()
+cemetery.make()
+ghost.make()
 pixel.export("camp")
 world.write_level(pixel.ROOT)
 pixel.tiles("camp", tiles.make())

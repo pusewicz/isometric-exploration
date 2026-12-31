@@ -44,6 +44,8 @@ PALETTE_TABLE_SIZE :: 512
 
 @(private = "file", rodata)
 OUTLINE_REACH := [2]f32{2.2, 2.0}
+@(private = "file", rodata)
+GHOST_REACH := [2]f32{2.0, 2.4}
 
 @(private = "file")
 Targets :: struct {
@@ -82,7 +84,9 @@ Stage_Pass :: struct {
   shadow_pipelines: [shared.Scene_Id]^sdl.GPUGraphicsPipeline,
   opening:          [shared.Scene_Id]^sdl.GPUGraphicsPipeline,
   hidden:           [shared.Scene_Id]^sdl.GPUGraphicsPipeline,
+  ghost:            [shared.Scene_Id]^sdl.GPUGraphicsPipeline,
   cover:            ^sdl.GPUGraphicsPipeline,
+  haunt:            ^sdl.GPUGraphicsPipeline,
   outline:          ^sdl.GPUGraphicsPipeline,
   occlusion:        ^sdl.GPUGraphicsPipeline,
   light:            ^sdl.GPUGraphicsPipeline,
@@ -115,6 +119,8 @@ Stage_Pass :: struct {
   glowing_firsts:   [MAX_MESHES]u32,
   outlined:         [MAX_MESHES]u32,
   outlined_firsts:  [MAX_MESHES]u32,
+  ghostly:          [MAX_MESHES]u32,
+  ghostly_firsts:   [MAX_MESHES]u32,
   models:           [shared.Scene_Id]Model_Set,
   targets:          Targets,
   layer:            int,
@@ -203,6 +209,19 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
       {LIT_FORMAT},
     ) or_return
   }
+  for &pipeline, scene in pass.ghost {
+    pipeline = solid_pipeline(
+      base,
+      SCENE_VERTEX[scene],
+      {
+        code = GHOST_FRAGMENT,
+        samplers = SCREEN_TEXTURES,
+        uniform_buffers = 1,
+        slots = {linear = {MIST_SLOT, SWEPT_SLOT}},
+      },
+      {LIT_FORMAT},
+    ) or_return
+  }
   for &pipeline, scene in pass.hidden {
     pipeline = solid_pipeline(
       base,
@@ -217,6 +236,7 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
     ) or_return
   }
   pass.cover = screen_pipeline(base, COVER_FRAGMENT, LIT_FORMAT, blend = .Cover) or_return
+  pass.haunt = screen_pipeline(base, COVER_FRAGMENT, LIT_FORMAT, blend = .Mark) or_return
   pass.outline = screen_pipeline(base, OUTLINE_FRAGMENT, LIT_FORMAT, blend = .Cover) or_return
   pass.occlusion = screen_pipeline(base, OCCLUSION_FRAGMENT, OCCLUSION_FORMAT) or_return
   pass.light = screen_pipeline(base, LIGHT_FRAGMENT, LIT_FORMAT) or_return
@@ -308,7 +328,9 @@ stage_pass_ready :: proc(pass: ^Stage_Pass, scene: shared.Scene_Id) -> bool {
     pass.shadow_pipelines[scene],
     pass.opening[scene],
     pass.hidden[scene],
+    pass.ghost[scene],
     pass.cover,
+    pass.haunt,
     pass.outline,
     pass.occlusion,
     pass.light,
@@ -338,8 +360,9 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
     gpu.ReleaseGraphicsPipeline(base.device, pass.shadow_pipelines[scene])
     gpu.ReleaseGraphicsPipeline(base.device, pass.opening[scene])
     gpu.ReleaseGraphicsPipeline(base.device, pass.hidden[scene])
+    gpu.ReleaseGraphicsPipeline(base.device, pass.ghost[scene])
   }
-  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.cover, pass.outline, pass.occlusion, pass.light, pass.light_whole, pass.light_spread, pass.light_edges, pass.rain, pass.dust, pass.puffs, pass.fireflies, pass.palette, pass.finish, pass.present, pass.copy}) {
+  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.cover, pass.haunt, pass.outline, pass.occlusion, pass.light, pass.light_whole, pass.light_spread, pass.light_edges, pass.rain, pass.dust, pass.puffs, pass.fireflies, pass.palette, pass.finish, pass.present, pass.copy}) {
     gpu.ReleaseGraphicsPipeline(base.device, pipeline)
   }
   for sampler in ([?]^sdl.GPUSampler{pass.nearest, pass.repeat, pass.smooth}) {
@@ -457,6 +480,7 @@ draw_still :: proc(
     gpu.TimePass(commands, "Light edges")
     draw_edges(pass, commands, textures[:], &frame)
     draw_opening(pass, commands, stage, &frame)
+    draw_ghost(pass, commands, stage, &frame)
     draw_outline(pass, commands, stage, &frame)
     pass.shown = pass.drawn
     shown = pass.layer
@@ -879,6 +903,36 @@ draw_outline :: proc(
 }
 
 @(private = "file")
+draw_ghost :: proc(
+  pass: ^Stage_Pass,
+  commands: ^sdl.GPUCommandBuffer,
+  stage: ^shared.Stage,
+  frame: ^Frame_Data,
+) {
+  if pass.ghostly == {} {
+    return
+  }
+  area, visible := area_around(frame, stage.ghost, GHOST_REACH, pass.targets.size)
+  if !visible {
+    return
+  }
+  textures := screen_textures(pass, pass.empty)
+  gpu.TimePass(commands, "Ghost")
+  draw_layer(
+    pass,
+    commands,
+    stage,
+    pass.ghost[stage.scene],
+    textures[:],
+    frame,
+    area,
+    &pass.ghostly,
+    &pass.ghostly_firsts,
+  )
+  draw_over(pass, commands, pass.haunt, frame, area)
+}
+
+@(private = "file")
 draw_layer :: proc(
   pass: ^Stage_Pass,
   commands: ^sdl.GPUCommandBuffer,
@@ -1048,6 +1102,7 @@ upload_instances :: proc(
   pass.blended = {}
   pass.glowing = {}
   pass.outlined = {}
+  pass.ghostly = {}
   if len(stage.instances) == 0 {
     return true
   }
@@ -1067,6 +1122,10 @@ upload_instances :: proc(
     }
     if .Outlined in instance.flags {
       pass.outlined[instance.mesh] += 1
+      continue
+    }
+    if .Ghostly in instance.flags {
+      pass.ghostly[instance.mesh] += 1
       continue
     }
     if .Only_Shadow in instance.flags {
@@ -1099,6 +1158,9 @@ upload_instances :: proc(
     pass.outlined_firsts[index] = next
     places[.Outlined][index] = next
     next += pass.outlined[index]
+    pass.ghostly_firsts[index] = next
+    places[.Ghostly][index] = next
+    next += pass.ghostly[index]
     pass.shelters[index] += pass.casters[index]
   }
   bytes := renderer.stream_map(base, &pass.instances) or_return
@@ -1113,6 +1175,8 @@ upload_instances :: proc(
       order = .Glowing
     } else if .Outlined in instance.flags {
       order = .Outlined
+    } else if .Ghostly in instance.flags {
+      order = .Ghostly
     } else if .Only_Shadow in instance.flags {
       order = .Hidden
     } else if .No_Shadow in instance.flags {
@@ -1145,6 +1209,7 @@ Order :: enum {
   Blended,
   Glowing,
   Outlined,
+  Ghostly,
 }
 
 @(private = "file")
@@ -1152,6 +1217,7 @@ Blend :: enum {
   None,
   Lit,
   Cover,
+  Mark,
   Add,
 }
 
@@ -1384,7 +1450,7 @@ color_target :: proc(format: sdl.GPUTextureFormat, blend: Blend) -> sdl.GPUColor
       src_color_blendfactor = .ONE if blend == .Add else .SRC_ALPHA,
       dst_color_blendfactor = .ONE if blend == .Add else .ONE_MINUS_SRC_ALPHA,
       color_blend_op = .ADD,
-      src_alpha_blendfactor = .ONE if blend == .Cover else .ZERO,
+      src_alpha_blendfactor = .ONE if blend == .Cover || blend == .Mark else .ZERO,
       dst_alpha_blendfactor = .ONE_MINUS_SRC_ALPHA if blend == .Cover else .ONE,
       alpha_blend_op = .ADD,
     },

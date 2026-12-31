@@ -10,10 +10,17 @@ static const int MIST_STEPS = 8;
 static const float MIST_LONGEST = 18.0;
 static const float MIST_THICKNESS = 0.55;
 static const float MIST_WHITE = 0.62;
+static const float GHOST_CLEAR = 0.85;
 
 struct Mist {
   float3 light;
   float through;
+}
+
+float2 mist_side(float2 place) {
+  float2 turn = frame.mist_color.zw;
+  float2 away = place - frame.mist_area.xy;
+  return float2(dot(away, turn), dot(away, float2(-turn.y, turn.x)));
 }
 
 float mist_density(float3 at) {
@@ -42,9 +49,15 @@ Mist mist_along(float3 world, float jitter) {
   if (frame.mist.x <= 0.0 || path <= 0.0) {
     return mist;
   }
+  float2 start = mist_side(world.xz);
+  float2 end = mist_side(world.xz + back.xz * path);
+  if (any(max(start, end) < -frame.mist_area.zw) || any(min(start, end) > frame.mist_area.zw)) {
+    return mist;
+  }
   float stride = path / float(MIST_STEPS);
   float3 shade = lerp(frame.ambient_down.rgb, frame.ambient_up.rgb, 0.75) * 0.9;
   float3 sun_color = frame.sun_color.rgb * cloud_light(world);
+  sun_color = lerp(luma(sun_color).xxx, sun_color, frame.mist_color.x);
   float3 middle = 0.0;
   float weight = 0.0;
   for (int i = 0; i < MIST_STEPS; i++) {

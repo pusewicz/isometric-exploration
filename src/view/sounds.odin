@@ -41,6 +41,7 @@ Sound :: enum {
   Hum,
   Alarm,
   Battle,
+  Ghost_Laugh,
 }
 
 when ODIN_OS == .JS {
@@ -77,6 +78,7 @@ when ODIN_OS == .JS {
     .Hum          = #load("../../assets/sounds/hum.wav"),
     .Alarm        = #load("../../assets/sounds/alarm.wav"),
     .Battle       = #load("../../assets/sounds/battle.flac"),
+    .Ghost_Laugh  = #load("../../assets/sounds/ghost_laugh.wav"),
   }
 }
 
@@ -146,6 +148,7 @@ sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
   fight_sounds(state, rules, frame)
   radio_sounds(rules, frame, battle)
   cat_sounds(state, rules, frame)
+  ghost_sounds(state, rules, frame)
   guest_steps := 0
   for index in 0 ..< game.actor_count(rules) {
     id := game.Actor_Id(index)
@@ -259,7 +262,7 @@ fallen :: proc(rules: ^game.State) -> (ids: bit_set[game.Actor_Id;u8]) {
   return ids
 }
 
-@(private = "file")
+@(private)
 hear :: proc(rules: ^game.State, place: [2]f32) -> (gain, pan: f32) {
   offset := place - rules.camera.value
   away := math.sqrt(offset.x * offset.x + offset.y * offset.y)

@@ -103,6 +103,7 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32, sway: ^Sway_Pose
   draw_nodes(c, "prop")
   draw_nodes(c, "tall", {.Cut}, solid_below = FIGURE_HEIGHT)
   draw_nodes(c, "wall", {.Cut}, id = WALL_ID)
+  yard_draw(c, rules)
   roof := shared.Instance_Flags{.Cut}
   if game.roof_is_open(rules) && c.stage.perspective <= 0.5 {
     roof = {.Only_Rain}
@@ -148,6 +149,7 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32, sway: ^Sway_Pose
   impact_draw(c, rules)
   draw_lamps(c, rules, lamps, sway)
   draw_whispers(c, rules, lamps)
+  ghost_draw(c, rules, lamps)
   radio_turn := [3]f32{0, node_yaw(c, "mark_radio"), 0}
   draw(c, "radio", {at = node_place(c, "mark_radio"), turn = radio_turn, id = RADIO_ID})
 }

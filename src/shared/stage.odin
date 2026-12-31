@@ -25,6 +25,7 @@ Instance_Flag :: enum u32 {
   Blended,
   Glowing,
   Outlined,
+  Ghostly,
 }
 
 Instance_Flags :: bit_set[Instance_Flag;u32]
@@ -137,6 +138,7 @@ Stage :: struct {
   tracks:           Tracks,
   water:            Water,
   sweep:            Sweep,
+  ghost:            [3]f32,
   cloths:           [CLOTHS]Cloth,
   features:         Features,
   look:             [LOOK_VALUES]f32,
@@ -182,6 +184,7 @@ stage_clear :: proc(stage: ^Stage) {
   stage.tracks.power = 0
   stage.water = {}
   stage.sweep = {}
+  stage.ghost = {}
   stage.cloths = {}
   stage.features = {}
   stage.look = {}
