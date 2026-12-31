@@ -94,11 +94,12 @@ state_update :: proc(
   menu_update(&state.menu, &input, &console, settings, frame)
   menu_open := state.menu.page != .Closed
   frame.blocked = menu_open || input.asking || state.saying.open
+  frame.turning = rules.turning && !rules.panel
   frame.typing |= state.saying.open
   frame.enter_says = input.online.state == .Playing && !menu_open
   defer arrow_draw(rules, &input, frame)
   console_arrange(&console, rules, menu_open)
-  eye := eye_take(rules, input.tick_fraction, frame.layout)
+  eye := eye_take(rules, input.tick_fraction, frame.layout, input.drag)
   hover: Maybe(game.Hex)
   offer: Maybe(game.Offer)
   if !menu_open {

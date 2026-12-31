@@ -36,6 +36,7 @@ Frame :: struct {
   knobs:         [dynamic; MAX_KNOBS]Knob,
   paused:        bool,
   blocked:       bool,
+  turning:       bool,
   quit:          bool,
   capture:       Maybe(Action),
   order:         Order,
@@ -54,6 +55,7 @@ frame_clear :: proc(frame: ^Frame, layout: Picture_Layout) {
   clear(&frame.knobs)
   frame.paused = false
   frame.blocked = false
+  frame.turning = false
   frame.quit = false
   frame.capture = nil
   frame.order = NO_ORDER

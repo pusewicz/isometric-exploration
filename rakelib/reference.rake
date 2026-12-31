@@ -3,7 +3,6 @@
 REFERENCE_DIR = "references"
 REFERENCE_RESULTS = "#{REFERENCE_DIR}/results.txt".freeze
 REFERENCE_WORK_DIR = "#{BUILD_DIR}/references".freeze
-REFERENCE_BINARY = "#{HOST_BUILD_DIR}/reference/#{GAME.fetch(:id)}#{EXECUTABLE}".freeze
 REFERENCE_SEEDS = "100"
 REFERENCE_SIZE = %w[-width:640 -height:360].freeze
 
@@ -24,11 +23,11 @@ def reference_build(shipped:)
   load_visual_studio
   in_parallel(%i[game playtest reference]) do |part|
     case part
-    when :game then shipped ? build_host(:release) : build_host(:release, *FAST_BUILD_FLAGS, output: REFERENCE_BINARY)
+    when :game then shipped ? build_host(:release) : build_host(:release, *FAST_BUILD_FLAGS, output: FAST_BINARY)
     else build_tool(part, *FAST_BUILD_FLAGS)
     end
   end
-  shipped ? host_binary(:release) : REFERENCE_BINARY
+  shipped ? host_binary(:release) : FAST_BINARY
 end
 
 def reference_scene(binary, name, arguments)
