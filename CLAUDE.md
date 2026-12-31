@@ -297,6 +297,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The picture, the swapchain and the layout use real pixels, and read the size in each frame. Do not store it.
 - SDL gives a mouse position in window units. `shared.window_to_canvas` changes it to the canvas.
 - `--display` writes sizes and scales to the log, and exits. A crash report has the last values.
+- Blood always links the C runtime of Visual C++ as a library on Windows. `windows_runtime` puts `vcruntime140.dll` next to the game and into the package.
 - On Windows, Blood writes a manifest with the DPI awareness into the exe. `check_windows_binary` looks for it.
 
 ## Replay

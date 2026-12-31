@@ -3,6 +3,7 @@
 WINDOWS_TAR = "#{ENV.fetch("SystemRoot", "C:/Windows").tr("\\", "/")}/System32/tar.exe".freeze
 VSWHERE = "#{ENV.fetch("ProgramFiles(x86)", "C:/Program Files (x86)").tr("\\", "/")}/Microsoft Visual Studio/Installer/vswhere.exe".freeze
 VISUAL_CPP = "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
+WINDOWS_RUNTIME = "vcruntime140.dll"
 WINDOWS_RUNTIME_LIBRARY = /\A(?:vcruntime|msvcp|msvcr|ucrtbase|concrt)/i
 
 def load_visual_studio
@@ -23,6 +24,13 @@ def load_visual_studio
   abort "vcvars64.bat did not select the compiler for x64" unless ENV["VSCMD_ARG_TGT_ARCH"] == "x64"
 end
 
+def windows_runtime
+  load_visual_studio
+  folder = ENV.fetch("VCToolsRedistDir", "").tr("\\", "/").chomp("/")
+  Dir["#{folder}/x64/Microsoft.VC*.CRT/#{WINDOWS_RUNTIME}"].first ||
+    abort("#{WINDOWS_RUNTIME} is missing. Add \"C++ Redistributable Update\" to the Visual Studio Build Tools")
+end
+
 def check_windows_binary(binary)
   abort "#{binary} has no DPI awareness for each display" unless File.binread(binary).match?(/PerMonitorV2/i)
 
@@ -32,6 +40,8 @@ def check_windows_binary(binary)
   abort "dumpbin shows no libraries of #{binary}" if libraries.empty?
   system = File.dirname(WINDOWS_TAR)
   outside = libraries.reject do |name|
+    next true if name.casecmp?(WINDOWS_RUNTIME) && File.exist?("#{File.dirname(binary)}/#{WINDOWS_RUNTIME}")
+
     !name.match?(WINDOWS_RUNTIME_LIBRARY) && (name.match?(/\Aapi-ms-win-/i) || File.exist?("#{system}/#{name}"))
   end
   abort "#{binary} uses libraries that other computers do not have:\n  #{outside.join("\n  ")}" if outside.any?

@@ -57,6 +57,7 @@ jobs:
       - if: steps.tools.outputs.cache-hit != 'true'
         run: rake setup
       - run: rake
+      - run: rake package:windows
 
   server:
     runs-on: ubuntu-24.04

@@ -133,7 +133,7 @@ namespace :package do
     desc "Pack the Windows version in #{PACKAGE_DIR}"
     task windows: "build:release" do
       directory = package_directory(:windows)
-      cp host_binary(:release), directory, verbose: false
+      cp [host_binary(:release), "#{File.dirname(host_binary(:release))}/#{WINDOWS_RUNTIME}"], directory, verbose: false
       cp BOX3D_LICENSE, directory, verbose: false
       cp_r ASSETS_DIR, "#{directory}/assets", verbose: false
       pack("windows.zip", directory) { |archive| write_zip archive, File.dirname(directory), GAME.fetch(:id) }

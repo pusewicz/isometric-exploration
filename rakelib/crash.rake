@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 CRASH_KINDS = { "Assertion" => /blood trap: assertion_failed in diagnostics/, "Bounds" => /blood trap: bounds_check .*index 5 out of bounds for len 3/,
-                "Memory" => /blood crash: .*SIG(SEGV|BUS)/, "Stack" => /blood (crash|trap): .*(SIG(SEGV|BUS)|stack)/ }.freeze
+                "Memory" => /blood crash: .*(SIG(SEGV|BUS)|exception 0xc0000005)/, "Stack" => /blood (crash|trap): .*(SIG(SEGV|BUS)|stack|exception 0xc00000fd)/ }.freeze
 CRASH_TRAP_EXIT_CODE = 101
 CRASH_DATA_DIR = "#{BUILD_DIR}/crash_data".freeze
 

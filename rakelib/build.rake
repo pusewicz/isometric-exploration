@@ -72,7 +72,10 @@ def build_game
   binary = build_shipped("desktop.main", host_binary(:release))
   link_assets File.dirname(binary)
   check_linked_libraries binary if HOST_OS == :macos
-  check_windows_binary binary if HOST_OS == :windows
+  if HOST_OS == :windows
+    update_file windows_runtime, "#{File.dirname(binary)}/#{WINDOWS_RUNTIME}"
+    check_windows_binary binary
+  end
   binary
 end
 

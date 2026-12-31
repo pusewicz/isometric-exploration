@@ -10,7 +10,7 @@ BOX3D_FLAGS = %w[-w -O2 -std=gnu17 -ffp-contract=off].freeze
 BOX3D_WEB_HEADERS = "src/browser/include"
 
 def box3d_library(platform)
-  "#{TOOLS_DIR}/box3d-#{BOX3D_COMMIT[0, 10]}-#{platform}/#{platform == WINDOWS_PLATFORM ? "box3d.lib" : "libbox3d.a"}"
+  "#{TOOLS_DIR}/box3d-#{BOX3D_COMMIT[0, 10]}-#{platform}/#{platform == WINDOWS_PLATFORM ? "box3d_release.lib" : "libbox3d.a"}"
 end
 
 def box3d_source
@@ -33,7 +33,7 @@ end
 def box3d_commands(platform, sources, work, library)
   includes = ["-I#{BOX3D_SOURCE_DIR}/include"]
   if platform == WINDOWS_PLATFORM
-    compile = ["cl.exe", "/nologo", "/O2", "/MT", "/std:c17", "/fp:precise", "/w", "/I", "#{BOX3D_SOURCE_DIR}/include"]
+    compile = ["cl.exe", "/nologo", "/O2", "/MT", "/std:c17", "/fp:precise", "/DNDEBUG", "/w", "/I", "#{BOX3D_SOURCE_DIR}/include"]
     return [->(source, object) { [*compile, "/c", source, "/Fo#{object}"] }, ["lib.exe", "/nologo", "/out:#{library}"]]
   end
   compiler, archiver = case platform_system(platform)
