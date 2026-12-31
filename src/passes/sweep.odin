@@ -7,8 +7,12 @@ import "engine:renderer"
 
 @(private)
 SWEEP_CELLS :: 256
-@(private = "file")
+@(private)
 SWEEP_SIDES :: 8
+@(private)
+SWEEP_WAYS :: 6
+@(private = "file")
+SWEEP_BEAMS :: SWEEP_SIDES * SWEEP_WAYS
 @(private = "file")
 SWEEP_GROUP :: 8
 @(private = "file")
@@ -22,7 +26,7 @@ Sweep_Pass :: struct {
   bounce:  ^sdl.GPUComputePipeline,
   matter:  ^sdl.GPUTexture,
   bounced: ^sdl.GPUTexture,
-  sides:   ^sdl.GPUTexture,
+  beams:   ^sdl.GPUTexture,
   first:   ^sdl.GPUTexture,
   swept:   ^sdl.GPUTexture,
 }
@@ -36,7 +40,7 @@ sweep_pass_init :: proc(pass: ^Sweep_Pass, base: ^renderer.Renderer) -> bool {
   cells := [2]int{SWEEP_CELLS, SWEEP_CELLS}
   pass.matter = target(base, cells) or_return
   pass.bounced = target(base, cells) or_return
-  pass.sides = target(base, cells, SWEEP_SIDES) or_return
+  pass.beams = target(base, cells, SWEEP_BEAMS) or_return
   pass.first = target(base, cells * {2, 1}) or_return
   pass.swept = target(base, cells * {2, 1}) or_return
   return true
@@ -56,7 +60,7 @@ sweep_pass_destroy :: proc(pass: ^Sweep_Pass, base: ^renderer.Renderer) {
   for pipeline in ([?]^sdl.GPUComputePipeline{pass.start, pass.sweep, pass.join, pass.bounce}) {
     gpu.ReleaseComputePipeline(base.device, pipeline)
   }
-  for texture in ([?]^sdl.GPUTexture{pass.matter, pass.bounced, pass.sides, pass.first, pass.swept}) {
+  for texture in ([?]^sdl.GPUTexture{pass.matter, pass.bounced, pass.beams, pass.first, pass.swept}) {
     gpu.ReleaseTexture(base.device, texture)
   }
 }
@@ -69,16 +73,16 @@ sweep_pass_draw :: proc(
   frame: ^Frame_Data,
 ) {
   tiles := [3]u32{SWEEP_CELLS / SWEEP_GROUP, SWEEP_CELLS / SWEEP_GROUP, 1}
-  sides := [3]u32{1, 1, SWEEP_SIDES}
+  beams := [3]u32{1, 1, SWEEP_BEAMS}
   gpu.PushComputeUniformData(commands, 0, frame, size_of(Frame_Data))
   gpu.TimePass(commands, "Sweep")
   work := gpu.BeginComputePass(commands)
   gpu.DispatchCompute(work, pass.start, {plan, shadow}, pass.matter, tiles)
-  gpu.DispatchCompute(work, pass.sweep, {pass.matter}, pass.sides, sides)
-  gpu.DispatchCompute(work, pass.join, {pass.sides}, pass.first, tiles)
+  gpu.DispatchCompute(work, pass.sweep, {pass.matter}, pass.beams, beams)
+  gpu.DispatchCompute(work, pass.join, {pass.beams}, pass.first, tiles)
   gpu.DispatchCompute(work, pass.bounce, {plan, pass.matter, pass.first}, pass.bounced, tiles)
-  gpu.DispatchCompute(work, pass.sweep, {pass.bounced}, pass.sides, sides)
-  gpu.DispatchCompute(work, pass.join, {pass.sides}, pass.swept, tiles)
+  gpu.DispatchCompute(work, pass.sweep, {pass.bounced}, pass.beams, beams)
+  gpu.DispatchCompute(work, pass.join, {pass.beams}, pass.swept, tiles)
   gpu.EndComputePass(work)
 }
 
