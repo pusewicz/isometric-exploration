@@ -6,12 +6,12 @@ import "core:math/linalg"
 import "../protocol"
 import "../shared"
 
-SCROLL_SPEED :: 11.0
+SCROLL_SPEED :: 0.98 * shared.VIEW_UNITS
 FOLLOW_ROOM :: [2]f32{4.5, 5}
 FOLLOW_SPEED :: 3.2
 CAMERA_LIMIT :: [2]f32{16, 19}
 CAMERA_LOW :: [2]f32{-16, -39}
-VIEW_REACH :: [2]f32{10, 13}
+VIEW_REACH :: [2]f32{shared.VIEW_UNITS * 8.0 / 9, shared.VIEW_UNITS / (2 * shared.PITCH_SINE)}
 FLARE_TICKS :: 5 * shared.TICKS_PER_SECOND
 PINNED_SEEDS :: 1_000_000
 CAMERA_PLACES :: 9
@@ -22,7 +22,7 @@ TURN_SPEED :: 0.02
 TURN_SECONDS :: 20
 TILT_LOW :: -0.20
 TILT_HIGH :: 0.94
-ZOOM_LIMIT :: [2]f32{-1, 1.6}
+ZOOM_LIMIT :: [2]f32{-0.6, 2}
 ZOOM_STEP :: 0.12
 RETURN_SPEED :: 0.09
 RETURN_END :: 0.004
