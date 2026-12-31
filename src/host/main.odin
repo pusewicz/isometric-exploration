@@ -29,10 +29,7 @@ Options :: struct {
   from:    f64 `usage:"Start -record at this second of the game."`,
   seconds: f64 `usage:"The length of the video. 0 saves one picture."`,
   measure: bool `usage:"Print the milliseconds that the graphics card needs for the picture of -record."`,
-  keep:    int `usage:"Prototype: 1 keeps the world between beats, 2 also draws it over three frames."`,
-  pan:     f32 `usage:"Prototype: units a second that the view moves with -run."`,
-  run:     int `usage:"Prototype: measure this many different frames."`,
-  shots:   bool `usage:"Prototype: save each frame of -run as a picture."`,
+  moving:  f32 `usage:"With -measure and -seconds, move the view by this many units in each second."`,
   width:   int `usage:"The width of the picture. The default is 1280."`,
   height:  int `usage:"The height of the picture. The default is 720."`,
   paused:  bool `usage:"Start with the open menu."`,
@@ -163,7 +160,6 @@ app_start :: proc(user_data: rawptr, window: ^platform.Window) -> bool {
   module_init(&app.module, app.options.seed) or_return
   renderer.renderer_init(&app.renderer, window.handle) or_return
   passes.passes_init(&app.passes, &app.renderer) or_return
-  app.passes.stage.keep = app.options.keep
   gpu, driver := renderer.renderer_describe()
   add_fact("GPU", gpu)
   add_fact("Driver", driver)

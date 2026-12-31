@@ -84,13 +84,15 @@ frame_data :: proc(
   grid: shared.Stage_Grid,
   output: [2]int,
   shadow_size: f32,
+  moved := [2]f32{},
 ) {
   data^ = {}
   grid := grid
   forward := [3]f32{0, -shared.PITCH_SINE, -shared.PITCH_COSINE}
   right := [3]f32{1, 0, 0}
   up := [3]f32{0, shared.PITCH_COSINE, -shared.PITCH_SINE}
-  center := [3]f32{stage.center.x, 0, stage.center.y}
+  shifted := stage.center + moved * grid.unit * {1, 1 / shared.PITCH_SINE}
+  center := [3]f32{shifted.x, 0, shifted.y}
   distance, bend, near := f32(CAMERA_DISTANCE), f32(0), f32(1)
   if stage.turned {
     right, up, forward = shared.turn_axes(stage.turn)
@@ -105,7 +107,7 @@ frame_data :: proc(
   native := [2]f32{f32(grid.visible.x), f32(grid.visible.y)}
   samples := f32(stage.samples)
   pixels := native * samples
-  corner := shared.grid_corner(grid, stage.center) - linalg.floor(native / 2)
+  corner := shared.grid_corner(grid, stage.center) + moved - linalg.floor(native / 2)
   middle := (corner + native / 2) * grid.unit
   eye := right * middle.x - up * middle.y - forward * CAMERA_DISTANCE
   if stage.turned {
@@ -184,6 +186,21 @@ frame_data :: proc(
       color_shadow    = extend(light.color, light.shadow),
     }
   }
+}
+
+@(private)
+frame_data_follow :: proc(data, now: ^Frame_Data) {
+  data.clock = now.clock
+  data.rain = now.rain
+  data.rain_area = now.rain_area
+  data.rain_counts = now.rain_counts
+  data.wind = now.wind
+  data.gust_edges = now.gust_edges
+  data.gusts = now.gusts
+  data.dust = now.dust
+  data.dust_counts = now.dust_counts
+  data.counts.zw = now.counts.zw
+  data.palette = now.palette
 }
 
 @(private = "file")
