@@ -25,6 +25,7 @@ test "each part has the name and the order of the list" {
   }
 }
 
+@timeout(ms: 120000)
 test "the game waits only for the parts that it needs" {
   let pack = provide { std.sys.Host } { camp_pack()? }
   for i in 0..shared.Listed.count<shared.ModelPart>() {

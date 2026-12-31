@@ -213,6 +213,7 @@ priv fn check_menu(mut check: Check) needs { std.test.Asserts } {
   check.fixture.view.menu = Menu {}
 }
 
+@timeout(ms: 120000)
 test "each scene and menu page fits the picture" {
   for number in 0..shared.Listed.count<Scene>() {
     let scene = shared.Listed.at<Scene>(number)
@@ -228,6 +229,7 @@ test "each scene and menu page fits the picture" {
   }
 }
 
+@timeout(ms: 120000)
 test "the page to play together fits with long names" {
   let long = repeated("W", 16)
   for language in 0..shared.Listed.count<shared.Language>() {

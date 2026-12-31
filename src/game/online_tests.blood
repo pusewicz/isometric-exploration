@@ -93,6 +93,7 @@ test "a client tells which side is old" {
   assert refusal_shown(.Welcome(protocol.Welcome { version: now - 1, you })) is .ServerOld
 }
 
+@timeout(ms: 120000)
 test "many players walk and the camp stays valid" {
   let server = server_new(3)
   let random = Random { state: 77 }

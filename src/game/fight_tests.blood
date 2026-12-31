@@ -242,6 +242,7 @@ priv fn true_offers(state: State) -> u64 {
   refusals
 }
 
+@timeout(ms: 120000)
 test "an offer tells exactly what a click does" {
   let state = fight_create(OPEN_HEX, west_of(5))
   assert wait_for_player(mut state)

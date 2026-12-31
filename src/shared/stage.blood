@@ -98,6 +98,12 @@ pub struct Sweep {
   pub reach: f32 = 0.0
 }
 
+@derive(Copy)
+pub struct GhostBox {
+  pub low: V3 = V3 {}
+  pub high: V3 = V3 {}
+}
+
 @derive(Copy, Eq, Show)
 pub struct Turn {
   pub yaw: f32 = 0.0
@@ -140,11 +146,13 @@ pub struct Stage {
   pub tracks: Tracks = Tracks {}
   pub water: Water = Water {}
   pub sweep: Sweep = Sweep {}
-  pub ghost: V3 = V3 {}
+  pub ghost: GhostBox = GhostBox {}
+  pub gas: Gas = Gas {}
   pub cloths: [Cloth; 2] = [Cloth {}; 2]
   pub features: std.Flags32<Feature> = std.Flags32.empty()
   pub look: [f32; 16] = [0.0; 16]
   pub palette_fixed: u64 = 0
+  pub palette_ghost: u64 = 0
   pub palette: Vec<[u8; 3]> = []
   pub materials: Vec<[u32; 2]> = []
   pub lights: Vec<Light> = []
@@ -158,6 +166,7 @@ pub fn stage_clear(mut stage: Stage) {
   let instances = std.mem.take(mut stage.instances)
   let cells = std.mem.take(mut stage.mist.cells)
   let prints = std.mem.take(mut stage.tracks.prints)
+  let gas = std.mem.take(mut stage.gas.cells)
   let mist = Mist {
     height: stage.mist.height
     drift: stage.mist.drift
@@ -177,5 +186,6 @@ pub fn stage_clear(mut stage: Stage) {
     instances: move instances
     mist: move mist
     tracks: Tracks { power: 0.0, prints: move prints }
+    gas: Gas { cells: move gas }
   }
 }

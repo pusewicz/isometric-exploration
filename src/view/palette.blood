@@ -22,10 +22,10 @@ pub const FIREFLY_COLORS: [u32; 16] = [
 ]
 
 pub const GHOST_COLORS: [u32; 16] = [
-  0x10307a, 0x1a4390, 0x1e4da0, 0x2356ae,
-  0x2960bb, 0x2f6bc8, 0x3d80dc, 0x5094ea,
-  0x66a8f4, 0x7fbcfa, 0x9acdfd, 0xb6defe,
-  0x4a6cb0, 0x5a7cba, 0x6e90c8, 0x86a4d4,
+  0x10307a, 0x8799bb, 0x2960bb, 0x3d80dc,
+  0x5094ea, 0x66a8f4, 0x9acdfd, 0x2b3954,
+  0x34487a, 0x3f506f, 0x4a5f88, 0x4a6cb0,
+  0xa2aec4, 0x5a7cba, 0x6e86b4, 0x86a4d4,
 ]
 
 const WARMEST_FROM: i64 = 0x60
@@ -64,11 +64,13 @@ pub fn palette_fill(c: Context, mut frame: shared.Frame, choice: shared.PaletteC
           color = bytes_of(FIREFLY_COLORS[greens])
           greens += 1
         } else if ghost && blues < GHOST_COLORS.len() && color_is_warmest(color) {
-          color = bytes_of(GHOST_COLORS[blues])
           blues += 1
+          continue
         }
         frame.picture.stage.palette.push(color)
       }
+      for index in 0..blues { frame.picture.stage.palette.push(bytes_of(GHOST_COLORS[index])) }
+      frame.picture.stage.palette_ghost = blues
     }
     .Small => {
       for index in 0..PALETTE_SMALL.len() { frame.picture.stage.palette.push(bytes_of(PALETTE_SMALL[index])) }

@@ -1,0 +1,48 @@
+namespace view
+
+@timeout(ms: 120000)
+test "gas stays behind the ghost and fades after he stops" {
+  assert shared.TICKS_PER_SECOND % GAS_STEP_TICKS == 0 && GAS_STEP_TICKS % (shared.TICKS_PER_SECOND / 30) == 0
+  assert GAS_STEP_SECONDS == GAS_STEP_TICKS.to_f32() / shared.TICKS_PER_SECOND.to_f32()
+  assert (shared.GAS_WIDTH - shared.GAS_SIDE.to_f32() * shared.GAS_CELL).abs() < 0.00001
+  let gas = Gas {}
+  let last = ghost_at(0).mood
+  for tick in 0..6 * VISIT_TICKS {
+    gas_follow(mut gas, tick)
+    if tick % GAS_STEP_TICKS != 0 && ghost_at(tick).mood == last { continue }
+    let ghost = ghost_at(tick)
+    let amount = gas_amount(gas)
+    if ghost.mood != last && ghost.mood is .Setup {
+      let size = gas.high.sub(gas.low)
+      assert amount > 0.5
+      assert shared.most(size.x, size.y) > 2.0
+    }
+    if ghost.mood != last && ghost.mood is .Laugh { assert amount < 1.5 }
+    if ghost.mood is .Breath { assert amount < 0.01 }
+    if ghost.mood is .Drift && amount > 0.1 {
+      let away = gas.low.sub(ghost.place.xz()).max(ghost.place.xz().sub(gas.high))
+      assert shared.most(away.x, away.y) < 1.0
+    }
+    last = ghost.mood
+  }
+}
+
+test "gas is almost the same for a player who comes later" {
+  let first = Gas {}
+  let second = Gas {}
+  let late = VISIT_TICKS + 5 * shared.TICKS_PER_SECOND
+  for tick in 0..late + 1 { gas_follow(mut first, tick) }
+  gas_follow(mut second, late)
+  assert gas_amount(first) > 0.3
+  assert (gas_amount(first) - gas_amount(second)).abs() < 0.15 * gas_amount(first)
+}
+
+test "ghost colors are the last of the palette" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  camera_place(mut fixture, ghost_at(0).place.xz())
+  fixture_update(mut fixture)
+  let palette = fixture.frame.picture.stage.palette.clone()
+  assert fixture.frame.picture.stage.palette_ghost == GHOST_COLORS.len()
+  assert palette.len() == shared.MAX_PALETTE
+  for i in 0..GHOST_COLORS.len() { assert palette[palette.len() - GHOST_COLORS.len() + i] == bytes_of(GHOST_COLORS[i]) }
+}

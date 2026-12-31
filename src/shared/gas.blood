@@ -1,0 +1,12 @@
+namespace shared
+
+pub const GAS_SIDE: u64 = 72
+pub const GAS_CELLS: u64 = GAS_SIDE * GAS_SIDE
+pub const GAS_CELL: f32 = 0.16
+pub const GAS_WIDTH: f32 = 11.52
+
+pub struct Gas {
+  pub power: f32 = 0.0
+  pub corner: V2 = V2 {}
+  pub cells: Vec<[u8; 4]> = []
+}

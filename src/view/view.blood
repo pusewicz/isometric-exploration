@@ -29,6 +29,7 @@ pub struct State {
   pub fallen: [bool; 5] = [false; 5]
   pub world: World = World {}
   pub mist: Mist = Mist {}
+  pub gas: Gas = Gas {}
   pub talk: Talk = Talk {}
   pub hears: u64 = 0
   pub saying: Saying = Saying {}
@@ -195,6 +196,7 @@ priv fn build_stage(
   footsteps_draw(c, mut frame, state.footsteps, rules)
   tracks_draw(c, mut frame, state.tracks)
   mist_draw(c, mut frame, mut state.mist, rules)
+  gas_draw(c, mut frame, mut state.gas, rules)
   if input.pointer.clicked {
     if hover is .Some(hex) { frame.order = game.order_of(hex, input.pointer.runs) }
   }

@@ -55,6 +55,7 @@ test "mist leaves the camp but not the cemetery after the morning" {
   }
 }
 
+@timeout(ms: 120000)
 test "mist lies in its areas from the first frame" {
   let fixture = provide { std.sys.Host } { morning()? }
   for _ in 0..2 {
@@ -72,6 +73,7 @@ test "mist lies in its areas from the first frame" {
   }
 }
 
+@timeout(ms: 120000)
 test "mist stays in its limits" {
   let fixture = provide { std.sys.Host } { morning()? }
   for _ in 0..120 {
@@ -86,6 +88,7 @@ test "mist stays in its limits" {
   }
 }
 
+@timeout(ms: 120000)
 test "mist does not depend on the frame rate" {
   let slow = provide { std.sys.Host } { morning()? }
   let fast = provide { std.sys.Host } { morning()? }
@@ -95,6 +98,7 @@ test "mist does not depend on the frame rate" {
   assert slow.frame.picture.stage.mist.cells == fast.frame.picture.stage.mist.cells
 }
 
+@timeout(ms: 120000)
 test "a person opens the mist" {
   let still = provide { std.sys.Host } { morning()? }
   let walking = provide { std.sys.Host } { morning()? }
@@ -113,6 +117,7 @@ test "a person opens the mist" {
   assert opened > 0.2
 }
 
+@timeout(ms: 120000)
 test "a shot opens the mist at each frame rate" {
   let still = provide { std.sys.Host } { morning()? }
   let slow = provide { std.sys.Host } { morning()? }

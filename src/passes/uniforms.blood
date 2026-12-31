@@ -70,6 +70,8 @@ struct FrameData {
   sweep: shared.V4 = shared.V4 {}
   sweep_powers: shared.V4 = shared.V4 {}
   sweep_plan: Counts = Counts {}
+  gas: shared.V4 = shared.V4 {}
+  ghost: Counts = Counts {}
   counts: Counts = Counts {}
   cloths: Vec<u32> = []
   tail: Vec<u32> = []
@@ -132,6 +134,8 @@ fn frame_words(frame: FrameData) -> Vec<u32> {
   words_v4(mut words, frame.sweep)
   words_v4(mut words, frame.sweep_powers)
   words_counts(mut words, frame.sweep_plan)
+  words_v4(mut words, frame.gas)
+  words_counts(mut words, frame.ghost)
   words_counts(mut words, frame.counts)
   words.append_copy(frame.tail)
   assert words.len() <= FRAME_WORDS
@@ -221,6 +225,8 @@ fn frame_data(stage: shared.Stage, start_grid: shared.StageGrid, output: shared.
     z: stage.palette.len().to_u32()
     w: stage.palette_fixed.to_u32()
   }
+  data.gas = shared.v4(stage.gas.corner.x, stage.gas.corner.y, 1.0 / shared.GAS_WIDTH, stage.gas.power)
+  data.ghost = Counts { x: (stage.palette.len() - stage.palette_ghost).to_u32() }
   data.tail = tail_words(stage)
   data
 }
@@ -345,12 +351,17 @@ fn area_between(first: shared.V2, last: shared.V2) -> gpu.Area {
 }
 
 fn water_area(frame: FrameData, water: shared.Water, size: shared.I2) -> Option<gpu.Area> {
+  area_of_box(frame, shared.v3(water.low.x, water.high.y, water.low.z), water.high, size)
+}
+
+fn area_of_box(frame: FrameData, box_low: shared.V3, box_high: shared.V3, size: shared.I2) -> Option<gpu.Area> {
   let low = shared.v2(1.0, 1.0)
   let high = shared.v2(-1.0, -1.0)
-  for corner in 0..4 {
-    let x = if corner % 2 == 0 { water.low.x } else { water.high.x }
-    let z = if corner < 2 { water.low.z } else { water.high.z }
-    let clip = matrix_apply(frame.view_projection, shared.v4(x, water.high.y, z, 1.0))
+  for corner in 0..8 {
+    let x = if corner % 2 == 0 { box_low.x } else { box_high.x }
+    let y = if corner < 4 { box_low.y } else { box_high.y }
+    let z = if corner % 4 < 2 { box_low.z } else { box_high.z }
+    let clip = matrix_apply(frame.view_projection, shared.v4(x, y, z, 1.0))
     if clip.w <= 0.0 {
       low = shared.v2(-1.0, -1.0)
       high = shared.v2(1.0, 1.0)

@@ -15,7 +15,6 @@ const SCREEN_LINEAR: u32 = 1 << 7 | 1 << 10
 const PALETTE_TABLE_SIZE: i64 = 512
 const INSTANCE_WORDS: u64 = 21
 const OUTLINE_REACH: shared.V2 = shared.V2 { x: 2.2, y: 2.0 }
-const GHOST_REACH: shared.V2 = shared.V2 { x: 2.0, y: 2.4 }
 
 @derive(Copy)
 struct Targets {
@@ -112,6 +111,7 @@ pub struct StagePass {
   camp_models: ModelSet = ModelSet {}
   targets: Targets = Targets {}
   mist: CellMap = CellMap {}
+  gas: CellMap = CellMap {}
   tracks: CellMap = CellMap {}
   sweep: SweepPass = SweepPass {}
   fire: gpu.Texture = gpu.Texture {}
@@ -130,6 +130,7 @@ fn stage_pass_create() -> StagePass needs { gpu.Gpu, shared.Assets } {
     repeated: gpu.Gpu.sampler_create(.Linear, .Repeat)
     smooth: gpu.Gpu.sampler_create(.Linear, .Clamp)
     mist: cell_map_create(shared.i2(shared.MIST_COLUMNS.to_i64(), shared.MIST_ROWS.to_i64()))
+    gas: cell_map_create(shared.I2 { x: shared.GAS_SIDE.to_i64(), y: shared.GAS_SIDE.to_i64() })
     tracks: cell_map_create(shared.i2((shared.TRACK_COLUMNS * shared.TRACK_TEXELS).to_i64(), shared.TRACK_ROWS.to_i64()))
     sweep: sweep_pass_create()
     empty: renderer.texture_plain(shared.i2(1, 1), .Rgba8)
@@ -137,7 +138,7 @@ fn stage_pass_create() -> StagePass needs { gpu.Gpu, shared.Assets } {
     rain_map: height_map_create(RAIN_MAP_SIZE)
     camp: scene_pipelines("camp")
     cover: screen_pipeline("cover", .Rgba16Float, false, .Cover)
-    haunt: screen_pipeline("cover", .Rgba16Float, false, .Mark)
+    haunt: screen_pipeline("haunt", .Rgba16Float, false, .Mark)
     outline: screen_pipeline("outline", .Rgba16Float, false, .Cover)
     occlusion: screen_pipeline("occlusion", .Rg16Float, false, .None)
     light: screen_pipeline("light", .Rgba16Float, false, .None)
@@ -210,6 +211,7 @@ fn stage_pass_destroy(mut pass: StagePass) needs { gpu.Gpu } {
   gpu.Gpu.texture_release(pass.rain_map.nearest)
   gpu.Gpu.texture_release(pass.rain_map.depth)
   cell_map_destroy(pass.mist)
+  cell_map_destroy(pass.gas)
   cell_map_destroy(pass.tracks)
   sweep_pass_destroy(pass.sweep)
   targets_destroy(pass.targets)
@@ -220,7 +222,8 @@ fn stage_pass_draw(mut pass: StagePass, output: gpu.Texture, output_size: shared
   let grid = shared.stage_grid(output_size, stage.resolution)
   targets_resize(mut pass.targets, grid.visible, stage.samples.to_i64())
   upload_instances(mut pass, stage)
-  if stage.mist.amount > 0.0 { cell_map_upload(pass.mist, mist_bytes(stage.mist)) }
+  if stage.mist.amount > 0.0 { cell_map_upload(pass.mist, cell_bytes(stage.mist.cells)) }
+  if stage.gas.power > 0.0 { cell_map_upload(pass.gas, cell_bytes(stage.gas.cells)) }
   if stage.tracks.power > 0.0 { cell_map_upload(pass.tracks, track_bytes(stage.tracks)) }
   let frame = frame_data(stage, grid, output_size, SHADOW_SIZE.to_f32())
   let words = frame_words(frame)
@@ -406,7 +409,7 @@ fn draw_opening(pass: StagePass, stage: shared.Stage, frame: FrameData, words: [
   textures.append_copy(scene_textures(pass, stage.scene))
   gpu.Gpu.time_pass("Opening")
   draw_layer(pass, stage.scene, scene_of(pass, stage.scene).opening, textures, words, area, cuts)
-  draw_over(pass, pass.cover, words, area)
+  draw_over(pass, pass.cover, words, area, screen_textures(pass, pass.targets.mirror))
 }
 
 fn find_cuts(pass: StagePass, stage: shared.Stage, frame: FrameData) -> Option<Crowd> {
@@ -432,17 +435,19 @@ fn draw_outline(pass: StagePass, stage: shared.Stage, frame: FrameData, words: [
   draw_layer(
     pass, stage.scene, scene_of(pass, stage.scene).hidden, screen_textures(pass, pass.empty), words, area, pass.crowds.outlined,
   )
-  draw_over(pass, pass.outline, words, area)
+  draw_over(pass, pass.outline, words, area, screen_textures(pass, pass.targets.mirror))
 }
 
 fn draw_ghost(pass: StagePass, stage: shared.Stage, frame: FrameData, words: [u32]) needs { gpu.Gpu } {
   if crowd_is_empty(pass.crowds.ghostly) { return }
-  let .Some(area) = area_around(frame, stage.ghost, GHOST_REACH, pass.targets.size) else { return }
+  let .Some(area) = area_of_box(frame, stage.ghost.low, stage.ghost.high, pass.targets.size) else { return }
   gpu.Gpu.time_pass("Ghost")
   draw_layer(
     pass, stage.scene, scene_of(pass, stage.scene).ghost, screen_textures(pass, pass.empty), words, area, pass.crowds.ghostly,
   )
-  draw_over(pass, pass.haunt, words, area)
+  let textures = screen_textures(pass, pass.targets.mirror)
+  textures[MIST_SLOT] = gpu.TextureSampler { texture: pass.gas.texture, sampler: pass.gas.sampler }
+  draw_over(pass, pass.haunt, words, area, textures)
 }
 
 fn draw_layer(
@@ -464,12 +469,12 @@ fn draw_layer(
   gpu.Gpu.pass_end()
 }
 
-fn draw_over(pass: StagePass, pipeline: gpu.Pipeline, words: [u32], area: gpu.Area) needs { gpu.Gpu } {
+fn draw_over(pass: StagePass, pipeline: gpu.Pipeline, words: [u32], area: gpu.Area, textures: [gpu.TextureSampler]) needs { gpu.Gpu } {
   gpu.Gpu.fragment_uniforms(words)
   gpu.Gpu.pass_begin([gpu.ColorTarget { texture: pass.targets.lit }], .None)
   gpu.Gpu.bind_pipeline(pipeline)
   gpu.Gpu.scissor(area)
-  gpu.Gpu.bind_textures(screen_textures(pass, pass.targets.mirror))
+  gpu.Gpu.bind_textures(textures)
   gpu.Gpu.draw(3, 1)
   gpu.Gpu.pass_end()
 }

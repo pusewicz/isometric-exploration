@@ -16,10 +16,12 @@ const GHOST_TURN_PART: f32 = 0.16
 const GHOST_ASIDE: f32 = 2.2
 const GHOST_ASIDE_SALT: u64 = 5200
 const BOB_TICKS: u64 = 3 * shared.TICKS_PER_SECOND
-const BOB_HEIGHT: f32 = 0.10
-const FLOAT_HEIGHT: f32 = 0.12
-const GHOST_HEIGHT: f32 = 3.0
-const GHOST_MIDDLE: f32 = 1.5
+const BOB_HEIGHT: f32 = 0.05
+const FLOAT_HEIGHT: f32 = 0.06
+const GHOST_HEIGHT: f32 = 2.4
+const GHOST_MIDDLE: f32 = 1.15
+const GHOST_TRAIL_REACH: f32 = 6.0
+const GHOST_REACH: f32 = 0.9
 const GHOST_COLOR: shared.V4 = shared.V4 { x: 0.62, y: 0.86, z: 1.0, w: 1.0 }
 const GHOST_LIGHT: shared.V3 = shared.V3 { x: 0.16, y: 0.36, z: 0.85 }
 const GHOST_LIGHT_REACH: f32 = 5.0
@@ -100,7 +102,7 @@ pub fn ghost_line(ghost: Ghost) -> Option<Text> {
 
 pub fn ghost_is_near(rules: game.State) -> bool {
   let offset = ghost_at(rules.tick).place.xz().sub(rules.camera.value).abs()
-  let reach = game.VIEW_REACH.add(shared.V2.all(GHOST_HEIGHT))
+  let reach = game.VIEW_REACH.add(shared.V2.all(GHOST_TRAIL_REACH))
   rules.turning || (offset.x < reach.x && offset.y < reach.y)
 }
 
@@ -121,7 +123,10 @@ pub fn ghost_draw(c: Context, mut frame: shared.Frame, rules: game.State, lamps:
     flags: flag(.Ghostly)
   })
   let middle = ghost.place.add(shared.v3(0.0, GHOST_MIDDLE, 0.0))
-  frame.picture.stage.ghost = middle
+  frame.picture.stage.ghost = shared.GhostBox {
+    low: ghost.place.sub(shared.v3(GHOST_REACH, 0.0, GHOST_REACH))
+    high: ghost.place.add(shared.v3(GHOST_REACH, GHOST_HEIGHT, GHOST_REACH))
+  }
   if c.day.lit > 0.0 { light(mut frame, middle, GHOST_LIGHT_REACH, GHOST_LIGHT.scale(lamps).scale(c.day.lit), false) }
 }
 

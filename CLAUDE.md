@@ -332,11 +332,16 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The ghost has no state: `ghost_at` in `src/view/ghost.blood` calculates his place, mood and joke from `rules.tick`, so all players see and hear the same. The rules do not know him,
   and people walk through him. A new joke needs two texts next to each other, `Joke_<n>_Setup` and `Joke_<n>_End`, and a new value of `JOKES`.
 - In a pinned seed he moves, but has no text and no sound. In a fight he is silent.
+- `ghost.py` builds him with the body of a normal person from `people.py`, so he has the size of one. `ghost.frag.slang` fades his legs, and a tone of 0 is a dark hole: his eyes and mouth.
 - An instance with `Ghostly` is only in the pass "Ghost". It draws him into the mirror target with his own depth, so only his nearest surface counts, and then blends it over the lit picture.
-  `Stage.ghost` is his middle: the pass covers only `GHOST_REACH` around it. It also adds how much he covers to the fourth value of the lit picture, above 1.
+  `Stage.ghost` is the box around him and his mist: the pass covers only this box. It also adds how much he covers to the fourth value of the lit picture, above 1.
   `finish` then shows him in front of most of the fog. Without this, he is white in thick fog.
-- While he is near, `palette_fill` puts `GHOST_COLORS` in the place of the warmest colors, because the palette has almost no blue. A test counts them, also after `look:palette`.
-  Do not add dark, dull blues: the stones take them at night and get blue spots.
+- The blue mist behind him is a gas simulation, `src/view/gas.blood`: ten steps a second, as he moves, on a square of cells that follows him. Each step adds gas and a swinging push where he passed,
+  strengthens the whirls, removes the pressure so that the gas flows around itself, and moves and fades it. Only his way feeds it, so it goes when he stops. The first value of a cell is how much gas, the second how fresh:
+  fresh gas is higher. `gas.slang` walks through it for each sample, and `haunt.frag.slang` puts him in front of it.
+  When he comes near, `WARM_STEPS` run at once, so a shot has the whole trail. For two players the trail is almost the same, not exactly. The knob "Mist" of the group "Ghost" changes it.
+- While he is near, `palette_fill` leaves out the warmest colors and puts `GHOST_COLORS` at the end, because the palette has almost no blue. The table of nearest colors does not have them:
+  `finish` compares them only where he or his mist covers a pixel. Without this, stones and statues get blue spots. A test counts them, also after `look:palette`.
 
 ## East
 

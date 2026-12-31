@@ -1,0 +1,295 @@
+namespace view
+
+const SIDE: u64 = shared.GAS_SIDE
+const CELL: f32 = shared.GAS_CELL
+pub const GAS_STEP_TICKS: u64 = 6
+const GAS_STEP_SECONDS: f32 = 0.1
+const GAS_WARM_STEPS: u64 = 80
+const GAS_LATE_STEPS: u64 = 10
+const GAS_WINDOW_MARGIN: f32 = 2.6
+const GAS_PRESSURE_ROUNDS: u64 = 8
+const GAS_SWIRL: f32 = 1.2
+const GAS_DRAG: f32 = 0.45
+const GAS_DRIFT: f32 = 0.35
+const GAS_FASTEST: f32 = 3.0
+const GAS_FADE: f32 = 0.08
+const GAS_FADE_EVEN: f32 = 0.02
+const GAS_COOL: f32 = 0.22
+const GAS_FEED: f32 = 8.0
+const GAS_FEED_REACH: f32 = 0.45
+const GAS_FEED_PLACES: u64 = 3
+const GAS_PULL: f32 = 0.05
+const GAS_WAKE: f32 = 2.6
+const GAS_WAKE_STEPS: u64 = 18
+const GAS_DENSEST: f32 = 1.6
+const GAS_FAINTEST: f32 = 0.02
+const GAS_BOX_MARGIN: f32 = 0.4
+const GAS_BOX_HEIGHT: f32 = 2.1
+
+@derive(Copy)
+pub struct GasCell {
+  pub flow: shared.V2 = shared.V2 {}
+  pub density: f32 = 0.0
+  pub heat: f32 = 0.0
+}
+
+@derive(Copy, Eq)
+pub struct GasPlace {
+  pub column: i64 = 0
+  pub row: i64 = 0
+}
+
+pub struct Gas {
+  pub ready: bool = false
+  pub step: u64 = 0
+  pub first: GasPlace = GasPlace {}
+  pub place: shared.V2 = shared.V2 {}
+  pub low: shared.V2 = shared.V2 {}
+  pub high: shared.V2 = shared.V2 {}
+  pub cells: Vec<GasCell> = []
+  pub spare: Vec<GasCell> = []
+  pub pressure: Vec<f32> = []
+  pub scratch: Vec<f32> = []
+}
+
+fn gas_draw(c: Context, mut frame: shared.Frame, mut gas: Gas, rules: game.State) {
+  if !ghost_is_near(rules) {
+    gas.ready = false
+    return
+  }
+  gas_follow(mut gas, rules.tick)
+  if gas.low.x > gas.high.x { return }
+  frame.picture.stage.gas.power = knob(c, mut frame, "Ghost", "Mist", 1.0, 0.0, 3.0)
+  frame.picture.stage.gas.corner = gas_corner(gas)
+  frame.picture.stage.gas.cells.clear()
+  for i in 0..gas.cells.len() {
+    let cell = gas.cells[i]
+    let part = shared.limit(cell.density / GAS_DENSEST, 0.0, 1.0)
+    let fresh = shared.limit(cell.heat / shared.most(cell.density, GAS_FAINTEST), 0.0, 1.0)
+    frame.picture.stage.gas.cells.push([(part * 255.0 + 0.5).to_u8(), (fresh * 255.0 + 0.5).to_u8(), 0, 255])
+  }
+  let box = frame.picture.stage.ghost
+  frame.picture.stage.ghost = shared.GhostBox {
+    low: box.low.min(shared.v3(gas.low.x - GAS_BOX_MARGIN, 0.0, gas.low.y - GAS_BOX_MARGIN))
+    high: box.high.max(shared.v3(gas.high.x + GAS_BOX_MARGIN, GAS_BOX_HEIGHT, gas.high.y + GAS_BOX_MARGIN))
+  }
+}
+
+fn gas_follow(mut gas: Gas, tick: u64) {
+  let step = tick / GAS_STEP_TICKS + GAS_WARM_STEPS
+  if !gas.ready || step < gas.step || step - gas.step > GAS_LATE_STEPS {
+    let place = ghost_step_place(step - GAS_WARM_STEPS)
+    gas = Gas {
+      ready: true
+      step: step - GAS_WARM_STEPS
+      place
+      first: window_first(place)
+      cells: Vec.filled(shared.GAS_CELLS, GasCell {})
+      spare: Vec.filled(shared.GAS_CELLS, GasCell {})
+      pressure: Vec.filled(shared.GAS_CELLS, 0.0)
+      scratch: Vec.filled(shared.GAS_CELLS, 0.0)
+    }
+  }
+  while gas.step < step {
+    gas.step += 1
+    gas_step(mut gas)
+  }
+}
+
+fn gas_amount(gas: Gas) -> f32 {
+  let sum: f32 = 0.0
+  for i in 0..gas.cells.len() { sum += gas.cells[i].density * CELL * CELL }
+  sum
+}
+
+fn ghost_step_place(step: u64) -> shared.V2 {
+  ghost_at((shared.most_size(step, GAS_WARM_STEPS) - GAS_WARM_STEPS) * GAS_STEP_TICKS).place.xz()
+}
+
+fn window_first(middle: shared.V2) -> GasPlace {
+  let corner = middle.over(CELL).floor()
+  GasPlace { column: corner.x.to_i64() - (SIDE / 2).to_i64(), row: corner.y.to_i64() - (SIDE / 2).to_i64() }
+}
+
+fn gas_corner(gas: Gas) -> shared.V2 { shared.v2(gas.first.column.to_f32(), gas.first.row.to_f32()).scale(CELL) }
+
+fn gas_step(mut gas: Gas) {
+  let from = gas.place
+  gas.place = ghost_step_place(gas.step)
+  window_move(mut gas)
+  swirl_add(mut gas)
+  wake_add(mut gas, from)
+  pressure_solve(mut gas)
+  gas_move(mut gas)
+}
+
+fn window_shift(value: f32) -> i64 {
+  let high = shared.GAS_WIDTH - GAS_WINDOW_MARGIN
+  if value < GAS_WINDOW_MARGIN { return std.f32.floor((value - GAS_WINDOW_MARGIN) / CELL).to_i64() }
+  if value > high { return std.f32.ceil((value - high) / CELL).to_i64() }
+  0
+}
+
+fn window_move(mut gas: Gas) {
+  let place = gas.place.sub(gas_corner(gas))
+  let shift = GasPlace { column: window_shift(place.x), row: window_shift(place.y) }
+  if shift.column == 0 && shift.row == 0 { return }
+  gas.first = GasPlace { column: gas.first.column + shift.column, row: gas.first.row + shift.row }
+  let side = SIDE.to_i64()
+  for row in 0..side {
+    for column in 0..side {
+      let index = (row * side + column).to_u64()
+      let x = column + shift.column
+      let y = row + shift.row
+      if x >= 0 && x < side && y >= 0 && y < side {
+        let from = (y * side + x).to_u64()
+        gas.spare[index] = gas.cells[from]
+        gas.scratch[index] = gas.pressure[from]
+      } else {
+        gas.spare[index] = GasCell {}
+        gas.scratch[index] = 0.0
+      }
+    }
+  }
+  std.mem.swap(mut gas.cells, mut gas.spare)
+  std.mem.swap(mut gas.pressure, mut gas.scratch)
+}
+
+fn swirl_add(mut gas: Gas) {
+  for row in 1..SIDE - 1 {
+    for column in 1..SIDE - 1 {
+      let index = row * SIDE + column
+      let turning = gas.cells[index + 1].flow.y - gas.cells[index - 1].flow.y - gas.cells[index + SIDE].flow.x + gas.cells[index - SIDE].flow.x
+      gas.scratch[index] = turning / (2.0 * CELL)
+    }
+  }
+  let wind = WIND.scale(GAS_DRIFT)
+  for row in 2..SIDE - 2 {
+    for column in 2..SIDE - 2 {
+      let index = row * SIDE + column
+      let flow = gas.cells[index].flow
+      let slope = shared.v2(
+        gas.scratch[index + 1].abs() - gas.scratch[index - 1].abs(),
+        gas.scratch[index + SIDE].abs() - gas.scratch[index - SIDE].abs(),
+      )
+      let steep = slope.length()
+      if steep > 0.001 {
+        let push = shared.v2(slope.y, -slope.x).over(steep).scale(gas.scratch[index])
+        flow = flow.add(push.scale(GAS_SWIRL * CELL))
+      }
+      gas.cells[index].flow = flow.add(wind.sub(flow).scale(GAS_DRAG * GAS_STEP_SECONDS))
+    }
+  }
+}
+
+fn wake_add(mut gas: Gas, from: shared.V2) {
+  let way = gas.place.sub(from)
+  let length = way.length()
+  if length < 0.001 { return }
+  let ahead = way.over(length)
+  let side = shared.v2(-ahead.y, ahead.x)
+  let sway = shared.sin(shared.TAU * (gas.step % GAS_WAKE_STEPS).to_f32() / GAS_WAKE_STEPS.to_f32())
+  let speed = length / GAS_STEP_SECONDS
+  let flow = ahead.scale(speed).scale(GAS_PULL).add(side.scale(shared.least(speed, 1.0)).scale(GAS_WAKE).scale(sway))
+  let reach = std.f32.ceil(GAS_FEED_REACH / CELL).to_i64()
+  let last = SIDE.to_i64() - 2
+  let start = shared.v2(gas.first.column.to_f32(), gas.first.row.to_f32())
+  for part in 1..GAS_FEED_PLACES + 1 {
+    let middle = from.add(way.scale(part.to_f32()).over(GAS_FEED_PLACES.to_f32())).add(side.scale(0.1).scale(sway))
+    let local = middle.over(CELL).sub(start)
+    let column = local.x.to_i64()
+    let row = local.y.to_i64()
+    for y in shared.most_int(row - reach, 1)..shared.least_int(row + reach, last) + 1 {
+      for x in shared.most_int(column - reach, 1)..shared.least_int(column + reach, last) + 1 {
+        let away = shared.v2(x.to_f32() + 0.5, y.to_f32() + 0.5).sub(local).length() * CELL / GAS_FEED_REACH
+        if away >= 1.0 { continue }
+        let index = y.to_u64() * SIDE + x.to_u64()
+        let cell = gas.cells[index]
+        let power = (1.0 - away * away) * (1.0 - away * away)
+        let amount = power * GAS_FEED * length / GAS_FEED_PLACES.to_f32()
+        cell.density = shared.least(cell.density + amount, GAS_DENSEST)
+        cell.heat = shared.least(cell.heat + amount, cell.density)
+        cell.flow = cell.flow.lerp(flow, power * 0.5)
+        gas.cells[index] = cell
+      }
+    }
+  }
+}
+
+fn pressure_solve(mut gas: Gas) {
+  for row in 1..SIDE - 1 {
+    for column in 1..SIDE - 1 {
+      let index = row * SIDE + column
+      let spreading = gas.cells[index + 1].flow.x - gas.cells[index - 1].flow.x + gas.cells[index + SIDE].flow.y - gas.cells[index - SIDE].flow.y
+      gas.scratch[index] = spreading * (CELL / 2.0)
+    }
+  }
+  for _ in 0..GAS_PRESSURE_ROUNDS {
+    for row in 1..SIDE - 1 {
+      for column in 1..SIDE - 1 {
+        let index = row * SIDE + column
+        let around = gas.pressure[index - 1] + gas.pressure[index + 1]
+        around += gas.pressure[index - SIDE] + gas.pressure[index + SIDE]
+        gas.pressure[index] = (around - gas.scratch[index]) / 4.0
+      }
+    }
+  }
+  let fastest = shared.V2.all(GAS_FASTEST)
+  for row in 1..SIDE - 1 {
+    for column in 1..SIDE - 1 {
+      let index = row * SIDE + column
+      let slope = shared.v2(gas.pressure[index + 1] - gas.pressure[index - 1], gas.pressure[index + SIDE] - gas.pressure[index - SIDE])
+      gas.cells[index].flow = gas.cells[index].flow.sub(slope.over(2.0 * CELL)).clamp(fastest.neg(), fastest)
+    }
+  }
+}
+
+fn gas_move(mut gas: Gas) {
+  let corner = gas_corner(gas)
+  gas.low = shared.V2.all(shared.FAR)
+  gas.high = shared.V2.all(-shared.FAR)
+  for row in 0..SIDE {
+    for column in 0..SIDE {
+      let index = row * SIDE + column
+      if row == 0 || column == 0 || row == SIDE - 1 || column == SIDE - 1 {
+        gas.spare[index] = GasCell {}
+        continue
+      }
+      let at = shared.v2(column.to_f32(), row.to_f32())
+      let cell = cell_between(gas.cells, at.sub(gas.cells[index].flow.scale(GAS_STEP_SECONDS / CELL)))
+      cell.density = shared.most(cell.density * (1.0 - GAS_FADE * GAS_STEP_SECONDS) - GAS_FADE_EVEN * GAS_STEP_SECONDS, 0.0)
+      cell.heat = shared.least(cell.heat * (1.0 - (GAS_FADE + GAS_COOL) * GAS_STEP_SECONDS), cell.density)
+      gas.spare[index] = cell
+      if cell.density > GAS_FAINTEST {
+        let place = corner.add(at.scale(CELL))
+        gas.low = gas.low.min(place)
+        gas.high = gas.high.max(place.add(shared.V2.all(CELL)))
+      }
+    }
+  }
+  std.mem.swap(mut gas.cells, mut gas.spare)
+}
+
+fn cell_between(cells: [GasCell], at: shared.V2) -> GasCell {
+  let most = SIDE.to_f32() - 1.001
+  let x = shared.limit(at.x, 0.0, most)
+  let y = shared.limit(at.y, 0.0, most)
+  let column = x.to_u64()
+  let row = y.to_u64()
+  let index = row * SIDE + column
+  let across = x - column.to_f32()
+  cell_mix(
+    cell_mix(cells[index], cells[index + 1], across),
+    cell_mix(cells[index + SIDE], cells[index + SIDE + 1], across),
+    y - row.to_f32(),
+  )
+}
+
+@inline
+fn cell_mix(a: GasCell, b: GasCell, part: f32) -> GasCell {
+  GasCell {
+    flow: shared.v2(a.flow.x + (b.flow.x - a.flow.x) * part, a.flow.y + (b.flow.y - a.flow.y) * part)
+    density: a.density + (b.density - a.density) * part
+    heat: a.heat + (b.heat - a.heat) * part
+  }
+}

@@ -23,10 +23,10 @@ fn cell_map_upload(cells: CellMap, bytes: [u8]) needs { gpu.Gpu } {
   gpu.Gpu.texture_write(cells.texture, 0, cells.size, bytes)
 }
 
-fn mist_bytes(mist: shared.Mist) -> Vec<u8> {
-  let bytes: Vec<u8> = Vec.with_capacity(shared.MIST_CELLS * 4)
-  for i in 0..mist.cells.len() {
-    let cell = mist.cells[i]
+fn cell_bytes(cells: [[u8; 4]]) -> Vec<u8> {
+  let bytes: Vec<u8> = Vec.with_capacity(cells.len() * 4)
+  for i in 0..cells.len() {
+    let cell = cells[i]
     for k in 0..4 { bytes.push(cell[k]) }
   }
   bytes
