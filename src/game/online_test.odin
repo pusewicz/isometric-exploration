@@ -199,6 +199,7 @@ a_client_refuses_numbers_out_of_range :: proc(t: ^testing.T) {
     proc(snapshot: ^protocol.Snapshot) {camp := &snapshot.camp.?; camp.station = 99},
     proc(snapshot: ^protocol.Snapshot) {camp := &snapshot.camp.?; clear(&camp.uses)},
     proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.day_start = TIME_LIMIT},
+    proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.date_start = TIME_LIMIT},
     proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.weather = len(shared.Weather)},
     proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.next = len(shared.Weather)},
     proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.rain =
@@ -323,6 +324,7 @@ client_make :: proc(
 all_clients_have_the_sky_of_the_server :: proc(t: ^testing.T) {
   STALL_TICKS :: 20 * shared.TICKS_PER_SECOND
   server := server_make()
+  date_follow(server, 900_000_000)
   defer free(server)
   ada := client_make(t, server, "Ada", .Storm)
   defer free(ada)
@@ -368,6 +370,7 @@ all_clients_have_the_sky_of_the_server :: proc(t: ^testing.T) {
       }
       same :=
         client.day_start == server.day_start &&
+        day_now(client) == day_now(server) &&
         client.sky.kind == server.sky.kind &&
         client.sky.strikes == server.sky.strikes &&
         weather_forecast(client) == weather_forecast(server) &&

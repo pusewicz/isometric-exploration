@@ -69,6 +69,7 @@ main :: proc() {
   }
   allow_connections()
   game.server_init(&server.rules, options.seed)
+  server_date(server)
   game.time_set(&server.rules, clamp(options.hour, 0, game.DAY_HOURS - 1) * game.HOUR_TICKS)
   if !server_listen(server, options.port) {
     os.exit(1)
@@ -95,6 +96,9 @@ server_run :: proc(server: ^Server) {
   next := time.tick_now()
   for {
     start := time.tick_now()
+    if server.rules.tick % shared.TICKS_PER_SECOND == 0 {
+      server_date(server)
+    }
     server_tick(server)
     load_add(server, time.tick_since(start))
     mem.free_all(context.temp_allocator)
@@ -134,6 +138,10 @@ load_add :: proc(server: ^Server, spent: time.Duration) {
     )
   }
   load^ = {}
+}
+
+server_date :: proc(server: ^Server) {
+  game.date_follow(&server.rules, int(time.time_to_unix(time.now())) - game.START_UNIX_SECONDS)
 }
 
 server_tick :: proc(server: ^Server) {

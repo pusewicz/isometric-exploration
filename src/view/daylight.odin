@@ -90,7 +90,7 @@ FIREFLY_EDGES :: [2]f32{0.4, 1}
 
 @(private)
 daylight_at :: proc(rules: ^game.State) -> Daylight {
-  return daylight_of(game.moment_now(rules))
+  return daylight_of(game.sky_time(rules))
 }
 
 @(private)
@@ -129,8 +129,8 @@ time_slider :: proc(
 }
 
 @(private)
-daylight_of :: proc(moment: int) -> (day: Daylight) {
-  sun, moon := game.sun_way(moment), game.moon_way(moment)
+daylight_of :: proc(at: game.Sky_Time) -> (day: Daylight) {
+  sun, moon := game.sun_way(at), game.moon_way(at)
   morning := math.smoothstep(SIDE_EDGES[0], SIDE_EDGES[1], sun.x)
   low := daylight_mix(&MOOD_LIGHTS[.Dusk], &MOOD_LIGHTS[.Morning], morning)
   if sun.y < LOW_HEIGHT {
@@ -150,7 +150,7 @@ daylight_of :: proc(moment: int) -> (day: Daylight) {
     day.sun = sun
     day.sun_color *= linalg.lerp(SUN_RED, [3]f32{1, 1, 1}, power) * power
   } else {
-    power = moon_power(moment, sun.y, moon.y)
+    power = moon_power(at.date, sun.y, moon.y)
     day.sun = moon
     day.sun_color = MOON_COLOR * power
   }
@@ -160,8 +160,8 @@ daylight_of :: proc(moment: int) -> (day: Daylight) {
 }
 
 @(private = "file")
-moon_power :: proc(moment: int, sun_height, moon_height: f32) -> f32 {
-  full := game.moon_fullness(moment)
+moon_power :: proc(date: int, sun_height, moon_height: f32) -> f32 {
+  full := game.moon_fullness(date)
   risen := math.smoothstep(MOON_EDGES[0], MOON_EDGES[1], moon_height)
   dark := 1 - math.smoothstep(MOON_DARK_EDGES[0], MOON_DARK_EDGES[1], sun_height)
   return full * math.sqrt(full) * risen * dark

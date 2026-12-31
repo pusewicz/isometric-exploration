@@ -16,9 +16,9 @@ the_light_changes_slowly_all_day :: proc(t: ^testing.T) {
   FADE_STEP :: 0.06
   for first in ([?]int{0, 3, 10, 17, 24, 138, 320}) {
     start := first * game.DAY_TICKS
-    last := daylight_of(start)
+    last := daylight_of(game.sky_time_at(start))
     for time := MINUTE; time < game.DAY_TICKS; time += MINUTE {
-      day := daylight_of(start + time)
+      day := daylight_of(game.sky_time_at(start + time))
       sun := linalg.max(linalg.abs(day.sun_color - last.sun_color))
       ambient := linalg.max(linalg.abs(day.ambient_up - last.ambient_up))
       place := [2]int{first, time / MINUTE}
@@ -42,12 +42,12 @@ the_light_changes_slowly_all_day :: proc(t: ^testing.T) {
 @(test)
 the_moon_lights_the_night_by_its_phase :: proc(t: ^testing.T) {
   night :: proc(day: int) -> f32 {
-    light := daylight_of(day * game.DAY_TICKS + 23 * game.HOUR_TICKS)
+    light := daylight_of(game.sky_time_at(day * game.DAY_TICKS + 23 * game.HOUR_TICKS))
     return linalg.max(light.sun_color)
   }
   testing.expect(t, night(3) > 0.4)
   testing.expect(t, night(17) < 0.01)
-  noon := daylight_of(17 * game.DAY_TICKS + 13 * game.HOUR_TICKS)
+  noon := daylight_of(game.sky_time_at(17 * game.DAY_TICKS + 13 * game.HOUR_TICKS))
   testing.expect(t, linalg.max(noon.sun_color) > 1)
 }
 
