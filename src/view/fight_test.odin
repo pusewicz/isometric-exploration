@@ -5,6 +5,7 @@ package view
 import "core:fmt"
 import "core:testing"
 
+import "../../build/atlas"
 import "../game"
 import "../shared"
 
@@ -203,7 +204,7 @@ the_console_has_room_for_its_texts :: proc(t: ^testing.T) {
     }
     for id in BUTTONS {
       width := text_width(texts[id])
-      testing.expectf(t, width <= CONSOLE_BUTTON.x - 8, "%v %v", language, id)
+      testing.expectf(t, width <= atlas.BUTTON_UP.size.x - 8, "%v %v", language, id)
     }
     testing.expectf(t, text_width(texts[.Health]) <= 40, "%v", language)
     for id in ([?]Text{.Points, .Shells}) {

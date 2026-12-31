@@ -4,11 +4,11 @@ import "core:fmt"
 import "core:math"
 import "core:unicode/utf8"
 
+import "../../build/atlas"
 import "../shared"
 
 GLYPH_EXTENT :: [2]f32{6, 8}
 GLYPH_COLUMNS :: 16
-GLYPH_ORIGIN :: [2]f32{0, 16}
 FONT_FIRST :: ' '
 FONT_LAST :: '~'
 FONT_EXTRA :: "äöüÄÖÜß×○□△ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
@@ -114,7 +114,7 @@ draw_glyphs :: proc(frame: ^shared.Frame, text: string, position: [2]f32, color:
       glyph, _ = font_glyph('?')
     }
     cell := [2]f32{f32(glyph % GLYPH_COLUMNS), f32(glyph / GLYPH_COLUMNS)}
-    source := GLYPH_ORIGIN + cell * GLYPH_EXTENT
+    source := atlas.FONT.position + cell * GLYPH_EXTENT
     shared.frame_sprite(frame, {{left, position.y}, GLYPH_EXTENT, source, GLYPH_EXTENT, color})
     left += GLYPH_EXTENT.x
   }

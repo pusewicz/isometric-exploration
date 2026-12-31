@@ -315,23 +315,27 @@ def pair(values):
 
 def write_layout():
     lines = ["package view", ""]
-    for name, value in (("CONSOLE_SHEET", (WIDTH, HEIGHT)), ("CONSOLE_GLASS", GLASS), ("CONSOLE_DIAL", DIAL), ("CONSOLE_BUTTON", BUTTON),
-                        ("CONSOLE_LAMP", (LAMP, LAMP)), ("CONSOLE_SHELL", SHELL),
+    for name, value in (("CONSOLE_GLASS", GLASS), ("CONSOLE_DIAL", DIAL),
                         ("CONSOLE_POINTS_LABEL", POINTS_LABEL), ("CONSOLE_SHELLS_LABEL", SHELLS_LABEL)):
         lines.append(f"{name} :: [2]f32{pair(value)}")
-    for name, (start, size) in (("CONSOLE_TOP", TOP), ("CONSOLE_SEGMENT", SEGMENT), ("CONSOLE_BOTTOM", BOTTOM),
-                                ("CONSOLE_LIP", (GLASS_TOP - LIP, TOP[1] - GLASS_TOP + LIP)),
-                                ("CONSOLE_BOTTOM_LIP", (BOTTOM[0], LIP))):
+    for name, (start, size) in (("CONSOLE_LIP", (GLASS_TOP - LIP, TOP[1] - GLASS_TOP + LIP)), ("CONSOLE_BOTTOM_LIP", (0, LIP))):
         lines.append(f"{name} :: Box{{{{0, {start}}}, {{{WIDTH}, {size}}}}}")
     lines.append(f"CONSOLE_SWEEP :: [2]f32{pair(SWEEP)}")
     buttons = [(column, row) for row in ROWS for column in COLUMNS]
     corners = [(x - LAMP // 2, y - LAMP // 2) for x, y in LAMPS]
-    for name, places in (("CONSOLE_BUTTONS", buttons), ("CONSOLE_LAMPS", corners), ("CONSOLE_SHELLS", SHELL_PLACES),
-                         ("CONSOLE_BUTTON_STATES", BUTTON_AT), 
-                         ("CONSOLE_LAMP_STATES", LAMP_AT), ("CONSOLE_SHELL_STATES", SHELL_AT)):
+    for name, places in (("CONSOLE_BUTTONS", buttons), ("CONSOLE_LAMPS", corners), ("CONSOLE_SHELLS", SHELL_PLACES)):
         lines += ["", "@(rodata)", f"{name} := [?][2]f32{{{', '.join(pair(place) for place in places)}}}"]
     with open(os.path.join(ROOT, "src", "view", "console_data.odin"), "w") as file:
         file.write("\n".join(lines) + "\n")
+
+
+def print_cuts():
+    cuts = [(f"console_{name}", (0, start), (WIDTH, size)) for name, (start, size) in (("top", TOP), ("segment", SEGMENT), ("bottom", BOTTOM))]
+    cuts += [(name, at, BUTTON) for name, at in zip(("button_up", "button_down"), BUTTON_AT)]
+    cuts += [(name, at, (LAMP, LAMP)) for name, at in zip(("lamp_lit", "lamp_spend", "lamp_dark"), LAMP_AT)]
+    cuts += [(name, at, SHELL) for name, at in zip(("shell_loaded", "shell_empty"), SHELL_AT)]
+    for name, (left, top), (width, height) in cuts:
+        print(f"CUT {name} {width}x{height}+{left}+{top}")
 
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -343,4 +347,5 @@ make_segment(materials)
 make_bottom(materials)
 make_parts(materials)
 write_layout()
+print_cuts()
 render()
