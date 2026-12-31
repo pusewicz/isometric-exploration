@@ -42,10 +42,10 @@ def look_choice
   choice
 end
 
-def look_shot(output, at: 1, width: 1280, height: 720, **choice)
+def look_shot(output, at: 1, width: 1280, height: 720, bot: true, **choice)
   directory = output.delete_suffix(".png")
-  text, status = Open3.capture2e(host_binary(:release), "-record:#{directory}", "-bot", "-seed:#{pinned_seed(**choice)}", "-from:#{at}",
-                                 "-width:#{width}", "-height:#{height}")
+  text, status = Open3.capture2e(host_binary(:release), "-record:#{directory}", "-seed:#{pinned_seed(**choice)}", "-from:#{at}",
+                                 "-width:#{width}", "-height:#{height}", *("-bot" if bot))
   abort text unless status.success?
   mv "#{directory}/picture.png", output, verbose: false
   rm_rf directory, verbose: false
