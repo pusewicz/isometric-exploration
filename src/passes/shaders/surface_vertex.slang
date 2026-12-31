@@ -3,6 +3,8 @@
 static const uint BILLBOARD = 1u << 0;
 static const uint CUT = 1u << 3;
 static const uint ONLY_RAIN = 1u << 4;
+static const float CLOTH_CUSTOM = 100.0;
+#include "cloth.slang"
 
 [shader("vertex")]
 Fragment_Input vertex_main(Vertex_Input input) {
@@ -27,6 +29,18 @@ Fragment_Input vertex_main(Vertex_Input input) {
     float phase = dot(world.xz, float2(0.8, 0.5)) + input.params.y * 6.283;
     float gust = gust_at(world.xz);
     world.xz += frame.wind.xy * bend * (0.10 * sin(beat() * 3.1 + phase) * (0.5 + 0.5 * gust) + 0.34 * gust) * frame.wind.z;
+  }
+  if (input.params.z >= CLOTH_CUSTOM) {
+    int index = int(input.params.z - CLOTH_CUSTOM + 0.5);
+    float2 size = frame.cloth_boxes[index].zw;
+    float2 place = (input.position.xz - frame.cloth_boxes[index].xy) / size;
+    float3 slope_x, slope_y;
+    world += cloth_offset(index, place, slope_x, slope_y);
+    float2 slope = float2(slope_x.y, slope_y.y) / size;
+    float2 along = normalize(float2(input.row_x.x, input.row_z.x));
+    float2 across = normalize(float2(input.row_x.z, input.row_z.z));
+    normal.xz -= (along * slope.x + across * slope.y) * normal.y;
+    normal = normalize(normal);
   }
   Fragment_Input output;
   output.clip = mul(frame.view_projection, float4(world, 1.0));

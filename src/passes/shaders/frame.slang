@@ -6,6 +6,9 @@
 static const int MAX_LIGHTS = 24;
 static const int PALETTE_WORDS = 64;
 static const int GUST_WAVES = 4;
+static const int CLOTHS = 2;
+static const int CLOTH_COLUMNS = 7;
+static const int CLOTH_ROWS = 5;
 
 static const uint SHADOWS = 1u << 0;
 static const uint OCCLUSION = 1u << 1;
@@ -65,6 +68,8 @@ struct Frame {
   float4 gusts[GUST_WAVES];
   float4 dust;
   uint4 dust_counts;
+  float4 cloth_boxes[CLOTHS];
+  float4 cloth_points[CLOTHS * CLOTH_COLUMNS * CLOTH_ROWS];
   uint4 counts;
   float4 look[4];
   uint4 palette[PALETTE_WORDS];

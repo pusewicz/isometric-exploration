@@ -7,6 +7,7 @@ import "core:testing"
 
 import "../shared"
 import "engine:audio"
+import "engine:physics"
 import "engine:platform"
 
 @(private = "file")
@@ -34,6 +35,7 @@ app_destroy :: proc(app: ^App) {
   session_close(&app.session)
   replay_destroy(&app.replay)
   audio.audio_destroy(&app.audio)
+  physics.physics_destroy(&app.physics)
   module_destroy(&app.module)
   free(app)
 }

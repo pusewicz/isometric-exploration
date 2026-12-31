@@ -47,4 +47,4 @@ end
 task default: %i[lint test build]
 
 desc "Install the pinned tools and libraries in #{TOOLS_DIR}"
-task setup: [*("odin:install" if HOST_OS == :windows), *%w[slang:install sdl:install miniaudio:install wgpu:install hooks:install]]
+task setup: [*("odin:install" if HOST_OS == :windows), *%w[slang:install sdl:install miniaudio:install wgpu:install box3d:install hooks:install]]

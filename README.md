@@ -76,6 +76,7 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 7. In the morning, mist lies in some areas. A grid of cells simulates it ten times a second: areas feed it, wind and its own weight move it, walls stop
    it, the fire dries it, and people open it when they walk. `finish` draws it as a volume with the shadows of the sun.
 8. Gusts of wind cross the camp. They bend the grass, the flags and the fire, and take dust with them when the ground is dry.
+   The hanging lamps swing with their light and shadows, and the cloth of the tent and of the awning moves. Box3D calculates them.
 9. Each step leaves a print in the ground, and the cat leaves paws. Each hexagon keeps its last four prints. Time and gusts wear them away in about four minutes, and rain in about half a minute.
 10. In a dry night, a few fireflies glow over the grass and the pond. Each one has a bloom, lights the ground near it, and shows in the reflection of the pond.
    As the games of that time did, the night then exchanges 16 pale colors of the palette for greens.
@@ -157,4 +158,4 @@ Only "Play together" uses the network. It sends your name, your character, your 
 and scripts in `tools` make them. Only the flames in `assets/fire.png` come from another source: `SmallFlame01-smaller` of the
 [free image sequences of Unity](https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks), with the CC0 license. No file of another game is in this repository.
 
-The license is zlib, in `LICENSE`.
+The license is zlib, in `LICENSE`. The wind moves the lamps and the cloths with [Box3D](https://github.com/erincatto/box3d) by Erin Catto, with the MIT license: each package has it as `box3d-license.txt`.

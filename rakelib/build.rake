@@ -53,7 +53,7 @@ def link_flags(*arguments, linker: LINKER)
 end
 
 def engine_flags(platform)
-  [*ENGINE_FLAGS, "-collection:libraries=#{libraries_directory(platform)}", *wgpu_flags(platform), *MATH_FLAGS,
+  [*ENGINE_FLAGS, "-collection:libraries=#{libraries_directory(platform)}", *wgpu_flags(platform), *box3d_flags(platform), *MATH_FLAGS,
    *("-collection:vendor=#{WINDOWS_VENDOR_DIR}" if platform == WINDOWS_NATIVE_PLATFORM)]
 end
 

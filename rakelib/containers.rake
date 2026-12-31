@@ -58,6 +58,7 @@ def install_in_container(system, platform)
   install_wgpu platform
   commands = File.directory?(sdl_directory(platform)) ? [] : sdl_build_commands(platform)
   commands += miniaudio_build_commands(platform) unless miniaudio_current?(platform)
+  commands += box3d_windows_build_commands if platform == WINDOWS_PLATFORM && !File.exist?(box3d_windows_library)
   commands.each { |command| run_in_container system, *command }
 end
 
@@ -102,6 +103,7 @@ namespace :build do
     run_in_container :windows, "x86_64-w64-mingw32-gcc", "-municode", "-static", "-Wl,--subsystem,windows",
                      "-o", WINDOWS_SYMBOLS, object, resource, "packaging/windows/chkstk.s",
                      "#{sdl_directory(WINDOWS_PLATFORM)}/lib/libSDL3.a", miniaudio_library(WINDOWS_PLATFORM),
+                     box3d_windows_library,
                      wgpu_library(WINDOWS_PLATFORM),
                      *sdl_system_libraries(WINDOWS_PLATFORM),
                      *WINDOWS_SYSTEM_LIBRARIES.map { |library| "-l#{library}" }

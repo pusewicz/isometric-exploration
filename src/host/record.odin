@@ -10,6 +10,7 @@ import "../passes"
 import "../shared"
 import "engine:audio"
 import "engine:gpu"
+import "engine:physics"
 import "engine:platform"
 import "engine:recorder"
 import "engine:renderer"
@@ -34,6 +35,7 @@ record :: proc(app: ^App) -> bool {
     }
   }
   defer module_destroy(&app.module)
+  defer physics.physics_destroy(&app.physics)
   module_init(&app.module, options.seed) or_return
   defer audio.audio_destroy(&app.audio)
   defer destroy_renderer(app)
