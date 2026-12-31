@@ -15,7 +15,7 @@ PART = 12.0
 LEDGES = ((0.0, 2.1), (1.7, 2.5), (3.6, 2.3), (5.8, 3.4), (8.4, 3.2), (11.4, 4.0), (14.6, 3.4))
 TILT = 0.13
 FLOOR = -0.25
-SPUR, SPUR_LOWER = (31.0, -23.5), 0.72
+SPUR, SPUR_LOWER = (28.0, -19.0), 0.68
 DOOR = (7.6, 4.7)
 RECESS = 0.16
 LETTERS = {
@@ -77,7 +77,7 @@ def rock_height(tier, depth, x, z):
     near = steep_part(x, z, False, 4.0)
     size = peak(x, z)
     size += (1.12 - size) * near
-    size *= 1 - SPUR_LOWER * min(max(1.6 - math.hypot((x - SPUR[0]) / 11, (z - SPUR[1]) / 6), 0), 1)
+    size *= 1 - SPUR_LOWER * min(max(1.6 - math.hypot((x - SPUR[0]) / 11, (z - SPUR[1]) / 9), 0), 1)
     size *= 1 - 0.72 * min(max((z - 44) / 18, 0), 1)
     return height * size + 0.16 * noise.noise(Vector((x * 0.55, z * 0.55, 5.0 + tier))) + 0.06 * noise.noise(Vector((x * 1.6, z * 1.6, 5.0)))
 
