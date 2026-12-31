@@ -3,7 +3,6 @@
 package view
 
 import "core:math/linalg"
-import "core:slice"
 import "core:testing"
 
 import "../game"
@@ -51,10 +50,9 @@ distance_to_triangle :: proc(p, a, b, c: [3]f32) -> f32 {
 
 @(test)
 the_flight_stays_away_from_the_models :: proc(t: ^testing.T) {
-  assets := SCENE_ASSETS
-  pack, opened := shared.pack_open(assets[.Camp].models)
-  testing.expect(t, opened)
-  indices := slice.reinterpret([]u32le, pack.indices)
+  shapes := shapes_create(t)
+  defer shapes_delete(shapes)
+  pack := &shapes.pack
   eyes: [SAMPLES][3]f32
   for &eye, index in eyes {
     eye, _ = flight_at(f32(index * TICKS_PER_SAMPLE))
@@ -69,7 +67,7 @@ the_flight_stays_away_from_the_models :: proc(t: ^testing.T) {
     defer delete(points)
     low, high := [3]f32{1e9, 1e9, 1e9}, [3]f32{-1e9, -1e9, -1e9}
     for &point, index in points {
-      vertex := pack.vertices[mesh.first_vertex + indices[int(mesh.first_index) + index]]
+      vertex := shapes.vertices[mesh.first_vertex + shapes.indices[int(mesh.first_index) + index]]
       p := [4]f32{f32(vertex.position.x), f32(vertex.position.y), f32(vertex.position.z), 1}
       point = {linalg.dot(rows[0], p), linalg.dot(rows[1], p), linalg.dot(rows[2], p)}
       low, high = linalg.min(low, point), linalg.max(high, point)

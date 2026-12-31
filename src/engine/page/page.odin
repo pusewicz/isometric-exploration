@@ -9,6 +9,7 @@ foreign page {
   page_option :: proc(name: string, missing: f64) -> f64 ---
   page_full_screen :: proc(on: bool) ---
   page_load_scene :: proc(scene: i32, name: string) ---
+  page_load_part :: proc(scene: i32, name: string, part: i32, part_name: string) ---
   page_show_loading :: proc(on: bool) ---
   page_hide_pointer :: proc(hidden: bool) ---
   page_touch :: proc() -> bool ---
