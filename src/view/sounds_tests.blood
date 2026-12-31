@@ -1,0 +1,15 @@
+namespace view
+
+test "each sound is a wave or FLAC file with a length" {
+  for index in 0..shared.Listed.count<Sound>() {
+    let file = provide { std.sys.Host } { asset_read("sounds/${sound_file(shared.Listed.at<Sound>(index))}")? }
+    assert file.len() > 1000
+    if std.bytes.load_u32_le(file, 0) == 0x43614c66 {
+      let frames = (file[21].to_u64() & 15) << 32 | std.bytes.load_u32_be(file, 22).to_u64()
+      assert frames > 0
+      continue
+    }
+    assert std.bytes.load_u32_le(file, 0) == 0x46464952
+    assert std.bytes.load_u32_le(file, 4).to_u64() + 8 == file.len()
+  }
+}

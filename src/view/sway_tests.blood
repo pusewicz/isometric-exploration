@@ -1,0 +1,17 @@
+namespace view
+
+test "a lamp keeps its distance from the hook" {
+  let lantern = shared.v3(2.0, 2.38, 5.0)
+  let hook = lantern.add(shared.v3(0.0, 0.35, 0.0))
+  let down = shared.v3(0.3, -1.0, -0.1).normalize()
+  let moved = hang_point(lantern, lantern, down)
+  assert (moved.distance(hook) - 0.35).abs() < 0.0001
+  assert moved.sub(hook).normalize().distance(down) < 0.0001
+  assert hang_point(lantern, lantern, shared.v3(0.0, -1.0, 0.0)).distance(lantern) < 0.0001
+}
+
+test "only the tent and the awning are cloths" {
+  assert cloth_custom("wall_canvas") == shared.CLOTH_CUSTOM.to_f32()
+  assert cloth_custom("wall_awning") == (shared.CLOTH_CUSTOM + 1).to_f32()
+  assert cloth_custom("wall_right") == 0.0
+}

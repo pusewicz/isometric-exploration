@@ -1,0 +1,36 @@
+namespace view
+
+priv fn node_opens(fixture: Fixture, name: str) -> bool {
+  let index = shared.pack_node(fixture.context.pack, name) ?? 0
+  assert fixture.context.pack.nodes[index].name == name
+  let rows = fixture.context.pack.nodes[index].rows
+  let mesh = fixture.context.pack.nodes[index].mesh
+  for instance in fixture.frame.picture.stage.instances {
+    if instance.mesh.to_i64() == mesh.to_i64() && instance.rows == rows { return instance.flags.contains(.Cut) }
+  }
+  false
+}
+
+test "only things above a person open" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  fixture_update(mut fixture)
+  for name in ["tall_tank", "tall_bell", "tall_monolith_0", "wall_front", "roof_main"] {
+    if !node_opens(fixture, name) { std.test.fail_msg("$name must open") }
+  }
+  for name in ["tall_counter", "tall_table", "tall_shop_crates", "prop_pile_a"] {
+    if node_opens(fixture, name) { std.test.fail_msg("$name must stay solid") }
+  }
+}
+
+test "only the player has an outline" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  fixture_update(mut fixture)
+  let outlined: u64 = 0
+  for instance in fixture.frame.picture.stage.instances {
+    if instance.flags.contains(.Outlined) {
+      outlined += 1
+      assert instance.id == (FIRST_ACTOR_ID + game.PLAYER).to_f32()
+    }
+  }
+  assert outlined == 1
+}

@@ -1,0 +1,179 @@
+namespace view
+
+const PEACEFUL: [game.Activity; 4] = [game.Activity.Stand, game.Activity.Fidget, game.Activity.Walk, game.Activity.Use]
+const FIGHTING: [game.Activity; 7] = [
+  game.Activity.Stand,
+  game.Activity.Walk,
+  game.Activity.Shoot,
+  game.Activity.Reload,
+  game.Activity.Hurt,
+  game.Activity.Fall,
+  game.Activity.Down,
+]
+
+priv fn poses_of(activity: game.Activity) -> i64 {
+  match activity {
+    .Stand | .Away | .Sleep | .Play | .Love => 1
+    .Fidget => game.FIDGET_UNITS / game.POSE_UNITS
+    .Walk | .Run => game.WALK_UNITS
+    .Use => game.USE_UNITS / game.POSE_UNITS
+    .Shoot => game.SHOOT_UNITS / game.POSE_UNITS
+    .Reload => game.RELOAD_UNITS / game.POSE_UNITS
+    .Hurt => game.HURT_UNITS / game.POSE_UNITS
+    .Fall | .Down => game.FALL_UNITS / game.POSE_UNITS
+  }
+}
+
+priv fn press(mut fixture: Fixture, pressed: std.Flags32<shared.Action>) {
+  fixture_give(mut fixture, shared.ViewInput { seconds: 1.0 / 60.0, pressed })
+}
+
+test "one change makes one click" {
+  let fixture = fixture_create()
+  fixture_update(mut fixture)
+  assert count_sound(fixture.frame, .Click) == 0
+  game.state_step(mut fixture.rules, shared.Input { pressed: action(.Time) })
+  fixture_update(mut fixture)
+  assert count_sound(fixture.frame, .Click) == 1
+  fixture_update(mut fixture)
+  assert count_sound(fixture.frame, .Click) == 0
+}
+
+test "a click orders the hexagon under the pointer" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  for output in [shared.i2(640, 360), shared.i2(1280, 720), shared.i2(2560, 1440), shared.i2(1512, 982)] {
+    for index in 0..shared.Listed.count<shared.Resolution>() {
+      let resolution = shared.Listed.at<shared.Resolution>(index)
+      fixture.rules.resolution = resolution
+      let layout = shared.picture_layout(output, .Window, 0.0)
+      let grid = shared.stage_grid(shared.layout_with_console(layout).world, resolution)
+      fixture_input(mut fixture, shared.ViewInput {}, layout)
+      let center = fixture.frame.picture.stage.center
+      let middle = game.hex_from_place(center)
+      for offset in [shared.i2(0, 0), shared.i2(-4, -3), shared.i2(5, 2), shared.i2(3, -4)] {
+        let hex = game.hex(middle.column + offset.x, middle.row + offset.y)
+        let place = game.hex_place(hex)
+        let pixel = shared.world_to_grid(grid, center, shared.v3(place.x, 0.0, place.y)).scale(grid.step.to_f32())
+        for runs in [false, true] {
+          let pointer = shared.ViewPointer { position: pixel, inside: true, clicked: true, runs }
+          fixture_input(mut fixture, shared.ViewInput { seconds: 1.0 / 60.0, pointer }, layout)
+          assert fixture.frame.order == game.order_of(hex, runs)
+        }
+      }
+    }
+  }
+}
+
+test "the number of samples is always even" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  for index in 0..shared.Listed.count<shared.Resolution>() {
+    fixture.rules.resolution = shared.Listed.at<shared.Resolution>(index)
+    fixture_update(mut fixture)
+    let samples = fixture.frame.picture.stage.samples
+    assert samples >= 2 && samples % 2 == 0 && samples <= shared.MAX_SAMPLES
+  }
+}
+
+priv fn expect_clip(pack: shared.Pack, id: u64, activity: game.Activity, armed: bool) needs { std.test.Asserts } {
+  let name = actor_mesh(id, .Drifter, activity, armed)
+  let .Some(mesh) = shared.pack_mesh(pack, name) else {
+    std.test.fail_msg("The pack has no $name")
+    return
+  }
+  let frames = pack.meshes[mesh].frames.to_i64()
+  if frames != poses_of(activity) && (!(activity is .Stand) || armed) {
+    std.test.fail_msg("$name has $frames poses, not ${poses_of(activity)}")
+  }
+  for pose in 0..frames.to_u64() {
+    assert pack.meshes[mesh + pose].first_index == pack.meshes[mesh].first_index
+  }
+}
+
+test "each clip has a pose for each step of the rules" {
+  let pack = provide { std.sys.Host } { camp_pack()? }
+  for id in [game.PLAYER, game.TINKER, game.KEEPER] {
+    for activity in PEACEFUL { expect_clip(pack, id, activity, false) }
+  }
+  for id in game.FIGHTERS {
+    for activity in FIGHTING { expect_clip(pack, id, activity, true) }
+  }
+  expect_clip(pack, game.RAIDER, .Fidget, true)
+  expect_clip(pack, game.PLAYER, .Run, false)
+  expect_clip(pack, game.PLAYER, .Run, true)
+}
+
+test "each character has its clips" {
+  let pack = provide { std.sys.Host } { camp_pack()? }
+  for index in 0..shared.Listed.count<shared.Character>() {
+    for activity in [game.Activity.Stand, game.Activity.Walk, game.Activity.Run, game.Activity.Use, game.Activity.Fidget] {
+      let name = actor_mesh(game.FIRST_GUEST, shared.Listed.at<shared.Character>(index), activity, false)
+      if shared.pack_mesh(pack, name) is .None { std.test.fail_msg("The pack has no $name") }
+    }
+  }
+}
+
+test "a pasted address replaces the old one" {
+  let long = "https://relaxed-camp-with-a-long-name.example.com/?server=relaxed-camp-with-a-long-name.example.com"
+  let fixture = fixture_create()
+  fixture.view.menu = Menu { page: .Together, item: 2 }
+  fixture_give(mut fixture, shared.ViewInput { seconds: 1.0 / 60.0, pasted: true, typed: long.clone() })
+  assert fixture.settings.server == long
+  fixture_give(mut fixture, shared.ViewInput { seconds: 1.0 / 60.0, erased: 1, typed: "k" })
+  assert fixture.settings.server.len() == long.len()
+  assert fixture.settings.server.ends_with(".cok")
+}
+
+test "the game waits on the start page for a choice" {
+  let fixture = fixture_create()
+  fixture_give(mut fixture, shared.ViewInput { seconds: 1.0 / 60.0, starting: true })
+  assert fixture.view.menu.page is .Start
+  assert fixture.frame.paused && fixture.frame.blocked
+  press(mut fixture, no_action())
+  assert fixture.frame.paused
+  press(mut fixture, action(.Primary))
+  assert fixture.view.menu.page is .Closed
+  assert !fixture.frame.paused && !fixture.frame.blocked
+  assert fixture.frame.online is .None
+  press(mut fixture, action(.Menu))
+  assert fixture.view.menu.page is .Main
+}
+
+test "a page goes back to the page that opened it" {
+  let fixture = fixture_create()
+  fixture_give(mut fixture, shared.ViewInput { seconds: 1.0 / 60.0, starting: true })
+  for page in [Page.Together, Page.Settings, Page.Controls] {
+    press(mut fixture, action(.Down))
+    let item = fixture.view.menu.item
+    press(mut fixture, action(.Primary))
+    assert fixture.view.menu.page == page
+    press(mut fixture, action(.Menu))
+    assert fixture.view.menu.page is .Start
+    assert fixture.view.menu.item == item
+  }
+  press(mut fixture, action(.Menu))
+  assert fixture.view.menu.page is .Closed
+  press(mut fixture, action(.Menu))
+  press(mut fixture, action(.Down))
+  press(mut fixture, action(.Primary))
+  assert fixture.view.menu.page is .Settings
+  press(mut fixture, action(.Menu))
+  assert fixture.view.menu.page is .Main
+  assert fixture.view.menu.item == 1
+}
+
+test "the start page closes in the camp of a server" {
+  let fixture = fixture_create()
+  fixture_give(mut fixture, shared.ViewInput { starting: true, online: shared.OnlineStatus { state: .Joining } })
+  assert fixture.view.menu.page is .Start
+  fixture_give(mut fixture, shared.ViewInput { online: shared.OnlineStatus { state: .Playing } })
+  assert fixture.view.menu.page is .Closed
+  assert !fixture.frame.paused
+}
+
+test "the game waits while the browser asks for a server" {
+  let fixture = fixture_create()
+  fixture_give(mut fixture, shared.ViewInput { asking: true })
+  assert fixture.frame.paused && fixture.frame.blocked
+  press(mut fixture, no_action())
+  assert !fixture.frame.paused && !fixture.frame.blocked
+}

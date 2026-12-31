@@ -1,0 +1,44 @@
+namespace view
+
+const STEP: f32 = 0.03
+
+priv fn largest(v: shared.V3) -> f32 { shared.most(v.x, shared.most(v.y, v.z)) }
+
+test "the light changes slowly all day" {
+  let minute = game.HOUR_TICKS / 60
+  let last = daylight_of(game.DAY_TICKS - minute)
+  for index in 0..game.DAY_MINUTES {
+    let day = daylight_of(index * minute)
+    assert largest(day.sun_color.sub(last.sun_color).abs()) < STEP
+    assert largest(day.ambient_up.sub(last.ambient_up).abs()) < STEP
+    assert (day.lit - last.lit).abs() < STEP
+    assert (day.mist - last.mist).abs() < STEP
+    assert (day.fireflies - last.fireflies).abs() < STEP
+    if day.sun.distance(last.sun) > STEP { assert largest(day.sun_color) < STEP }
+    if day.lamp_shadows != last.lamp_shadows { assert day.lit == 0.0 || largest(day.sun_color) < STEP }
+    last = day
+  }
+}
+
+test "the time slider gives one order and then follows the clock" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  fixture_update(mut fixture)
+  let key = fixture.frame.knobs[0].key
+  assert fixture.frame.knobs[0].value == game.START_HOUR.to_f32()
+  assert fixture.frame.order == shared.NO_ORDER
+  assert shared.tweaks_set(mut fixture.context.tweaks, key, 22.5)
+  fixture_update(mut fixture)
+  let order = fixture.frame.order
+  assert order == game.order_of_time(22 * 60 + 30)
+  fixture_order(mut fixture, order)
+  assert game.time_mood(fixture.rules) is .Night
+  fixture_update(mut fixture)
+  assert fixture.frame.order == shared.NO_ORDER
+  assert fixture.frame.knobs[0].value == 22.5
+  fixture.rules.online.role = .Client
+  assert shared.tweaks_set(mut fixture.context.tweaks, key, 3.0)
+  fixture_update(mut fixture)
+  assert fixture.frame.order == shared.NO_ORDER
+  assert fixture.frame.knobs[0].key != key
+  assert fixture.context.tweaks.entries.len() == 0
+}

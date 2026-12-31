@@ -1,0 +1,222 @@
+namespace view
+
+priv fn point_at(canvas: shared.V2, clicked: bool) -> shared.ViewInput {
+  shared.ViewInput {
+    seconds: 1.0 / 60.0
+    pointer: shared.ViewPointer { position: canvas.scale(2.0), inside: true, clicked }
+  }
+}
+
+priv fn eye_of(fixture: Fixture) -> Eye {
+  eye_take(fixture.rules, 0.0, shared.layout_with_console(window_layout(1280, 720)))
+}
+
+priv fn raider_at(fixture: Fixture, height: f32) -> shared.V2 {
+  let at = game.hex_place(fixture.rules.actors[game.RAIDER].hex)
+  eye_canvas(eye_of(fixture), shared.v3(at.x, height, at.y))
+}
+
+@timeout(ms: 600000)
+test "a fight fits the picture with the pointer everywhere" {
+  let fixture = fixture_create()
+  fixture_fight(mut fixture)
+  for number in 0..shared.Listed.count<shared.Language>() {
+    fixture.settings.language = shared.Listed.at<shared.Language>(number)
+    for layout in each_layout() {
+      let size = layout.pixels.to_v2().sub(shared.V2.all(2.0))
+      for case in 0..8 {
+        fixture.rules.panel = case % 2 == 1
+        fixture.rules.fight.shots = (case / 2 % 2).to_i64()
+        fixture.rules.fight.shot = game.Shot {
+          shooter: if case >= 4 { game.RAIDER } else { game.PLAYER }
+          hit: true
+          damage: 10
+          tick: fixture.rules.tick.wrapping_sub(30)
+        }
+        for column in 0..17 {
+          for row in 0..10 {
+            let part = shared.v2(column.to_f32() / 16.0, row.to_f32() / 9.0)
+            let pointer = shared.ViewPointer { position: part.mul(size).add(shared.V2.all(1.0)), inside: true }
+            fixture_input(mut fixture, shared.ViewInput { prompts: longest_prompts(), pointer }, layout)
+            expect_no_fault(fixture, "pointer at $part")
+          }
+        }
+      }
+    }
+  }
+}
+
+test "the pointer shows the chance and the cost of the rules" {
+  let layout = window_layout(1280, 720)
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  fixture_fight(mut fixture)
+  fixture_input(mut fixture, shared.ViewInput {}, layout)
+  let target = fixture.rules.actors[game.RAIDER].hex
+  let chance = game.hit_chance(fixture.rules.actors[game.PLAYER].hex, target)
+  assert shows(fixture.frame, "$chance%")
+  assert shows(fixture.frame, "Your turn")
+  let hex = game.hex(33, 22)
+  let place = game.hex_place(hex)
+  let .Some(cost) = game.fight_walk_cost(fixture.rules, game.PLAYER, hex) else {
+    std.test.fail_msg("No way")
+    return
+  }
+  let ground = eye_canvas(eye_of(fixture), shared.v3(place.x, 0.0, place.y))
+  fixture_input(mut fixture, point_at(ground, false), layout)
+  assert shows(fixture.frame, "Cost $cost")
+  for turn in [shared.Turn {}, shared.Turn { yaw: 0.8, tilt: 0.2, zoom: 0.3 }] {
+    fixture.rules.turn = turn
+    fixture.rules.turn_previous = turn
+    let heights: [f32; 3] = [0.1, 1.1, 2.0]
+    for height in heights {
+      let chest = raider_at(fixture, height)
+      fixture_input(mut fixture, point_at(chest, true), layout)
+      assert shows(fixture.frame, "$chance%, cost ${game.SHOT_COST}")
+      assert fixture.frame.order == game.order_of(target, false)
+    }
+  }
+}
+
+test "the display tells why an action is not possible" {
+  let layout = window_layout(1280, 720)
+  let fixture = fixture_create()
+  fixture_fight(mut fixture)
+  let chest = raider_at(fixture, 1.0)
+  fixture.rules.actors[game.PLAYER].shells = 0
+  fixture_input(mut fixture, point_at(chest, false), layout)
+  assert shows(fixture.frame, "Reload first")
+  fixture.rules.actors[game.PLAYER].shells = 1
+  fixture.rules.fight.points = game.SHOT_COST - 1
+  fixture_input(mut fixture, point_at(chest, false), layout)
+  assert shows(fixture.frame, "Too few points")
+}
+
+test "the interface stops a click" {
+  let layout = window_layout(1280, 720)
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  fixture_fight(mut fixture)
+  for place in [shared.v2(481.0, 2.0), shared.v2(560.0, 170.0), shared.v2(638.0, 358.0)] {
+    fixture_input(mut fixture, point_at(place, true), layout)
+    assert fixture.frame.order == shared.NO_ORDER
+  }
+  fixture_input(mut fixture, point_at(shared.v2(240.0, 180.0), true), layout)
+  assert fixture.frame.order != shared.NO_ORDER
+}
+
+test "the turn shows only in a fight" {
+  let fixture = fixture_create()
+  fixture_update(mut fixture)
+  assert !shows(fixture.frame, "Your turn")
+  fixture_fight(mut fixture)
+  fixture_update(mut fixture)
+  assert shows(fixture.frame, "Your turn")
+}
+
+test "the picture fades out after a defeat and in again" {
+  let fixture = fixture_create()
+  fixture_fight(mut fixture)
+  fixture.rules.actors[game.PLAYER].activity = .Down
+  fixture_step(mut fixture)
+  assert fixture.rules.fight.phase is .Lost
+  let previous: f32 = 1.0
+  while fixture.rules.fight.phase is .Lost {
+    fixture_update(mut fixture)
+    let fade = fixture.frame.picture.stage.fade
+    assert fade <= previous
+    previous = fade
+    fixture_step(mut fixture)
+  }
+  assert previous == 0.0
+  for _ in 0..shared.TICKS_PER_SECOND { fixture_step(mut fixture) }
+  fixture_update(mut fixture)
+  assert fixture.frame.picture.stage.fade == 1.0
+}
+
+test "the console has room for its texts" {
+  let button = atlas.BUTTON_UP.size.x - 8.0
+  for number in 0..shared.Listed.count<shared.Language>() {
+    let language = shared.Listed.at<shared.Language>(number)
+    for index in 0..shared.Listed.count<game.Refusal>() {
+      assert text_width(text_in(language, refusal_text(shared.Listed.at<game.Refusal>(index)))) <= GLASS_WIDTH
+    }
+    for text in [Text.RaiderTurn, Text.YouFell, Text.Paused, Text.Settings, Text.Controls] {
+      assert text_width(text_in(language, text)) <= GLASS_WIDTH
+    }
+    for text in [
+      Text.ActionReload,
+      Text.ActionEndTurn,
+      Text.ActionCenter,
+      Text.ActionTurn,
+      Text.ActionPrimary,
+      Text.ActionMenu,
+    ] {
+      assert text_width(text_in(language, text)) <= button
+    }
+    assert text_width(text_in(language, .Health)) <= 40.0
+    assert text_width(text_in(language, .Points)) <= 68.0
+    assert text_width(text_in(language, .Shells)) <= 68.0
+  }
+}
+
+test "a shot gives one sound, a flash and smoke that ends" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  fixture_fight(mut fixture)
+  fixture_update(mut fixture)
+  let lights = fixture.frame.picture.stage.lights.len()
+  fixture_shoot(mut fixture)
+  fixture_update(mut fixture)
+  assert count_sound(fixture.frame, .Shot) == 1
+  assert count_sound(fixture.frame, .Hit) == if fixture.rules.fight.shot.hit { 1 } else { 0 }
+  assert fixture.frame.picture.stage.lights.len() == lights + 1
+  assert count_id(fixture.frame, PUFF_ID) > 0
+  fixture_update(mut fixture)
+  assert count_sound(fixture.frame, .Shot) == 0
+  fixture.rules.tick += shared.TICKS_PER_SECOND / 2
+  fixture_update(mut fixture)
+  assert fixture.frame.picture.stage.lights.len() == lights
+  assert count_id(fixture.frame, PUFF_ID) > 0
+  fixture.rules.tick += 3 * shared.TICKS_PER_SECOND
+  fixture_update(mut fixture)
+  assert count_id(fixture.frame, PUFF_ID) == 0
+}
+
+test "a reload and a fall give one sound each" {
+  let fixture = fixture_create()
+  fixture_fight(mut fixture)
+  fixture_update(mut fixture)
+  fixture.rules.actors[game.PLAYER].shells = 0
+  let reloads: u64 = 0
+  let falls: u64 = 0
+  game.state_step(mut fixture.rules, shared.Input { pressed: action(.Reload) })
+  for tick in 0..4 * shared.TICKS_PER_SECOND {
+    if tick == 2 * shared.TICKS_PER_SECOND {
+      fixture.rules.actors[game.RAIDER].activity = .Fall
+      fixture.rules.actors[game.RAIDER].units = 0
+    }
+    fixture_update(mut fixture)
+    reloads += count_sound(fixture.frame, .Reload)
+    falls += count_sound(fixture.frame, .Fall)
+    fixture_step(mut fixture)
+  }
+  assert reloads == 1
+  assert falls == 1
+}
+
+test "only music uses the music volume and each loop has its handle" {
+  let fixture = fixture_create()
+  fixture.rules.sky.rain = 1.0
+  for fighting in [false, true] {
+    if fighting { fixture_fight(mut fixture) }
+    fixture_update(mut fixture)
+    let count: u64 = 0
+    let loops = fixture.frame.loops.clone()
+    for index in 0..loops.len() {
+      for other in index + 1..loops.len() { assert loops[index].handle != loops[other].handle }
+      let sound = loops[index].request.sound
+      let is_music = sound == Sound.Music.index() || sound == Sound.Battle.index()
+      assert (loops[index].request.group is .Music) == is_music
+      if is_music { count += 1 }
+    }
+    assert count == if fighting { 2 } else { 1 }
+  }
+}

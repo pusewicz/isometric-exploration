@@ -1,0 +1,75 @@
+namespace view
+
+priv fn press_all(mut fixture: Fixture, actions: [shared.Action]) {
+  for one in actions { fixture_give(mut fixture, shared.ViewInput { pressed: action(one) }) }
+}
+
+priv fn count_mark(text: str, mark: u8) -> u64 {
+  let count: u64 = 0
+  for index in 0..text.len() {
+    if text.byte(index) == mark { count += 1 }
+  }
+  count
+}
+
+test "the whole font draws inside the atlas" {
+  let fixture = fixture_create()
+  draw_text(mut fixture.frame, " ~", shared.V2 {}, shared.WHITE)
+  assert last_sprite(fixture.frame).source.sub(atlas.FONT.position) == shared.v2(84.0, 40.0)
+  draw_text(mut fixture.frame, "Ż", shared.V2 {}, shared.WHITE)
+  assert last_sprite(fixture.frame).source.sub(atlas.FONT.position) == shared.v2(66.0, 56.0)
+  assert text_width("aßc") == 18.0
+}
+
+test "each language has all texts and the font has their letters" {
+  for number in 0..shared.Listed.count<shared.Language>() {
+    let language = shared.Listed.at<shared.Language>(number)
+    for index in 0..TEXTS {
+      let text = text_in(language, shared.Listed.at<Text>(index))
+      let english = text_in(.English, shared.Listed.at<Text>(index))
+      assert text.len() > 0
+      assert font_has(text)
+      assert count_mark(text, '%') == count_mark(english, '%')
+      assert count_mark(text, '@') == count_mark(english, '@')
+      assert text_width(text) <= 180.0
+    }
+  }
+}
+
+test "the menu pauses and changes the settings" {
+  let fixture = fixture_create()
+  fixture_update(mut fixture)
+  assert !fixture.frame.paused
+  press_all(mut fixture, [.Menu])
+  assert fixture.frame.paused
+  press_all(mut fixture, [.Down, .Primary, .Left])
+  assert fixture.settings.volumes[shared.Volume.Master.index()] == 7
+  press_all(mut fixture, [.Up, .Up, .Right])
+  assert fixture.settings.language is .German
+  press_all(mut fixture, [.Menu, .Menu])
+  assert !fixture.frame.paused
+  press_all(mut fixture, [.Menu, .Up, .Primary])
+  assert fixture.frame.quit
+}
+
+test "the menu asks for a new key" {
+  let fixture = fixture_create()
+  press_all(mut fixture, [.Menu, .Down, .Down, .Primary, .Down, .Primary])
+  assert fixture.frame.capture is .Some(.Down)
+  fixture_give(mut fixture, shared.ViewInput { captured: true })
+  assert fixture.frame.capture is .None
+  fixture.settings.keys[shared.Action.Up.index()] = 5
+  press_all(mut fixture, [.Up, .Up, .Up, .Primary])
+  assert fixture.settings.keys == [0; 12]
+}
+
+test "an interruption opens the menu" {
+  let fixture = fixture_create()
+  fixture_give(mut fixture, shared.ViewInput { interrupted: true })
+  assert fixture.frame.paused
+  assert fixture.frame.sounds.len() == 0
+}
+
+test "a missing letter in a key name selects the position name" {
+  assert prompt_text(shared.Prompt { name: "Щ", position_name: "O" }) == "O"
+}

@@ -1,0 +1,70 @@
+namespace view
+
+priv fn thunder(frame: shared.Frame) -> u64 { count_sound(frame, .Thunder) + count_sound(frame, .ThunderFar) }
+
+priv fn strike(mut fixture: Fixture, away: f32) {
+  fixture.rules.sky.strikes += 1
+  fixture.rules.sky.strike = game.Strike { tick: fixture.rules.tick, away, side: 0.5 }
+}
+
+priv fn brightness_now(fixture: Fixture) -> f32 {
+  fixture.frame.picture.stage.sun_color.y * fixture.frame.picture.stage.clouds.light
+}
+
+test "each strike has one thunder and a near one comes first" {
+  let delays = [0u64; 2]
+  let distances: [f32; 2] = [0.0, 1.0]
+  for index in 0..distances.len() {
+    let fixture = fixture_create()
+    fixture_update(mut fixture)
+    strike(mut fixture, distances[index])
+    let count: u64 = 0
+    for step in 0..6 * shared.TICKS_PER_SECOND {
+      fixture_update(mut fixture)
+      if thunder(fixture.frame) > 0 {
+        count += 1
+        delays[index] = step
+      }
+      fixture.rules.tick += 1
+    }
+    assert count == 1
+  }
+  assert delays[0] > 0 && delays[0] < delays[1]
+}
+
+test "a late frame still has the thunder" {
+  let fixture = fixture_create()
+  fixture_update(mut fixture)
+  strike(mut fixture, 1.0)
+  fixture.rules.tick += 20 * shared.TICKS_PER_SECOND
+  fixture_update(mut fixture)
+  assert thunder(fixture.frame) == 1
+}
+
+test "a flash is short and has at most two pulses" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  weather_set(mut fixture, game.weather_values(.Storm))
+  fixture_update(mut fixture)
+  let dark = brightness_now(fixture)
+  strike(mut fixture, 0.0)
+  let pulses: u64 = 0
+  let before = dark
+  for _ in 0..shared.TICKS_PER_SECOND {
+    fixture_update(mut fixture)
+    let here = brightness_now(fixture)
+    if here > before + 0.3 { pulses += 1 }
+    before = here
+    fixture.rules.tick += 1
+  }
+  assert pulses == 2
+  assert (before - dark).abs() < 0.001
+}
+
+test "clear weather has no rain sound" {
+  let fixture = fixture_create()
+  fixture_update(mut fixture)
+  assert fixture.frame.loops.len() == 3
+  weather_set(mut fixture, game.weather_values(.Storm))
+  fixture_update(mut fixture)
+  assert fixture.frame.loops.len() == 6
+}

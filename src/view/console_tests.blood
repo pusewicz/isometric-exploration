@@ -1,0 +1,210 @@
+namespace view
+
+priv fn click_at(place: shared.V2) -> shared.ViewInput {
+  shared.ViewInput { seconds: 1.0 / 60.0, pointer: shared.ViewPointer { position: place, inside: true, clicked: true } }
+}
+
+priv fn console_of(mut fixture: Fixture, layout: shared.PictureLayout) -> Console {
+  fixture_input(mut fixture, shared.ViewInput {}, layout)
+  console_take(fixture.frame, fixture.rules, shared.ViewInput {}, !(fixture.view.menu.page is .Closed))
+}
+
+priv fn click_in(mut fixture: Fixture, button: Button, layout: shared.PictureLayout) {
+  let box = button_box(console_of(mut fixture, layout), button)
+  let place = box.position.add(box.size.over(2.0)).scale(layout.scale.to_f32())
+  fixture_input(mut fixture, click_at(place), layout)
+}
+
+priv fn click_button(mut fixture: Fixture, button: Button) { click_in(mut fixture, button, small_layout()) }
+
+priv fn click_line(mut fixture: Fixture, line: u64, offset: shared.V2) {
+  let console = console_of(mut fixture, small_layout())
+  let place = console.glass.position.add(shared.v2(offset.x, offset.y + line.to_f32() * GLASS_LINE))
+  fixture_give(mut fixture, click_at(place))
+}
+
+priv fn action_of(rules: game.State, button: Button) -> std.Flags32<shared.Action> {
+  if button_key(rules, button) is .Some(value) { action(value) } else { no_action() }
+}
+
+test "the versions of a sprite have one size" {
+  for piece in [atlas.CONSOLE_TOP, atlas.CONSOLE_SEGMENT, atlas.CONSOLE_BOTTOM] {
+    assert piece.size.x == shared.CONSOLE_WIDTH.to_f32()
+  }
+  assert atlas.BUTTON_DOWN.size == atlas.BUTTON_UP.size
+  assert atlas.LAMP_SPEND.size == atlas.LAMP_LIT.size
+  assert atlas.LAMP_DARK.size == atlas.LAMP_LIT.size
+  assert atlas.SHELL_EMPTY.size == atlas.SHELL_LOADED.size
+  for cursor in [atlas.CURSOR_WALK, atlas.CURSOR_WALK_DARK, atlas.CURSOR_USE, atlas.CURSOR_USE_DARK] {
+    assert cursor.size == CURSOR_EXTENT
+  }
+  for arrow in [
+    atlas.ARROW_UP_LEFT,
+    atlas.ARROW_UP,
+    atlas.ARROW_UP_RIGHT,
+    atlas.ARROW_LEFT,
+    atlas.ARROW_RIGHT,
+    atlas.ARROW_DOWN_LEFT,
+    atlas.ARROW_DOWN,
+    atlas.ARROW_DOWN_RIGHT,
+  ] {
+    assert arrow.size == ARROW_EXTENT
+  }
+}
+
+test "the size of the atlas is the size of its picture" {
+  let file = provide { std.sys.Host } { asset_read("atlas.png")? }
+  let sheet = image.decode(file, image.Caps.default())?
+  assert shared.v2(sheet.w.to_f32(), sheet.h.to_f32()) == atlas.SIZE
+}
+
+test "a pinned picture has no console" {
+  let fixture = fixture_create()
+  fixture_update(mut fixture)
+  let layout = fixture.frame.picture.layout
+  assert layout.world.x == layout.pixels.x - shared.CONSOLE_WIDTH
+  fixture.rules = game.state_new(game.PINNED_SEEDS)
+  fixture.view = state_new(fixture.rules)
+  fixture_update(mut fixture)
+  layout = fixture.frame.picture.layout
+  assert layout.world == layout.pixels
+  assert fixture.frame.picture.sprites.len() == 0
+}
+
+test "the buttons press only what is possible" {
+  let fixture = fixture_create()
+  for index in Button.Reload.index()..Button.Primary.index() + 1 {
+    let button = shared.Listed.at<Button>(index)
+    click_button(mut fixture, button)
+    let expected = if index >= Button.Center.index() { action_of(fixture.rules, button) } else { no_action() }
+    assert fixture.frame.pressed == expected
+  }
+  fixture_fight(mut fixture)
+  fixture.rules.actors[game.PLAYER].shells = 1
+  for index in Button.Reload.index()..Button.Primary.index() + 1 {
+    let button = shared.Listed.at<Button>(index)
+    click_button(mut fixture, button)
+    assert fixture.frame.pressed == action_of(fixture.rules, button)
+    assert fixture.frame.order == shared.NO_ORDER
+  }
+  click_button(mut fixture, .Menu)
+  assert fixture.view.menu.page is .Main
+  for index in Button.Reload.index()..Button.Primary.index() + 1 {
+    click_button(mut fixture, shared.Listed.at<Button>(index))
+    assert fixture.frame.pressed.is_empty()
+  }
+  click_button(mut fixture, .Menu)
+  assert fixture.view.menu.page is .Closed
+}
+
+test "a button changes the full screen" {
+  let fixture = fixture_create()
+  let before = fixture.settings.full_screen
+  click_button(mut fixture, .FullScreen)
+  assert fixture.settings.full_screen == !before
+  assert fixture.frame.pressed.is_empty()
+  let box = button_box(console_of(mut fixture, small_layout()), .FullScreen)
+  let input = click_at(box.position.add(box.size.over(2.0)))
+  input.screen_fixed = true
+  fixture_give(mut fixture, input)
+  assert fixture.settings.full_screen == !before
+}
+
+test "a low picture opens the glass for the menu and the panel" {
+  let fixture = fixture_create()
+  let layout = shared.picture_layout(shared.i2(2868, 991), .Window, 3.0)
+  let closed = console_of(mut fixture, layout)
+  assert closed.compact && !closed.open
+  click_in(mut fixture, .Menu, layout)
+  assert fixture.view.menu.page is .Main
+  let opened = console_of(mut fixture, layout)
+  assert opened.open && opened.glass.size.y > 160.0
+  assert button_box(opened, .Reload) == atlas.Box {}
+  click_in(mut fixture, .Menu, layout)
+  assert fixture.view.menu.page is .Closed
+  fixture.rules.panel = true
+  assert console_of(mut fixture, layout).open
+  click_in(mut fixture, .Primary, layout)
+  assert fixture.frame.pressed == action(.Primary)
+  fixture_fight(mut fixture)
+  fixture.rules.actors[game.PLAYER].shells = 1
+  assert !console_of(mut fixture, layout).open
+  click_in(mut fixture, .Reload, layout)
+  assert fixture.frame.pressed == action(.Reload)
+}
+
+test "the click that closes the menu changes no row of the look panel" {
+  let fixture = fixture_create()
+  fixture.rules.panel = true
+  fixture.view.menu.page = .Main
+  click_line(mut fixture, 0, shared.v2(20.0, 19.0))
+  assert fixture.view.menu.page is .Closed
+  assert fixture.frame.order == shared.NO_ORDER
+}
+
+test "a click uses the items of the menu" {
+  let fixture = fixture_create()
+  let master = shared.Volume.Master.index()
+  let steps = shared.VOLUME_STEPS
+  fixture.view.menu.page = .Main
+  click_line(mut fixture, 0, shared.v2(20.0, 33.0))
+  assert fixture.view.menu.page is .Settings
+  click_line(mut fixture, 0, shared.v2(GLASS_WIDTH - 1.0, 19.0))
+  assert fixture.settings.volumes[master] == steps
+  click_line(mut fixture, 0, shared.v2(GLASS_WIDTH - 6.0 * steps.to_f32() + 1.0, 19.0))
+  assert fixture.settings.volumes[master] == 1
+  click_line(mut fixture, 0, shared.v2(20.0, 33.0))
+  assert fixture.view.menu.item == 1
+  assert fixture.settings.volumes[shared.Volume.Effects.index()] > 0
+  assert fixture.frame.paused
+}
+
+test "a click changes a row of the look panel" {
+  let fixture = fixture_create()
+  fixture.rules.panel = true
+  for row in [game.Row.Palette, game.Row.Shadows] {
+    click_line(mut fixture, row.index(), shared.v2(20.0, 4.0))
+    let order = fixture.frame.order
+    assert order == game.order_of_row(row)
+    assert game.order_hex(order) is .None
+    fixture_order(mut fixture, order)
+    assert fixture.rules.row == row
+  }
+  assert !fixture.rules.features.contains(.Shadows)
+  fixture.rules.panel = false
+  fixture_order(mut fixture, game.order_of_row(.Occlusion))
+  assert fixture.rules.features.contains(.Occlusion)
+}
+
+test "the glass keeps the events of a fight" {
+  let fixture = fixture_create()
+  fixture_fight(mut fixture)
+  fixture_update(mut fixture)
+  let count = fixture.view.events.count
+  assert fixture.view.events.entries[count - 1].text is .FightStarts
+  fixture.rules.fight.shots += 1
+  fixture.rules.fight.shot = game.Shot { shooter: game.RAIDER, hit: true, damage: 7 }
+  fixture_update(mut fixture)
+  assert fixture.view.events.count == count + 1
+  assert fixture.view.events.entries[count].text is .RaiderHits
+  assert fixture.view.events.entries[count].value == 7
+  fixture_update(mut fixture)
+  assert fixture.view.events.count == count + 1
+}
+
+test "long texts break between words" {
+  let rest = "Klick zum Gehen oder Schießen"
+  assert next_line(mut rest, GLASS_LETTERS) == .Some("Klick zum Gehen oder")
+  assert next_line(mut rest, GLASS_LETTERS) == .Some("Schießen")
+  assert next_line(mut rest, GLASS_LETTERS) is .None
+  rest = repeated("W", 25)
+  assert next_line(mut rest, GLASS_LETTERS) == .Some(repeated("W", 22))
+  assert rest.len() == 3
+}
+
+test "a long key name shows that it is cut" {
+  let width = atlas.BUTTON_UP.size.x - 4.0
+  assert prompt_fit(shared.Prompt { name: "Right Shift" }, width) == "Right Shift"
+  assert prompt_fit(shared.Prompt { name: "Keypad Enter" }, width) == "Keypad Ent."
+  assert prompt_fit(shared.Prompt { name: "Keypad Enter" }, 5.0) == ""
+}

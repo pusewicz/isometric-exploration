@@ -1,0 +1,70 @@
+namespace view
+
+priv fn prints_count(tracks: Tracks) -> u64 {
+  let count: u64 = 0
+  for prints in tracks.prints {
+    for print in prints {
+      if print.left > 0.0 { count += 1 }
+    }
+  }
+  count
+}
+
+priv fn seconds_until_gone(rain: f32, hex: game.Hex) -> u64 {
+  let fixture = fixture_create()
+  weather_set(mut fixture, game.WeatherValues { rain })
+  fixture.view.tracks.tick = fixture.rules.tick
+  fixture.view.tracks.prints[game.hex_index(hex)][0] = Print { left: 1.0 }
+  for second in 1..1001 {
+    fixture.rules.tick += shared.TICKS_PER_SECOND
+    tracks_update(mut fixture.view, fixture.rules)
+    if prints_count(fixture.view.tracks) == 0 { return second }
+  }
+  1001
+}
+
+test "a walk leaves one print on each hexagon" {
+  let fixture = fixture_create()
+  for id in 1..game.PEOPLE { fixture.rules.actors[id].activity = .Away }
+  fixture_order(mut fixture, game.order_of(spot_of(.Pump).hex, false))
+  let walked = Vec.filled(shared.TRACK_HEXES, false)
+  for _ in 0..400 {
+    fixture_step(mut fixture)
+    tracks_update(mut fixture.view, fixture.rules)
+    let player = fixture.rules.actors[game.PLAYER]
+    let half = stride_half(player)
+    if half >= 0 && half != fixture.view.strides[game.PLAYER] {
+      walked[game.hex_index(game.hex_from_place(game.actor_place(player)))] = true
+    }
+    for index in 0..game.actor_count(fixture.rules) {
+      fixture.view.strides[index] = stride_half(fixture.rules.actors[index])
+    }
+  }
+  let hexes: u64 = 0
+  for index in 0..walked.len() {
+    if walked[index] {
+      hexes += 1
+      assert fixture.view.tracks.prints[index][0].left > 0.0
+    }
+  }
+  assert hexes > 4
+}
+
+test "a print stays for about four minutes and rain washes it away" {
+  for hex in [game.hex(4, 4), game.hex(24, 32), game.hex(40, 76)] {
+    let calm = seconds_until_gone(0.0, hex)
+    assert calm >= 200 && calm <= 280
+    let storm = seconds_until_gone(1.0, hex)
+    assert storm >= 20 && storm <= 40
+  }
+}
+
+test "another world has no old prints" {
+  let fixture = fixture_create()
+  fixture.view.tracks.prints[0][0] = Print { left: 1.0 }
+  fixture_update(mut fixture)
+  assert prints_count(fixture.view.tracks) == 1
+  fixture.rules.online.shown = !fixture.rules.online.shown
+  fixture_update(mut fixture)
+  assert prints_count(fixture.view.tracks) == 0
+}

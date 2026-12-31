@@ -1,0 +1,59 @@
+namespace view
+
+@derive(Copy)
+struct Walked {
+  steps: u64 = 0
+  puffs: u64 = 0
+}
+
+priv fn walk(mut fixture: Fixture, wetness: f32) -> Walked {
+  fixture.view.footsteps = Footsteps {}
+  fixture_order(mut fixture, game.order_of(spot_of(.Pump).hex, false))
+  let most: u64 = 0
+  for _ in 0..240 {
+    fixture_step(mut fixture)
+    weather_set(mut fixture, game.WeatherValues {})
+    fixture.rules.sky.wetness = wetness
+    fixture_update(mut fixture)
+    let puffs: u64 = 0
+    for instance in fixture.frame.picture.stage.instances {
+      let is_smoke = instance.custom >= SMOKE_KIND && instance.custom < SMOKE_KIND + 1.0
+      if instance.flags.contains(.Blended) && is_smoke { puffs += 1 }
+    }
+    most = shared.most_size(most, puffs)
+  }
+  Walked { steps: fixture.view.footsteps.count, puffs: most }
+}
+
+test "feet raise dust only on dry ground" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  let dry = walk(mut fixture, 0.0)
+  assert dry.steps > 2 && dry.puffs > 1
+  let rained = provide { std.sys.Host } { fixture_staged()? }
+  let wet = walk(mut rained, 1.0)
+  assert wet.steps == 0
+  assert wet.puffs == 0
+}
+
+test "a crowd does not remove the dust of the player" {
+  let fixture = fixture_create()
+  for index in 0..200 {
+    let hello = protocol.Hello { version: protocol.VERSION, name: "Guest $index" }
+    match game.guest_add(mut fixture.rules, hello) {
+      .Ok(_) => {}
+      .Err(reason) => std.test.fail_msg("Guest $index: $reason")
+    }
+  }
+  for tick in 0..600 {
+    game.guest_order(mut fixture.rules, game.FIRST_GUEST + tick % 200, (tick * 997 % game.HEXES).to_u32(), false)
+    fixture_step(mut fixture)
+    weather_set(mut fixture, game.WeatherValues {})
+    fixture.rules.sky.wetness = 0.0
+    let before = fixture.view.footsteps
+    fixture_update(mut fixture)
+    for number in shared.most_size(before.count, MAX_FOOTSTEPS)..fixture.view.footsteps.count {
+      assert fixture.rules.tick - before.steps[number % MAX_FOOTSTEPS].tick >= shared.TICKS_PER_SECOND / 2
+    }
+  }
+  assert fixture.view.footsteps.count > MAX_FOOTSTEPS
+}

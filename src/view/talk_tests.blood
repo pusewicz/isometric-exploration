@@ -1,0 +1,123 @@
+namespace view
+
+priv fn run_until(mut fixture: Fixture, tick: u64) {
+  while fixture.rules.tick < tick {
+    fixture_step(mut fixture)
+    fixture_input(mut fixture, shared.ViewInput {}, window_layout(1280, 720))
+  }
+}
+
+priv fn said(fixture: Fixture) -> str {
+  if talk_line(fixture.view.talk, fixture.rules) is .Some(line) { text_in(fixture.settings.language, line.text) } else { "" }
+}
+
+priv fn says_text(fixture: Fixture, text: Text) -> bool { shows(fixture.frame, text_in(.English, text)) }
+
+test "the villagers talk after the hints" {
+  let fixture = fixture_create()
+  run_until(mut fixture, TALK_FIRST_TICKS - 1)
+  assert fixture.view.talk.script is .None
+  run_until(mut fixture, TALK_FIRST_TICKS + 1)
+  assert fixture.view.talk.script is .Sea
+  assert says_text(fixture, .TalkSea1)
+  run_until(mut fixture, TALK_FIRST_TICKS + LINE_TICKS + 1)
+  assert !says_text(fixture, .TalkSea1)
+  assert says_text(fixture, .TalkSea2)
+  run_until(mut fixture, TALK_FIRST_TICKS + 3 * LINE_TICKS + 1)
+  assert fixture.view.talk.script is .None
+}
+
+test "nobody talks in a pinned picture" {
+  let fixture = fixture_create()
+  fixture.rules = game.state_new(game.PINNED_SEEDS)
+  fixture.view = state_new(fixture.rules)
+  while fixture.rules.tick < 30 * shared.TICKS_PER_SECOND {
+    fixture_step(mut fixture)
+    fixture_update(mut fixture)
+    assert fixture.view.talk.script is .None
+  }
+}
+
+test "a raid and a win change the talk" {
+  let fixture = fixture_create()
+  run_until(mut fixture, TALK_FIRST_TICKS + 1)
+  fixture_fight(mut fixture)
+  fixture_update(mut fixture)
+  assert fixture.view.talk.script is .RaidTinker | .RaidKeeper
+  assert said(fixture) != ""
+  let raid = fixture.rules.tick + LINE_TICKS
+  run_until(mut fixture, raid)
+  assert says_text(fixture, .TalkRaidRaider)
+  fixture.rules.actors[game.RAIDER].activity = .Down
+  assert said(fixture) == ""
+  let fallen_at = fixture.rules.tick
+  run_until(mut fixture, fallen_at + 2)
+  assert fixture.rules.fight.wins == 1
+  assert fixture.view.talk.script is .WinTinker | .WinKeeper
+  assert says_text(fixture, .TalkWinDrifter)
+}
+
+test "a defeat ends the talk and the next try has no shout" {
+  let fixture = fixture_create()
+  fixture_fight(mut fixture)
+  fixture_update(mut fixture)
+  assert !(fixture.view.talk.script is .None)
+  fixture.rules.actors[game.PLAYER].activity = .Down
+  let fell = fixture.rules.tick
+  run_until(mut fixture, fell + 2)
+  assert fixture.rules.fight.phase is .Lost
+  assert fixture.view.talk.script is .None
+  let lost = fixture.rules.tick
+  run_until(mut fixture, lost + game.LOST_TICKS + 2)
+  assert fixture.rules.fight.phase is .Fighting
+  assert fixture.view.talk.script is .None
+}
+
+test "players together hear the same talk" {
+  let first = fixture_create()
+  let second = fixture_create()
+  first.rules.online.role = .Client
+  first.rules.online.shown = true
+  second.rules.online.role = .Client
+  second.rules.online.shown = true
+  first.view.talk.told = 3
+  let told = [false; 11]
+  for tick in 0..200 * shared.TICKS_PER_SECOND {
+    first.rules.tick = tick * 3
+    second.rules.tick = tick * 3
+    fixture_update(mut first)
+    if tick % 7 != 0 { continue }
+    fixture_update(mut second)
+    let line = said(first)
+    assert line == said(second)
+    if line != "" { told[first.view.talk.script.index()] = true }
+  }
+  let scripts: u64 = 0
+  for one in told {
+    if one { scripts += 1 }
+  }
+  assert scripts == 4
+}
+
+test "each line fits the picture" {
+  let fixture = fixture_create()
+  fixture_fight(mut fixture)
+  for language in 0..shared.Listed.count<shared.Language>() {
+    fixture.settings.language = shared.Listed.at<shared.Language>(language)
+    for layout in each_layout() {
+      for number in 0..shared.Listed.count<Script>() {
+        let script = shared.Listed.at<Script>(number)
+        for index in 0..script_lines(script).len() {
+          fixture.view.talk.script = script
+          fixture.view.talk.start = 0
+          fixture.rules.tick = index * LINE_TICKS + 1
+          for panel in [false, true] {
+            fixture.rules.panel = panel
+            fixture_input(mut fixture, shared.ViewInput { prompts: longest_prompts() }, layout)
+            expect_no_fault(fixture, "$script")
+          }
+        }
+      }
+    }
+  }
+}

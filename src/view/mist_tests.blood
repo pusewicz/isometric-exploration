@@ -1,0 +1,107 @@
+namespace view
+
+priv fn morning() -> Fixture needs { std.sys.Fs } fails { std.sys.IoError } {
+  let fixture = fixture_staged()?
+  game.time_set(mut fixture.rules, game.mood_hour(.Morning) * game.HOUR_TICKS)
+  fixture_update(mut fixture)
+  fixture
+}
+
+priv fn run(mut fixture: Fixture, frames: u64, ticks: u64) {
+  for _ in 0..frames {
+    for _ in 0..ticks { fixture_step(mut fixture) }
+    fixture_update(mut fixture)
+  }
+}
+
+priv fn area_place(fixture: Fixture, name: str) -> shared.V2 {
+  let index = shared.pack_node(fixture.context.pack, name) ?? 0
+  assert fixture.context.pack.nodes[index].name == name
+  rows_place(fixture.context.pack.nodes[index].rows).xz()
+}
+
+test "mist comes only in the morning" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  for index in 0..shared.Listed.count<shared.Mood>() {
+    let mood = shared.Listed.at<shared.Mood>(index)
+    game.time_set(mut fixture.rules, game.mood_hour(mood) * game.HOUR_TICKS)
+    fixture_update(mut fixture)
+    assert (fixture.frame.picture.stage.mist.amount > 0.0) == (mood is .Morning)
+  }
+}
+
+test "mist lies in its areas from the first frame" {
+  let fixture = provide { std.sys.Host } { morning()? }
+  for _ in 0..2 {
+    let areas: u64 = 0
+    for node in fixture.context.pack.nodes {
+      if !node.name.starts_with("zone_mist_") { continue }
+      areas += 1
+      let density = mist_at(fixture.view.mist, rows_place(node.rows).xz())
+      if density <= 0.4 { std.test.fail_msg("${node.name} has only $density") }
+    }
+    assert areas > 0
+    assert mist_at(fixture.view.mist, area_place(fixture, "mark_fire")) < 0.05
+    assert mist_at(fixture.view.mist, area_place(fixture, "mark_shop_lamp")) < 0.05
+    run(mut fixture, 30, 60)
+  }
+}
+
+test "mist stays in its limits" {
+  let fixture = provide { std.sys.Host } { morning()? }
+  for _ in 0..120 {
+    run(mut fixture, 1, 60)
+    for cell in fixture.view.mist.cells {
+      let still = (cell.flow.x + cell.flow.y) * 0.0
+      if !(cell.density >= 0.0 && cell.density <= shared.MIST_DENSEST && still == 0.0) {
+        std.test.fail_msg("A cell has ${cell.density}")
+        return
+      }
+    }
+  }
+}
+
+test "mist does not depend on the frame rate" {
+  let slow = provide { std.sys.Host } { morning()? }
+  let fast = provide { std.sys.Host } { morning()? }
+  run(mut slow, 60, 6)
+  run(mut fast, 360, 1)
+  assert slow.frame.picture.stage.mist.cells.len() == shared.MIST_CELLS
+  assert slow.frame.picture.stage.mist.cells == fast.frame.picture.stage.mist.cells
+}
+
+test "a person opens the mist" {
+  let still = provide { std.sys.Host } { morning()? }
+  let walking = provide { std.sys.Host } { morning()? }
+  let goal = game.hex_from_place(area_place(still, "zone_mist_2"))
+  fixture_order(mut walking, game.order_of(goal, false))
+  fixture_update(mut walking)
+  run(mut still, 1, 1)
+  let opened: f32 = 0.0
+  for _ in 0..200 {
+    run(mut walking, 1, 6)
+    run(mut still, 1, 6)
+    let place = game.actor_place(walking.rules.actors[game.PLAYER])
+    opened = shared.most(opened, mist_at(still.view.mist, place) - mist_at(walking.view.mist, place))
+  }
+  assert walking.rules.actors[game.PLAYER].hex == goal
+  assert opened > 0.2
+}
+
+test "a shot opens the mist at each frame rate" {
+  let still = provide { std.sys.Host } { morning()? }
+  let slow = provide { std.sys.Host } { morning()? }
+  let fast = provide { std.sys.Host } { morning()? }
+  let from = game.hex_from_place(area_place(still, "zone_mist_2"))
+  let shot = game.Shot { from, target: game.hex(from.column + 4, from.row), hit: true, tick: still.rules.tick }
+  slow.rules.fight.shots = 1
+  slow.rules.fight.shot = shot
+  fast.rules.fight.shots = 1
+  fast.rules.fight.shot = shot
+  run(mut still, 2, 6)
+  run(mut slow, 2, 6)
+  run(mut fast, 12, 1)
+  assert slow.frame.picture.stage.mist.cells == fast.frame.picture.stage.mist.cells
+  let place = game.hex_place(from).add(shared.v2(1.0, 0.0))
+  assert mist_at(still.view.mist, place) - mist_at(slow.view.mist, place) > 0.2
+}

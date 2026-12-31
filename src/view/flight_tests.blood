@@ -1,0 +1,74 @@
+namespace view
+
+const FREE_AIR: f32 = 1.0
+const TICKS_PER_SAMPLE: u64 = 6
+const FLIGHT_SAMPLES: u64 = 360
+
+priv fn is_close(eye: shared.V3, low: shared.V3, high: shared.V3) -> bool { eye.distance(eye.max(low).min(high)) < FREE_AIR }
+
+priv fn distance_to_segment(p: shared.V3, a: shared.V3, b: shared.V3) -> f32 {
+  let along = b.sub(a)
+  let part = shared.limit(p.sub(a).dot(along) / shared.most(along.dot(along), 0.000000001), 0.0, 1.0)
+  p.distance(a.add(along.scale(part)))
+}
+
+priv fn distance_to_triangle(p: shared.V3, a: shared.V3, b: shared.V3, c: shared.V3) -> f32 {
+  let edges = shared.least(distance_to_segment(p, b, c), distance_to_segment(p, c, a))
+  let distance = shared.least(distance_to_segment(p, a, b), edges)
+  let normal = b.sub(a).cross(c.sub(a))
+  let length = normal.length()
+  if length < 0.000000001 { return distance }
+  normal = normal.over(length)
+  let inside = b.sub(a).cross(p.sub(a)).dot(normal) >= 0.0 &&
+    c.sub(b).cross(p.sub(b)).dot(normal) >= 0.0 &&
+    a.sub(c).cross(p.sub(c)).dot(normal) >= 0.0
+  if inside { shared.least(distance, p.sub(a).dot(normal).abs()) } else { distance }
+}
+
+priv fn vertex_at(models: [u8], pack: shared.Pack, first_vertex: u32, index: u64) -> shared.V3 {
+  let number = std.bytes.load_u32_le(models, pack.indices_at + index * 4)
+  let at = pack.vertices_at + (first_vertex + number).to_u64() * shared.PACK_VERTEX_BYTES
+  shared.v3(
+    std.f32.from_bits(std.bytes.load_u32_le(models, at)),
+    std.f32.from_bits(std.bytes.load_u32_le(models, at + 4)),
+    std.f32.from_bits(std.bytes.load_u32_le(models, at + 8)),
+  )
+}
+
+test "the flight stays away from the models" {
+  assert FLIGHT_SAMPLES * TICKS_PER_SAMPLE == FLIGHT_POINTS * game.FLIGHT_POINT_TICKS.to_u64()
+  let models = provide { std.sys.Host } { camp_models()? }
+  let pack = shared.pack_open(models) ?? shared.Pack {}
+  assert pack.nodes.len() > 0
+  let eyes: Vec<shared.V3> = []
+  for index in 0..FLIGHT_SAMPLES { eyes.push(flight_at((index * TICKS_PER_SAMPLE).to_f32()).eye) }
+  for node in pack.nodes {
+    if node.mesh < 0 { continue }
+    let mesh = node.mesh.to_u64()
+    let count = pack.meshes[mesh].index_count.to_u64()
+    let points: Vec<shared.V3> = []
+    let low = shared.V3.all(shared.FAR)
+    let high = shared.V3.all(-shared.FAR)
+    for index in 0..count {
+      let p = vertex_at(models, pack, pack.meshes[mesh].first_vertex, pack.meshes[mesh].first_index.to_u64() + index)
+      let whole = shared.v4(p.x, p.y, p.z, 1.0)
+      let point = shared.v3(node.rows[0].dot(whole), node.rows[1].dot(whole), node.rows[2].dot(whole))
+      points.push(point)
+      low = low.min(point)
+      high = high.max(point)
+    }
+    let nearest = FREE_AIR
+    for eye in eyes {
+      if !is_close(eye, low, high) { continue }
+      for triangle in 0..count / 3 {
+        let a = points[triangle * 3]
+        let b = points[triangle * 3 + 1]
+        let c = points[triangle * 3 + 2]
+        if is_close(eye, a.min(b).min(c), a.max(b).max(c)) {
+          nearest = shared.least(nearest, distance_to_triangle(eye, a, b, c))
+        }
+      }
+    }
+    if nearest < FREE_AIR { std.test.fail_msg("${node.name} is $nearest units from the flight") }
+  }
+}

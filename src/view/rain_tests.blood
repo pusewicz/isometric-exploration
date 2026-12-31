@@ -1,0 +1,60 @@
+namespace view
+
+priv fn is_in_room(room: shared.Room, place: shared.V2) -> bool {
+  let offset = place.sub(room.center)
+  let x = (offset.x * room.along.x + offset.y * room.along.y).abs()
+  let y = (offset.y * room.along.x - offset.x * room.along.y).abs()
+  x < room.half.x && y < room.half.y
+}
+
+test "the open roof still stops the rain" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  fixture_update(mut fixture)
+  let all = fixture.frame.picture.stage.instances.len()
+  assert count_flag(fixture.frame, .OnlyRain) == 0
+  fixture.rules.actors[game.PLAYER].hex = spot_of(.Lamp).hex
+  fixture_update(mut fixture)
+  assert count_flag(fixture.frame, .OnlyRain) > 0
+  assert fixture.frame.picture.stage.instances.len() == all
+}
+
+test "the rain follows the weather" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  for index in 0..shared.Listed.count<shared.Weather>() {
+    let values = game.weather_values(shared.Listed.at<shared.Weather>(index))
+    weather_set(mut fixture, values)
+    fixture.rules.sky.wetness = values.rain
+    fixture_update(mut fixture)
+    let rain = fixture.frame.picture.stage.rain
+    assert rain.amount == values.rain
+    assert (rain.drips > 0.0) == (index >= shared.Weather.Rain.index())
+    assert rain.wetness == values.rain
+  }
+  weather_set(mut fixture, game.WeatherValues {})
+  fixture.rules.sky.wetness = 1.0
+  fixture_update(mut fixture)
+  assert fixture.frame.picture.stage.rain.amount == 0.0
+  assert fixture.frame.picture.stage.rain.drips > 0.0
+}
+
+test "the open room is the floor of the shop" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  fixture_update(mut fixture)
+  assert !fixture.frame.picture.stage.room.open
+  fixture.rules.actors[game.PLAYER].hex = spot_of(.Lamp).hex
+  fixture_update(mut fixture)
+  let room = fixture.frame.picture.stage.room
+  assert room.open && room.height > 2.0
+  let inside: u64 = 0
+  for index in 0..game.HEXES {
+    let hex = game.hex_at(index)
+    if game.level_is_indoor(hex) && game.level_is_open(hex) {
+      inside += 1
+      assert is_in_room(room, game.hex_place(hex))
+    }
+  }
+  assert inside > 0
+  for spot in [game.SpotKind.Brazier, game.SpotKind.Pump, game.SpotKind.Bench, game.SpotKind.Bell] {
+    assert !is_in_room(room, game.hex_place(spot_of(spot).at))
+  }
+}

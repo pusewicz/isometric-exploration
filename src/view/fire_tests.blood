@@ -1,0 +1,66 @@
+namespace view
+
+priv fn fire_glow(mut rules: game.State, ticks: u64) -> f32 {
+  let middle: f32 = 0.0
+  for _ in 0..ticks {
+    game.state_step(mut rules, shared.Input {})
+    middle += fire_at(rules).glow / ticks.to_f32()
+  }
+  middle
+}
+
+test "the light of the fire moves around its usual value" {
+  let sum: f32 = 0.0
+  for glow in shared.FIRE_GLOW {
+    sum += glow
+    assert glow > 0.6 && glow < 1.7
+  }
+  assert (sum / shared.FIRE_FRAMES.to_f32() - 1.0).abs() < 0.01
+}
+
+test "a flare is brighter and ends" {
+  let rules = fixture_create().rules
+  let usual = fire_glow(mut rules, game.FLARE_TICKS)
+  rules.flare_until = rules.tick + game.FLARE_TICKS
+  let before = fire_at(rules)
+  let strong = fire_glow(mut rules, game.FLARE_TICKS)
+  assert strong > usual * 1.3
+  assert fire_at(rules).size == before.size
+}
+
+test "rain makes the fire lower and wind bends it" {
+  let rules = fixture_create().rules
+  rules.sky = game.Sky {}
+  let dry = fire_at(rules)
+  rules.sky.rain = 1.0
+  rules.sky.wind = 1.0
+  let wet = fire_at(rules)
+  assert wet.size.y < dry.size.y && wet.size.x == dry.size.x
+  assert wet.glow < dry.glow
+  assert wet.lean < dry.lean
+}
+
+test "the fire sheet has a flame in each frame" {
+  let file = provide { std.sys.Host } { asset_read("fire.png")? }
+  let sheet = image.decode(file, image.Caps.default())?
+  let wide = shared.FIRE_CELL.x.to_u64()
+  let high = shared.FIRE_CELL.y.to_u64()
+  let columns = shared.FIRE_COLUMNS
+  assert sheet.w.to_u64() == wide * columns
+  assert sheet.h.to_u64() == high * (shared.FIRE_FRAMES / columns)
+  for frame in 0..shared.FIRE_FRAMES {
+    let left = frame % columns * wide
+    let top = frame / columns * high
+    let hottest: u8 = 0
+    let edge: u8 = 0
+    for y in 0..high {
+      for x in 0..wide {
+        let heat = sheet.pixels[((top + y) * sheet.w.to_u64() + left + x) * 4]
+        if heat > hottest { hottest = heat }
+        if (y == 0 || x == 0 || x == wide - 1) && heat > edge { edge = heat }
+      }
+    }
+    assert hottest > 200
+    assert edge == 0
+  }
+}

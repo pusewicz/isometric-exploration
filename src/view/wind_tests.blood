@@ -1,0 +1,68 @@
+namespace view
+
+priv fn field_place(index: u64) -> shared.V2 {
+  shared.v2((index % 20).to_f32(), (index / 20).to_f32()).scale(2.0).sub(shared.V2.all(20.0))
+}
+
+test "gusts travel with the wind" {
+  let ahead: f32 = 0.0
+  let against: f32 = 0.0
+  let now = wind_at(10.0, 0.0)
+  let later = wind_at(10.5, 0.0)
+  for index in 0..400 {
+    let place = field_place(index)
+    let here = gust_at(now, place)
+    ahead += (gust_at(later, place.add(now.way.scale(2.0))) - here).abs()
+    against += (gust_at(later, place.sub(now.way.scale(2.0))) - here).abs()
+  }
+  assert ahead < against / 2.0
+}
+
+test "gusts of the dust move between two beats" {
+  let beat = wind_at(10.0, 0.0)
+  let now = wind_at(10.05, 0.0)
+  for index in 0..beat.waves.len() { beat.waves[index].phase -= gust_travel(0.05) * beat.waves[index].along.length() }
+  for index in 0..400 {
+    let place = field_place(index)
+    assert (gust_at(beat, place) - gust_at(now, place)).abs() < 0.001
+  }
+}
+
+test "gusts come and go at each place" {
+  for place in [shared.v2(0.0, 0.0), shared.v2(15.0, -8.0), shared.v2(-20.0, 21.0)] {
+    let low: f32 = 1.0
+    let high: f32 = 0.0
+    let middle: f32 = 0.0
+    for step in 0..600 {
+      let gust = gust_at(wind_at(step.to_f32() / 10.0, 0.0), place)
+      low = shared.least(low, gust)
+      high = shared.most(high, gust)
+      middle += gust / 600.0
+    }
+    assert low < 0.05 && high > 0.8
+    assert middle > 0.15 && middle < 0.5
+  }
+}
+
+test "the wind has the direction of the smoke" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  fixture_update(mut fixture)
+  let drift = puff_drift(fixture.rules, 0, shared.V2 {})
+  assert drift.normalize().dot(fixture.frame.picture.stage.wind.way) > 0.999
+}
+
+test "dust needs dry ground" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  let dust = [0.0f32; 4]
+  for index in 0..shared.Listed.count<shared.Weather>() {
+    weather_set(mut fixture, game.weather_values(shared.Listed.at<shared.Weather>(index)))
+    fixture.rules.sky.wetness = if fixture.rules.sky.rain > 0.0 { 1.0 } else { 0.0 }
+    fixture_update(mut fixture)
+    dust[index] = fixture.frame.picture.stage.dust
+  }
+  assert dust[0] > 0.0 && dust[1] > dust[0]
+  assert dust[2] == 0.0 && dust[3] == 0.0
+  weather_set(mut fixture, game.WeatherValues {})
+  fixture_update(mut fixture)
+  assert fixture.frame.picture.stage.dust == 0.0
+}

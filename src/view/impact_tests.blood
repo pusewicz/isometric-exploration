@@ -1,0 +1,51 @@
+namespace view
+
+test "a hit lands on the target and a miss does not" {
+  let shot = game.Shot { from: game.hex(34, 22), target: game.hex(29, 22), hit: true }
+  let target = game.hex_place(shot.target)
+  let landed = impact_of(shot, 1)
+  assert landed.kind is .Person
+  assert landed.at.xz() == target
+  shot.hit = false
+  for count in 1..201 {
+    let impact = impact_of(shot, count)
+    assert impact.kind is .Ground
+    let away = impact.at.xz().distance(target)
+    assert away > 0.9 && away < IMPACT_REACH + 1.0
+  }
+}
+
+test "a miss never lands behind a wall" {
+  let ground = false
+  let low = false
+  let wall = false
+  for index in 0..game.HEXES {
+    let from = game.hex_at(index)
+    if !game.level_is_open(from) { continue }
+    for salt in 0..12 {
+      let column = from.column + (random(index, salt) * 16.0).to_i64() - 8
+      let target = game.hex(column, from.row + (random(index, salt + 50) * 16.0).to_i64() - 8)
+      if target == from || !game.level_is_open(target) || game.hit_chance(from, target) == 0 { continue }
+      let impact = impact_of(game.Shot { from, target }, index + salt)
+      match impact.kind {
+        .Ground => ground = true
+        .Low => low = true
+        .Wall => wall = true
+        .Person => assert false
+      }
+      assert !game.level_is_tall(game.hex_from_place(impact.at.xz()))
+    }
+  }
+  assert ground && low && wall
+}
+
+test "a shot throws debris that goes away" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  fixture_fight(mut fixture)
+  fixture_shoot(mut fixture)
+  fixture_update(mut fixture)
+  assert count_id(fixture.frame, DEBRIS_ID) > 0
+  fixture.rules.tick += 3 * shared.TICKS_PER_SECOND
+  fixture_update(mut fixture)
+  assert count_id(fixture.frame, DEBRIS_ID) == 0
+}

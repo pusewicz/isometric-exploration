@@ -1,0 +1,110 @@
+namespace view
+
+const FASTEST: f32 = 0.03
+const SAME_LIGHT: f32 = 0.15
+
+priv fn glow(mut fixture: Fixture, hour: i64, rain: f32, wind: f32, tick: u64) -> u64 {
+  let start = hour * game.HOUR_TICKS - (tick % game.DAY_TICKS.to_u64()).to_i64()
+  fixture.rules.day_start = (start + game.DAY_TICKS) % game.DAY_TICKS
+  fixture.rules.tick = tick
+  weather_set(mut fixture, game.WeatherValues { rain, wind })
+  fixture_update(mut fixture)
+  count_flag(fixture.frame, .Glowing)
+}
+
+priv fn glowing(fixture: Fixture) -> Vec<shared.Instance> {
+  let found: Vec<shared.Instance> = []
+  for instance in fixture.frame.picture.stage.instances {
+    if instance.flags.contains(.Glowing) { found.push(instance) }
+  }
+  found
+}
+
+priv fn greens(fixture: Fixture) -> u64 {
+  let count: u64 = 0
+  for code in FIREFLY_COLORS {
+    for color in fixture.frame.picture.stage.palette {
+      if color == bytes_of(code) {
+        count += 1
+        break
+      }
+    }
+  }
+  count
+}
+
+test "fireflies glow only in a dry night" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  let night: u64 = 0
+  let windy: u64 = 0
+  for moment in 0..40 {
+    night += glow(mut fixture, 0, 0.0, 0.0, moment * 211)
+    windy += glow(mut fixture, 0, 0.0, 1.0, moment * 211)
+  }
+  assert night > 4 * 40 && night < 20 * 40
+  assert windy > 0 && windy < night / 2
+  assert glow(mut fixture, 0, 1.0, 0.0, 600) == 0
+  for hour in [7i64, 12, 19] { assert glow(mut fixture, hour, 0.0, 0.0, 600) == 0 }
+}
+
+test "few fireflies are lit on a screen" {
+  let units = shared.VIEW_UNITS.to_f32()
+  let reach = shared.v2(units * 8.0 / 9.0, units / (2.0 * shared.PITCH_SINE))
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  let lit: u64 = 0
+  for moment in 0..60 {
+    let _ = glow(mut fixture, 0, 0.0, 0.0, moment * 211)
+    let shown = glowing(fixture)
+    for place in game.LEVEL_VIEWS {
+      let center = game.hex_place(place)
+      for instance in shown {
+        let away = rows_place(instance.rows).xz().sub(center).abs()
+        if instance.custom > 0.15 && away.x < reach.x && away.y < reach.y { lit += 1 }
+      }
+    }
+  }
+  let mean = lit.to_f32() / (60 * game.LEVEL_VIEWS.len()).to_f32()
+  assert mean > 2.0 && mean < 4.0
+}
+
+test "fireflies stay out of walls and rooms" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  for step in 0..200 {
+    let _ = glow(mut fixture, 0, 0.0, 0.0, step * 97)
+    for instance in glowing(fixture) {
+      let hex = game.hex_from_place(rows_place(instance.rows).xz())
+      assert !game.level_is_tall(hex) && !game.level_is_indoor(hex)
+    }
+  }
+}
+
+test "fireflies fly without a jump" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  for start in [600u64, TIME_WRAP - 60, 5 * TIME_WRAP - 60] {
+    let last: Vec<shared.Instance> = []
+    for tick in start..start + 120 {
+      let _ = glow(mut fixture, 0, 0.0, 0.0, tick)
+      let now = glowing(fixture)
+      for instance in now {
+        if tick == start || instance.custom < SAME_LIGHT { continue }
+        let nearest = shared.FAR
+        for other in last {
+          nearest = shared.least(nearest, rows_place(instance.rows).distance(rows_place(other.rows)))
+        }
+        assert nearest < FASTEST
+      }
+      last = now
+    }
+  }
+}
+
+test "fireflies bring their colors and take them away" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  let _ = glow(mut fixture, 0, 0.0, 0.0, 600)
+  assert greens(fixture) == FIREFLY_COLORS.len()
+  assert fixture.frame.picture.stage.palette.len() == shared.MAX_PALETTE
+  let _ = glow(mut fixture, 12, 0.0, 0.0, 600)
+  assert greens(fixture) == 0
+  let _ = glow(mut fixture, 0, 1.0, 0.0, 600)
+  assert greens(fixture) == 0
+}

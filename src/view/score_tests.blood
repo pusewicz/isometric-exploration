@@ -1,0 +1,87 @@
+namespace view
+
+priv fn gain_of(frame: shared.Frame, wanted: Sound) -> f32 {
+  for one in frame.loops {
+    if one.request.sound == wanted.index() { return one.request.gain }
+  }
+  -1.0
+}
+
+priv fn run_ticks(mut fixture: Fixture, ticks: u64) {
+  for _ in 0..ticks {
+    fixture.rules.tick += 1
+    fixture_update(mut fixture)
+  }
+}
+
+test "a fight changes the music and its end changes it back" {
+  let fixture = fixture_create()
+  fixture_update(mut fixture)
+  assert gain_of(fixture.frame, .Music) == CALM_GAIN
+  assert gain_of(fixture.frame, .Battle) == -1.0
+  fixture_fight(mut fixture)
+  fixture_update(mut fixture)
+  assert count_sound(fixture.frame, .Alarm) == 1
+  assert gain_of(fixture.frame, .Battle) > 0.0
+  run_ticks(mut fixture, BATTLE_RISE_TICKS)
+  assert count_sound(fixture.frame, .Alarm) == 0
+  assert gain_of(fixture.frame, .Music) == 0.0
+  assert gain_of(fixture.frame, .Battle) == BATTLE_GAIN
+  fixture.rules.fight.phase = .Quiet
+  run_ticks(mut fixture, BATTLE_SETTLE_TICKS / 2)
+  assert gain_of(fixture.frame, .Music) > 0.0 && gain_of(fixture.frame, .Battle) > 0.0
+  fixture.rules.fight.phase = .Fighting
+  run_ticks(mut fixture, 1)
+  assert gain_of(fixture.frame, .Battle) > BATTLE_GAIN / 2.0
+  fixture.rules.fight.phase = .Quiet
+  run_ticks(mut fixture, BATTLE_SETTLE_TICKS + 1)
+  assert gain_of(fixture.frame, .Music) == CALM_GAIN
+  assert gain_of(fixture.frame, .Battle) == -1.0
+}
+
+test "the battle music continues after a defeat" {
+  let fixture = fixture_create()
+  fixture_fight(mut fixture)
+  fixture_update(mut fixture)
+  run_ticks(mut fixture, BATTLE_RISE_TICKS)
+  for phase in [game.FightPhase.Lost, game.FightPhase.Fighting] {
+    fixture.rules.fight.phase = phase
+    run_ticks(mut fixture, 1)
+    assert gain_of(fixture.frame, .Battle) == BATTLE_GAIN
+    assert count_sound(fixture.frame, .Alarm) == 0
+  }
+}
+
+test "a view that starts in a fight has the battle music" {
+  let fixture = fixture_create()
+  fixture_fight(mut fixture)
+  fixture.view = state_new(fixture.rules)
+  fixture_update(mut fixture)
+  assert gain_of(fixture.frame, .Battle) == BATTLE_GAIN
+  assert count_sound(fixture.frame, .Alarm) == 0
+}
+
+test "all loops fit in a fight in the rain and the radio is silent" {
+  let fixture = fixture_create()
+  fixture.rules.sky.rain = 1.0
+  fixture.rules.station = .Tune
+  fixture_fight(mut fixture)
+  fixture.rules.sky.rain = 1.0
+  fixture.rules.camera.value = game.hex_place(game.LEVEL_HAND)
+  fixture_update(mut fixture)
+  run_ticks(mut fixture, BATTLE_RISE_TICKS)
+  assert gain_of(fixture.frame, .Downpour) > 0.0
+  assert gain_of(fixture.frame, .Hum) > 0.0
+  assert gain_of(fixture.frame, .Battle) > 0.0
+  assert gain_of(fixture.frame, .RadioTune) == 0.0
+}
+
+test "a tick that goes back does not change the music" {
+  let fixture = fixture_create()
+  fixture_fight(mut fixture)
+  fixture_update(mut fixture)
+  let before = gain_of(fixture.frame, .Battle)
+  fixture.rules.tick = 0
+  fixture_update(mut fixture)
+  assert gain_of(fixture.frame, .Battle) == before
+}

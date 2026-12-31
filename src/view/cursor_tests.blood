@@ -1,0 +1,108 @@
+namespace view
+
+priv fn cursors(frame: shared.Frame, kind: CursorKind, active: bool) -> u64 {
+  let count: u64 = 0
+  for sprite in frame.picture.sprites {
+    if sprite.source == cursor_source(kind, active) && sprite.extent == CURSOR_EXTENT { count += 1 }
+  }
+  count
+}
+
+priv fn hover_over(mut fixture: Fixture, hex: game.Hex, touch: bool, down: bool) {
+  let layout = window_layout(1280, 720)
+  let place = game.hex_place(hex)
+  camera_place(mut fixture, place)
+  let eye = eye_take(fixture.rules, 0.0, shared.layout_with_console(layout))
+  let pixel = eye_canvas(eye, shared.v3(place.x, 0.0, place.y)).scale(eye.scale)
+  let pointer = shared.ViewPointer { position: pixel, inside: true, down }
+  fixture_input(mut fixture, shared.ViewInput { touch, pointer }, layout)
+}
+
+test "the cursor is active only where an order works" {
+  let rules = fixture_create().rules
+  let active: u64 = 0
+  let dark: u64 = 0
+  for index in 0..game.HEXES {
+    let hex = game.hex_at(index)
+    if hex.column % 3 != 0 || hex.row % 3 != 0 { continue }
+    let .Some(cursor) = cursor_at(rules, hex) else {
+      std.test.fail_msg("No cursor at $hex")
+      return
+    }
+    let orders = rules.clone()
+    game.state_step(mut orders, shared.Input { order: game.order_of(hex, false) })
+    assert cursor.active == (orders.orders > rules.orders || orders.changes > rules.changes)
+    if cursor.active { active += 1 } else { dark += 1 }
+  }
+  assert active > 0 && dark > 0
+}
+
+test "the cursor is one sprite on the hexagon" {
+  let fixture = fixture_create()
+  hover_over(mut fixture, game.hex(24, 60), false, false)
+  assert cursors(fixture.frame, .Walk, true) == 1
+  hover_over(mut fixture, game.hex(33, 38), false, false)
+  assert cursors(fixture.frame, .Walk, false) == 1
+  hover_over(mut fixture, spot_of(.Pump).at, false, false)
+  assert cursors(fixture.frame, .Use, true) == 1
+}
+
+test "the goal of a walk has no mark" {
+  let fixture = fixture_create()
+  let goal = spot_of(.Pump).hex
+  fixture_order(mut fixture, game.order_of(goal, false))
+  assert fixture.rules.actors[game.PLAYER].goal is .Some(_)
+  camera_place(mut fixture, game.hex_place(goal))
+  fixture_update(mut fixture)
+  for kind in [CursorKind.Walk, CursorKind.Use] {
+    assert cursors(fixture.frame, kind, true) == 0
+    assert cursors(fixture.frame, kind, false) == 0
+  }
+}
+
+test "a touch shows the cursor only while the finger is down" {
+  let fixture = fixture_create()
+  hover_over(mut fixture, game.hex(24, 60), true, true)
+  assert cursors(fixture.frame, .Walk, true) == 1
+  hover_over(mut fixture, game.hex(24, 60), true, false)
+  assert cursors(fixture.frame, .Walk, true) == 0
+}
+
+test "a hexagon has the size of its sprite" {
+  let rules = fixture_create().rules
+  for index in 0..shared.Listed.count<shared.Resolution>() {
+    rules.resolution = shared.Listed.at<shared.Resolution>(index)
+    let size = eye_hexagon(eye_take(rules, 0.0, window_layout(1280, 720)))
+    assert (size.x - CURSOR_EXTENT.x).abs() < 0.01 && (size.y - CURSOR_EXTENT.y).abs() < 0.01
+  }
+}
+
+test "the arrow replaces the pointer and is dark at the limit" {
+  let fixture = fixture_create()
+  let layout = window_layout(1280, 720)
+  let sides: [f32; 3] = [-1.0, 0.0, 1.0]
+  for x in sides {
+    for y in sides {
+      let pan = shared.v2(x, y)
+      let position = shared.v2(640.0, 360.0).mul(pan.add(shared.V2.all(1.0)))
+      fixture_input(mut fixture, shared.ViewInput { pan, pointer: shared.ViewPointer { position, inside: true } }, layout)
+      let last = last_sprite(fixture.frame)
+      let moves = pan != shared.ZERO2
+      assert (last.source == arrow_source(pan) && last.extent == ARROW_EXTENT) == moves
+      assert fixture.frame.hides_pointer == moves
+      assert layout_fault(fixture.frame.picture) == ""
+    }
+  }
+  let pan = shared.v2(1.0, 0.0)
+  fixture_input(mut fixture, shared.ViewInput { pan }, layout)
+  assert last_sprite(fixture.frame).color == shared.WHITE
+  fixture.rules.camera.target = game.CAMERA_LIMIT
+  fixture_input(mut fixture, shared.ViewInput { pan }, layout)
+  assert last_sprite(fixture.frame).color == ARROW_DARK
+  fixture.rules.turning = true
+  fixture_input(mut fixture, shared.ViewInput { pan }, layout)
+  assert !fixture.frame.hides_pointer
+  fixture.rules.turning = false
+  fixture_input(mut fixture, shared.ViewInput { pan, pressed: action(.Menu) }, layout)
+  assert !fixture.frame.hides_pointer
+}

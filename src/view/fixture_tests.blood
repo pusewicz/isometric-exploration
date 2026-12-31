@@ -1,0 +1,152 @@
+namespace view
+
+struct Fixture {
+  rules: game.State
+  view: State
+  settings: shared.Settings = shared.Settings {}
+  frame: shared.Frame = shared.Frame {}
+  context: Context = Context {}
+}
+
+fn small_layout() -> shared.PictureLayout { shared.picture_layout(shared.CANVAS_SMALLEST, .Fixed, 0.0) }
+
+fn window_layout(width: i64, height: i64) -> shared.PictureLayout {
+  shared.picture_layout(shared.i2(width, height), .Window, 0.0)
+}
+
+fn fixture_create() -> Fixture {
+  let rules = game.state_new(1)
+  let seen = state_new(rules)
+  Fixture { rules, view: seen }
+}
+
+fn asset_read(name: str) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+  std.sys.Fs.read("build/assets/$name")?
+}
+
+fn camp_models() -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } { asset_read("scenes/camp/models.pack")? }
+
+fn camp_pack() -> shared.Pack needs { std.sys.Fs } fails { std.sys.IoError } {
+  shared.pack_open(camp_models()?) ?? shared.Pack {}
+}
+
+fn fixture_staged() -> Fixture needs { std.sys.Fs } fails { std.sys.IoError } {
+  let fixture = fixture_create()
+  fixture.context.pack = camp_pack()?
+  assert fixture.context.pack.nodes.len() > 0
+  fixture
+}
+
+fn fixture_input(mut fixture: Fixture, move input: shared.ViewInput, layout: shared.PictureLayout) {
+  let given = input
+  while given.prompts.len() < shared.ACTIONS { given.prompts.push(shared.Prompt {}) }
+  shared.frame_clear(mut fixture.frame, layout)
+  provide { shared.Physics.Still } {
+    state_update(mut fixture.view, mut fixture.context, fixture.rules, mut given, mut fixture.settings, mut fixture.frame)
+  }
+}
+
+fn fixture_update(mut fixture: Fixture) {
+  fixture_input(mut fixture, shared.ViewInput { seconds: 1.0 / 60.0 }, small_layout())
+}
+
+fn fixture_give(mut fixture: Fixture, move input: shared.ViewInput) { fixture_input(mut fixture, input, small_layout()) }
+
+fn fixture_step(mut fixture: Fixture) { game.state_step(mut fixture.rules, shared.Input {}) }
+
+fn fixture_order(mut fixture: Fixture, order: shared.Order) {
+  game.state_step(mut fixture.rules, shared.Input { order })
+}
+
+fn fixture_fight(mut fixture: Fixture) {
+  fixture.rules.actors[game.PLAYER].hex = game.hex(34, 22)
+  fixture.rules.actors[game.RAIDER].hex = game.hex(29, 22)
+  fixture.rules.actors[game.RAIDER].activity = .Stand
+  fixture.rules.camera.target = game.hex_place(game.hex(32, 22))
+  fixture_step(mut fixture)
+  fixture_step(mut fixture)
+}
+
+fn fixture_shoot(mut fixture: Fixture) {
+  let shots = fixture.rules.fight.shots
+  let target = fixture.rules.actors[game.RAIDER].hex
+  fixture_order(mut fixture, game.order_of(target, false))
+  while fixture.rules.fight.shots == shots {
+    fixture_update(mut fixture)
+    fixture_step(mut fixture)
+  }
+}
+
+fn weather_set(mut fixture: Fixture, values: game.WeatherValues) {
+  fixture.rules.sky.clouds = values.clouds
+  fixture.rules.sky.rain = values.rain
+  fixture.rules.sky.wind = values.wind
+}
+
+fn spot_of(kind: game.SpotKind) -> game.Spot { game.LEVEL_SPOTS[kind.index()] }
+
+fn camera_place(mut fixture: Fixture, place: shared.V2) {
+  fixture.rules.camera.value = place
+  fixture.rules.camera.previous = place
+}
+
+fn action(value: shared.Action) -> std.Flags32<shared.Action> { std.Flags32.of(value) }
+
+fn no_action() -> std.Flags32<shared.Action> { std.Flags32.empty() }
+
+fn count_flag(frame: shared.Frame, wanted: shared.InstanceFlag) -> u64 {
+  let count: u64 = 0
+  for instance in frame.picture.stage.instances {
+    if instance.flags.contains(wanted) { count += 1 }
+  }
+  count
+}
+
+fn count_id(frame: shared.Frame, id: u64) -> u64 {
+  let count: u64 = 0
+  for instance in frame.picture.stage.instances {
+    if instance.id == id.to_f32() { count += 1 }
+  }
+  count
+}
+
+fn count_sound(frame: shared.Frame, wanted: Sound) -> u64 {
+  let count: u64 = 0
+  for sound in frame.sounds {
+    if sound.sound == wanted.index() { count += 1 }
+  }
+  count
+}
+
+fn last_sprite(frame: shared.Frame) -> shared.Sprite { frame.picture.sprites[frame.picture.sprites.len() - 1] }
+
+fn shows(frame: shared.Frame, text: str) -> bool {
+  let wanted = shared.Frame {}
+  draw_ink(mut wanted, text, shared.V2 {}, LIGHT)
+  let count = wanted.picture.sprites.len()
+  if frame.picture.sprites.len() < count { return false }
+  for first in 0..frame.picture.sprites.len() - count + 1 {
+    let origin = frame.picture.sprites[first].position
+    let same: u64 = 0
+    while same < count {
+      let sprite = frame.picture.sprites[first + same]
+      let letter = wanted.picture.sprites[same]
+      if sprite.source != letter.source || sprite.position.sub(origin) != letter.position { break }
+      same += 1
+    }
+    if same == count { return true }
+  }
+  false
+}
+
+fn repeated(text: str, times: u64) -> str {
+  let whole = ""
+  for _ in 0..times { whole = "$whole$text" }
+  whole
+}
+
+fn longest_prompts() -> Vec<shared.Prompt> {
+  let prompts: Vec<shared.Prompt> = []
+  for _ in 0..shared.ACTIONS { prompts.push(shared.Prompt { name: repeated("W", shared.PROMPT_LIMIT) }) }
+  prompts
+}

@@ -1,0 +1,155 @@
+namespace view
+
+const FRIEND: u64 = game.FIRST_GUEST
+const ONLINE: shared.OnlineStatus = shared.OnlineStatus { state: shared.OnlineState.Playing, refusal: shared.OnlineRefusal.None }
+
+priv fn fixture_online() -> Fixture {
+  let fixture = fixture_create()
+  fixture.rules.online.role = .Client
+  fixture.rules.online.status = ONLINE
+  fixture.rules.guest_slots = 1
+  let start = fixture.rules.actors[game.PLAYER].hex
+  fixture.rules.actors[FRIEND] = game.Actor { hex: game.hex(start.column + 2, start.row) }
+  fixture.rules.names[0] = "Ada"
+  type_text(mut fixture, "", no_action())
+  fixture
+}
+
+priv fn words_arrive(mut fixture: Fixture, who: u64, words: str) {
+  while fixture.rules.online.heard.len() < game.SPEECH_LIMIT { fixture.rules.online.heard.push(game.Speech {}) }
+  let name = if game.is_guest(who) { game.guest_name(fixture.rules, who) } else { "" }
+  let at = fixture.rules.online.hears % game.SPEECH_LIMIT
+  fixture.rules.online.heard[at] = game.Speech { who, name, words: words.clone(), tick: fixture.rules.tick }
+  fixture.rules.online.hears += 1
+}
+
+priv fn type_text(mut fixture: Fixture, text: str, pressed: std.Flags32<shared.Action>) {
+  fixture_give(mut fixture, shared.ViewInput { online: ONLINE, pressed, typed: text.clone() })
+}
+
+priv fn glyphs(frame: shared.Frame) -> u64 {
+  let count: u64 = 0
+  for sprite in frame.picture.sprites {
+    if is_glyph(sprite) { count += 1 }
+  }
+  count
+}
+
+test "the font has all letters that a player can write" {
+  let extra: u64 = 0
+  for letter in 0x20u32..0x2600u32 {
+    let word = "a"
+    word.push_char(std.text.Char(letter))
+    word.push_char(std.text.Char(0x61))
+    if !protocol.words_are_valid(word) { continue }
+    assert font_glyph(letter) is .Some(_)
+    if letter > 0x7e { extra += 1 }
+  }
+  for letter in 0x20u32..0x7fu32 { assert font_glyph(letter) is .Some(_) }
+  assert extra > 0
+}
+
+test "a message is typed and sent" {
+  let fixture = fixture_online()
+  type_text(mut fixture, "", action(.Say))
+  assert fixture.frame.typing && fixture.frame.blocked
+  type_text(mut fixture, "Helloo", no_action())
+  fixture_give(mut fixture, shared.ViewInput { online: ONLINE, erased: 1 })
+  assert fixture.frame.said == ""
+  type_text(mut fixture, "", action(.Primary))
+  assert fixture.frame.said == "Hello"
+  assert !fixture.frame.typing && !fixture.frame.blocked
+  type_text(mut fixture, "", no_action())
+  assert fixture.frame.said == ""
+}
+
+test "escape closes the chat and not the game" {
+  let fixture = fixture_online()
+  type_text(mut fixture, "", action(.Say))
+  type_text(mut fixture, "Hello", action(.Menu))
+  assert !fixture.frame.typing
+  assert fixture.view.menu.page is .Closed
+  assert fixture.frame.said == ""
+  type_text(mut fixture, "", action(.Say))
+  fixture_update(mut fixture)
+  assert !fixture.frame.typing
+}
+
+test "the chat is only for players who play together" {
+  let fixture = fixture_create()
+  fixture_give(mut fixture, shared.ViewInput { pressed: action(.Say) })
+  assert !fixture.frame.typing
+  assert button_key(fixture.rules, .Reload) is .Some(.Reload)
+  assert !fixture.frame.enter_says
+  type_text(mut fixture, "", no_action())
+  assert fixture.frame.enter_says
+  type_text(mut fixture, "", action(.Menu))
+  assert !fixture.frame.enter_says
+  fixture.rules.online.role = .Client
+  assert button_key(fixture.rules, .Reload) is .Some(.Say)
+}
+
+test "a fast writer keeps the text and waits" {
+  let fixture = fixture_online()
+  while game.online_say(mut fixture.rules, "Hello") {
+    while game.online_send(mut fixture.rules).len() > 0 {}
+  }
+  type_text(mut fixture, "", action(.Say))
+  type_text(mut fixture, "More", action(.Primary))
+  assert fixture.frame.typing
+  assert fixture.frame.said == ""
+  assert fixture.view.saying.words == "More"
+}
+
+test "words show over the head and in the glass" {
+  let fixture = fixture_online()
+  let before = glyphs(fixture.frame)
+  let events = fixture.view.events.count
+  words_arrive(mut fixture, FRIEND, "Hello")
+  words_arrive(mut fixture, game.PLAYER, "Hi")
+  type_text(mut fixture, "", no_action())
+  assert fixture.view.events.count == events + 2
+  assert fixture.frame.sounds.len() == 1
+  let balloons = 2 * ("Hello".len() + "Hi".len())
+  let lines = 2 * ("Ada: Hello".len() + "You: Hi".len())
+  assert glyphs(fixture.frame) == before + balloons + lines
+  type_text(mut fixture, "", no_action())
+  assert fixture.view.events.count == events + 2
+  fixture.rules.names[0] = "Ida"
+  type_text(mut fixture, "", no_action())
+  assert glyphs(fixture.frame) == before + balloons + lines - 2 * "Hello".len()
+  fixture.rules.tick += BALLOON_TICKS
+  fixture.view.talk.next = 0xffffffff
+  type_text(mut fixture, "", no_action())
+  assert glyphs(fixture.frame) == before + lines
+}
+
+test "long messages fit each picture" {
+  let words = [
+    repeated("W", protocol.WORDS_LETTERS),
+    std.text.trim(repeated("Wwwwww ", 11)).clone(),
+    std.text.trim(repeated("w ", 40)).clone(),
+  ]
+  for layout in each_layout() {
+    for language in 0..shared.Listed.count<shared.Language>() {
+      let fixture = fixture_online()
+      fixture.settings.language = shared.Listed.at<shared.Language>(language)
+      let start = fixture.rules.actors[game.PLAYER].hex
+      fixture.rules.guest_slots = 12
+      for index in 0..12 {
+        let number = index.to_i64()
+        let hex = game.hex(start.column + number % 4 - 2, start.row + number / 4 - 1)
+        fixture.rules.actors[game.FIRST_GUEST + index] = game.Actor { hex, activity: .Walk }
+        fixture.rules.names[index] = repeated("W", 16)
+        words_arrive(mut fixture, game.FIRST_GUEST + index, words[index % words.len()])
+      }
+      words_arrive(mut fixture, game.PLAYER, words[0])
+      for step in 0..3 {
+        let input = shared.ViewInput { online: ONLINE, prompts: longest_prompts() }
+        if step == 0 { input.pressed = action(.Say) } else { input.typed = words[1].clone() }
+        fixture_input(mut fixture, input, layout)
+        expect_no_fault(fixture, "step $step")
+      }
+    }
+  }
+}
