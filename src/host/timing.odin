@@ -11,7 +11,7 @@ import "engine:gpu"
 
 TIMING_FRAMES :: 120
 @(private = "file")
-MAX_TIMING_ROWS :: 24
+MAX_TIMING_ROWS :: 40
 @(private = "file")
 TIMING_WIDTH :: 400
 @(private = "file")

@@ -29,6 +29,7 @@ Options :: struct {
   from:    f64 `usage:"Start -record at this second of the game."`,
   seconds: f64 `usage:"The length of the video. 0 saves one picture."`,
   measure: bool `usage:"Print the milliseconds that the graphics card needs for the picture of -record."`,
+  whole:   bool `usage:"Draw all parts of the world in each frame, to measure without the kept picture."`,
   moving:  f32 `usage:"With -measure and -seconds, move the view by this many units in each second."`,
   width:   int `usage:"The width of the picture. The default is 1280."`,
   height:  int `usage:"The height of the picture. The default is 720."`,
@@ -352,6 +353,9 @@ app_present :: proc(app: ^App, window: ^platform.Window) {
   switch result {
   case .Ready:
     start := time.tick_now()
+    if app.options.whole {
+      passes.passes_forget(&app.passes)
+    }
     drawn := passes.passes_draw(
       &app.passes,
       &app.renderer,
@@ -379,6 +383,9 @@ check_frame_limit :: proc(app: ^App, window: ^platform.Window) {
   }
   if app.presented_frames >= app.options.frames {
     log.infof("Presented %d frames", app.presented_frames)
+    if app.tweak.timing.open {
+      timing_log(&app.tweak.timing)
+    }
     platform.window_quit(window, failed = renderer.renderer_faults() > 0)
   } else if time.tick_since(app.started) > FRAME_LIMIT_TIMEOUT {
     log.errorf(

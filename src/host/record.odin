@@ -171,6 +171,9 @@ measure_moving :: proc(app: ^App, size: [2]int, layout: shared.Picture_Layout) -
   defer delete(totals)
   for step in 0 ..< int(app.options.seconds * RECORD_RATE + 0.5) {
     record_step(app, layout, nil) or_return
+    if app.options.whole {
+      passes.passes_forget(&app.passes)
+    }
     picture := &app.frame.picture
     picture.stage.center.x += app.options.moving * f32(step) / RECORD_RATE
     gpu.timings_enable(true)
