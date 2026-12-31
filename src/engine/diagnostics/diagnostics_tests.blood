@@ -1,0 +1,31 @@
+namespace diagnostics
+
+fn text_of(path: str) -> str needs { std.sys.Fs } {
+  let bytes: Vec<u8> = try { std.sys.Fs.read(path)? } catch { _ => [] }
+  std.text.from_utf8_lossy(bytes)
+}
+
+test "the log has a limit and keeps a few old files" {
+  provide { std.sys.MemFs(), std.sys.Clock.Live, shared.Log.Quiet } {
+    let _ = try std.sys.Fs.make_dir_all("/logs")
+    for run in 0..KEPT_FILES + 3 {
+      provide { FileLog("/logs") } { shared.log_info("Run $run") }
+    }
+    assert text_of(file_path("/logs", LOG_NAME, KEPT_FILES)).ends_with("Run 2\n")
+    assert !exists(file_path("/logs", LOG_NAME, KEPT_FILES + 1))
+    let line = std.text.repeat("x", 1000)
+    provide { FileLog("/logs") } {
+      for _ in 0..2 * LOG_SIZE_LIMIT / line.len() { shared.log_info(line) }
+    }
+    let size = text_of(file_path("/logs", LOG_NAME, 0)).len()
+    assert size > LOG_SIZE_LIMIT / 2 && size <= LOG_SIZE_LIMIT + 100
+  }
+}
+
+test "a fact replaces the one with the same name" {
+  let facts = Facts {}
+  facts_set(mut facts, "One", "first")
+  facts_set(mut facts, "Two", "second")
+  facts_set(mut facts, "One", "third")
+  assert facts_text(facts) == "One: third\nTwo: second\n"
+}

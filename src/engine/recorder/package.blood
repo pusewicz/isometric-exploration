@@ -1,0 +1,5 @@
+Package {
+  name: "recorder"
+  caps: [.Fs, .Process]
+  deps: [Dep { name: "shared" }]
+}

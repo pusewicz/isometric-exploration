@@ -1,0 +1,116 @@
+namespace diagnostics
+
+pub const LOG_SIZE_LIMIT: u64 = 1024 * 1024
+pub const KEPT_FILES: u64 = 3
+pub const LOG_NAME: str = "log"
+pub const CRASH_NAME: str = "crash"
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum TestCrash { Nothing, Assertion, Bounds, Memory, Stack }
+
+pub extern service Crash {
+  priv fn watch(path: [u8]) -> bool = "crash_watch"
+  priv fn facts(text: [u8]) = "crash_facts"
+  priv fn memory() = "crash_memory"
+}
+
+pub struct Facts {
+  names: Vec<str> = []
+  values: Vec<str> = []
+}
+
+fn log_start(folder: str) -> Shared<Mutex<u64>> needs { std.sys.Fs } {
+  if folder.len() > 0 { rotate(folder, LOG_NAME) }
+  Shared.new_mutex(0u64)
+}
+
+fn append(path: str, text: str) needs { std.sys.Fs } {
+  try {
+    let file = std.sys.Fs.open(path, .Append)?
+    let _ = try std.sys.Fs.write_all(file, std.bytes.of_str(text))
+    std.sys.Fs.close(move file)?
+  } catch { _ => {} }
+}
+
+fn log_line(folder: str, mut size: u64, level: shared.LogLevel, text: str) needs { std.sys.Fs, std.sys.Clock } {
+  if size >= LOG_SIZE_LIMIT || folder.len() == 0 { return }
+  let time = std.time.format_civil(std.time.utc(std.sys.Clock.wall()), "%T")
+  let line = "$time $level $text\n"
+  size += line.len()
+  if size >= LOG_SIZE_LIMIT { line = "The log is full\n" }
+  append(file_path(folder, LOG_NAME, 0), line)
+}
+
+pub layer ConsoleLog: shared.Log needs { std.sys.Stdio } {
+  fn write(level: shared.LogLevel, text: str) { std.sys.Stdio.eprintln("[$level] $text") }
+}
+
+pub layer FileLog(folder: str): shared.Log needs { shared.Log, std.sys.Fs, std.sys.Clock } {
+  let size: Shared<Mutex<u64>> = log_start(folder)
+
+  fn write(level: shared.LogLevel, text: str) {
+    shared.Log.write(level, text)
+    size.with_mutex { mut s => log_line(folder, mut s, level, text) }
+  }
+}
+
+pub fn file_path(folder: str, name: str, number: u64) -> str {
+  if number == 0 { "$folder/$name.txt" } else { "$folder/$name.$number.txt" }
+}
+
+pub fn exists(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) catch { _ => false } }
+
+fn rotate(folder: str, name: str) needs { std.sys.Fs } {
+  for step in 0..KEPT_FILES {
+    let number = KEPT_FILES - 1 - step
+    let source = file_path(folder, name, number)
+    if exists(source) { let _ = try std.sys.Fs.rename(source, file_path(folder, name, number + 1)) }
+  }
+}
+
+pub fn crash_start(folder: str) needs { std.sys.Fs, shared.Log, Crash } {
+  let path = file_path(folder, CRASH_NAME, 0)
+  if exists(path) {
+    rotate(folder, CRASH_NAME)
+    shared.log_warning("The last run crashed. The report is $CRASH_NAME.1.txt in the folder of this log")
+  }
+  if !Crash.watch(std.bytes.of_str(path)) { shared.log_warning("This run writes no crash report") }
+}
+
+pub fn facts_set(mut facts: Facts, name: str, value: str) {
+  for i in 0..facts.names.len() {
+    if facts.names[i] == name {
+      facts.values[i] = value.clone()
+      return
+    }
+  }
+  facts.names.push(name.clone())
+  facts.values.push(value.clone())
+}
+
+pub fn facts_text(facts: Facts) -> str {
+  let text = ""
+  for i in 0..facts.names.len() { text.push("${facts.names[i]}: ${facts.values[i]}\n") }
+  text
+}
+
+pub fn crash_set_fact(mut facts: Facts, name: str, value: str) needs { Crash } {
+  facts_set(mut facts, name, value)
+  Crash.facts(std.bytes.of_str(facts_text(facts)))
+}
+
+pub fn crash_test(kind: TestCrash) needs { Crash } {
+  let values: Vec<u64> = [1, 2, 3]
+  match kind {
+    .Nothing => {}
+    .Assertion => { assert values.len() == kind.index() + 7 }
+    .Bounds => { assert values[values.len() + kind.index()] == 0 }
+    .Memory => Crash.memory()
+    .Stack => { assert use_stack(0) == 1 }
+  }
+}
+
+fn use_stack(depth: u64) -> u64 {
+  let memory: [u64; 512] = [depth; 512]
+  use_stack(depth + 1) + memory[depth * 7 % 512]
+}

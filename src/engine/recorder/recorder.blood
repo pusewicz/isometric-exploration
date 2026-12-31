@@ -1,0 +1,47 @@
+namespace recorder
+
+pub fn video_start(path: str, size: shared.I2, rate: u64) -> Option<std.sys.PipeChild> needs { std.sys.Process, shared.Log } {
+  let command = std.sys.command("ffmpeg")
+  command.args = [
+    "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", "${size.x}x${size.y}", "-r", "$rate", "-i", "-"
+    "-c:v", "libx264", "-crf", "14", "-pix_fmt", "yuv420p", path.clone()
+  ]
+  std.sys.Process.ignore_sigpipe()
+  try { .Some(std.sys.spawn_stdin(command)?) } catch {
+    _ => {
+      shared.log_error("Cannot start ffmpeg")
+      .None
+    }
+  }
+}
+
+pub fn wave_bytes(samples: [f32], rate: u32) -> Vec<u8> {
+  let size = (samples.len() * 4).to_u32()
+  let bytes = std.bytes.Bytes.with_capacity(44 + samples.len() * 4)
+  bytes.push_str("RIFF")
+  bytes.push_u32_le(36 + size)
+  bytes.push_str("WAVEfmt ")
+  bytes.push_u32_le(16)
+  bytes.push_u16_le(3)
+  bytes.push_u16_le(2)
+  bytes.push_u32_le(rate)
+  bytes.push_u32_le(rate * 8)
+  bytes.push_u16_le(8)
+  bytes.push_u16_le(32)
+  bytes.push_str("data")
+  bytes.push_u32_le(size)
+  for sample in samples { bytes.push_u32_le(sample.to_bits()) }
+  bytes.into_vec()
+}
+
+pub fn file_save(path: str, bytes: Vec<u8>) -> bool needs { std.sys.Fs, shared.Log } {
+  try {
+    std.sys.Fs.write(path, bytes)?
+    true
+  } catch {
+    _ => {
+      shared.log_error("Cannot write $path")
+      false
+    }
+  }
+}

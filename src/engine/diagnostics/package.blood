@@ -1,0 +1,10 @@
+Package {
+  name: "diagnostics"
+  caps: [.Fs, .Clock, .Stdio, .Env]
+  deps: [Dep { name: "shared" }]
+  ffi: Ffi {
+    symbols: ["crash_*"]
+    linux: Link { c_sources: ["crash.c"], libs: ["dl"] }
+    macos: Link { c_sources: ["crash.c"] }
+  }
+}
