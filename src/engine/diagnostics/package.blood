@@ -6,5 +6,6 @@ Package {
     symbols: ["crash_*"]
     linux: Link { c_sources: ["crash.c"], libs: ["dl"] }
     macos: Link { c_sources: ["crash.c"] }
+    windows: Link { c_sources: ["crash_windows.c"] }
   }
 }

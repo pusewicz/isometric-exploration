@@ -6,5 +6,6 @@ Package {
     symbols: ["mixer_*", "audio_*"]
     linux: Link { c_sources: ["mixer.c"], include_dirs: ["vendor/include"], lib_dirs: ["vendor/lib"], libs: ["miniaudio", "m"], ld_flags: ["-pthread"] }
     macos: Link { c_sources: ["mixer.c"], include_dirs: ["vendor/include"], lib_dirs: ["vendor/lib"], libs: ["miniaudio"] }
+    windows: Link { c_sources: ["mixer.c"], include_dirs: ["vendor/include"], lib_dirs: ["vendor/lib"], libs: ["miniaudio"] }
   }
 }

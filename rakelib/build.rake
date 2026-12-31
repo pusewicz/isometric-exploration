@@ -63,16 +63,16 @@ end
 
 def link_assets(directory)
   target = "#{directory}/assets"
-  return if File.exist?(target)
+  return update_folder(ASSETS_DIR, target) if HOST_OS == :windows
 
-  HOST_OS == :windows ? cp_r(ASSETS_DIR, target, verbose: false) : ln_sf(File.expand_path(ASSETS_DIR), target, verbose: false)
+  ln_sf File.expand_path(ASSETS_DIR), target, verbose: false unless File.exist?(target)
 end
 
 def build_game
   binary = build_shipped("desktop.main", host_binary(:release))
   link_assets File.dirname(binary)
   check_linked_libraries binary if HOST_OS == :macos
-  check_windows_libraries binary if HOST_OS == :windows
+  check_windows_binary binary if HOST_OS == :windows
   binary
 end
 
@@ -84,6 +84,8 @@ def build_module
 end
 
 def build_workbench
+  return build_program("desktop.main", host_binary(:debug), "--dev") && link_assets(File.dirname(host_binary(:debug))) if HOST_OS == :windows
+
   rm_f FileList["#{MODULE_LIBRARY}.*"], verbose: false
   build_module
   build_program "workbench.main", host_binary(:debug), "--dev", "--export-rt"
@@ -160,9 +162,10 @@ namespace :build do
   end
 end
 
-desc "Run the debug binary, and reload the game and the view when they change (ARGS)"
+desc "Run the debug binary, and except on Windows reload the game and the view when they change (ARGS)"
 task run: "build:debug" do
-  run_with_hot_reload host_binary(:debug), *ENV.fetch("ARGS", "").split
+  command = [host_binary(:debug), *ENV.fetch("ARGS", "").split]
+  HOST_OS == :windows ? sh(*command) : run_with_hot_reload(*command)
 end
 
 namespace :run do

@@ -20,9 +20,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ruby rake lld clang
-      - run: /usr/bin/rake slang:install odin:install
-      - run: echo "$PWD/.tools/odin" >> "$GITHUB_PATH"
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ruby rake lld clang llvm
+      - run: /usr/bin/rake slang:install blood:install
       - run: /usr/bin/rake web:build
       - run: /usr/bin/rake server:files
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

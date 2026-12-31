@@ -32,13 +32,10 @@ jobs:
           path: |
             .tools/*
             !.tools/*-source
-          key: tools-xcode-27-${{ hashFiles('packaging/linux/Dockerfile', 'src/engine/audio/miniaudio.c', 'rakelib/box3d.rake', 'rakelib/build.rake', 'rakelib/downloads.rake', 'rakelib/miniaudio.rake', 'rakelib/mold.rake', 'rakelib/sdl.rake', 'rakelib/shaders.rake', 'rakelib/odin.rake', 'rakelib/wgpu.rake') }}
+          key: blood-tools-xcode-27-${{ hashFiles('workspace.blood', 'src/engine/audio/miniaudio.c', 'rakelib/blood.rake', 'rakelib/box3d.rake', 'rakelib/downloads.rake', 'rakelib/miniaudio.rake', 'rakelib/sdl.rake', 'rakelib/shaders.rake', 'rakelib/wgpu.rake') }}
       - run: touch -t 202001010000 src/engine/audio/miniaudio.c
       - if: steps.tools.outputs.cache-hit != 'true'
-        run: rake odin:install mold:install
-      - run: printf '%s\n' "$PWD/.tools/odin" "$PWD/.tools/mold/bin" >> "$GITHUB_PATH"
-      - if: steps.tools.outputs.cache-hit != 'true'
-        run: rake slang:install sdl:install miniaudio:install wgpu:install box3d:install
+        run: rake blood:install slang:install sdl:install miniaudio:install wgpu:install box3d:install
       - run: rake ${{ matrix.task }}
 
   windows:
@@ -54,7 +51,7 @@ jobs:
           path: |
             .tools/*
             !.tools/*-source
-          key: tools-windows-2025-${{ hashFiles('Rakefile', 'packaging/linux/Dockerfile', 'src/engine/audio/miniaudio.c', 'rakelib/box3d.rake', 'rakelib/build.rake', 'rakelib/downloads.rake', 'rakelib/miniaudio.rake', 'rakelib/odin.rake', 'rakelib/sdl.rake', 'rakelib/shaders.rake', 'rakelib/wgpu.rake', 'rakelib/windows.rake') }}
+          key: blood-tools-windows-2025-${{ hashFiles('Rakefile', 'workspace.blood', 'src/engine/audio/miniaudio.c', 'rakelib/blood.rake', 'rakelib/box3d.rake', 'rakelib/downloads.rake', 'rakelib/miniaudio.rake', 'rakelib/sdl.rake', 'rakelib/shaders.rake', 'rakelib/wgpu.rake', 'rakelib/windows.rake') }}
       - run: touch -t 202001010000 src/engine/audio/miniaudio.c
         shell: bash
       - if: steps.tools.outputs.cache-hit != 'true'
@@ -68,7 +65,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ruby rake
-      - run: /usr/bin/rake odin:install
-      - run: echo "$PWD/.tools/odin" >> "$GITHUB_PATH"
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ruby rake clang lld
+      - run: /usr/bin/rake blood:install
       - run: /usr/bin/rake server:image

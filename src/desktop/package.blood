@@ -2,7 +2,9 @@ Package {
   name: "desktop"
   entry: "desktop.main"
   caps: [.Net, .Clock, .Random, .Fs, .Stdio, .Env, .Process, .Scheduler]
-  ffi: Ffi {}
+  version: "0.1.0"
+  windows: Windows { icon: "icon.ico", product: "Dry Fathom", description: "Dry Fathom" }
+  ffi: Ffi { windows: Link { ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] } }
   deps: [
     Dep { name: "host", allow_ffi: true, caps: [.Net, .Clock, .Random, .Fs, .Stdio, .Env, .Process, .Scheduler] }
     Dep { name: "audio", allow_ffi: true, caps: [.Clock, .Fs] }

@@ -38,6 +38,7 @@ namespace :assets do
     sh "magick", bell, "-crop", "192x192+603+108", "+repage", "-filter", "point", "-resize", "1024x1024",
        "(", "-size", "1024x1024", "xc:none", "-fill", "white", "-draw", round, ")", "-compose", "DstIn", "-composite",
        "-strip", "assets/icon.png", verbose: false
+    sh "magick", "assets/icon.png", "-filter", "box", "-define", "icon:auto-resize=256,64,48,32,16", "-strip", "src/desktop/icon.ico", verbose: false
   end
 
   desc "Make all sounds again, without the music"

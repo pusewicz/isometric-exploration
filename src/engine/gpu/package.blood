@@ -11,5 +11,11 @@ Package {
       libs: ["wgpu_native"]
       frameworks: ["Metal", "QuartzCore", "CoreFoundation", "CoreGraphics", "Foundation", "AppKit"]
     }
+    windows: Link {
+      c_sources: ["native.c"]
+      include_dirs: ["vendor/include"]
+      lib_dirs: ["vendor/lib"]
+      libs: ["wgpu_native", "d3dcompiler", "opengl32", "gdi32", "user32", "ole32", "oleaut32", "propsys", "runtimeobject", "ntdll", "bcrypt", "userenv", "ws2_32"]
+    }
   }
 }

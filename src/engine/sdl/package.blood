@@ -13,5 +13,11 @@ Package {
         "Foundation", "GameController", "Metal", "QuartzCore", "CoreHaptics", "UniformTypeIdentifiers"
       ]
     }
+    windows: Link {
+      c_sources: ["native.c"]
+      include_dirs: ["vendor/include"]
+      lib_dirs: ["vendor/lib"]
+      libs: ["SDL3", "kernel32", "user32", "gdi32", "winmm", "imm32", "ole32", "oleaut32", "version", "uuid", "advapi32", "setupapi", "shell32"]
+    }
   }
 }

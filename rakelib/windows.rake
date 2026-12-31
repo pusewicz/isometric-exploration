@@ -23,7 +23,9 @@ def load_visual_studio
   abort "vcvars64.bat did not select the compiler for x64" unless ENV["VSCMD_ARG_TGT_ARCH"] == "x64"
 end
 
-def check_windows_libraries(binary)
+def check_windows_binary(binary)
+  abort "#{binary} has no DPI awareness for each display" unless File.binread(binary).match?(/PerMonitorV2/i)
+
   output, status = Open3.capture2("dumpbin.exe", "/nologo", "/dependents", binary)
   abort "dumpbin failed for #{binary}" unless status.success?
   libraries = output.scan(/^\s+(\S+\.dll)\s*$/i).flatten

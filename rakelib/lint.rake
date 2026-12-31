@@ -45,6 +45,8 @@ namespace :lint do
   task :layers do
     faults = LAYERS.each_key.flat_map { |layer| layer_faults(layer, File.read("#{layer}/package.blood")) }
     abort faults.join("\n") if faults.any?
+    package = File.read("src/desktop/package.blood")
+    abort "src/desktop/package.blood has another version or name than game.rb" unless package.include?("version: \"#{GAME.fetch(:version)}\"") && package.include?("product: \"#{GAME.fetch(:name)}\"")
   end
 
   desc "Check the types, the effects and the ownership of all packages"
