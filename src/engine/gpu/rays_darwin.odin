@@ -113,15 +113,30 @@ rays_supported :: proc() -> bool {
   return device != nil && device->supportsRaytracing() && device->supportsFamily(.Apple9)
 }
 
-ray_models_create :: proc(info: Ray_Model_Info) -> ^Ray_Models {
+ray_models_create :: proc(vertex_bytes, index_bytes, stride, meshes: int) -> ^Ray_Models {
   device := metal_device()
   models := new(Ray_Models)
-  models.stride = info.stride
-  models.vertices = buffer_from(device, info.vertices)
-  models.indices = buffer_from(device, info.indices)
-  models.meshes = slice.clone(info.meshes)
-  models.structures = make([]^MTL.AccelerationStructure, len(info.meshes))
+  models.stride = stride
+  models.vertices = device->newBufferWithLength(NS.UInteger(max(vertex_bytes, 16)), {})
+  models.indices = device->newBufferWithLength(NS.UInteger(max(index_bytes, 16)), {})
+  models.meshes = make([]Ray_Mesh, meshes)
+  models.structures = make([]^MTL.AccelerationStructure, meshes)
   return models
+}
+
+ray_models_fill :: proc(
+  models: ^Ray_Models,
+  vertex_at: int,
+  vertices: []u8,
+  index_at: int,
+  indices: []u8,
+) {
+  copy(([^]u8)(models.vertices->contents())[vertex_at:][:len(vertices)], vertices)
+  copy(([^]u8)(models.indices->contents())[index_at:][:len(indices)], indices)
+}
+
+ray_models_set_mesh :: proc(models: ^Ray_Models, index: int, mesh: Ray_Mesh) {
+  models.meshes[index] = mesh
 }
 
 ray_models_destroy :: proc(models: ^Ray_Models) {

@@ -38,13 +38,6 @@ Ray_Build :: struct {
   vertices: int,
 }
 
-Ray_Model_Info :: struct {
-  vertices: []u8,
-  stride:   int,
-  indices:  []u8,
-  meshes:   []Ray_Mesh,
-}
-
 Ray_Dispatch :: struct {
   frame:    []u8,
   textures: []^sdl.GPUTexture,

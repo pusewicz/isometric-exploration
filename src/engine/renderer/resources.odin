@@ -151,7 +151,6 @@ compute_pipeline_create :: proc(
   return pipeline, true
 }
 
-@(private)
 transfer_create :: proc(
   renderer: ^Renderer,
   usage: sdl.GPUTransferBufferUsage,

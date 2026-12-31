@@ -98,39 +98,68 @@ rays_pass_destroy :: proc(pass: ^Rays_Pass) {
 }
 
 @(private)
-ray_models_load :: proc(set: ^Ray_Models, pack: ^shared.Pack, materials: []shared.Material) {
+ray_models_create :: proc(set: ^Ray_Models, pack: ^shared.Pack) {
+  set.models = gpu.ray_models_create(
+    pack.vertices * size_of(shared.Pack_Vertex),
+    pack.indices * size_of(u32le),
+    size_of(shared.Pack_Vertex),
+    len(pack.meshes),
+  )
+  resize(&set.meshes, len(pack.meshes))
+  resize(&set.vertices, len(pack.meshes))
+  resize(&set.bends, len(pack.meshes))
+  resize(&set.ground, len(pack.meshes))
+}
+
+@(private)
+ray_models_fill :: proc(
+  set: ^Ray_Models,
+  pack: ^shared.Pack,
+  part: shared.Model_Part,
+  vertices: []shared.Pack_Vertex,
+  indices: []u32le,
+  materials: []shared.Material,
+) {
+  if set.models == nil {
+    return
+  }
   kinds: [shared.MAX_MATERIALS]shared.Material_Kind
   for &name, index in pack.materials {
     if place, found := shared.material_named(materials, shared.pack_text(&name), index); found {
       kinds[index] = materials[place].kind
     }
   }
-  indices := slice.reinterpret([]u32le, pack.indices)
-  for mesh in pack.meshes {
-    first, count := int(mesh.first_index), int(mesh.index_count)
+  range := shared.pack_range(pack, part)
+  gpu.ray_models_fill(
+    set.models,
+    range.first_vertex * size_of(shared.Pack_Vertex),
+    slice.to_bytes(vertices),
+    range.first_index * size_of(u32le),
+    slice.to_bytes(indices),
+  )
+  for &mesh, index in pack.meshes {
+    if int(mesh.part) != int(part) {
+      continue
+    }
     solid, bends, ground := true, false, true
-    last := 0
-    for index in indices[first:][:count] {
-      last = max(last, int(index))
-      vertex := &pack.vertices[int(mesh.first_vertex) + int(index)]
+    first := int(mesh.first_vertex) - range.first_vertex
+    for &vertex in vertices[first:][:mesh.vertex_count] {
       kind := kinds[vertex.material]
       solid &= kind != .Cutout && kind != .Flame
       ground &= kind == .Ground
       bends |= vertex.bend > 0
     }
-    append(&set.meshes, gpu.Ray_Mesh{u32(first), u32(count), u32(mesh.first_vertex), solid})
-    append(&set.vertices, last + 1)
-    append(&set.bends, bends)
-    append(&set.ground, ground)
+    set.meshes[index] = {
+      first_index  = u32(mesh.first_index),
+      index_count  = u32(mesh.index_count),
+      first_vertex = u32(mesh.first_vertex),
+      solid        = solid,
+    }
+    set.vertices[index] = int(mesh.vertex_count)
+    set.bends[index] = bends
+    set.ground[index] = ground
+    gpu.ray_models_set_mesh(set.models, index, set.meshes[index])
   }
-  set.models = gpu.ray_models_create(
-    {
-      vertices = slice.to_bytes(pack.vertices),
-      stride = size_of(shared.Pack_Vertex),
-      indices = pack.indices,
-      meshes = set.meshes[:],
-    },
-  )
 }
 
 @(private)

@@ -11,8 +11,20 @@ rays_supported :: proc() -> bool {
   return false
 }
 
-ray_models_create :: proc(info: Ray_Model_Info) -> ^Ray_Models {
+ray_models_create :: proc(vertex_bytes, index_bytes, stride, meshes: int) -> ^Ray_Models {
   return nil
+}
+
+ray_models_fill :: proc(
+  models: ^Ray_Models,
+  vertex_at: int,
+  vertices: []u8,
+  index_at: int,
+  indices: []u8,
+) {
+}
+
+ray_models_set_mesh :: proc(models: ^Ray_Models, index: int, mesh: Ray_Mesh) {
 }
 
 ray_models_destroy :: proc(models: ^Ray_Models) {

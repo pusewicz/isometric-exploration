@@ -90,7 +90,23 @@ when ODIN_OS == .JS {
   @(rodata)
   SCENE_ASSETS := [shared.Scene_Id]shared.Scene_Assets {
     .Camp = {
-      models = #load("../../assets/scenes/camp/models.pack"),
+      models = #load("../../assets/scenes/camp/models/index.pack"),
+      parts = {
+        .Camp = #load("../../assets/scenes/camp/models/camp.pack"),
+        .Tinker = #load("../../assets/scenes/camp/models/tinker.pack"),
+        .Keeper = #load("../../assets/scenes/camp/models/keeper.pack"),
+        .Fight = #load("../../assets/scenes/camp/models/fight.pack"),
+        .Cat = #load("../../assets/scenes/camp/models/cat.pack"),
+        .North = #load("../../assets/scenes/camp/models/north.pack"),
+        .East = #load("../../assets/scenes/camp/models/east.pack"),
+        .Cemetery = #load("../../assets/scenes/camp/models/cemetery.pack"),
+        .Ghost = #load("../../assets/scenes/camp/models/ghost.pack"),
+        .Drifter = #load("../../assets/scenes/camp/models/drifter.pack"),
+        .Diver = #load("../../assets/scenes/camp/models/diver.pack"),
+        .Lamplighter = #load("../../assets/scenes/camp/models/lamplighter.pack"),
+        .Courier = #load("../../assets/scenes/camp/models/courier.pack"),
+      },
+      loaded = ~shared.Model_Parts{},
       textures = #load("../../assets/scenes/camp/textures.png"),
     },
   }

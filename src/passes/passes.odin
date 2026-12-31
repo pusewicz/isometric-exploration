@@ -40,6 +40,16 @@ passes_load_scene :: proc(
   return stage_pass_load_scene(&passes.stage, base, scene, assets)
 }
 
+passes_load_part :: proc(
+  passes: ^Passes,
+  base: ^renderer.Renderer,
+  scene: shared.Scene_Id,
+  part: shared.Model_Part,
+  assets: shared.Scene_Assets,
+) -> bool {
+  return stage_pass_load_part(&passes.stage, base, scene, part, assets)
+}
+
 passes_ready :: proc(passes: ^Passes, scene: shared.Scene_Id) -> bool {
   ready := stage_pass_ready(&passes.stage, scene)
   ready &= gpu.PipelineReady(passes.sprites.pipeline)
