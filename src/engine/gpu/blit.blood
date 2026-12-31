@@ -1,0 +1,89 @@
+namespace gpu
+
+priv const HEAD: str = "struct Area { offset: vec2f, scale: vec2f }\nstruct Corner { @builtin(position) position: vec4f, @location(0) uv: vec2f }\n"
+
+priv const VERTEX: str = "@group(1) @binding(0) var<uniform> area: Area;\n@vertex\nfn vertex_main(@builtin(vertex_index) index: u32) -> Corner {\n  let place = vec2f(f32((index << 1u) & 2u), f32(index & 2u));\n  var corner: Corner;\n  corner.position = vec4f(place * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0), 0.0, 1.0);\n  corner.uv = area.offset + place * area.scale;\n  return corner;\n}\n"
+
+priv const FRAGMENT: str = "@group(2) @binding(0) var picture: texture_2d<f32>;\n@group(2) @binding(1) var picture_sampler: sampler;\n@fragment\nfn fragment_main(corner: Corner) -> @location(0) vec4f {\n  return textureSampleLevel(picture, picture_sampler, corner.uv, 0.0);\n}\n"
+
+@derive(Copy)
+pub struct Blit {
+  surface: Pipeline = Pipeline {}
+  picture: Pipeline = Pipeline {}
+  nearest: Sampler = Sampler {}
+  linear: Sampler = Sampler {}
+}
+
+fn blit_pipeline(format: Format) -> Pipeline needs { Gpu } {
+  Gpu.pipeline_create(PipelineInfo {
+    vertex: "$HEAD$VERTEX"
+    fragment: "$HEAD$FRAGMENT"
+    samplers: 1
+    slots: Slots { linear: 1 }
+    colors: [ColorFormat { format }]
+  })
+}
+
+pub fn blit_create() -> Blit needs { Gpu } {
+  Blit {
+    surface: blit_pipeline(Gpu.surface_texture().format)
+    picture: blit_pipeline(.Rgba8)
+    nearest: Gpu.sampler_create(.Nearest, .Clamp)
+    linear: Gpu.sampler_create(.Linear, .Clamp)
+  }
+}
+
+pub fn blit_ready(blit: Blit) -> bool needs { Gpu } {
+  Gpu.pipeline_ready(blit.surface) && Gpu.pipeline_ready(blit.picture)
+}
+
+pub fn blit_destroy(mut blit: Blit) needs { Gpu } {
+  Gpu.sampler_release(blit.nearest)
+  Gpu.sampler_release(blit.linear)
+  Gpu.pipeline_release(blit.surface)
+  Gpu.pipeline_release(blit.picture)
+  blit = Blit {}
+}
+
+pub fn picture_show(blit: Blit, picture: Texture, target: Option<Texture>, source: Area, output: Area, background: shared.V4) needs { Gpu } {
+  let size = picture.size.to_v2()
+  let offset = shared.v2(source.x.to_f32(), source.y.to_f32()).div(size)
+  let scale = shared.v2(source.width.to_f32(), source.height.to_f32()).div(size)
+  match target {
+    .Some(texture) => blit_draw(blit.picture, picture, texture, blit.nearest, offset, scale, output, background)
+    .None => blit_draw(blit.surface, picture, Gpu.surface_texture(), blit.nearest, offset, scale, output, background)
+  }
+}
+
+pub fn mipmaps_draw(blit: Blit, texture: Texture) needs { Gpu } {
+  for sheet in 0..texture.layers {
+    for level in 1..texture.levels {
+      let source = Gpu.texture_view(texture, sheet, level - 1)
+      let target = Gpu.texture_view(texture, sheet, level)
+      let size = shared.most_int(texture.size.x >> level.to_i64(), 1)
+      let output = Area { width: size, height: size }
+      blit_draw(blit.picture, source, target, blit.linear, shared.V2 {}, shared.v2(1.0, 1.0), output, shared.V4 {})
+      Gpu.texture_view_release(source)
+      Gpu.texture_view_release(target)
+    }
+  }
+}
+
+fn blit_draw(
+  pipeline: Pipeline,
+  source: Texture,
+  target: Texture,
+  sampler: Sampler,
+  offset: shared.V2,
+  scale: shared.V2,
+  output: Area,
+  background: shared.V4,
+) needs { Gpu } {
+  Gpu.vertex_uniforms([offset.x.to_bits(), offset.y.to_bits(), scale.x.to_bits(), scale.y.to_bits()])
+  Gpu.pass_begin([ColorTarget { texture: target, clear: .Some(background) }], .None)
+  Gpu.bind_pipeline(pipeline)
+  Gpu.bind_textures([TextureSampler { texture: source, sampler }])
+  Gpu.viewport(output)
+  Gpu.draw(3, 1)
+  Gpu.pass_end()
+}

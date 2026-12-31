@@ -1,0 +1,15 @@
+Package {
+  name: "gpu"
+  deps: [Dep { name: "shared" }]
+  ffi: Ffi {
+    symbols: ["wgpu*", "gpu_*"]
+    linux: Link { c_sources: ["native.c"], include_dirs: ["vendor/include"], lib_dirs: ["vendor/lib"], libs: ["wgpu_native", "dl", "m"], ld_flags: ["-pthread"] }
+    macos: Link {
+      c_sources: ["native.c"]
+      include_dirs: ["vendor/include"]
+      lib_dirs: ["vendor/lib"]
+      libs: ["wgpu_native"]
+      frameworks: ["Metal", "QuartzCore", "CoreFoundation", "CoreGraphics", "Foundation", "AppKit"]
+    }
+  }
+}

@@ -1,0 +1,195 @@
+namespace gpu
+
+pub const UNIFORM_WINDOW: u64 = 4096
+pub const UNIFORM_STEP: u64 = 256
+pub const UNIFORM_CAPACITY: u64 = 262144
+pub const MAX_TIMINGS: u64 = 16
+
+@derive(Copy, Eq, Show)
+pub enum DeviceState { Waiting, Ready, Failed }
+
+@derive(Copy, Eq, Show)
+pub enum SurfaceResult { Ready, Skipped, Failed }
+
+@derive(Copy, Eq, Show)
+pub enum Format { Rgba8, Bgra8, Rgba16Float, R32Float, Rg16Float, Depth32 }
+
+@derive(Copy, Eq, Show)
+pub enum Use { Sampled, Target, Depth, Copied }
+
+@derive(Copy, Eq, Show)
+pub enum BufferKind { Vertex, Index }
+
+@derive(Copy, Eq, Show)
+pub enum Filter { Nearest, Linear }
+
+@derive(Copy, Eq, Show)
+pub enum Address { Clamp, Repeat }
+
+@derive(Copy, Eq, Show)
+pub enum Factor { Zero, One, SourceAlpha, OneMinusSourceAlpha }
+
+@derive(Copy, Eq, Show)
+pub enum VertexFormat { Float2, Float3, Float4, Byte4Norm, Ubyte4Norm, Uint }
+
+@derive(Copy)
+pub struct TextureInfo {
+  pub size: shared.I2
+  pub format: Format = .Rgba8
+  pub use_: Use = .Target
+  pub layers: u64 = 1
+  pub levels: u64 = 1
+  pub array: bool = false
+}
+
+@derive(Copy, Eq, Show)
+pub struct Texture {
+  pub handle: u64 = 0
+  pub view_: u64 = 0
+  pub format: Format = .Rgba8
+  pub size: shared.I2 = shared.I2 {}
+  pub layers: u64 = 0
+  pub levels: u64 = 0
+}
+
+@derive(Copy, Eq, Show)
+pub struct Buffer {
+  pub handle: u64 = 0
+  pub size: u64 = 0
+}
+
+@derive(Copy, Eq, Show)
+pub struct Sampler { pub handle: u64 = 0 }
+
+@derive(Copy, Eq, Show)
+pub struct Pipeline {
+  pub handle: u64 = 0
+  pub layout: u64 = 0
+  pub textures: u64 = 0
+}
+
+@derive(Copy)
+pub struct Slots {
+  pub linear: u32 = 0
+  pub arrays: u32 = 0
+  pub vertex: u32 = 0
+}
+
+@derive(Copy)
+pub struct Blend {
+  pub color_source: Factor
+  pub color_target: Factor
+  pub alpha_source: Factor
+  pub alpha_target: Factor
+}
+
+@derive(Copy)
+pub struct ColorFormat {
+  pub format: Format
+  pub blend: Option<Blend> = .None
+}
+
+@derive(Copy)
+pub struct Attribute {
+  pub location: u32
+  pub format: VertexFormat
+  pub offset: u64
+}
+
+pub struct VertexInput {
+  pub pitch: u64
+  pub instance: bool = false
+  pub attributes: Vec<Attribute>
+}
+
+pub struct PipelineInfo {
+  pub vertex: str
+  pub fragment: str
+  pub samplers: u64 = 0
+  pub slots: Slots = Slots {}
+  pub inputs: Vec<VertexInput> = []
+  pub colors: Vec<ColorFormat>
+  pub depth: bool = false
+}
+
+@derive(Copy)
+pub struct ColorTarget {
+  pub texture: Texture
+  pub clear: Option<shared.V4> = .None
+}
+
+@derive(Copy)
+pub struct TextureSampler {
+  pub texture: Texture = Texture {}
+  pub sampler: Sampler = Sampler {}
+}
+
+@derive(Copy, Eq, Show)
+pub struct Area {
+  pub x: i64 = 0
+  pub y: i64 = 0
+  pub width: i64 = 0
+  pub height: i64 = 0
+}
+
+pub struct Timing {
+  pub name: str
+  pub milliseconds: f64
+}
+
+pub struct DeviceText {
+  pub name: str = "unknown"
+  pub gpu: str = "unknown"
+  pub driver: str = "unknown"
+}
+
+pub service Gpu {
+  fn state() -> DeviceState
+  fn failure() -> str
+  fn faults() -> u64
+  fn describe() -> DeviceText
+  fn wait()
+
+  fn texture_create(info: TextureInfo) -> Texture
+  fn texture_view(texture: Texture, layer: u64, level: u64) -> Texture
+  fn texture_view_release(texture: Texture)
+  fn texture_release(texture: Texture)
+  fn texture_write(texture: Texture, layer: u64, size: shared.I2, bytes: [u8])
+  fn texture_read(texture: Texture) -> Option<Vec<u8>>
+
+  fn buffer_create(kind: BufferKind, size: u64) -> Buffer
+  fn buffer_release(buffer: Buffer)
+  fn buffer_write(buffer: Buffer, bytes: [u8])
+  fn buffer_write_words(buffer: Buffer, words: [u32])
+
+  fn sampler_create(filter: Filter, address: Address) -> Sampler
+  fn sampler_release(sampler: Sampler)
+
+  fn pipeline_create(info: PipelineInfo) -> Pipeline
+  fn pipeline_ready(pipeline: Pipeline) -> bool
+  fn pipeline_release(pipeline: Pipeline)
+
+  fn begin()
+  fn submit()
+  fn time_pass(name: str)
+  fn vertex_uniforms(words: [u32])
+  fn fragment_uniforms(words: [u32])
+  fn pass_begin(colors: [ColorTarget], depth: Option<Texture>)
+  fn pass_end()
+  fn bind_pipeline(pipeline: Pipeline)
+  fn bind_vertex_buffers(buffers: [Buffer])
+  fn bind_index_buffer(buffer: Buffer)
+  fn bind_textures(textures: [TextureSampler])
+  fn scissor(area: Area)
+  fn viewport(area: Area)
+  fn draw(vertices: u32, instances: u32)
+  fn draw_indexed(indices: u32, instances: u32, first_index: u32, first_vertex: i32, first_instance: u32)
+
+  fn surface_acquire(size: shared.I2) -> SurfaceResult
+  fn surface_texture() -> Texture
+  fn surface_present() -> bool
+
+  fn timings_supported() -> bool
+  fn timings_enable(on: bool)
+  fn timings_take() -> Vec<Timing>
+}

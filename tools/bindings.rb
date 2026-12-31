@@ -27,6 +27,7 @@ class BindingsWriter
     records = nodes.select { |node| node["kind"] == "RecordDecl" }
     @records = records.select { |node| node["completeDefinition"] }.to_h { |node| [node["name"], node] }
     @enums = nodes.select { |node| node["kind"] == "EnumDecl" }
+    @values = nodes.select { |node| node["kind"] == "VarDecl" && node["storageClass"] == "static" }
     @enum_names = @enums.map { |node| node["name"] }
     @needed = []
     @handles = []
@@ -67,7 +68,11 @@ class BindingsWriter
   end
 
   def type_name(name)
-    @short + name.delete_prefix(@bindings.prefix).delete("_").sub(/^[a-z]/, &:upcase)
+    @short + short_name(name).delete("_").sub(/^[a-z]/, &:upcase)
+  end
+
+  def short_name(name)
+    name.sub(/\A#{@bindings.prefix}/i, "").delete_prefix("_")
   end
 
   def snake(name)
@@ -203,7 +208,7 @@ class BindingsWriter
     node = @functions.fetch(name) { abort "#{@bindings.header} has no #{name}" }
     parameters = (node["inner"] || []).select { |inner| inner["kind"] == "ParmVarDecl" }
     list = parameters.map { |inner| parameter(inner, name) }.join(", ")
-    "  fn #{word(name.delete_prefix(@bindings.prefix))}(#{list})#{result(node["type"]["qualType"][/\A(.*?)\s*\(/, 1])} = \"#{name}\"\n"
+    "  fn #{word(short_name(name))}(#{list})#{result(node["type"]["qualType"][/\A(.*?)\s*\(/, 1])} = \"#{name}\"\n"
   end
 
   def constants
@@ -215,14 +220,18 @@ class BindingsWriter
         value = given || (value + 1)
         next unless wanted.any? { |pattern| File.fnmatch?(pattern, node["name"]) } && !node["name"].end_with?("Force32")
 
-        "pub const #{snake(node["name"].delete_prefix(@bindings.prefix)).upcase}: u32 = #{value & 0xffffffff}\n"
+        "pub const #{snake(short_name(node["name"])).upcase}: u32 = #{value & 0xffffffff}\n"
       end
+    end
+    found += @values.select { |node| wanted.any? { |pattern| File.fnmatch?(pattern, node["name"]) } }.map do |node|
+      "pub const #{snake(short_name(node["name"])).upcase}: u64 = #{constant_value(node) & 0xffffffffffffffff}\n"
     end
     found.empty? ? "" : "#{found.join}\n"
   end
 
   def constant_value(node)
     return node["value"].to_i if node["value"]
+    abort "#{@bindings.service} has a constant that is not one number" if node["kind"] == "BinaryOperator"
 
     (node["inner"] || []).each do |inner|
       found = constant_value(inner)

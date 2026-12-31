@@ -1,0 +1,22 @@
+namespace shared
+
+@derive(Copy, Eq, Show)
+pub enum LogLevel { Info, Warning, Error }
+
+pub service Log {
+  fn write(level: LogLevel, text: str)
+}
+
+pub layer Log.Quiet: Log {
+  fn write(level: LogLevel, text: str) {}
+}
+
+pub fn log_info(text: str) needs { Log } { Log.write(.Info, text) }
+
+pub fn log_warning(text: str) needs { Log } { Log.write(.Warning, text) }
+
+pub fn log_error(text: str) needs { Log } { Log.write(.Error, text) }
+
+pub service Assets {
+  fn asset(name: str) -> Vec<u8>
+}

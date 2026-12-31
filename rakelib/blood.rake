@@ -12,17 +12,59 @@ BLOOD_CHECKSUMS = {
 BLOOD_PACKAGES = FileList["{src,src/engine,tools}/*/package.blood"].map { |path| File.dirname(path) }
 BLOOD_BUILD_DIR = "#{HOST_BUILD_DIR}/blood".freeze
 
-BLOOD_BINDINGS = {
-  "src/engine/physics/box3d.blood" => ["physics", Bindings.new(
-    header: "box3d/box3d.h", includes: ["#{odin_root}/vendor/box3d/src/include"], prefix: "b3", short: "B3", service: "Box3d",
-    functions: %w[
-      b3Body_ApplyForceToCenter b3Body_GetPosition b3Body_SetLinearDamping b3Body_SetMassData b3CreateBody
-      b3CreateDistanceJoint b3CreateSphereShape b3CreateSphericalJoint b3CreateWorld b3DefaultBodyDef
-      b3DefaultDistanceJointDef b3DefaultShapeDef b3DefaultSphericalJointDef b3DefaultWorldDef b3DestroyWorld
-      b3Shape_ApplyWind b3World_Step
-    ]
-  )]
-}.freeze
+def blood_bindings
+  {
+    "src/engine/physics/box3d.blood" => ["physics", Bindings.new(
+      header: "box3d/box3d.h", includes: ["#{odin_root}/vendor/box3d/src/include"], prefix: "b3", short: "B3", service: "Box3d",
+      functions: %w[
+        b3Body_ApplyForceToCenter b3Body_GetPosition b3Body_SetLinearDamping b3Body_SetMassData b3CreateBody
+        b3CreateDistanceJoint b3CreateSphereShape b3CreateSphericalJoint b3CreateWorld b3DefaultBodyDef
+        b3DefaultDistanceJointDef b3DefaultShapeDef b3DefaultSphericalJointDef b3DefaultWorldDef b3DestroyWorld
+        b3Shape_ApplyWind b3World_Step
+      ]
+    )],
+    "src/engine/gpu/webgpu.blood" => ["gpu", Bindings.new(
+      header: ["webgpu/webgpu.h", "webgpu/wgpu.h"], includes: ["#{wgpu_directory(HOST_PLATFORM)}/include"], prefix: "wgpu", short: "Wgpu", service: "Wgpu",
+      functions: %w[
+        wgpuAdapterHasFeature wgpuAdapterRelease wgpuBindGroupLayoutRelease wgpuBindGroupRelease wgpuBufferDestroy
+        wgpuBufferRelease wgpuBufferUnmap wgpuCommandBufferRelease wgpuCommandEncoderBeginRenderPass
+        wgpuCommandEncoderCopyBufferToBuffer wgpuCommandEncoderCopyTextureToBuffer wgpuCommandEncoderFinish
+        wgpuCommandEncoderRelease wgpuCommandEncoderResolveQuerySet wgpuCreateInstance wgpuDeviceCreateBindGroup
+        wgpuDeviceCreateBindGroupLayout wgpuDeviceCreateBuffer wgpuDeviceCreateCommandEncoder
+        wgpuDeviceCreatePipelineLayout wgpuDeviceCreateQuerySet wgpuDeviceCreateRenderPipeline wgpuDeviceCreateSampler
+        wgpuDeviceCreateShaderModule wgpuDeviceCreateTexture wgpuDeviceGetQueue wgpuDevicePoll wgpuDeviceRelease
+        wgpuInstanceRelease wgpuPipelineLayoutRelease wgpuQuerySetRelease wgpuQueueGetTimestampPeriod wgpuQueueRelease
+        wgpuQueueSubmit wgpuQueueWriteBuffer wgpuQueueWriteTexture wgpuRenderPassEncoderDraw
+        wgpuRenderPassEncoderDrawIndexed wgpuRenderPassEncoderEnd wgpuRenderPassEncoderRelease
+        wgpuRenderPassEncoderSetBindGroup wgpuRenderPassEncoderSetIndexBuffer wgpuRenderPassEncoderSetPipeline
+        wgpuRenderPassEncoderSetScissorRect wgpuRenderPassEncoderSetVertexBuffer wgpuRenderPassEncoderSetViewport
+        wgpuRenderPipelineRelease wgpuSamplerRelease wgpuShaderModuleRelease wgpuSurfaceConfigure
+        wgpuSurfacePresent wgpuSurfaceRelease wgpuSurfaceUnconfigure wgpuTextureCreateView
+        wgpuTextureDestroy wgpuTextureRelease wgpuTextureViewRelease
+      ],
+      structs: %w[
+        WGPUInstanceExtras WGPUShaderSourceWGSL WGPUVertexAttribute WGPUVertexBufferLayout WGPUColorTargetState
+        WGPUBlendState WGPUDepthStencilState WGPUFragmentState WGPUBindGroupEntry WGPUBindGroupLayoutEntry
+        WGPURenderPassColorAttachment WGPURenderPassDepthStencilAttachment WGPUPassTimestampWrites
+        WGPURequestAdapterOptions
+      ],
+      constants: %w[
+        WGPUTextureFormat_BGRA8Unorm WGPUTextureFormat_RGBA8Unorm WGPUTextureFormat_RGBA16Float WGPUTextureFormat_R32Float
+        WGPUTextureFormat_RG16Float WGPUTextureFormat_Depth32Float WGPUTextureUsage_* WGPUBufferUsage_* WGPUShaderStage_*
+        WGPUTextureDimension_2D WGPUTextureViewDimension_2D* WGPUAddressMode_* WGPUFilterMode_* WGPUMipmapFilterMode_*
+        WGPUVertexFormat_Float32x* WGPUVertexFormat_Snorm8x4 WGPUVertexFormat_Unorm8x4 WGPUVertexFormat_Uint32
+        WGPUVertexStepMode_* WGPUBlendFactor_Zero WGPUBlendFactor_One WGPUBlendFactor_SrcAlpha
+        WGPUBlendFactor_OneMinusSrcAlpha WGPUBlendOperation_Add WGPUColorWriteMask_All WGPUCompareFunction_Always
+        WGPUCompareFunction_Less WGPUStencilOperation_Keep WGPUOptionalBool_True WGPUPrimitiveTopology_TriangleList
+        WGPUFrontFace_CCW WGPUCullMode_None WGPUTextureSampleType_* WGPUSamplerBindingType_* WGPUBufferBindingType_Uniform
+        WGPULoadOp_* WGPUStoreOp_* WGPUIndexFormat_* WGPUFeatureName_TimestampQuery WGPUQueryType_Timestamp
+        WGPUPowerPreference_HighPerformance WGPUBackendType_Undefined WGPUBackendType_Metal WGPUBackendType_Vulkan WGPUSType_ShaderSourceWGSL WGPUSType_InstanceExtras WGPUPresentMode_Fifo WGPUCompositeAlphaMode_*
+        WGPUSurfaceGetCurrentTextureStatus_* WGPUStatus_Success
+      ],
+      nullable: %w[wgpuDevicePoll.submissionIndex wgpuDeviceCreateCommandEncoder.descriptor wgpuCommandEncoderFinish.descriptor]
+    )]
+  }
+end
 
 def blood_library(package, library)
   directory = "src/engine/#{package}/vendor/lib"
@@ -53,12 +95,14 @@ namespace :blood do
   end
 
   desc "Write the Blood bindings of the C libraries from their headers"
-  task :bindings do
-    BLOOD_BINDINGS.each { |path, (namespace, bindings)| bindings_write(path, namespace, bindings) }
+  task bindings: "wgpu:install" do
+    blood_bindings.each { |path, (namespace, bindings)| bindings_write(path, namespace, bindings) }
   end
 
-  task libraries: "box3d:install" do
+  task libraries: ["box3d:install", "wgpu:install"] do
     blood_library "physics", "#{box3d_directory(HOST_PLATFORM)}/box3d/#{BOX3D_LIBRARIES.fetch(HOST_PLATFORM)}"
+    blood_library "gpu", wgpu_library(HOST_PLATFORM)
+    cp_r "#{wgpu_directory(HOST_PLATFORM)}/include", "src/engine/gpu/vendor", verbose: false
   end
 
   desc "Check the types and the packages of the Blood code"

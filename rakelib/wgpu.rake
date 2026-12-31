@@ -36,13 +36,16 @@ end
 def install_wgpu(platform)
   library = wgpu_library(platform)
   copy_wgpu_bindings "#{wgpu_directory(platform)}/wgpu"
-  return if File.exist?(library)
+  headers = "#{wgpu_directory(platform)}/include"
+  return if File.exist?(library) && File.directory?(headers)
 
   name, checksum = WGPU_RELEASES.fetch(platform) { abort "wgpu has no pinned release for #{platform}" }
   source = "#{wgpu_directory(platform)}-source"
   install_archive "https://github.com/gfx-rs/wgpu-native/releases/download/v#{WGPU_VERSION}/wgpu-#{name}-release.zip", checksum, source
   mkdir_p File.dirname(library), verbose: false
   mv "#{source}/lib/#{platform == WINDOWS_NATIVE_PLATFORM ? "wgpu_native.lib" : "libwgpu_native.a"}", library, verbose: false
+  rm_rf headers, verbose: false
+  mv "#{source}/include", headers, verbose: false
   rm_rf source, verbose: false
 end
 

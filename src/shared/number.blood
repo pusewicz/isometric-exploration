@@ -12,6 +12,7 @@ pub const FAR: f32 = std.f32.MAX
 @inline pub fn most_int(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
 @inline pub fn limit_int(x: i64, low: i64, high: i64) -> i64 { most_int(low, least_int(x, high)) }
 @inline pub fn least_size(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
+@inline pub fn round_up(value: u64, step: u64) -> u64 { (value + step - 1) / step * step }
 @inline pub fn most_size(a: u64, b: u64) -> u64 { if a > b { a } else { b } }
 
 pub fn sign(x: f32) -> f32 {

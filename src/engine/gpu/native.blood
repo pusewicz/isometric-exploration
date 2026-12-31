@@ -1,0 +1,884 @@
+namespace gpu
+
+priv const ROW_ALIGNMENT: u64 = 256
+priv const MAX_SLOTS: u64 = 16
+priv const TIMING_SETS: u64 = 4
+priv const TIMING_BYTES: u64 = 256
+priv const READ_SLOT: u32 = 4
+priv const DEPTH_SLICE_UNDEFINED: u32 = 0xffffffff
+priv const WHOLE: u32 = 0xffffffff
+
+@derive(Copy, Eq, Show)
+pub enum Surface {
+  None
+  Metal(u64)
+  Wayland(u64, u64)
+  Xlib(u64, u64)
+  Windows(u64, u64)
+}
+
+pub extern service Glue {
+  priv fn at_bytes(items: [u8]) -> Option<std.ffi.Ptr<u8>> = "gpu_address"
+  priv fn at_words(items: [u32]) -> Option<std.ffi.Ptr<u8>> = "gpu_address"
+  priv fn at_attributes(items: [WgpuVertexAttribute]) -> Option<std.ffi.Ptr<u8>> = "gpu_address"
+  priv fn at_inputs(items: [WgpuVertexBufferLayout]) -> Option<std.ffi.Ptr<u8>> = "gpu_address"
+  priv fn at_targets(items: [WgpuColorTargetState]) -> Option<std.ffi.Ptr<u8>> = "gpu_address"
+  priv fn at_blends(items: [WgpuBlendState]) -> Option<std.ffi.Ptr<u8>> = "gpu_address"
+  priv fn at_depths(items: [WgpuDepthStencilState]) -> Option<std.ffi.Ptr<u8>> = "gpu_address"
+  priv fn at_fragments(items: [WgpuFragmentState]) -> Option<std.ffi.Ptr<u8>> = "gpu_address"
+  priv fn at_entries(items: [WgpuBindGroupEntry]) -> Option<std.ffi.Ptr<u8>> = "gpu_address"
+  priv fn at_layout_entries(items: [WgpuBindGroupLayoutEntry]) -> Option<std.ffi.Ptr<u8>> = "gpu_address"
+  priv fn at_layouts(items: [WgpuBindGroupLayout]) -> Option<std.ffi.Ptr<u8>> = "gpu_address"
+  priv fn at_colors(items: [WgpuRenderPassColorAttachment]) -> Option<std.ffi.Ptr<u8>> = "gpu_address"
+  priv fn at_depth_attachments(items: [WgpuRenderPassDepthStencilAttachment]) -> Option<std.ffi.Ptr<u8>> = "gpu_address"
+  priv fn at_writes(items: [WgpuPassTimestampWrites]) -> Option<std.ffi.Ptr<u8>> = "gpu_address"
+  priv fn at_sources(items: [WgpuShaderSourceWGSL]) -> Option<std.ffi.Ptr<u8>> = "gpu_address"
+  priv fn at_extras(items: [WgpuInstanceExtras]) -> Option<std.ffi.Ptr<u8>> = "gpu_address"
+  priv fn at_commands(items: [WgpuCommandBuffer]) -> Option<std.ffi.Ptr<u8>> = "gpu_address"
+  priv fn surface_create(instance: WgpuInstance, kind: u32, first: u64, second: u64) -> Option<WgpuSurface> = "gpu_surface_create"
+  priv fn surface_format(surface: WgpuSurface, adapter: WgpuAdapter) -> u32 = "gpu_surface_format"
+  priv fn surface_texture(surface: WgpuSurface, mut status: u32) -> u64 = "gpu_surface_texture"
+  priv fn adapter_request(instance: WgpuInstance, options: WgpuRequestAdapterOptions) -> Option<WgpuAdapter> = "gpu_adapter_request"
+  priv fn device_request(adapter: WgpuAdapter, timed: bool) -> Option<WgpuDevice> = "gpu_device_request"
+  priv fn adapter_text(adapter: WgpuAdapter, which: u32, mut text: [u8]) -> u64 = "gpu_adapter_text"
+  priv fn faults() -> u32 = "gpu_faults"
+  priv fn lost() -> bool = "gpu_lost"
+  priv fn message_take(mut text: [u8]) -> u64 = "gpu_message_take"
+  priv fn map_start(buffer: WgpuBuffer, size: u64, slot: u32) = "gpu_map_start"
+  priv fn map_state(slot: u32) -> u32 = "gpu_map_state"
+  priv fn map_read(buffer: WgpuBuffer, mut bytes: [u8]) -> bool = "gpu_map_read"
+}
+
+struct TimingSet {
+  queries: WgpuQuerySet = WgpuQuerySet { raw: 0 }
+  resolved: WgpuBuffer = WgpuBuffer { raw: 0 }
+  mapped: WgpuBuffer = WgpuBuffer { raw: 0 }
+  names: Vec<str> = []
+  busy: bool = false
+  reading: bool = false
+}
+
+struct Timer {
+  supported: bool = false
+  on: bool = false
+  fresh: bool = false
+  sets: Vec<TimingSet> = []
+  last_end: u64 = 0
+  results: Vec<Timing> = []
+}
+
+struct Graphics {
+  state: DeviceState = .Waiting
+  failure: str = ""
+  instance: WgpuInstance = WgpuInstance { raw: 0 }
+  surface: WgpuSurface = WgpuSurface { raw: 0 }
+  adapter: WgpuAdapter = WgpuAdapter { raw: 0 }
+  device: WgpuDevice = WgpuDevice { raw: 0 }
+  queue: WgpuQueue = WgpuQueue { raw: 0 }
+  surface_format: Format = .Rgba8
+  surface_size: shared.I2 = shared.I2 {}
+  window: Texture = Texture {}
+  uniforms: WgpuBuffer = WgpuBuffer { raw: 0 }
+  uniform_data: Vec<u32> = []
+  empty_layout: WgpuBindGroupLayout = WgpuBindGroupLayout { raw: 0 }
+  uniform_layout: WgpuBindGroupLayout = WgpuBindGroupLayout { raw: 0 }
+  empty_group: WgpuBindGroup = WgpuBindGroup { raw: 0 }
+  uniform_group: WgpuBindGroup = WgpuBindGroup { raw: 0 }
+  encoder: WgpuCommandEncoder = WgpuCommandEncoder { raw: 0 }
+  pass: WgpuRenderPassEncoder = WgpuRenderPassEncoder { raw: 0 }
+  textures: WgpuBindGroupLayout = WgpuBindGroupLayout { raw: 0 }
+  vertex_at: u32 = 0
+  fragment_at: u32 = 0
+  timer: Timer = Timer {}
+  timing: Option<u64> = .None
+  timing_name: str = ""
+  timing_skipped: bool = false
+}
+
+fn keep<T>(_v: T) {}
+
+fn null() -> std.ffi.Ptr<u8> { std.ffi.Ptr.null() }
+
+fn pointer(at: Option<std.ffi.Ptr<u8>>) -> std.ffi.Ptr<u8> { at ?? std.ffi.Ptr.null() }
+
+fn size(value: u64) -> std.ffi.CSize { std.ffi.CSize.from_u64(value) }
+
+fn text_bytes(text: str) -> Vec<u8> {
+  let bytes: Vec<u8> = Vec.with_capacity(text.len())
+  bytes.push_str(text)
+  bytes
+}
+
+fn text_view(bytes: [u8]) -> WgpuStringView needs { Glue } {
+  WgpuStringView { data: pointer(Glue.at_bytes(bytes)), length: size(bytes.len()) }
+}
+
+fn format_code(format: Format) -> u32 {
+  match format {
+    .Rgba8 => TEXTURE_FORMAT_RGBA8_UNORM
+    .Bgra8 => TEXTURE_FORMAT_BGRA8_UNORM
+    .Rgba16Float => TEXTURE_FORMAT_RGBA16_FLOAT
+    .R32Float => TEXTURE_FORMAT_R32_FLOAT
+    .Rg16Float => TEXTURE_FORMAT_RG16_FLOAT
+    .Depth32 => TEXTURE_FORMAT_DEPTH32_FLOAT
+  }
+}
+
+fn factor_code(factor: Factor) -> u32 {
+  match factor {
+    .Zero => BLEND_FACTOR_ZERO
+    .One => BLEND_FACTOR_ONE
+    .SourceAlpha => BLEND_FACTOR_SRC_ALPHA
+    .OneMinusSourceAlpha => BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
+  }
+}
+
+fn vertex_code(format: VertexFormat) -> u32 {
+  match format {
+    .Float2 => VERTEX_FORMAT_FLOAT32X2
+    .Float3 => VERTEX_FORMAT_FLOAT32X3
+    .Float4 => VERTEX_FORMAT_FLOAT32X4
+    .Byte4Norm => VERTEX_FORMAT_SNORM8X4
+    .Ubyte4Norm => VERTEX_FORMAT_UNORM8X4
+    .Uint => VERTEX_FORMAT_UINT32
+  }
+}
+
+fn backend() -> u32 { if std.os.macos() { BACKEND_TYPE_METAL } else { BACKEND_TYPE_VULKAN } }
+
+fn device_fail(mut g: Graphics, text: str) {
+  g.failure = text.clone()
+  g.state = .Failed
+}
+
+fn messages_log(mut g: Graphics) needs { Glue, shared.Log } {
+  let bytes: [u8; 2048] = [0; 2048]
+  let length = Glue.message_take(mut bytes)
+  if length > 0 { shared.log_error("WebGPU: ${std.text.from_utf8_lossy(bytes[0..length]).trim()}") }
+  if Glue.lost() && !(g.state is .Failed) { device_fail(mut g, "The graphics card stopped") }
+}
+
+fn device_open(surface: Surface) -> Graphics needs { Wgpu, Glue, shared.Log } {
+  let g = Graphics {}
+  let extras = [WgpuInstanceExtras { chain: WgpuChainedStruct { s_type: S_TYPE_INSTANCE_EXTRAS } }]
+  defer keep(extras)
+  let .Some(instance) = Wgpu.create_instance(WgpuInstanceDescriptor { next_in_chain: pointer(Glue.at_extras(extras)) }) else {
+    device_fail(mut g, "Cannot start WebGPU")
+    return g
+  }
+  g.instance = instance
+  let (kind, first, second): (u32, u64, u64) = match surface {
+    .None => (0, 0, 0)
+    .Metal(layer_) => (1, layer_, 0)
+    .Wayland(display, window) => (2, display, window)
+    .Xlib(display, window) => (3, display, window)
+    .Windows(program, window) => (4, program, window)
+  }
+  if kind != 0 {
+    let .Some(created) = Glue.surface_create(instance, kind, first, second) else {
+      device_fail(mut g, "Cannot connect the graphics card and the window")
+      return g
+    }
+    g.surface = created
+  }
+  let options = WgpuRequestAdapterOptions {
+    compatible_surface: g.surface
+    power_preference: POWER_PREFERENCE_HIGH_PERFORMANCE
+    backend_type: backend()
+  }
+  let found = Glue.adapter_request(instance, options)
+  if found is .None {
+    options.backend_type = BACKEND_TYPE_UNDEFINED
+    found = Glue.adapter_request(instance, options)
+  }
+  let .Some(adapter) = found else {
+    device_fail(mut g, "Found no graphics card")
+    return g
+  }
+  g.adapter = adapter
+  let timed = Wgpu.adapter_has_feature(adapter, FEATURE_NAME_TIMESTAMP_QUERY) != 0
+  let .Some(device) = Glue.device_request(adapter, timed) else {
+    messages_log(mut g)
+    device_fail(mut g, "Cannot start the graphics card")
+    return g
+  }
+  g.device = device
+  g.queue = Wgpu.device_get_queue(device) ?? WgpuQueue { raw: 0 }
+  if g.surface.raw != 0 {
+    g.surface_format = if Glue.surface_format(g.surface, adapter) == TEXTURE_FORMAT_RGBA8_UNORM { Format.Rgba8 } else { Format.Bgra8 }
+  }
+  shared_objects_create(mut g)
+  timer_create(mut g, timed)
+  g.state = .Ready
+  g
+}
+
+fn plain_buffer(g: Graphics, usage: u64, bytes: u64) -> WgpuBuffer needs { Wgpu } {
+  Wgpu.device_create_buffer(g.device, WgpuBufferDescriptor { usage, size: bytes }) ?? WgpuBuffer { raw: 0 }
+}
+
+fn layout_create(g: Graphics, entries: [WgpuBindGroupLayoutEntry]) -> WgpuBindGroupLayout needs { Wgpu, Glue } {
+  let descriptor = WgpuBindGroupLayoutDescriptor { entry_count: size(entries.len()), entries: pointer(Glue.at_layout_entries(entries)) }
+  Wgpu.device_create_bind_group_layout(g.device, descriptor) ?? WgpuBindGroupLayout { raw: 0 }
+}
+
+fn group_create(g: Graphics, layout: WgpuBindGroupLayout, entries: [WgpuBindGroupEntry]) -> WgpuBindGroup needs { Wgpu, Glue } {
+  let descriptor = WgpuBindGroupDescriptor { layout, entry_count: size(entries.len()), entries: pointer(Glue.at_entries(entries)) }
+  Wgpu.device_create_bind_group(g.device, descriptor) ?? WgpuBindGroup { raw: 0 }
+}
+
+fn shared_objects_create(mut g: Graphics) needs { Wgpu, Glue } {
+  g.uniforms = plain_buffer(g, BUFFER_USAGE_UNIFORM | BUFFER_USAGE_COPY_DST, UNIFORM_CAPACITY)
+  g.empty_layout = layout_create(g, [])
+  g.empty_group = group_create(g, g.empty_layout, [])
+  g.uniform_layout = layout_create(g, [WgpuBindGroupLayoutEntry {
+    visibility: SHADER_STAGE_VERTEX | SHADER_STAGE_FRAGMENT
+    buffer: WgpuBufferBindingLayout { type_: BUFFER_BINDING_TYPE_UNIFORM, has_dynamic_offset: 1 }
+  }])
+  g.uniform_group = group_create(g, g.uniform_layout, [WgpuBindGroupEntry { buffer: g.uniforms, size: UNIFORM_WINDOW }])
+}
+
+fn device_wait(g: Graphics) needs { Wgpu } {
+  if g.device.raw != 0 { let _ = Wgpu.device_poll(g.device, 1, .None) }
+}
+
+fn device_close(graphics: Shared<Mutex<Graphics>>) needs { Wgpu } {
+  graphics.with_mutex { mut g =>
+    if g.device.raw != 0 {
+      device_wait(g)
+      for set in g.timer.sets {
+        Wgpu.query_set_release(set.queries)
+        Wgpu.buffer_release(set.resolved)
+        Wgpu.buffer_release(set.mapped)
+      }
+      Wgpu.bind_group_release(g.uniform_group)
+      Wgpu.bind_group_release(g.empty_group)
+      Wgpu.bind_group_layout_release(g.uniform_layout)
+      Wgpu.bind_group_layout_release(g.empty_layout)
+      Wgpu.buffer_release(g.uniforms)
+      if g.surface_size.x != 0 { Wgpu.surface_unconfigure(g.surface) }
+      Wgpu.queue_release(g.queue)
+      Wgpu.device_release(g.device)
+    }
+    if g.surface.raw != 0 { Wgpu.surface_release(g.surface) }
+    if g.adapter.raw != 0 { Wgpu.adapter_release(g.adapter) }
+    if g.instance.raw != 0 { Wgpu.instance_release(g.instance) }
+    g = Graphics {}
+  }
+}
+
+fn adapter_text(g: Graphics, which: u32) -> str needs { Glue } {
+  let bytes: [u8; 256] = [0; 256]
+  let length = Glue.adapter_text(g.adapter, which, mut bytes)
+  std.text.from_utf8_lossy(bytes[0..length])
+}
+
+fn device_describe(g: Graphics) -> DeviceText needs { Glue } {
+  if g.adapter.raw == 0 { return DeviceText {} }
+  let driver = "WebGPU ${adapter_text(g, 4)} ${adapter_text(g, 1)}"
+  DeviceText {
+    name: "${adapter_text(g, 2)} ${adapter_text(g, 3)}"
+    gpu: adapter_text(g, 0)
+    driver: driver.trim().clone()
+  }
+}
+
+fn native_texture_create(g: Graphics, info: TextureInfo) -> Texture needs { Wgpu } {
+  let usage = TEXTURE_USAGE_COPY_DST | match info.use_ {
+    .Sampled => TEXTURE_USAGE_TEXTURE_BINDING
+    .Target => TEXTURE_USAGE_TEXTURE_BINDING | TEXTURE_USAGE_RENDER_ATTACHMENT
+    .Depth => TEXTURE_USAGE_RENDER_ATTACHMENT
+    .Copied => TEXTURE_USAGE_RENDER_ATTACHMENT | TEXTURE_USAGE_COPY_SRC
+  }
+  let descriptor = WgpuTextureDescriptor {
+    usage
+    dimension: TEXTURE_DIMENSION_2_D
+    size: WgpuExtent3D { width: info.size.x.to_u32(), height: info.size.y.to_u32(), depth_or_array_layers: info.layers.to_u32() }
+    format: format_code(info.format)
+    mip_level_count: info.levels.to_u32()
+    sample_count: 1
+  }
+  let .Some(handle) = Wgpu.device_create_texture(g.device, descriptor) else { return Texture {} }
+  let desc = WgpuTextureViewDescriptor {
+    format: format_code(info.format)
+    dimension: if info.array { TEXTURE_VIEW_DIMENSION_2_D_ARRAY } else { TEXTURE_VIEW_DIMENSION_2_D }
+    mip_level_count: info.levels.to_u32()
+    array_layer_count: info.layers.to_u32()
+  }
+  let shown = Wgpu.texture_create_view(handle, desc) ?? WgpuTextureView { raw: 0 }
+  Texture { handle: handle.raw, view_: shown.raw, format: info.format, size: info.size, layers: info.layers, levels: info.levels }
+}
+
+fn native_texture_view(texture: Texture, layer_: u64, level: u64) -> Texture needs { Wgpu } {
+  let desc = WgpuTextureViewDescriptor {
+    format: format_code(texture.format)
+    dimension: TEXTURE_VIEW_DIMENSION_2_D
+    base_mip_level: level.to_u32()
+    mip_level_count: 1
+    base_array_layer: layer_.to_u32()
+    array_layer_count: 1
+  }
+  let shown = Wgpu.texture_create_view(WgpuTexture { raw: texture.handle }, desc) ?? WgpuTextureView { raw: 0 }
+  Texture { view_: shown.raw, ..texture }
+}
+
+fn native_texture_release(texture: Texture) needs { Wgpu } {
+  if texture.handle == 0 { return }
+  Wgpu.texture_view_release(WgpuTextureView { raw: texture.view_ })
+  Wgpu.texture_destroy(WgpuTexture { raw: texture.handle })
+  Wgpu.texture_release(WgpuTexture { raw: texture.handle })
+}
+
+fn native_texture_write(g: Graphics, texture: Texture, layer_: u64, extent: shared.I2, bytes: [u8]) needs { Wgpu, Glue } {
+  let width = extent.x.to_u32()
+  let height = extent.y.to_u32()
+  Wgpu.queue_write_texture(
+    g.queue,
+    WgpuTexelCopyTextureInfo { texture: WgpuTexture { raw: texture.handle }, origin: WgpuOrigin3D { z: layer_.to_u32() } },
+    Glue.at_bytes(bytes),
+    size(bytes.len()),
+    WgpuTexelCopyBufferLayout { bytes_per_row: width * 4, rows_per_image: height },
+    WgpuExtent3D { width, height, depth_or_array_layers: 1 },
+  )
+}
+
+fn native_texture_read(mut g: Graphics, texture: Texture) -> Option<Vec<u8>> needs { Wgpu, Glue, shared.Log } {
+  let row = texture.size.x.to_u64() * 4
+  let height = texture.size.y.to_u64()
+  let stride = shared.round_up(row, ROW_ALIGNMENT)
+  let total = stride * height
+  let buffer = plain_buffer(g, BUFFER_USAGE_COPY_DST | BUFFER_USAGE_MAP_READ, total)
+  defer Wgpu.buffer_release(buffer)
+  Wgpu.command_encoder_copy_texture_to_buffer(
+    g.encoder,
+    WgpuTexelCopyTextureInfo { texture: WgpuTexture { raw: texture.handle } },
+    WgpuTexelCopyBufferInfo { layout: WgpuTexelCopyBufferLayout { bytes_per_row: stride.to_u32(), rows_per_image: height.to_u32() }, buffer },
+    WgpuExtent3D { width: texture.size.x.to_u32(), height: height.to_u32(), depth_or_array_layers: 1 },
+  )
+  commands_submit(mut g)
+  Glue.map_start(buffer, total, READ_SLOT)
+  device_wait(g)
+  if Glue.map_state(READ_SLOT) != 1 {
+    shared.log_error("WebGPU cannot read the picture")
+    return .None
+  }
+  let bytes = Vec.filled<u8>(total, 0)
+  let _ = Glue.map_read(buffer, mut bytes)
+  Wgpu.buffer_unmap(buffer)
+  let pixels = std.bytes.Bytes.with_capacity(row * height)
+  for y in 0..height { pixels.push_bytes(bytes[y * stride..y * stride + row]) }
+  .Some(pixels.into_vec())
+}
+
+fn native_buffer_create(g: Graphics, kind: BufferKind, bytes: u64) -> Buffer needs { Wgpu } {
+  let rounded = shared.round_up(bytes, 4)
+  let usage = if kind is .Vertex { BUFFER_USAGE_VERTEX } else { BUFFER_USAGE_INDEX }
+  Buffer { handle: plain_buffer(g, usage | BUFFER_USAGE_COPY_DST, rounded).raw, size: rounded }
+}
+
+fn native_sampler_create(g: Graphics, filter: Filter, address: Address) -> Sampler needs { Wgpu } {
+  let mode = if address is .Repeat { ADDRESS_MODE_REPEAT } else { ADDRESS_MODE_CLAMP_TO_EDGE }
+  let how = if filter is .Linear { FILTER_MODE_LINEAR } else { FILTER_MODE_NEAREST }
+  let descriptor = WgpuSamplerDescriptor {
+    address_mode_u: mode
+    address_mode_v: mode
+    address_mode_w: mode
+    mag_filter: how
+    min_filter: how
+    mipmap_filter: MIPMAP_FILTER_MODE_NEAREST
+    lod_max_clamp: 16.0
+    max_anisotropy: 1
+  }
+  Sampler { handle: (Wgpu.device_create_sampler(g.device, descriptor) ?? WgpuSampler { raw: 0 }).raw }
+}
+
+fn textures_layout(g: Graphics, info: PipelineInfo) -> WgpuBindGroupLayout needs { Wgpu, Glue } {
+  assert info.samplers <= MAX_SLOTS
+  let entries: Vec<WgpuBindGroupLayoutEntry> = []
+  for slot in 0..info.samplers {
+    let linear = info.slots.linear >> slot.to_u32() & 1 == 1
+    let array = info.slots.arrays >> slot.to_u32() & 1 == 1
+    let visibility = SHADER_STAGE_FRAGMENT | if info.slots.vertex >> slot.to_u32() & 1 == 1 { SHADER_STAGE_VERTEX } else { 0 }
+    entries.push(WgpuBindGroupLayoutEntry {
+      binding: (slot * 2).to_u32()
+      visibility
+      texture: WgpuTextureBindingLayout {
+        sample_type: if linear { TEXTURE_SAMPLE_TYPE_FLOAT } else { TEXTURE_SAMPLE_TYPE_UNFILTERABLE_FLOAT }
+        view_dimension: if array { TEXTURE_VIEW_DIMENSION_2_D_ARRAY } else { TEXTURE_VIEW_DIMENSION_2_D }
+      }
+    })
+    entries.push(WgpuBindGroupLayoutEntry {
+      binding: (slot * 2 + 1).to_u32()
+      visibility
+      sampler: WgpuSamplerBindingLayout { type_: if linear { SAMPLER_BINDING_TYPE_FILTERING } else { SAMPLER_BINDING_TYPE_NON_FILTERING } }
+    })
+  }
+  layout_create(g, entries)
+}
+
+fn module_create(g: Graphics, code: str) -> WgpuShaderModule needs { Wgpu, Glue } {
+  let bytes = text_bytes(code)
+  defer keep(bytes)
+  let source = [WgpuShaderSourceWGSL { chain: WgpuChainedStruct { s_type: S_TYPE_SHADER_SOURCE_WGSL }, code: text_view(bytes) }]
+  defer keep(source)
+  Wgpu.device_create_shader_module(g.device, WgpuShaderModuleDescriptor { next_in_chain: pointer(Glue.at_sources(source)) }) ?? WgpuShaderModule { raw: 0 }
+}
+
+fn blend_state(blend: Blend) -> WgpuBlendState {
+  WgpuBlendState {
+    color: WgpuBlendComponent { operation: BLEND_OPERATION_ADD, src_factor: factor_code(blend.color_source), dst_factor: factor_code(blend.color_target) }
+    alpha: WgpuBlendComponent { operation: BLEND_OPERATION_ADD, src_factor: factor_code(blend.alpha_source), dst_factor: factor_code(blend.alpha_target) }
+  }
+}
+
+fn depth_state() -> WgpuDepthStencilState {
+  let face = WgpuStencilFaceState {
+    compare: COMPARE_FUNCTION_ALWAYS
+    fail_op: STENCIL_OPERATION_KEEP
+    depth_fail_op: STENCIL_OPERATION_KEEP
+    pass_op: STENCIL_OPERATION_KEEP
+  }
+  WgpuDepthStencilState {
+    format: TEXTURE_FORMAT_DEPTH32_FLOAT
+    depth_write_enabled: OPTIONAL_BOOL_TRUE
+    depth_compare: COMPARE_FUNCTION_LESS
+    stencil_front: face
+    stencil_back: face
+  }
+}
+
+fn native_pipeline_create(mut g: Graphics, info: PipelineInfo) -> Pipeline needs { Wgpu, Glue, shared.Log } {
+  let faults = Glue.faults()
+  let textures = textures_layout(g, info)
+  let layouts = [g.empty_layout, g.uniform_layout, textures, g.uniform_layout]
+  defer keep(layouts)
+  let layout_info = WgpuPipelineLayoutDescriptor { bind_group_layout_count: size(4), bind_group_layouts: pointer(Glue.at_layouts(layouts)) }
+  let layout = Wgpu.device_create_pipeline_layout(g.device, layout_info) ?? WgpuPipelineLayout { raw: 0 }
+
+  let attributes: Vec<WgpuVertexAttribute> = []
+  for input in info.inputs {
+    for attribute in input.attributes {
+      attributes.push(WgpuVertexAttribute { format: vertex_code(attribute.format), offset: attribute.offset, shader_location: attribute.location })
+    }
+  }
+  defer keep(attributes)
+  let inputs: Vec<WgpuVertexBufferLayout> = []
+  let first: u64 = 0
+  for input in info.inputs {
+    let count = input.attributes.len()
+    inputs.push(WgpuVertexBufferLayout {
+      step_mode: if input.instance { VERTEX_STEP_MODE_INSTANCE } else { VERTEX_STEP_MODE_VERTEX }
+      array_stride: input.pitch
+      attribute_count: size(count)
+      attributes: pointer(Glue.at_attributes(attributes[first..first + count]))
+    })
+    first += count
+  }
+  defer keep(inputs)
+  let blends: Vec<WgpuBlendState> = []
+  for color in info.colors {
+    if color.blend is .Some(blend) { blends.push(blend_state(blend)) }
+  }
+  defer keep(blends)
+  let targets: Vec<WgpuColorTargetState> = []
+  let blended: u64 = 0
+  for color in info.colors {
+    let target = WgpuColorTargetState { format: format_code(color.format), write_mask: COLOR_WRITE_MASK_ALL }
+    if color.blend is .Some(_) {
+      target.blend = pointer(Glue.at_blends(blends[blended..blended + 1]))
+      blended += 1
+    }
+    targets.push(target)
+  }
+  defer keep(targets)
+  let vertex = module_create(g, info.vertex)
+  let fragment = module_create(g, info.fragment)
+  defer Wgpu.shader_module_release(vertex)
+  defer Wgpu.shader_module_release(fragment)
+  let vertex_name = text_bytes("vertex_main")
+  let fragment_name = text_bytes("fragment_main")
+  defer keep(vertex_name)
+  defer keep(fragment_name)
+  let fragments = [WgpuFragmentState {
+    module: fragment
+    entry_point: text_view(fragment_name)
+    target_count: size(targets.len())
+    targets: pointer(Glue.at_targets(targets))
+  }]
+  defer keep(fragments)
+  let depths = [depth_state()]
+  defer keep(depths)
+  let descriptor = WgpuRenderPipelineDescriptor {
+    layout
+    vertex: WgpuVertexState {
+      module: vertex
+      entry_point: text_view(vertex_name)
+      buffer_count: size(inputs.len())
+      buffers: pointer(Glue.at_inputs(inputs))
+    }
+    primitive: WgpuPrimitiveState { topology: PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, front_face: FRONT_FACE_CCW, cull_mode: CULL_MODE_NONE }
+    depth_stencil: if info.depth { pointer(Glue.at_depths(depths)) } else { null() }
+    multisample: WgpuMultisampleState { count: 1, mask: WHOLE }
+    fragment: pointer(Glue.at_fragments(fragments))
+  }
+  let handle = Wgpu.device_create_render_pipeline(g.device, descriptor) ?? WgpuRenderPipeline { raw: 0 }
+  if handle.raw == 0 || Glue.faults() != faults {
+    messages_log(mut g)
+    device_fail(mut g, "The graphics card cannot run a shader of the game")
+  }
+  Pipeline { handle: handle.raw, layout: layout.raw, textures: textures.raw }
+}
+
+fn native_pipeline_release(pipeline: Pipeline) needs { Wgpu } {
+  if pipeline.layout == 0 { return }
+  Wgpu.pipeline_layout_release(WgpuPipelineLayout { raw: pipeline.layout })
+  Wgpu.bind_group_layout_release(WgpuBindGroupLayout { raw: pipeline.textures })
+  if pipeline.handle != 0 { Wgpu.render_pipeline_release(WgpuRenderPipeline { raw: pipeline.handle }) }
+}
+
+fn commands_begin(mut g: Graphics) needs { Wgpu } {
+  assert g.encoder.raw == 0
+  g.encoder = Wgpu.device_create_command_encoder(g.device, .None) ?? WgpuCommandEncoder { raw: 0 }
+  g.uniform_data.clear()
+  g.timing = .None
+  g.timing_name = ""
+  g.timing_skipped = false
+}
+
+fn commands_submit(mut g: Graphics) needs { Wgpu, Glue, shared.Log } {
+  let words = g.uniform_data.len()
+  if words > 0 {
+    Wgpu.queue_write_buffer(g.queue, g.uniforms, 0, Glue.at_words(g.uniform_data), size(words * 4))
+  }
+  timing_resolve(g)
+  let encoder = g.encoder
+  g.encoder = WgpuCommandEncoder { raw: 0 }
+  let .Some(finished) = Wgpu.command_encoder_finish(encoder, .None) else { return }
+  let commands = [finished]
+  defer keep(commands)
+  Wgpu.queue_submit(g.queue, size(1), Glue.at_commands(commands))
+  Wgpu.command_buffer_release(finished)
+  Wgpu.command_encoder_release(encoder)
+  timing_read(mut g)
+  messages_log(mut g)
+}
+
+fn uniform_push(mut g: Graphics, words: [u32]) -> u32 {
+  assert words.len() * 4 <= UNIFORM_WINDOW
+  let start = g.uniform_data.len()
+  assert start * 4 + UNIFORM_WINDOW <= UNIFORM_CAPACITY
+  for word in words { g.uniform_data.push(word) }
+  let end = start + shared.round_up(words.len(), UNIFORM_STEP / 4)
+  while g.uniform_data.len() < end { g.uniform_data.push(0) }
+  (start * 4).to_u32()
+}
+
+fn native_pass_begin(mut g: Graphics, colors: [ColorTarget], depth: Option<Texture>) needs { Wgpu, Glue } {
+  let attachments: Vec<WgpuRenderPassColorAttachment> = []
+  for color in colors {
+    let clear = color.clear ?? shared.V4 {}
+    attachments.push(WgpuRenderPassColorAttachment {
+      view_: WgpuTextureView { raw: color.texture.view_ }
+      depth_slice: DEPTH_SLICE_UNDEFINED
+      load_op: if color.clear is .None { LOAD_OP_LOAD } else { LOAD_OP_CLEAR }
+      store_op: STORE_OP_STORE
+      clear_value: WgpuColor { r: clear.x.to_f64(), g: clear.y.to_f64(), b: clear.z.to_f64(), a: clear.w.to_f64() }
+    })
+  }
+  defer keep(attachments)
+  let deep = depth ?? Texture {}
+  let depths = [WgpuRenderPassDepthStencilAttachment {
+    view_: WgpuTextureView { raw: deep.view_ }
+    depth_load_op: LOAD_OP_CLEAR
+    depth_store_op: STORE_OP_DISCARD
+    depth_clear_value: 1.0
+  }]
+  defer keep(depths)
+  let writes: Vec<WgpuPassTimestampWrites> = []
+  if timing_begin(mut g) is .Some(write) { writes.push(write) }
+  defer keep(writes)
+  let descriptor = WgpuRenderPassDescriptor {
+    color_attachment_count: size(attachments.len())
+    color_attachments: pointer(Glue.at_colors(attachments))
+    depth_stencil_attachment: if depth is .None { null() } else { pointer(Glue.at_depth_attachments(depths)) }
+    timestamp_writes: if writes.len() == 0 { null() } else { pointer(Glue.at_writes(writes)) }
+  }
+  g.pass = Wgpu.command_encoder_begin_render_pass(g.encoder, descriptor) ?? WgpuRenderPassEncoder { raw: 0 }
+}
+
+fn native_pass_end(mut g: Graphics) needs { Wgpu } {
+  Wgpu.render_pass_encoder_end(g.pass)
+  Wgpu.render_pass_encoder_release(g.pass)
+  g.pass = WgpuRenderPassEncoder { raw: 0 }
+}
+
+fn group_set(g: Graphics, slot: u32, offset: u32) needs { Wgpu, Glue } {
+  let offsets = [offset]
+  defer keep(offsets)
+  Wgpu.render_pass_encoder_set_bind_group(g.pass, slot, g.uniform_group, size(1), Glue.at_words(offsets))
+}
+
+fn native_bind_pipeline(mut g: Graphics, pipeline: Pipeline) needs { Wgpu, Glue } {
+  g.textures = WgpuBindGroupLayout { raw: pipeline.textures }
+  Wgpu.render_pass_encoder_set_pipeline(g.pass, WgpuRenderPipeline { raw: pipeline.handle })
+  Wgpu.render_pass_encoder_set_bind_group(g.pass, 0, g.empty_group, size(0), .None)
+  group_set(g, 1, g.vertex_at)
+  group_set(g, 3, g.fragment_at)
+}
+
+fn native_bind_textures(g: Graphics, textures: [TextureSampler]) needs { Wgpu, Glue } {
+  let entries: Vec<WgpuBindGroupEntry> = []
+  let binding: u32 = 0
+  for item in textures {
+    entries.push(WgpuBindGroupEntry { binding, texture_view: WgpuTextureView { raw: item.texture.view_ } })
+    entries.push(WgpuBindGroupEntry { binding: binding + 1, sampler: WgpuSampler { raw: item.sampler.handle } })
+    binding += 2
+  }
+  let group = group_create(g, g.textures, entries)
+  Wgpu.render_pass_encoder_set_bind_group(g.pass, 2, group, size(0), .None)
+  Wgpu.bind_group_release(group)
+}
+
+fn native_surface_acquire(mut g: Graphics, extent: shared.I2) -> SurfaceResult needs { Wgpu, Glue, shared.Log } {
+  if g.state is .Failed { return .Failed }
+  if g.surface_size != extent {
+    Wgpu.surface_configure(g.surface, WgpuSurfaceConfiguration {
+      device: g.device
+      format: format_code(g.surface_format)
+      usage: TEXTURE_USAGE_RENDER_ATTACHMENT
+      width: extent.x.to_u32()
+      height: extent.y.to_u32()
+      alpha_mode: COMPOSITE_ALPHA_MODE_AUTO
+      present_mode: PRESENT_MODE_FIFO
+    })
+    g.surface_size = extent
+  }
+  let status: u32 = 0
+  let current = WgpuTexture { raw: Glue.surface_texture(g.surface, mut status) }
+  if status == SURFACE_GET_CURRENT_TEXTURE_STATUS_SUCCESS_OPTIMAL || status == SURFACE_GET_CURRENT_TEXTURE_STATUS_SUCCESS_SUBOPTIMAL {
+    let desc = WgpuTextureViewDescriptor {
+      format: format_code(g.surface_format)
+      dimension: TEXTURE_VIEW_DIMENSION_2_D
+      mip_level_count: 1
+      array_layer_count: 1
+    }
+    let shown = Wgpu.texture_create_view(current, desc) ?? WgpuTextureView { raw: 0 }
+    g.window = Texture { handle: current.raw, view_: shown.raw, format: g.surface_format, size: extent, layers: 1, levels: 1 }
+    return .Ready
+  }
+  if status == SURFACE_GET_CURRENT_TEXTURE_STATUS_OUTDATED || status == SURFACE_GET_CURRENT_TEXTURE_STATUS_LOST {
+    g.surface_size = shared.I2 {}
+  }
+  if current.raw != 0 { Wgpu.texture_release(current) }
+  if status == SURFACE_GET_CURRENT_TEXTURE_STATUS_ERROR {
+    shared.log_error("WebGPU cannot get a window picture")
+    return .Failed
+  }
+  .Skipped
+}
+
+fn native_surface_present(mut g: Graphics) -> bool needs { Wgpu } {
+  let presented = Wgpu.surface_present(g.surface) == STATUS_SUCCESS
+  Wgpu.texture_view_release(WgpuTextureView { raw: g.window.view_ })
+  Wgpu.texture_release(WgpuTexture { raw: g.window.handle })
+  g.window = Texture { format: g.surface_format }
+  presented
+}
+
+fn timer_create(mut g: Graphics, supported: bool) needs { Wgpu } {
+  g.timer.supported = supported
+  if !supported { return }
+  for _ in 0..TIMING_SETS {
+    let queries = Wgpu.device_create_query_set(g.device, WgpuQuerySetDescriptor { type_: QUERY_TYPE_TIMESTAMP, count: 32 })
+    g.timer.sets.push(TimingSet {
+      queries: queries ?? WgpuQuerySet { raw: 0 }
+      resolved: plain_buffer(g, BUFFER_USAGE_QUERY_RESOLVE | BUFFER_USAGE_COPY_SRC, TIMING_BYTES)
+      mapped: plain_buffer(g, BUFFER_USAGE_COPY_DST | BUFFER_USAGE_MAP_READ, TIMING_BYTES)
+    })
+  }
+}
+
+fn timing_begin(mut g: Graphics) -> Option<WgpuPassTimestampWrites> {
+  let name = std.mem.take(mut g.timing_name)
+  if !g.timer.on || name == "" || g.timing_skipped { return .None }
+  if g.timing is .None {
+    for index in 0..g.timer.sets.len() {
+      if !g.timer.sets[index].busy {
+        g.timer.sets[index].busy = true
+        g.timer.sets[index].names.clear()
+        g.timing = .Some(index)
+        break
+      }
+    }
+  }
+  let .Some(index) = g.timing else {
+    g.timing_skipped = true
+    return .None
+  }
+  let count = g.timer.sets[index].names.len()
+  if count == MAX_TIMINGS { return .None }
+  g.timer.sets[index].names.push(move name)
+  let first = (count * 2).to_u32()
+  .Some(WgpuPassTimestampWrites {
+    query_set: g.timer.sets[index].queries
+    beginning_of_pass_write_index: first
+    end_of_pass_write_index: first + 1
+  })
+}
+
+fn timing_resolve(g: Graphics) needs { Wgpu } {
+  let .Some(index) = g.timing else { return }
+  let set = g.timer.sets[index]
+  let count = set.names.len() * 2
+  Wgpu.command_encoder_resolve_query_set(g.encoder, set.queries, 0, count.to_u32(), set.resolved, 0)
+  Wgpu.command_encoder_copy_buffer_to_buffer(g.encoder, set.resolved, 0, set.mapped, 0, count * 8)
+}
+
+fn timing_read(mut g: Graphics) needs { Wgpu, Glue } {
+  if g.timing is .Some(index) {
+    let bytes = g.timer.sets[index].names.len() * 16
+    g.timer.sets[index].reading = true
+    Glue.map_start(g.timer.sets[index].mapped, bytes, index.to_u32())
+    g.timing = .None
+  }
+  if g.timer.on { let _ = Wgpu.device_poll(g.device, 0, .None) }
+  for index in 0..g.timer.sets.len() {
+    if !g.timer.sets[index].reading { continue }
+    let state = Glue.map_state(index.to_u32())
+    if state == 0 { continue }
+    if state == 1 { timing_finish(mut g, index) }
+    g.timer.sets[index].reading = false
+    g.timer.sets[index].busy = false
+  }
+}
+
+fn timing_finish(mut g: Graphics, index: u64) needs { Wgpu, Glue } {
+  let count = g.timer.sets[index].names.len()
+  let bytes = Vec.filled<u8>(count * 16, 0)
+  let _ = Glue.map_read(g.timer.sets[index].mapped, mut bytes)
+  Wgpu.buffer_unmap(g.timer.sets[index].mapped)
+  let scale = Wgpu.queue_get_timestamp_period(g.queue).to_f64() / 1000000.0
+  let results: Vec<Timing> = []
+  for pass in 0..count {
+    let start = shared.most_size(std.bytes.load_u64_le(bytes, pass * 16), g.timer.last_end)
+    let end = std.bytes.load_u64_le(bytes, pass * 16 + 8)
+    let spent = if end > start { end - start } else { 0 }
+    results.push(Timing { name: g.timer.sets[index].names[pass].clone(), milliseconds: spent.to_f64() * scale })
+    g.timer.last_end = shared.most_size(g.timer.last_end, end)
+  }
+  g.timer.results = move results
+  g.timer.fresh = true
+}
+
+fn graphics_open(surface: Surface) -> Shared<Mutex<Graphics>> needs { Wgpu, Glue, shared.Log } {
+  Shared.new_mutex(device_open(surface))
+}
+
+pub layer Native(surface: Surface): Gpu needs { Wgpu, Glue, shared.Log } {
+  let graphics: Shared<Mutex<Graphics>> = graphics_open(surface)
+  defer device_close(graphics)
+
+  fn state() -> DeviceState { graphics.with_mutex { mut g => g.state } }
+  fn failure() -> str { graphics.with_mutex { mut g => g.failure.clone() } }
+  fn faults() -> u64 { Glue.faults().to_u64() }
+  fn describe() -> DeviceText { graphics.with_mutex { mut g => device_describe(g) } }
+  fn wait() { graphics.with_mutex { mut g => device_wait(g) } }
+
+  fn texture_create(info: TextureInfo) -> Texture { graphics.with_mutex { mut g => native_texture_create(g, info) } }
+  fn texture_view(texture: Texture, layer: u64, level: u64) -> Texture { native_texture_view(texture, layer, level) }
+  fn texture_view_release(texture: Texture) { Wgpu.texture_view_release(WgpuTextureView { raw: texture.view_ }) }
+  fn texture_release(texture: Texture) { native_texture_release(texture) }
+  fn texture_write(texture: Texture, layer: u64, size: shared.I2, bytes: [u8]) {
+    graphics.with_mutex { mut g => native_texture_write(g, texture, layer, size, bytes) }
+  }
+  fn texture_read(texture: Texture) -> Option<Vec<u8>> { graphics.with_mutex { mut g => native_texture_read(mut g, texture) } }
+
+  fn buffer_create(kind: BufferKind, size: u64) -> Buffer { graphics.with_mutex { mut g => native_buffer_create(g, kind, size) } }
+  fn buffer_release(buffer: Buffer) {
+    if buffer.handle != 0 {
+      Wgpu.buffer_destroy(WgpuBuffer { raw: buffer.handle })
+      Wgpu.buffer_release(WgpuBuffer { raw: buffer.handle })
+    }
+  }
+  fn buffer_write(buffer: Buffer, bytes: [u8]) {
+    graphics.with_mutex { mut g =>
+      Wgpu.queue_write_buffer(g.queue, WgpuBuffer { raw: buffer.handle }, 0, Glue.at_bytes(bytes), size(bytes.len()))
+    }
+  }
+  fn buffer_write_words(buffer: Buffer, words: [u32]) {
+    graphics.with_mutex { mut g =>
+      Wgpu.queue_write_buffer(g.queue, WgpuBuffer { raw: buffer.handle }, 0, Glue.at_words(words), size(words.len() * 4))
+    }
+  }
+
+  fn sampler_create(filter: Filter, address: Address) -> Sampler {
+    graphics.with_mutex { mut g => native_sampler_create(g, filter, address) }
+  }
+  fn sampler_release(sampler: Sampler) {
+    if sampler.handle != 0 { Wgpu.sampler_release(WgpuSampler { raw: sampler.handle }) }
+  }
+
+  fn pipeline_create(info: PipelineInfo) -> Pipeline { graphics.with_mutex { mut g => native_pipeline_create(mut g, info) } }
+  fn pipeline_ready(pipeline: Pipeline) -> bool { pipeline.handle != 0 }
+  fn pipeline_release(pipeline: Pipeline) { native_pipeline_release(pipeline) }
+
+  fn begin() { graphics.with_mutex { mut g => commands_begin(mut g) } }
+  fn submit() { graphics.with_mutex { mut g => commands_submit(mut g) } }
+  fn time_pass(name: str) { graphics.with_mutex { mut g => g.timing_name = name.clone() } }
+  fn vertex_uniforms(words: [u32]) { graphics.with_mutex { mut g => g.vertex_at = uniform_push(mut g, words) } }
+  fn fragment_uniforms(words: [u32]) { graphics.with_mutex { mut g => g.fragment_at = uniform_push(mut g, words) } }
+  fn pass_begin(colors: [ColorTarget], depth: Option<Texture>) {
+    graphics.with_mutex { mut g => native_pass_begin(mut g, colors, depth) }
+  }
+  fn pass_end() { graphics.with_mutex { mut g => native_pass_end(mut g) } }
+  fn bind_pipeline(pipeline: Pipeline) { graphics.with_mutex { mut g => native_bind_pipeline(mut g, pipeline) } }
+  fn bind_vertex_buffers(buffers: [Buffer]) {
+    graphics.with_mutex { mut g =>
+      for slot in 0..buffers.len() {
+        let buffer = buffers[slot]
+        Wgpu.render_pass_encoder_set_vertex_buffer(g.pass, slot.to_u32(), WgpuBuffer { raw: buffer.handle }, 0, buffer.size)
+      }
+    }
+  }
+  fn bind_index_buffer(buffer: Buffer) {
+    graphics.with_mutex { mut g =>
+      Wgpu.render_pass_encoder_set_index_buffer(g.pass, WgpuBuffer { raw: buffer.handle }, INDEX_FORMAT_UINT32, 0, buffer.size)
+    }
+  }
+  fn bind_textures(textures: [TextureSampler]) { graphics.with_mutex { mut g => native_bind_textures(g, textures) } }
+  fn scissor(area: Area) {
+    graphics.with_mutex { mut g =>
+      Wgpu.render_pass_encoder_set_scissor_rect(g.pass, area.x.to_u32(), area.y.to_u32(), area.width.to_u32(), area.height.to_u32())
+    }
+  }
+  fn viewport(area: Area) {
+    graphics.with_mutex { mut g =>
+      Wgpu.render_pass_encoder_set_viewport(g.pass, area.x.to_f32(), area.y.to_f32(), area.width.to_f32(), area.height.to_f32(), 0.0, 1.0)
+    }
+  }
+  fn draw(vertices: u32, instances: u32) {
+    graphics.with_mutex { mut g => Wgpu.render_pass_encoder_draw(g.pass, vertices, instances, 0, 0) }
+  }
+  fn draw_indexed(indices: u32, instances: u32, first_index: u32, first_vertex: i32, first_instance: u32) {
+    graphics.with_mutex { mut g =>
+      Wgpu.render_pass_encoder_draw_indexed(g.pass, indices, instances, first_index, first_vertex, first_instance)
+    }
+  }
+
+  fn surface_acquire(size: shared.I2) -> SurfaceResult { graphics.with_mutex { mut g => native_surface_acquire(mut g, size) } }
+  fn surface_texture() -> Texture { graphics.with_mutex { mut g => Texture { ..g.window } } }
+  fn surface_present() -> bool { graphics.with_mutex { mut g => native_surface_present(mut g) } }
+
+  fn timings_supported() -> bool { graphics.with_mutex { mut g => g.timer.supported } }
+  fn timings_enable(on: bool) { graphics.with_mutex { mut g => g.timer.on = on && g.timer.supported } }
+  fn timings_take() -> Vec<Timing> {
+    graphics.with_mutex { mut g =>
+      if g.timer.fresh {
+        g.timer.fresh = false
+        std.mem.take(mut g.timer.results)
+      } else {
+        []
+      }
+    }
+  }
+}

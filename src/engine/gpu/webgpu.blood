@@ -1,0 +1,704 @@
+namespace gpu
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuAdapter { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuBindGroup { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuBindGroupLayout { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuBuffer { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuCommandBuffer { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuCommandEncoder { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuDevice { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuInstance { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuPipelineLayout { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuQuerySet { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuQueue { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuRenderPassEncoder { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuRenderPipeline { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuSampler { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuShaderModule { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuSurface { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuTexture { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuTextureView { priv raw: u64 }
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuBindGroupDescriptor {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub label: WgpuStringView = WgpuStringView {}
+  pub layout: WgpuBindGroupLayout = WgpuBindGroupLayout { raw: 0 }
+  pub entry_count: std.ffi.CSize = std.ffi.CSize.from_u64(0)
+  pub entries: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuBindGroupEntry {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub binding: u32 = 0
+  pub buffer: WgpuBuffer = WgpuBuffer { raw: 0 }
+  pub offset: u64 = 0
+  pub size: u64 = 0
+  pub sampler: WgpuSampler = WgpuSampler { raw: 0 }
+  pub texture_view: WgpuTextureView = WgpuTextureView { raw: 0 }
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuBindGroupLayoutDescriptor {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub label: WgpuStringView = WgpuStringView {}
+  pub entry_count: std.ffi.CSize = std.ffi.CSize.from_u64(0)
+  pub entries: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuBindGroupLayoutEntry {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub binding: u32 = 0
+  pub visibility: u64 = 0
+  pub binding_array_size: u32 = 0
+  pub buffer: WgpuBufferBindingLayout = WgpuBufferBindingLayout {}
+  pub sampler: WgpuSamplerBindingLayout = WgpuSamplerBindingLayout {}
+  pub texture: WgpuTextureBindingLayout = WgpuTextureBindingLayout {}
+  pub storage_texture: WgpuStorageTextureBindingLayout = WgpuStorageTextureBindingLayout {}
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuBlendComponent {
+  pub operation: u32 = 0
+  pub src_factor: u32 = 0
+  pub dst_factor: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuBlendState {
+  pub color: WgpuBlendComponent = WgpuBlendComponent {}
+  pub alpha: WgpuBlendComponent = WgpuBlendComponent {}
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuBufferBindingLayout {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub type_: u32 = 0
+  pub has_dynamic_offset: u32 = 0
+  pub min_binding_size: u64 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuBufferDescriptor {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub label: WgpuStringView = WgpuStringView {}
+  pub usage: u64 = 0
+  pub size: u64 = 0
+  pub mapped_at_creation: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuChainedStruct {
+  pub next: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub s_type: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuColor {
+  pub r: f64 = 0.0
+  pub g: f64 = 0.0
+  pub b: f64 = 0.0
+  pub a: f64 = 0.0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuColorTargetState {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub format: u32 = 0
+  pub blend: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub write_mask: u64 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuDepthStencilState {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub format: u32 = 0
+  pub depth_write_enabled: u32 = 0
+  pub depth_compare: u32 = 0
+  pub stencil_front: WgpuStencilFaceState = WgpuStencilFaceState {}
+  pub stencil_back: WgpuStencilFaceState = WgpuStencilFaceState {}
+  pub stencil_read_mask: u32 = 0
+  pub stencil_write_mask: u32 = 0
+  pub depth_bias: i32 = 0
+  pub depth_bias_slope_scale: f32 = 0.0
+  pub depth_bias_clamp: f32 = 0.0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuExtent3D {
+  pub width: u32 = 0
+  pub height: u32 = 0
+  pub depth_or_array_layers: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuFragmentState {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub module: WgpuShaderModule = WgpuShaderModule { raw: 0 }
+  pub entry_point: WgpuStringView = WgpuStringView {}
+  pub constant_count: std.ffi.CSize = std.ffi.CSize.from_u64(0)
+  pub constants: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub target_count: std.ffi.CSize = std.ffi.CSize.from_u64(0)
+  pub targets: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuInstanceDescriptor {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub required_feature_count: std.ffi.CSize = std.ffi.CSize.from_u64(0)
+  pub required_features: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub required_limits: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuInstanceExtras {
+  pub chain: WgpuChainedStruct = WgpuChainedStruct {}
+  pub backends: u64 = 0
+  pub flags: u64 = 0
+  pub dx12_shader_compiler: u32 = 0
+  pub gles3_minor_version: u32 = 0
+  pub gl_fence_behaviour: u32 = 0
+  pub dxc_path: WgpuStringView = WgpuStringView {}
+  pub dxc_max_shader_model: u32 = 0
+  pub dx12_presentation_system: u32 = 0
+  pub budget_for_device_creation: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub budget_for_device_loss: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub display_handle: WgpuNativeDisplayHandle = WgpuNativeDisplayHandle {}
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuMultisampleState {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub count: u32 = 0
+  pub mask: u32 = 0
+  pub alpha_to_coverage_enabled: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuNativeDisplayHandle {
+  pub type_: u32 = 0
+  pub data: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuOrigin3D {
+  pub x: u32 = 0
+  pub y: u32 = 0
+  pub z: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuPassTimestampWrites {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub query_set: WgpuQuerySet = WgpuQuerySet { raw: 0 }
+  pub beginning_of_pass_write_index: u32 = 0
+  pub end_of_pass_write_index: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuPipelineLayoutDescriptor {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub label: WgpuStringView = WgpuStringView {}
+  pub bind_group_layout_count: std.ffi.CSize = std.ffi.CSize.from_u64(0)
+  pub bind_group_layouts: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub immediate_size: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuPrimitiveState {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub topology: u32 = 0
+  pub strip_index_format: u32 = 0
+  pub front_face: u32 = 0
+  pub cull_mode: u32 = 0
+  pub unclipped_depth: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuQuerySetDescriptor {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub label: WgpuStringView = WgpuStringView {}
+  pub type_: u32 = 0
+  pub count: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuRenderPassColorAttachment {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub view_: WgpuTextureView = WgpuTextureView { raw: 0 }
+  pub depth_slice: u32 = 0
+  pub resolve_target: WgpuTextureView = WgpuTextureView { raw: 0 }
+  pub load_op: u32 = 0
+  pub store_op: u32 = 0
+  pub clear_value: WgpuColor = WgpuColor {}
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuRenderPassDepthStencilAttachment {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub view_: WgpuTextureView = WgpuTextureView { raw: 0 }
+  pub depth_load_op: u32 = 0
+  pub depth_store_op: u32 = 0
+  pub depth_clear_value: f32 = 0.0
+  pub depth_read_only: u32 = 0
+  pub stencil_load_op: u32 = 0
+  pub stencil_store_op: u32 = 0
+  pub stencil_clear_value: u32 = 0
+  pub stencil_read_only: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuRenderPassDescriptor {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub label: WgpuStringView = WgpuStringView {}
+  pub color_attachment_count: std.ffi.CSize = std.ffi.CSize.from_u64(0)
+  pub color_attachments: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub depth_stencil_attachment: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub occlusion_query_set: WgpuQuerySet = WgpuQuerySet { raw: 0 }
+  pub timestamp_writes: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuRenderPipelineDescriptor {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub label: WgpuStringView = WgpuStringView {}
+  pub layout: WgpuPipelineLayout = WgpuPipelineLayout { raw: 0 }
+  pub vertex: WgpuVertexState = WgpuVertexState {}
+  pub primitive: WgpuPrimitiveState = WgpuPrimitiveState {}
+  pub depth_stencil: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub multisample: WgpuMultisampleState = WgpuMultisampleState {}
+  pub fragment: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuRequestAdapterOptions {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub feature_level: u32 = 0
+  pub power_preference: u32 = 0
+  pub force_fallback_adapter: u32 = 0
+  pub backend_type: u32 = 0
+  pub compatible_surface: WgpuSurface = WgpuSurface { raw: 0 }
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuSamplerBindingLayout {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub type_: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuSamplerDescriptor {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub label: WgpuStringView = WgpuStringView {}
+  pub address_mode_u: u32 = 0
+  pub address_mode_v: u32 = 0
+  pub address_mode_w: u32 = 0
+  pub mag_filter: u32 = 0
+  pub min_filter: u32 = 0
+  pub mipmap_filter: u32 = 0
+  pub lod_min_clamp: f32 = 0.0
+  pub lod_max_clamp: f32 = 0.0
+  pub compare: u32 = 0
+  pub max_anisotropy: u16 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuShaderModuleDescriptor {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub label: WgpuStringView = WgpuStringView {}
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuShaderSourceWGSL {
+  pub chain: WgpuChainedStruct = WgpuChainedStruct {}
+  pub code: WgpuStringView = WgpuStringView {}
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuStencilFaceState {
+  pub compare: u32 = 0
+  pub fail_op: u32 = 0
+  pub depth_fail_op: u32 = 0
+  pub pass_op: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuStorageTextureBindingLayout {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub access: u32 = 0
+  pub format: u32 = 0
+  pub view_dimension: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuStringView {
+  pub data: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub length: std.ffi.CSize = std.ffi.CSize.from_u64(0)
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuSurfaceConfiguration {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub device: WgpuDevice = WgpuDevice { raw: 0 }
+  pub format: u32 = 0
+  pub usage: u64 = 0
+  pub width: u32 = 0
+  pub height: u32 = 0
+  pub view_format_count: std.ffi.CSize = std.ffi.CSize.from_u64(0)
+  pub view_formats: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub alpha_mode: u32 = 0
+  pub present_mode: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuTexelCopyBufferInfo {
+  pub layout: WgpuTexelCopyBufferLayout = WgpuTexelCopyBufferLayout {}
+  pub buffer: WgpuBuffer = WgpuBuffer { raw: 0 }
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuTexelCopyBufferLayout {
+  pub offset: u64 = 0
+  pub bytes_per_row: u32 = 0
+  pub rows_per_image: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuTexelCopyTextureInfo {
+  pub texture: WgpuTexture = WgpuTexture { raw: 0 }
+  pub mip_level: u32 = 0
+  pub origin: WgpuOrigin3D = WgpuOrigin3D {}
+  pub aspect: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuTextureBindingLayout {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub sample_type: u32 = 0
+  pub view_dimension: u32 = 0
+  pub multisampled: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuTextureDescriptor {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub label: WgpuStringView = WgpuStringView {}
+  pub usage: u64 = 0
+  pub dimension: u32 = 0
+  pub size: WgpuExtent3D = WgpuExtent3D {}
+  pub format: u32 = 0
+  pub mip_level_count: u32 = 0
+  pub sample_count: u32 = 0
+  pub view_format_count: std.ffi.CSize = std.ffi.CSize.from_u64(0)
+  pub view_formats: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuTextureViewDescriptor {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub label: WgpuStringView = WgpuStringView {}
+  pub format: u32 = 0
+  pub dimension: u32 = 0
+  pub base_mip_level: u32 = 0
+  pub mip_level_count: u32 = 0
+  pub base_array_layer: u32 = 0
+  pub array_layer_count: u32 = 0
+  pub aspect: u32 = 0
+  pub usage: u64 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuVertexAttribute {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub format: u32 = 0
+  pub offset: u64 = 0
+  pub shader_location: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuVertexBufferLayout {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub step_mode: u32 = 0
+  pub array_stride: u64 = 0
+  pub attribute_count: std.ffi.CSize = std.ffi.CSize.from_u64(0)
+  pub attributes: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuVertexState {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub module: WgpuShaderModule = WgpuShaderModule { raw: 0 }
+  pub entry_point: WgpuStringView = WgpuStringView {}
+  pub constant_count: std.ffi.CSize = std.ffi.CSize.from_u64(0)
+  pub constants: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub buffer_count: std.ffi.CSize = std.ffi.CSize.from_u64(0)
+  pub buffers: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+}
+
+pub const ADDRESS_MODE_UNDEFINED: u32 = 0
+pub const ADDRESS_MODE_CLAMP_TO_EDGE: u32 = 1
+pub const ADDRESS_MODE_REPEAT: u32 = 2
+pub const ADDRESS_MODE_MIRROR_REPEAT: u32 = 3
+pub const BACKEND_TYPE_UNDEFINED: u32 = 0
+pub const BACKEND_TYPE_METAL: u32 = 5
+pub const BACKEND_TYPE_VULKAN: u32 = 6
+pub const BLEND_FACTOR_ZERO: u32 = 1
+pub const BLEND_FACTOR_ONE: u32 = 2
+pub const BLEND_FACTOR_SRC_ALPHA: u32 = 5
+pub const BLEND_FACTOR_ONE_MINUS_SRC_ALPHA: u32 = 6
+pub const BLEND_OPERATION_ADD: u32 = 1
+pub const BUFFER_BINDING_TYPE_UNIFORM: u32 = 2
+pub const COMPARE_FUNCTION_LESS: u32 = 2
+pub const COMPARE_FUNCTION_ALWAYS: u32 = 8
+pub const COMPOSITE_ALPHA_MODE_AUTO: u32 = 0
+pub const COMPOSITE_ALPHA_MODE_OPAQUE: u32 = 1
+pub const COMPOSITE_ALPHA_MODE_PREMULTIPLIED: u32 = 2
+pub const COMPOSITE_ALPHA_MODE_UNPREMULTIPLIED: u32 = 3
+pub const COMPOSITE_ALPHA_MODE_INHERIT: u32 = 4
+pub const CULL_MODE_NONE: u32 = 1
+pub const FEATURE_NAME_TIMESTAMP_QUERY: u32 = 9
+pub const FILTER_MODE_UNDEFINED: u32 = 0
+pub const FILTER_MODE_NEAREST: u32 = 1
+pub const FILTER_MODE_LINEAR: u32 = 2
+pub const FRONT_FACE_CCW: u32 = 1
+pub const INDEX_FORMAT_UNDEFINED: u32 = 0
+pub const INDEX_FORMAT_UINT16: u32 = 1
+pub const INDEX_FORMAT_UINT32: u32 = 2
+pub const LOAD_OP_UNDEFINED: u32 = 0
+pub const LOAD_OP_LOAD: u32 = 1
+pub const LOAD_OP_CLEAR: u32 = 2
+pub const MIPMAP_FILTER_MODE_UNDEFINED: u32 = 0
+pub const MIPMAP_FILTER_MODE_NEAREST: u32 = 1
+pub const MIPMAP_FILTER_MODE_LINEAR: u32 = 2
+pub const OPTIONAL_BOOL_TRUE: u32 = 1
+pub const POWER_PREFERENCE_HIGH_PERFORMANCE: u32 = 2
+pub const PRESENT_MODE_FIFO: u32 = 1
+pub const PRIMITIVE_TOPOLOGY_TRIANGLE_LIST: u32 = 4
+pub const QUERY_TYPE_TIMESTAMP: u32 = 2
+pub const SAMPLER_BINDING_TYPE_BINDING_NOT_USED: u32 = 0
+pub const SAMPLER_BINDING_TYPE_UNDEFINED: u32 = 1
+pub const SAMPLER_BINDING_TYPE_FILTERING: u32 = 2
+pub const SAMPLER_BINDING_TYPE_NON_FILTERING: u32 = 3
+pub const SAMPLER_BINDING_TYPE_COMPARISON: u32 = 4
+pub const STATUS_SUCCESS: u32 = 1
+pub const STENCIL_OPERATION_KEEP: u32 = 1
+pub const STORE_OP_UNDEFINED: u32 = 0
+pub const STORE_OP_STORE: u32 = 1
+pub const STORE_OP_DISCARD: u32 = 2
+pub const S_TYPE_SHADER_SOURCE_WGSL: u32 = 2
+pub const SURFACE_GET_CURRENT_TEXTURE_STATUS_SUCCESS_OPTIMAL: u32 = 1
+pub const SURFACE_GET_CURRENT_TEXTURE_STATUS_SUCCESS_SUBOPTIMAL: u32 = 2
+pub const SURFACE_GET_CURRENT_TEXTURE_STATUS_TIMEOUT: u32 = 3
+pub const SURFACE_GET_CURRENT_TEXTURE_STATUS_OUTDATED: u32 = 4
+pub const SURFACE_GET_CURRENT_TEXTURE_STATUS_LOST: u32 = 5
+pub const SURFACE_GET_CURRENT_TEXTURE_STATUS_ERROR: u32 = 6
+pub const TEXTURE_DIMENSION_2_D: u32 = 2
+pub const TEXTURE_FORMAT_R32_FLOAT: u32 = 14
+pub const TEXTURE_FORMAT_RG16_FLOAT: u32 = 21
+pub const TEXTURE_FORMAT_RGBA8_UNORM: u32 = 22
+pub const TEXTURE_FORMAT_BGRA8_UNORM: u32 = 27
+pub const TEXTURE_FORMAT_RGBA16_FLOAT: u32 = 40
+pub const TEXTURE_FORMAT_DEPTH32_FLOAT: u32 = 48
+pub const TEXTURE_SAMPLE_TYPE_BINDING_NOT_USED: u32 = 0
+pub const TEXTURE_SAMPLE_TYPE_UNDEFINED: u32 = 1
+pub const TEXTURE_SAMPLE_TYPE_FLOAT: u32 = 2
+pub const TEXTURE_SAMPLE_TYPE_UNFILTERABLE_FLOAT: u32 = 3
+pub const TEXTURE_SAMPLE_TYPE_DEPTH: u32 = 4
+pub const TEXTURE_SAMPLE_TYPE_SINT: u32 = 5
+pub const TEXTURE_SAMPLE_TYPE_UINT: u32 = 6
+pub const TEXTURE_VIEW_DIMENSION_2_D: u32 = 2
+pub const TEXTURE_VIEW_DIMENSION_2_D_ARRAY: u32 = 3
+pub const VERTEX_FORMAT_UNORM8X4: u32 = 9
+pub const VERTEX_FORMAT_SNORM8X4: u32 = 12
+pub const VERTEX_FORMAT_FLOAT32X2: u32 = 29
+pub const VERTEX_FORMAT_FLOAT32X3: u32 = 30
+pub const VERTEX_FORMAT_FLOAT32X4: u32 = 31
+pub const VERTEX_FORMAT_UINT32: u32 = 32
+pub const VERTEX_STEP_MODE_UNDEFINED: u32 = 0
+pub const VERTEX_STEP_MODE_VERTEX: u32 = 1
+pub const VERTEX_STEP_MODE_INSTANCE: u32 = 2
+pub const S_TYPE_INSTANCE_EXTRAS: u32 = 196612
+pub const SURFACE_GET_CURRENT_TEXTURE_STATUS_OCCLUDED: u32 = 196609
+pub const BUFFER_USAGE_NONE: u64 = 0
+pub const BUFFER_USAGE_MAP_READ: u64 = 1
+pub const BUFFER_USAGE_MAP_WRITE: u64 = 2
+pub const BUFFER_USAGE_COPY_SRC: u64 = 4
+pub const BUFFER_USAGE_COPY_DST: u64 = 8
+pub const BUFFER_USAGE_INDEX: u64 = 16
+pub const BUFFER_USAGE_VERTEX: u64 = 32
+pub const BUFFER_USAGE_UNIFORM: u64 = 64
+pub const BUFFER_USAGE_STORAGE: u64 = 128
+pub const BUFFER_USAGE_INDIRECT: u64 = 256
+pub const BUFFER_USAGE_QUERY_RESOLVE: u64 = 512
+pub const COLOR_WRITE_MASK_ALL: u64 = 15
+pub const SHADER_STAGE_NONE: u64 = 0
+pub const SHADER_STAGE_VERTEX: u64 = 1
+pub const SHADER_STAGE_FRAGMENT: u64 = 2
+pub const SHADER_STAGE_COMPUTE: u64 = 4
+pub const TEXTURE_USAGE_NONE: u64 = 0
+pub const TEXTURE_USAGE_COPY_SRC: u64 = 1
+pub const TEXTURE_USAGE_COPY_DST: u64 = 2
+pub const TEXTURE_USAGE_TEXTURE_BINDING: u64 = 4
+pub const TEXTURE_USAGE_STORAGE_BINDING: u64 = 8
+pub const TEXTURE_USAGE_RENDER_ATTACHMENT: u64 = 16
+pub const TEXTURE_USAGE_TRANSIENT_ATTACHMENT: u64 = 32
+
+pub extern service Wgpu {
+  fn adapter_has_feature(adapter: WgpuAdapter, feature: u32) -> u32 = "wgpuAdapterHasFeature"
+  fn adapter_release(adapter: WgpuAdapter) = "wgpuAdapterRelease"
+  fn bind_group_layout_release(bind_group_layout: WgpuBindGroupLayout) = "wgpuBindGroupLayoutRelease"
+  fn bind_group_release(bind_group: WgpuBindGroup) = "wgpuBindGroupRelease"
+  fn buffer_destroy(buffer: WgpuBuffer) = "wgpuBufferDestroy"
+  fn buffer_release(buffer: WgpuBuffer) = "wgpuBufferRelease"
+  fn buffer_unmap(buffer: WgpuBuffer) = "wgpuBufferUnmap"
+  fn command_buffer_release(command_buffer: WgpuCommandBuffer) = "wgpuCommandBufferRelease"
+  fn command_encoder_begin_render_pass(command_encoder: WgpuCommandEncoder, descriptor: WgpuRenderPassDescriptor) -> Option<WgpuRenderPassEncoder> = "wgpuCommandEncoderBeginRenderPass"
+  fn command_encoder_copy_buffer_to_buffer(command_encoder: WgpuCommandEncoder, source: WgpuBuffer, source_offset: u64, destination: WgpuBuffer, destination_offset: u64, size: u64) = "wgpuCommandEncoderCopyBufferToBuffer"
+  fn command_encoder_copy_texture_to_buffer(command_encoder: WgpuCommandEncoder, source: WgpuTexelCopyTextureInfo, destination: WgpuTexelCopyBufferInfo, copy_size: WgpuExtent3D) = "wgpuCommandEncoderCopyTextureToBuffer"
+  fn command_encoder_finish(command_encoder: WgpuCommandEncoder, descriptor: Option<std.ffi.Ptr<u8>>) -> Option<WgpuCommandBuffer> = "wgpuCommandEncoderFinish"
+  fn command_encoder_release(command_encoder: WgpuCommandEncoder) = "wgpuCommandEncoderRelease"
+  fn command_encoder_resolve_query_set(command_encoder: WgpuCommandEncoder, query_set: WgpuQuerySet, first_query: u32, query_count: u32, destination: WgpuBuffer, destination_offset: u64) = "wgpuCommandEncoderResolveQuerySet"
+  fn create_instance(descriptor: WgpuInstanceDescriptor) -> Option<WgpuInstance> = "wgpuCreateInstance"
+  fn device_create_bind_group(device: WgpuDevice, descriptor: WgpuBindGroupDescriptor) -> Option<WgpuBindGroup> = "wgpuDeviceCreateBindGroup"
+  fn device_create_bind_group_layout(device: WgpuDevice, descriptor: WgpuBindGroupLayoutDescriptor) -> Option<WgpuBindGroupLayout> = "wgpuDeviceCreateBindGroupLayout"
+  fn device_create_buffer(device: WgpuDevice, descriptor: WgpuBufferDescriptor) -> Option<WgpuBuffer> = "wgpuDeviceCreateBuffer"
+  fn device_create_command_encoder(device: WgpuDevice, descriptor: Option<std.ffi.Ptr<u8>>) -> Option<WgpuCommandEncoder> = "wgpuDeviceCreateCommandEncoder"
+  fn device_create_pipeline_layout(device: WgpuDevice, descriptor: WgpuPipelineLayoutDescriptor) -> Option<WgpuPipelineLayout> = "wgpuDeviceCreatePipelineLayout"
+  fn device_create_query_set(device: WgpuDevice, descriptor: WgpuQuerySetDescriptor) -> Option<WgpuQuerySet> = "wgpuDeviceCreateQuerySet"
+  fn device_create_render_pipeline(device: WgpuDevice, descriptor: WgpuRenderPipelineDescriptor) -> Option<WgpuRenderPipeline> = "wgpuDeviceCreateRenderPipeline"
+  fn device_create_sampler(device: WgpuDevice, descriptor: WgpuSamplerDescriptor) -> Option<WgpuSampler> = "wgpuDeviceCreateSampler"
+  fn device_create_shader_module(device: WgpuDevice, descriptor: WgpuShaderModuleDescriptor) -> Option<WgpuShaderModule> = "wgpuDeviceCreateShaderModule"
+  fn device_create_texture(device: WgpuDevice, descriptor: WgpuTextureDescriptor) -> Option<WgpuTexture> = "wgpuDeviceCreateTexture"
+  fn device_get_queue(device: WgpuDevice) -> Option<WgpuQueue> = "wgpuDeviceGetQueue"
+  fn device_poll(device: WgpuDevice, wait: u32, submission_index: Option<std.ffi.Ptr<u8>>) -> u32 = "wgpuDevicePoll"
+  fn device_release(device: WgpuDevice) = "wgpuDeviceRelease"
+  fn instance_release(instance: WgpuInstance) = "wgpuInstanceRelease"
+  fn pipeline_layout_release(pipeline_layout: WgpuPipelineLayout) = "wgpuPipelineLayoutRelease"
+  fn query_set_release(query_set: WgpuQuerySet) = "wgpuQuerySetRelease"
+  fn queue_get_timestamp_period(queue: WgpuQueue) -> f32 = "wgpuQueueGetTimestampPeriod"
+  fn queue_release(queue: WgpuQueue) = "wgpuQueueRelease"
+  fn queue_submit(queue: WgpuQueue, command_count: std.ffi.CSize, commands: Option<std.ffi.Ptr<u8>>) = "wgpuQueueSubmit"
+  fn queue_write_buffer(queue: WgpuQueue, buffer: WgpuBuffer, buffer_offset: u64, data: Option<std.ffi.Ptr<u8>>, size: std.ffi.CSize) = "wgpuQueueWriteBuffer"
+  fn queue_write_texture(queue: WgpuQueue, destination: WgpuTexelCopyTextureInfo, data: Option<std.ffi.Ptr<u8>>, data_size: std.ffi.CSize, data_layout: WgpuTexelCopyBufferLayout, write_size: WgpuExtent3D) = "wgpuQueueWriteTexture"
+  fn render_pass_encoder_draw(render_pass_encoder: WgpuRenderPassEncoder, vertex_count: u32, instance_count: u32, first_vertex: u32, first_instance: u32) = "wgpuRenderPassEncoderDraw"
+  fn render_pass_encoder_draw_indexed(render_pass_encoder: WgpuRenderPassEncoder, index_count: u32, instance_count: u32, first_index: u32, base_vertex: i32, first_instance: u32) = "wgpuRenderPassEncoderDrawIndexed"
+  fn render_pass_encoder_end(render_pass_encoder: WgpuRenderPassEncoder) = "wgpuRenderPassEncoderEnd"
+  fn render_pass_encoder_release(render_pass_encoder: WgpuRenderPassEncoder) = "wgpuRenderPassEncoderRelease"
+  fn render_pass_encoder_set_bind_group(render_pass_encoder: WgpuRenderPassEncoder, group_index: u32, group: WgpuBindGroup, dynamic_offset_count: std.ffi.CSize, dynamic_offsets: Option<std.ffi.Ptr<u8>>) = "wgpuRenderPassEncoderSetBindGroup"
+  fn render_pass_encoder_set_index_buffer(render_pass_encoder: WgpuRenderPassEncoder, buffer: WgpuBuffer, format: u32, offset: u64, size: u64) = "wgpuRenderPassEncoderSetIndexBuffer"
+  fn render_pass_encoder_set_pipeline(render_pass_encoder: WgpuRenderPassEncoder, pipeline: WgpuRenderPipeline) = "wgpuRenderPassEncoderSetPipeline"
+  fn render_pass_encoder_set_scissor_rect(render_pass_encoder: WgpuRenderPassEncoder, x: u32, y: u32, width: u32, height: u32) = "wgpuRenderPassEncoderSetScissorRect"
+  fn render_pass_encoder_set_vertex_buffer(render_pass_encoder: WgpuRenderPassEncoder, slot: u32, buffer: WgpuBuffer, offset: u64, size: u64) = "wgpuRenderPassEncoderSetVertexBuffer"
+  fn render_pass_encoder_set_viewport(render_pass_encoder: WgpuRenderPassEncoder, x: f32, y: f32, width: f32, height: f32, min_depth: f32, max_depth: f32) = "wgpuRenderPassEncoderSetViewport"
+  fn render_pipeline_release(render_pipeline: WgpuRenderPipeline) = "wgpuRenderPipelineRelease"
+  fn sampler_release(sampler: WgpuSampler) = "wgpuSamplerRelease"
+  fn shader_module_release(shader_module: WgpuShaderModule) = "wgpuShaderModuleRelease"
+  fn surface_configure(surface: WgpuSurface, config: WgpuSurfaceConfiguration) = "wgpuSurfaceConfigure"
+  fn surface_present(surface: WgpuSurface) -> u32 = "wgpuSurfacePresent"
+  fn surface_release(surface: WgpuSurface) = "wgpuSurfaceRelease"
+  fn surface_unconfigure(surface: WgpuSurface) = "wgpuSurfaceUnconfigure"
+  fn texture_create_view(texture: WgpuTexture, descriptor: WgpuTextureViewDescriptor) -> Option<WgpuTextureView> = "wgpuTextureCreateView"
+  fn texture_destroy(texture: WgpuTexture) = "wgpuTextureDestroy"
+  fn texture_release(texture: WgpuTexture) = "wgpuTextureRelease"
+  fn texture_view_release(texture_view: WgpuTextureView) = "wgpuTextureViewRelease"
+}
