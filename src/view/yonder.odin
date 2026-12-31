@@ -27,11 +27,13 @@ yonder_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
   high := rules.camera.value + game.VIEW_REACH + YONDER_MARGIN
   sun := c.stage.sun
   slope := -sun.xz / max(sun.y, 0.05)
+  bunker := bunker_at(rules)
   for &node, index in c.pack.nodes {
     if node.mesh < 0 || !strings.has_prefix(shared.pack_text(&node.name), "yonder") {
       continue
     }
-    rows := shared.pack_rows(&node)
+    name := shared.pack_text(&node.name)
+    rows, tint, glow := bunker_pose(&bunker, name, shared.pack_rows(&node))
     mesh := &c.pack.meshes[node.mesh]
     top := box_top(rows, mesh)
     first, last := box_sides(rows, mesh)
@@ -59,9 +61,12 @@ yonder_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
       draw_node(c, index, low_rows, {.Only_Shadow})
       flags += {.No_Shadow}
     }
-    lit := shared.pack_text(&node.name) == "yonder_lamp"
-    draw_node(c, index, rows, flags, glow = 0.9 * c.day.lit if lit else 0)
+    if name == "yonder_lamp" {
+      glow = 0.9 * c.day.lit
+    }
+    draw_node(c, index, rows, flags, glow = glow, tint = tint)
   }
+  bunker_draw(c, rules, &bunker, lamps)
   lamp := node_place(c, "yonder_light")
   away := linalg.max(low - lamp.xz, lamp.xz - high)
   if c.day.lit > 0 && (rules.turning || max(away.x, away.y) < LAMP_REACH) {
