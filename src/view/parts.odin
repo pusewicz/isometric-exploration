@@ -20,10 +20,15 @@ CHARACTER_PARTS := [game.Character]shared.Model_Part {
 
 @(private = "file", rodata)
 ACTOR_PARTS := #partial [game.Actor_Id]shared.Model_Part {
-  .Tinker = .Tinker,
-  .Keeper = .Keeper,
-  .Raider = .Fight,
-  .Cat    = .Cat,
+  .Tinker  = .Tinker,
+  .Keeper  = .Keeper,
+  .Raider  = .Fight,
+  .Cat     = .Cat,
+  .Peddler = .Peddler,
+  .Cart    = .Peddler,
+  .Beggar  = .Beggar,
+  .Sounder = .Sounder,
+  .Doorman = .Doorman,
 }
 
 @(private)

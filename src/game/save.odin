@@ -9,6 +9,7 @@ SAVE_WORDS :: 32
 Save :: struct {
   clock:   u64,
   weather: u32,
+  facts:   Facts,
 }
 
 #assert(size_of(Save) <= SAVE_WORDS * size_of(u64))
@@ -30,6 +31,7 @@ save_read :: proc(state: ^State, version: u32, data: []u8) -> bool {
   words: [SAVE_WORDS]u64
   shared.save_upgrade(SAVE_STEPS[:], version, data, words[:]) or_return
   state.save = (^Save)(&words)^
+  state.save.facts &= ALL_FACTS
   if !state.pinned && state.save.clock < TIME_LIMIT {
     moment_set(state, int(state.save.clock))
   }

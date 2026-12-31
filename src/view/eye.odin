@@ -59,8 +59,16 @@ eye_hover :: proc(
     return nil
   }
   pixel := linalg.floor(pointer.position / f32(eye.grid.step)) + 0.5
-  if rules.fight.phase == .Fighting && is_on_raider(eye, rules, pixel) {
+  if rules.fight.phase == .Fighting && is_on_figure(eye, rules, .Raider, pixel) {
     return rules.actors[.Raider].hex
+  }
+  if rules.fight.phase == .Quiet {
+    for id in game.STRANGERS {
+      stranger := &rules.actors[id]
+      if stranger.activity != .Away && is_on_figure(eye, rules, id, pixel) {
+        return stranger.hex
+      }
+    }
   }
   if rules.fight.phase == .Quiet && is_on_door(eye, pixel) {
     return game.LEVEL_SPOTS[.Door].at
@@ -81,10 +89,10 @@ eye_grid :: proc(eye: ^Eye, world: [3]f32) -> [2]f32 {
 }
 
 @(private = "file")
-is_on_raider :: proc(eye: ^Eye, rules: ^game.State, pixel: [2]f32) -> bool {
-  place := game.actor_place(&rules.actors[.Raider])
+is_on_figure :: proc(eye: ^Eye, rules: ^game.State, id: game.Actor_Id, pixel: [2]f32) -> bool {
+  place := game.actor_place(&rules.actors[id])
   feet := eye_grid(eye, {place.x, 0, place.y})
-  head := eye_grid(eye, {place.x, FIGURE_HEIGHT, place.y})
+  head := eye_grid(eye, {place.x, figure_height(id), place.y})
   side := FIGURE_HALF_WIDTH / shared.turn_unit(eye.grid, eye.turn)
   return abs(pixel.x - feet.x) <= side && pixel.y >= head.y && pixel.y <= feet.y
 }

@@ -168,7 +168,7 @@ console_take :: proc(
 }
 
 console_arrange :: proc(console: ^Console, rules: ^game.State, menu_open: bool) {
-  console.open = console.compact && (menu_open || panel_shows(console, rules))
+  console.open = console.compact && (menu_open || panel_shows(console, rules) || rules.dialog.open)
   top := CONSOLE_LIP.size.y if console.open else atlas.CONSOLE_TOP.size.y
   bottom := atlas.CONSOLE_BOTTOM.size.y
   if console.open {
@@ -282,6 +282,10 @@ glass_draw :: proc(
   glass := glass_take(console, frame)
   if panel_shows(console, rules) {
     panel_draw(console, rules, language, &glass)
+    glass_line(&glass)
+  }
+  if rules.dialog.open {
+    replies_draw(console, rules, language, &glass)
     glass_line(&glass)
   }
   chosen, _ := offer.?
