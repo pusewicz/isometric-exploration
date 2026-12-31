@@ -1,0 +1,71 @@
+namespace shared
+
+pub const MAX_KNOBS: u64 = 96
+pub const MAX_TWEAKS: u64 = 512
+
+const KNOB_SEED: u64 = 0xcbf29ce484222325
+const KNOB_PRIME: u64 = 0x100000001b3
+
+@derive(Eq, Show)
+pub struct Knob {
+  pub key: u64 = 0
+  pub group: str = ""
+  pub name: str = ""
+  pub value: f32 = 0.0
+  pub initial: f32 = 0.0
+  pub low: f32 = 0.0
+  pub high: f32 = 0.0
+}
+
+@derive(Copy, Eq, Show)
+pub struct Tweak {
+  pub key: u64
+  pub value: f32
+}
+
+pub struct Tweaks {
+  pub entries: Vec<Tweak> = []
+}
+
+@overflow(wrap)
+priv fn knob_mix(start: u64, text: str) -> u64 {
+  let hash = start
+  for i in 0..text.len() {
+    hash = (hash ^ text.byte(i).to_u64()) * KNOB_PRIME
+  }
+  (hash ^ 0xff) * KNOB_PRIME
+}
+
+pub fn knob_key(group: str, name: str) -> u64 {
+  knob_mix(knob_mix(KNOB_SEED, group), name)
+}
+
+pub fn tweaks_find(tweaks: Tweaks, key: u64) -> Option<f32> {
+  for entry in tweaks.entries {
+    if entry.key == key { return .Some(entry.value) }
+  }
+  .None
+}
+
+pub fn tweaks_set(mut tweaks: Tweaks, key: u64, value: f32) -> bool {
+  for i in 0..tweaks.entries.len() {
+    if tweaks.entries[i].key == key {
+      tweaks.entries[i].value = value
+      return true
+    }
+  }
+  if tweaks.entries.len() >= MAX_TWEAKS { return false }
+  tweaks.entries.push(Tweak { key, value })
+  true
+}
+
+pub fn tweaks_remove(mut tweaks: Tweaks, key: u64) {
+  for i in 0..tweaks.entries.len() {
+    if tweaks.entries[i].key == key {
+      let last = tweaks.entries.len() - 1
+      tweaks.entries[i] = tweaks.entries[last]
+      tweaks.entries.truncate(last)
+      return
+    }
+  }
+}

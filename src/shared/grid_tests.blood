@@ -1,0 +1,71 @@
+namespace shared
+
+test "the pitch is one angle" {
+  assert (PITCH_SINE * PITCH_SINE + PITCH_COSINE * PITCH_COSINE - 1.0).abs() < 0.0001
+}
+
+test "a pixel comes back from the ground" {
+  for r in 0..Listed.count<Resolution>() {
+    for output in [i2(1280, 720), i2(1920, 1080), i2(2560, 1440), i2(1137, 641)] {
+      let grid = stage_grid(output, Listed.at<Resolution>(r))
+      let center = v2(3.7, -5.2)
+      for pixel in [v2(0.5, 0.5), v2(101.5, 77.5), v2(300.5, 199.5)] {
+        let place = grid_to_ground(grid, center, pixel)
+        let back = world_to_grid(grid, center, v3(place.x, 0.0, place.y))
+        assert (back.x - pixel.x).abs() < 0.01 && (back.y - pixel.y).abs() < 0.01
+      }
+    }
+  }
+}
+
+test "the size of a figure is the same at each resolution" {
+  for r in 0..Listed.count<Resolution>() {
+    let grid = stage_grid(i2(1280, 720), Listed.at<Resolution>(r))
+    assert grid.step.to_f32() / grid.unit == 720.0 / VIEW_UNITS.to_f32()
+  }
+}
+
+test "each window shows the same part of the world" {
+  let first: i64 = 360
+  for lines in first..=2880 {
+    for resolution in [Resolution.Normal, Resolution.Fine] {
+      let grid = stage_grid(i2(lines * 16 / 9, lines), resolution)
+      let units = grid.visible.y.to_f32() * grid.unit
+      assert (units / VIEW_UNITS.to_f32() - 1.0).abs() < 0.12
+    }
+  }
+}
+
+test "a frame of the walk moves whole pixels" {
+  let sizes: [i64; 6] = [641, 720, 900, 1080, 1440, 2160]
+  for lines in sizes {
+    for r in 0..Listed.count<Resolution>() {
+      let grid = stage_grid(i2(lines * 16 / 9, lines), Listed.at<Resolution>(r))
+      let pixels = 1.0 / grid.unit / UNIT_STEP.to_f32()
+      assert (pixels - std.f32.round(pixels)).abs() < 0.001
+    }
+  }
+}
+
+test "the fine picture has 720 lines or 540 on a screen with 1080" {
+  for c in [i2(720, 720), i2(1080, 540), i2(1440, 720), i2(2160, 720)] {
+    let grid = stage_grid(i2(c.x * 16 / 9, c.x), .Fine)
+    assert grid.visible.y == c.y
+    assert grid.visible.y * grid.step == c.x
+  }
+}
+
+test "a pixel finds its ground from each side" {
+  let grid = stage_grid(i2(1280, 720), .Normal)
+  let center = v2(3.0, -4.0)
+  for i in 0..12 {
+    let turn = Turn {
+      yaw: i.to_f32() * 0.5 - 3.0
+      tilt: (i % 3).to_f32() * 0.3 - 0.2
+      zoom: (i % 4).to_f32() * 0.5 - 0.5
+    }
+    let place = v2(5.0, 1.0)
+    let pixel = turn_to_grid(grid, turn, center, v3(place.x, 0.0, place.y))
+    assert turn_to_ground(grid, turn, center, pixel).distance(place) < 0.001
+  }
+}

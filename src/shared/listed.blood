@@ -1,0 +1,58 @@
+/// Numbers for the variants of an enum without fields, in the order of their declaration.
+namespace shared
+
+@deriver(shared.derive_listed)
+pub trait Listed {
+  fn index(value: Self) -> u64
+  fn at(index: u64) -> Self
+  fn count() -> u64
+  fn name(value: Self) -> str
+}
+
+@budget(max_steps: 4000000)
+pub fn derive_listed(s: std.meta.Schema) -> std.meta.DerivePlan {
+  let info: std.meta.DefInfo = std.meta.def_info(s, s.target)
+  match info.shape {
+    std.meta.DefShape.Enum { linear: false, variants } => {
+      let b: std.meta.Builder = std.meta.builder(s)
+      let target: std.meta.Def = s.target
+      let arms: Vec<std.meta.MatchArm> = []
+      let names: Vec<std.meta.MatchArm> = []
+      let no_fields: Vec<std.meta.Field> = []
+      let n = variants.len()
+      for i in 0..n {
+        if variants[i].fields.len() != 0 {
+          return .Refuse { field: variants[i].name.clone(), reason: "Listed expects variants without fields" }
+        }
+        let pat = std.meta.variant_bind_pat(mut b, target, variants[i].name, "", no_fields)
+        let lit = std.meta.u64_lit(mut b, i)
+        arms.push(std.meta.arm(mut b, pat, lit))
+        let pat2 = std.meta.variant_bind_pat(mut b, target, variants[i].name, "", no_fields)
+        let text = std.meta.str_lit(mut b, variants[i].name)
+        names.push(std.meta.arm(mut b, pat2, text))
+      }
+      let value = std.meta.param(mut b, 0)
+      let index_body = quote { match $value { ..$arms } }
+      let value2 = std.meta.param(mut b, 0)
+      let name_body = quote { match $value2 { ..$names } }
+      let last = std.meta.enum_unit(mut b, target, variants[n - 1].name)
+      let at_body = last
+      for back in 1..n {
+        let i = n - 1 - back
+        let make = std.meta.enum_unit(mut b, target, variants[i].name)
+        let number = std.meta.param(mut b, 0)
+        let lit = std.meta.u64_lit(mut b, i)
+        at_body = quote { if $number == $lit { $make } else { $at_body } }
+      }
+      let count_body = std.meta.u64_lit(mut b, n)
+      let fns: Vec<std.meta.ImplFn> = [
+        std.meta.ImplFn { name: "index", overflow: .Default, body: index_body, always_inline: true },
+        std.meta.ImplFn { name: "at", overflow: .Default, body: at_body, always_inline: true },
+        std.meta.ImplFn { name: "count", overflow: .Default, body: count_body, always_inline: true },
+        std.meta.ImplFn { name: "name", overflow: .Default, body: name_body, always_inline: false },
+      ]
+      std.meta.emit(b, fns)
+    }
+    _ => .Refuse { field: "", reason: "Listed expects an enum without fields" }
+  }
+}

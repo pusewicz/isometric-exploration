@@ -1,0 +1,77 @@
+namespace shared
+
+pub const CANVAS_SMALLEST: I2 = I2 { x: 640, y: 360 }
+pub const CANVAS_SMALLEST_TOUCH: I2 = I2 { x: 320, y: 236 }
+pub const TOUCH_PIXEL_POINTS: f32 = 1.25
+pub const CONSOLE_WIDTH: i64 = 160
+pub const PICTURE_KIND: PictureKind = PictureKind.Window
+pub const MAX_SPRITES: u64 = 4096
+pub const WHITE: V4 = V4 { x: 1.0, y: 1.0, z: 1.0, w: 1.0 }
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum PictureKind { Fixed, Window }
+
+@derive(Copy, Eq, Show)
+pub struct PictureLayout {
+  pub pixels: I2 = I2 {}
+  pub canvas: I2 = I2 {}
+  pub scale: i64 = 1
+  pub world: I2 = I2 {}
+}
+
+@repr(C) @derive(Copy, Eq, Show)
+pub struct Sprite {
+  pub position: V2 = V2 {}
+  pub size: V2 = V2 {}
+  pub source: V2 = V2 {}
+  pub extent: V2 = V2 {}
+  pub color: V4 = V4 {}
+}
+
+pub struct Picture {
+  pub layout: PictureLayout = PictureLayout {}
+  pub background: V4 = V4 { w: 1.0 }
+  pub sprites: Vec<Sprite> = []
+  pub stage: Stage = Stage {}
+}
+
+pub struct SceneAssets {
+  pub models: Vec<u8> = []
+  pub textures: Vec<u8> = []
+}
+
+pub fn picture_layout(output: I2, kind: PictureKind, touch_density: f32) -> PictureLayout {
+  if kind is .Fixed {
+    return PictureLayout { pixels: CANVAS_SMALLEST, canvas: CANVAS_SMALLEST, scale: 1, world: CANVAS_SMALLEST }
+  }
+  let pixels = i2(most_int(output.x, CANVAS_SMALLEST.x), most_int(output.y, CANVAS_SMALLEST.y))
+  let plain = least_int(pixels.x / CANVAS_SMALLEST.x, pixels.y / CANVAS_SMALLEST.y)
+  let largest = least_int(pixels.x / CANVAS_SMALLEST_TOUCH.x, pixels.y / CANVAS_SMALLEST_TOUCH.y)
+  let touch = std.f32.ceil(TOUCH_PIXEL_POINTS * touch_density).to_i64()
+  let scale = most_int(plain, least_int(touch, largest))
+  PictureLayout { pixels, canvas: pixels.over(scale), scale, world: pixels }
+}
+
+pub fn layout_with_console(layout: PictureLayout) -> PictureLayout {
+  PictureLayout { world: i2(layout.pixels.x - CONSOLE_WIDTH * layout.scale, layout.world.y), ..layout }
+}
+
+pub fn picture_clear(mut picture: Picture, layout: PictureLayout) {
+  picture.layout = layout
+  picture.background = V4 { w: 1.0 }
+  picture.sprites.clear()
+  stage_clear(mut picture.stage)
+}
+
+pub fn picture_size(picture: Picture) -> V2 {
+  picture.layout.pixels.to_v2().over(picture.layout.scale.to_f32())
+}
+
+pub fn world_canvas(picture: Picture) -> V2 {
+  picture.layout.world.over(picture.layout.scale).to_v2()
+}
+
+pub fn picture_sprite(mut picture: Picture, sprite: Sprite) {
+  assert picture.sprites.len() < MAX_SPRITES
+  picture.sprites.push(sprite)
+}

@@ -1,0 +1,102 @@
+namespace shared
+
+pub const PACK_NAME: u64 = 32
+pub const NO_LAYER: u8 = 255
+pub const PACK_VERTEX_BYTES: u64 = 32
+
+const PACK_HEADER_BYTES: u64 = 20
+const PACK_MESH_BYTES: u64 = 72
+const PACK_NODE_BYTES: u64 = 84
+
+pub struct PackMesh {
+  pub name: str
+  pub first_index: u32
+  pub index_count: u32
+  pub first_vertex: u32
+  pub frames: u32
+  pub low: V3
+  pub high: V3
+}
+
+pub struct PackNode {
+  pub name: str
+  pub mesh: i32
+  pub rows: [V4; 3]
+}
+
+pub struct Pack {
+  pub meshes: Vec<PackMesh> = []
+  pub nodes: Vec<PackNode> = []
+  pub vertices_at: u64 = 0
+  pub vertices: u64 = 0
+  pub indices_at: u64 = 0
+  pub indices: u64 = 0
+}
+
+pub fn pack_open(bytes: [u8]) -> Option<Pack> {
+  if bytes.len() < PACK_HEADER_BYTES { return .None }
+  if std.bytes.load_u32_le(bytes, 0) != 0x32584950 { return .None }
+  let meshes = std.bytes.load_u32_le(bytes, 4).to_u64()
+  let nodes = std.bytes.load_u32_le(bytes, 8).to_u64()
+  let vertices = std.bytes.load_u32_le(bytes, 12).to_u64()
+  let indices = std.bytes.load_u32_le(bytes, 16).to_u64()
+  let meshes_at = PACK_HEADER_BYTES
+  let nodes_at = meshes_at + meshes * PACK_MESH_BYTES
+  let vertices_at = nodes_at + nodes * PACK_NODE_BYTES
+  let indices_at = vertices_at + vertices * PACK_VERTEX_BYTES
+  if indices_at + indices * 4 != bytes.len() { return .None }
+  let pack = Pack { vertices_at, vertices, indices_at, indices }
+  for i in 0..meshes {
+    let at = meshes_at + i * PACK_MESH_BYTES
+    pack.meshes.push(PackMesh {
+      name: pack_text(bytes, at)
+      first_index: std.bytes.load_u32_le(bytes, at + 32)
+      index_count: std.bytes.load_u32_le(bytes, at + 36)
+      first_vertex: std.bytes.load_u32_le(bytes, at + 40)
+      frames: std.bytes.load_u32_le(bytes, at + 44)
+      low: pack_v3(bytes, at + 48)
+      high: pack_v3(bytes, at + 60)
+    })
+  }
+  for i in 0..nodes {
+    let at = nodes_at + i * PACK_NODE_BYTES
+    pack.nodes.push(PackNode {
+      name: pack_text(bytes, at)
+      mesh: std.bytes.load_i32_le(bytes, at + 32)
+      rows: [pack_v4(bytes, at + 36), pack_v4(bytes, at + 52), pack_v4(bytes, at + 68)]
+    })
+  }
+  .Some(pack)
+}
+
+pub fn pack_mesh(pack: Pack, name: str) -> Option<u64> {
+  for i in 0..pack.meshes.len() {
+    if pack.meshes[i].name == name { return .Some(i) }
+  }
+  .None
+}
+
+pub fn pack_node(pack: Pack, name: str) -> Option<u64> {
+  for i in 0..pack.nodes.len() {
+    if pack.nodes[i].name == name { return .Some(i) }
+  }
+  .None
+}
+
+priv fn pack_f32(bytes: [u8], at: u64) -> f32 {
+  std.f32.from_bits(std.bytes.load_u32_le(bytes, at))
+}
+
+priv fn pack_v3(bytes: [u8], at: u64) -> V3 {
+  v3(pack_f32(bytes, at), pack_f32(bytes, at + 4), pack_f32(bytes, at + 8))
+}
+
+priv fn pack_v4(bytes: [u8], at: u64) -> V4 {
+  v4(pack_f32(bytes, at), pack_f32(bytes, at + 4), pack_f32(bytes, at + 8), pack_f32(bytes, at + 12))
+}
+
+priv fn pack_text(bytes: [u8], at: u64) -> str {
+  let end = at
+  while end < at + PACK_NAME && bytes[end] != 0 { end += 1 }
+  std.text.from_utf8_lossy(bytes[at..end])
+}

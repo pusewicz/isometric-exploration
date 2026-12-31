@@ -1,0 +1,88 @@
+namespace shared
+
+pub const VOLUME_STEPS: i64 = 10
+pub const TEXT_SETTING_BYTES: u64 = 256
+pub const SERVER_DEFAULT: str = "localhost:8020"
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Volume { Master, Effects, Music, Interface }
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Language { English, German, Polish }
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Character { Drifter, Diver, Lamplighter, Courier }
+
+@derive(Eq, Show)
+pub struct Settings {
+  pub volumes: [i64; 4] = [8, 10, 8, 8]
+  pub full_screen: bool = false
+  pub language: Language = .English
+  pub keys: [i64; 12] = [0; 12]
+  pub buttons: [i64; 12] = [0; 12]
+  pub name: str = ""
+  pub character: u64 = 0
+  pub server: str = SERVER_DEFAULT
+}
+
+pub fn language_code(language: Language) -> str {
+  match language {
+    .English => "en"
+    .German => "de"
+    .Polish => "pl"
+  }
+}
+
+pub fn language_from_locale(locale: str) -> Option<Language> {
+  let end = locale.len()
+  for i in 0..locale.len() {
+    let letter = locale.byte(i)
+    if letter == '-' || letter == '_' {
+      end = i
+      break
+    }
+  }
+  let code = locale[0..end]
+  for i in 0..Listed.count<Language>() {
+    let language = Listed.at<Language>(i)
+    if std.text.eq_ignore_ascii_case(code, language_code(language)) { return .Some(language) }
+  }
+  .None
+}
+
+pub fn text_letters(text: str) -> u64 {
+  let count: u64 = 0
+  for i in 0..text.len() {
+    if text.byte(i) & 0xc0 != 0x80 { count += 1 }
+  }
+  count
+}
+
+pub fn text_set(mut setting: str, text: str) {
+  setting = ""
+  text_add(mut setting, text, TEXT_SETTING_BYTES)
+}
+
+pub fn text_add(mut setting: str, text: str, letters: u64) {
+  let at: u64 = 0
+  let count = text_letters(setting)
+  while at < text.len() {
+    let next = at + 1
+    while next < text.len() && text.byte(next) & 0xc0 == 0x80 { next += 1 }
+    if count >= letters || setting.len() + (next - at) > TEXT_SETTING_BYTES { return }
+    let part = text[at..next]
+    if part.byte(0) >= ' ' && part != "\u{fffd}" {
+      setting.push(part)
+      count += 1
+    }
+    at = next
+  }
+}
+
+pub fn text_erase(mut setting: str) {
+  let size = setting.len()
+  if size == 0 { return }
+  size -= 1
+  while size > 0 && setting.byte(size) & 0xc0 == 0x80 { size -= 1 }
+  setting = setting[0..size].clone()
+}

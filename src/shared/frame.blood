@@ -1,0 +1,75 @@
+namespace shared
+
+pub const MAX_SOUNDS: u64 = 32
+pub const MAX_LOOPS: u64 = 10
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum SoundGroup { Effects, Music, Interface }
+
+@derive(Copy, Eq, Show)
+pub struct SoundRequest {
+  pub sound: u64
+  pub group: SoundGroup = .Effects
+  pub gain: f32 = 1.0
+  pub pan: f32 = 0.0
+  pub pitch: f32 = 1.0
+}
+
+@derive(Copy, Eq, Show)
+pub struct LoopRequest {
+  pub handle: u64
+  pub request: SoundRequest
+}
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum OnlineRequest { None, Join, Leave, Say }
+
+pub struct Frame {
+  pub picture: Picture = Picture {}
+  pub sounds: Vec<SoundRequest> = []
+  pub loops: Vec<LoopRequest> = []
+  pub knobs: Vec<Knob> = []
+  pub paused: bool = false
+  pub blocked: bool = false
+  pub quit: bool = false
+  pub capture: Option<Action> = .None
+  pub order: Order = Order {}
+  pub pressed: std.Flags32<Action> = std.Flags32.empty()
+  pub typing: bool = false
+  pub enter_says: bool = false
+  pub hides_pointer: bool = false
+  pub online: OnlineRequest = .None
+  pub said: str = ""
+}
+
+pub fn frame_clear(mut frame: Frame, layout: PictureLayout) {
+  picture_clear(mut frame.picture, layout)
+  frame.sounds.clear()
+  frame.loops.clear()
+  frame.knobs.clear()
+  frame.paused = false
+  frame.blocked = false
+  frame.quit = false
+  frame.capture = .None
+  frame.order = NO_ORDER
+  frame.pressed = std.Flags32.empty()
+  frame.typing = false
+  frame.enter_says = false
+  frame.hides_pointer = false
+  frame.online = .None
+  frame.said = ""
+}
+
+pub fn frame_sprite(mut frame: Frame, sprite: Sprite) {
+  picture_sprite(mut frame.picture, sprite)
+}
+
+pub fn frame_sound(mut frame: Frame, request: SoundRequest) {
+  assert frame.sounds.len() < MAX_SOUNDS
+  frame.sounds.push(request)
+}
+
+pub fn frame_loop(mut frame: Frame, handle: u64, request: SoundRequest) {
+  assert frame.loops.len() < MAX_LOOPS
+  frame.loops.push(LoopRequest { handle, request })
+}

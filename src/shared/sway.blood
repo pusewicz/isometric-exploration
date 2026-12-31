@@ -1,0 +1,53 @@
+namespace shared
+
+pub const MAX_HANGERS: u64 = 8
+pub const CLOTHS: u64 = 2
+pub const CLOTH_COLUMNS: u64 = 7
+pub const CLOTH_ROWS: u64 = 5
+pub const CLOTH_POINTS: u64 = 35
+pub const CLOTH_CUSTOM: u64 = 100
+
+@derive(Copy)
+pub struct Cloth {
+  pub low: V2 = V2 {}
+  pub size: V2 = V2 {}
+  pub offsets: [V3; 35] = [V3 {}; 35]
+}
+
+@derive(Copy)
+pub struct Hanger {
+  pub hook: V3 = V3 {}
+  pub length: f32 = 0.0
+  pub radius: f32 = 0.0
+}
+
+pub struct PhysicsScene {
+  pub gravity: f32 = 0.0
+  pub hangers: Vec<Hanger> = []
+  pub cloths: [[V3; 35]; 2] = [[V3 {}; 35]; 2]
+  pub fastened: [u64; 2] = [0; 2]
+}
+
+@derive(Copy)
+pub struct PhysicsWind {
+  pub hangers: [V3; 8] = [V3 {}; 8]
+  pub cloths: [[V3; 35]; 2] = [[V3 {}; 35]; 2]
+}
+
+@derive(Copy)
+pub struct PhysicsPoses {
+  pub hangers: [V3; 8] = [V3 {}; 8]
+  pub cloths: [[V3; 35]; 2] = [[V3 {}; 35]; 2]
+}
+
+pub service Physics {
+  fn start(scene: PhysicsScene)
+  fn step(wind: PhysicsWind, seconds: f32)
+  fn poses(mut poses: PhysicsPoses)
+}
+
+pub layer Physics.Still: Physics {
+  fn start(scene: PhysicsScene) {}
+  fn step(wind: PhysicsWind, seconds: f32) {}
+  fn poses(mut poses: PhysicsPoses) { poses = PhysicsPoses {} }
+}

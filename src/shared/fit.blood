@@ -1,0 +1,63 @@
+namespace shared
+
+@derive(Copy, Eq, Show)
+pub struct Fit {
+  pub source: I2 = I2 {}
+  pub source_size: I2 = I2 {}
+  pub output: I2 = I2 {}
+  pub output_size: I2 = I2 {}
+}
+
+@derive(Copy, Eq, Show)
+pub struct CanvasPoint {
+  pub at: V2
+  pub inside: bool
+}
+
+@derive(Copy)
+struct FitAxis {
+  source: i64
+  source_size: i64
+  output: i64
+  output_size: i64
+}
+
+pub fn fit_steps(picture: I2, output: I2) -> i64 {
+  most_int(least_int(output.x / picture.x, output.y / picture.y), 1)
+}
+
+priv fn fit_axis(picture: i64, output: i64, steps: i64) -> FitAxis {
+  let size = picture * steps
+  let start = (output - size) / 2
+  if start < 0 {
+    FitAxis { source: -start, source_size: output, output: 0, output_size: output }
+  } else {
+    FitAxis { source: 0, source_size: picture, output: start, output_size: size }
+  }
+}
+
+pub fn fit_whole_steps(picture: I2, output: I2) -> Fit {
+  let steps = fit_steps(picture, output)
+  let x = fit_axis(picture.x, output.x, steps)
+  let y = fit_axis(picture.y, output.y, steps)
+  Fit {
+    source: i2(x.source, y.source)
+    source_size: i2(x.source_size, y.source_size)
+    output: i2(x.output, y.output)
+    output_size: i2(x.output_size, y.output_size)
+  }
+}
+
+pub fn canvas_scale(layout: PictureLayout, output: I2) -> i64 {
+  layout.scale * fit_steps(layout.pixels, output)
+}
+
+pub fn window_to_canvas(point: V2, density: f32, output: I2, layout: PictureLayout) -> CanvasPoint {
+  let fit = fit_whole_steps(layout.pixels, output)
+  let steps = fit_steps(layout.pixels, output).to_f32()
+  let start = fit.output.to_v2()
+  let source = fit.source.to_v2()
+  let at = point.scale(density).sub(start).over(steps).add(source).over(layout.scale.to_f32())
+  let size = layout.canvas.to_v2()
+  CanvasPoint { at, inside: least(at.x, at.y) >= 0.0 && at.x < size.x && at.y < size.y }
+}

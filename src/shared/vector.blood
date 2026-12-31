@@ -1,0 +1,96 @@
+namespace shared
+
+@repr(C) @derive(Copy, Eq, Show)
+pub struct V2 {
+  pub x: f32 = 0.0
+  pub y: f32 = 0.0
+}
+
+@repr(C) @derive(Copy, Eq, Show)
+pub struct V3 {
+  pub x: f32 = 0.0
+  pub y: f32 = 0.0
+  pub z: f32 = 0.0
+}
+
+@repr(C) @derive(Copy, Eq, Show)
+pub struct V4 {
+  pub x: f32 = 0.0
+  pub y: f32 = 0.0
+  pub z: f32 = 0.0
+  pub w: f32 = 0.0
+}
+
+@repr(C) @derive(Copy, Eq, Show)
+pub struct I2 {
+  pub x: i64 = 0
+  pub y: i64 = 0
+}
+
+@inline pub fn v2(x: f32, y: f32) -> V2 { V2 { x, y } }
+@inline pub fn v3(x: f32, y: f32, z: f32) -> V3 { V3 { x, y, z } }
+@inline pub fn v4(x: f32, y: f32, z: f32, w: f32) -> V4 { V4 { x, y, z, w } }
+@inline pub fn i2(x: i64, y: i64) -> I2 { I2 { x, y } }
+
+@inline pub fn V2.all(value: f32) -> V2 { V2 { x: value, y: value } }
+@inline pub fn V2.add(a: V2, b: V2) -> V2 { V2 { x: a.x + b.x, y: a.y + b.y } }
+@inline pub fn V2.sub(a: V2, b: V2) -> V2 { V2 { x: a.x - b.x, y: a.y - b.y } }
+@inline pub fn V2.mul(a: V2, b: V2) -> V2 { V2 { x: a.x * b.x, y: a.y * b.y } }
+@inline pub fn V2.div(a: V2, b: V2) -> V2 { V2 { x: a.x / b.x, y: a.y / b.y } }
+@inline pub fn V2.scale(a: V2, by: f32) -> V2 { V2 { x: a.x * by, y: a.y * by } }
+@inline pub fn V2.over(a: V2, by: f32) -> V2 { V2 { x: a.x / by, y: a.y / by } }
+@inline pub fn V2.neg(a: V2) -> V2 { V2 { x: -a.x, y: -a.y } }
+@inline pub fn V2.dot(a: V2, b: V2) -> f32 { a.x * b.x + a.y * b.y }
+@inline pub fn V2.length(a: V2) -> f32 { a.dot(a).sqrt() }
+@inline pub fn V2.distance(a: V2, b: V2) -> f32 { a.sub(b).length() }
+@inline pub fn V2.abs(a: V2) -> V2 { V2 { x: a.x.abs(), y: a.y.abs() } }
+@inline pub fn V2.floor(a: V2) -> V2 { V2 { x: std.f32.floor(a.x), y: std.f32.floor(a.y) } }
+@inline pub fn V2.ceil(a: V2) -> V2 { V2 { x: std.f32.ceil(a.x), y: std.f32.ceil(a.y) } }
+@inline pub fn V2.min(a: V2, b: V2) -> V2 { V2 { x: least(a.x, b.x), y: least(a.y, b.y) } }
+@inline pub fn V2.max(a: V2, b: V2) -> V2 { V2 { x: most(a.x, b.x), y: most(a.y, b.y) } }
+@inline pub fn V2.clamp(a: V2, low: V2, high: V2) -> V2 { V2 { x: limit(a.x, low.x, high.x), y: limit(a.y, low.y, high.y) } }
+@inline pub fn V2.lerp(a: V2, b: V2, t: f32) -> V2 { V2 { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t) } }
+
+pub fn V2.normalize(a: V2) -> V2 {
+  let size = a.length()
+  if size == 0.0 { V2 {} } else { a.over(size) }
+}
+
+@inline pub fn V3.all(value: f32) -> V3 { V3 { x: value, y: value, z: value } }
+@inline pub fn V3.add(a: V3, b: V3) -> V3 { V3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+@inline pub fn V3.sub(a: V3, b: V3) -> V3 { V3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+@inline pub fn V3.mul(a: V3, b: V3) -> V3 { V3 { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z } }
+@inline pub fn V3.div(a: V3, b: V3) -> V3 { V3 { x: a.x / b.x, y: a.y / b.y, z: a.z / b.z } }
+@inline pub fn V3.scale(a: V3, by: f32) -> V3 { V3 { x: a.x * by, y: a.y * by, z: a.z * by } }
+@inline pub fn V3.over(a: V3, by: f32) -> V3 { V3 { x: a.x / by, y: a.y / by, z: a.z / by } }
+@inline pub fn V3.neg(a: V3) -> V3 { V3 { x: -a.x, y: -a.y, z: -a.z } }
+@inline pub fn V3.dot(a: V3, b: V3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+@inline pub fn V3.length(a: V3) -> f32 { a.dot(a).sqrt() }
+@inline pub fn V3.distance(a: V3, b: V3) -> f32 { a.sub(b).length() }
+@inline pub fn V3.min(a: V3, b: V3) -> V3 { V3 { x: least(a.x, b.x), y: least(a.y, b.y), z: least(a.z, b.z) } }
+@inline pub fn V3.max(a: V3, b: V3) -> V3 { V3 { x: most(a.x, b.x), y: most(a.y, b.y), z: most(a.z, b.z) } }
+@inline pub fn V3.lerp(a: V3, b: V3, t: f32) -> V3 { V3 { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t) } }
+@inline pub fn V3.xz(a: V3) -> V2 { V2 { x: a.x, y: a.z } }
+
+@inline
+pub fn V3.cross(a: V3, b: V3) -> V3 {
+  V3 { x: a.y * b.z - b.y * a.z, y: a.z * b.x - b.z * a.x, z: a.x * b.y - b.x * a.y }
+}
+
+pub fn V3.normalize(a: V3) -> V3 {
+  let size = a.length()
+  if size == 0.0 { V3 {} } else { a.over(size) }
+}
+
+@inline pub fn V4.add(a: V4, b: V4) -> V4 { V4 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z, w: a.w + b.w } }
+@inline pub fn V4.mul(a: V4, b: V4) -> V4 { V4 { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z, w: a.w * b.w } }
+@inline pub fn V4.scale(a: V4, by: f32) -> V4 { V4 { x: a.x * by, y: a.y * by, z: a.z * by, w: a.w * by } }
+@inline pub fn V4.dot(a: V4, b: V4) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w }
+@inline pub fn V4.xyz(a: V4) -> V3 { V3 { x: a.x, y: a.y, z: a.z } }
+@inline pub fn V4.lerp(a: V4, b: V4, t: f32) -> V4 { V4 { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t), w: lerp(a.w, b.w, t) } }
+
+@inline pub fn I2.add(a: I2, b: I2) -> I2 { I2 { x: a.x + b.x, y: a.y + b.y } }
+@inline pub fn I2.sub(a: I2, b: I2) -> I2 { I2 { x: a.x - b.x, y: a.y - b.y } }
+@inline pub fn I2.scale(a: I2, by: i64) -> I2 { I2 { x: a.x * by, y: a.y * by } }
+@inline pub fn I2.over(a: I2, by: i64) -> I2 { I2 { x: a.x / by, y: a.y / by } }
+@inline pub fn I2.to_v2(a: I2) -> V2 { V2 { x: a.x.to_f32(), y: a.y.to_f32() } }

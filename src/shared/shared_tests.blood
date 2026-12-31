@@ -1,0 +1,116 @@
+namespace shared
+
+test "both kinds of picture have room for the smallest canvas" {
+  let smallest = CANVAS_SMALLEST
+  for kind in [PictureKind.Fixed, PictureKind.Window] {
+    assert picture_layout(smallest, kind, 0.0) == PictureLayout { pixels: smallest, canvas: smallest, scale: 1, world: smallest }
+    for output in [i2(0, 0), i2(1, 5000), i2(1927, 1087), i2(1000, 900), i2(3840, 2160)] {
+      let layout = picture_layout(output, kind, 0.0)
+      assert layout.canvas.x >= smallest.x && layout.canvas.y >= smallest.y
+      assert layout.canvas == layout.pixels.over(layout.scale)
+      let split = layout_with_console(layout)
+      assert split.world.y == layout.pixels.y
+      assert split.world.x + CONSOLE_WIDTH * split.scale == split.pixels.x
+    }
+  }
+  assert picture_layout(smallest.scale(4), .Fixed, 0.0).pixels == smallest
+  assert picture_layout(smallest.scale(4), .Window, 0.0).pixels == smallest.scale(4)
+  assert picture_layout(smallest.scale(4), .Window, 0.0).scale == 4
+}
+
+struct TouchCase {
+  output: I2
+  density: f32
+  scale: i64
+}
+
+test "a touch screen gets larger canvas pixels" {
+  for c in [
+    TouchCase { output: i2(2868, 991), density: 3.0, scale: 4 },
+    TouchCase { output: i2(2556, 870), density: 3.0, scale: 3 },
+    TouchCase { output: i2(1320, 2400), density: 3.0, scale: 4 },
+    TouchCase { output: i2(2360, 1640), density: 2.0, scale: 3 },
+    TouchCase { output: i2(1334, 640), density: 2.0, scale: 2 },
+    TouchCase { output: i2(2560, 1440), density: 0.0, scale: 4 },
+  ] {
+    let layout = picture_layout(c.output, .Window, c.density)
+    assert layout.scale == c.scale
+    assert layout.canvas.x >= CANVAS_SMALLEST_TOUCH.x
+    assert layout.canvas.y >= CANVAS_SMALLEST_TOUCH.y
+  }
+}
+
+test "the picture grows in whole steps" {
+  let size = i2(320, 180)
+  assert fit_whole_steps(size, i2(1280, 720)) == Fit { source_size: size, output_size: i2(1280, 720) }
+  assert fit_whole_steps(size, i2(1280, 800)) == Fit { source_size: size, output: i2(0, 40), output_size: i2(1280, 720) }
+  assert fit_whole_steps(size, i2(1000, 900)) == Fit { source_size: size, output: i2(20, 180), output_size: i2(960, 540) }
+  assert fit_whole_steps(size, i2(300, 170)) == Fit { source: i2(10, 5), source_size: i2(300, 170), output_size: i2(300, 170) }
+}
+
+struct PointCase {
+  point: V2
+  density: f32
+  output: I2
+  layout: PictureLayout
+  canvas: V2
+  inside: bool
+}
+
+test "a window position becomes a canvas position" {
+  let size = i2(320, 180)
+  let fixed = PictureLayout { pixels: size, canvas: size, scale: 1, world: size }
+  let wide = PictureLayout { pixels: i2(1000, 700), canvas: i2(333, 233), scale: 3, world: i2(1000, 700) }
+  for c in [
+    PointCase { point: v2(640.0, 360.0), density: 1.0, output: i2(1280, 720), layout: fixed, canvas: v2(160.0, 90.0), inside: true },
+    PointCase { point: v2(640.0, 360.0), density: 2.0, output: i2(2560, 1440), layout: fixed, canvas: v2(160.0, 90.0), inside: true },
+    PointCase { point: v2(427.0, 240.0), density: 1.5, output: i2(1281, 720), layout: fixed, canvas: v2(160.125, 90.0), inside: true },
+    PointCase { point: v2(0.0, 0.0), density: 1.0, output: i2(1280, 800), layout: fixed, canvas: v2(0.0, -10.0), inside: false },
+    PointCase { point: v2(0.0, 40.0), density: 1.0, output: i2(1280, 800), layout: fixed, canvas: v2(0.0, 0.0), inside: true },
+    PointCase { point: v2(0.0, 20.0), density: 2.0, output: i2(2560, 1600), layout: fixed, canvas: v2(0.0, -5.0), inside: false },
+    PointCase { point: v2(1279.0, 759.0), density: 1.0, output: i2(1280, 800), layout: fixed, canvas: v2(319.75, 179.75), inside: true },
+    PointCase { point: v2(1280.0, 760.0), density: 1.0, output: i2(1280, 800), layout: fixed, canvas: v2(320.0, 180.0), inside: false },
+    PointCase { point: v2(0.0, 0.0), density: 1.0, output: i2(300, 170), layout: fixed, canvas: v2(10.0, 5.0), inside: true },
+    PointCase { point: v2(500.0, 350.0), density: 2.0, output: i2(1000, 700), layout: wide, canvas: v2(333.33334, 233.33333), inside: false },
+    PointCase { point: v2(250.0, 175.0), density: 2.0, output: i2(1000, 700), layout: wide, canvas: v2(166.66667, 116.666664), inside: true },
+  ] {
+    let found = window_to_canvas(c.point, c.density, c.output, c.layout)
+    assert (found.at.x - c.canvas.x).abs() < 0.001
+    assert (found.at.y - c.canvas.y).abs() < 0.001
+    assert found.inside == c.inside
+  }
+}
+
+test "frame requests are kept until the next clear" {
+  let frame = Frame {}
+  frame_sprite(mut frame, Sprite { size: v2(1.0, 1.0) })
+  frame_sound(mut frame, SoundRequest { sound: 3 })
+  frame_loop(mut frame, 7, SoundRequest { sound: 2, group: .Music, gain: 0.5 })
+  assert frame.picture.sprites.len() == 1
+  assert frame.sounds[0] == SoundRequest { sound: 3, group: .Effects, gain: 1.0, pan: 0.0, pitch: 1.0 }
+  assert frame.loops[0].handle == 7
+  assert frame.loops[0].request == SoundRequest { sound: 2, group: .Music, gain: 0.5, pan: 0.0, pitch: 1.0 }
+  frame_clear(mut frame, PictureLayout {})
+  assert frame.picture.sprites.len() + frame.sounds.len() + frame.loops.len() == 0
+}
+
+test "a locale selects its language" {
+  assert language_from_locale("pl") == .Some(Language.Polish)
+  assert language_from_locale("pl-PL") == .Some(Language.Polish)
+  assert language_from_locale("PL_pl") == .Some(Language.Polish)
+  assert language_from_locale("de-AT") == .Some(Language.German)
+  assert language_from_locale("en-GB") == .Some(Language.English)
+  assert language_from_locale("fr-FR").is_none()
+  assert language_from_locale("pld").is_none()
+  assert language_from_locale("").is_none()
+}
+
+test "a text setting takes whole letters only" {
+  let name = ""
+  text_add(mut name, "Zażółć\n!", 5)
+  assert name == "Zażół"
+  text_erase(mut name)
+  assert name == "Zażó"
+  text_erase(mut name)
+  assert name == "Zaż"
+}

@@ -1,0 +1,47 @@
+namespace shared
+
+pub const PROMPT_LIMIT: u64 = 20
+
+@derive(Copy, Eq, Show, std.BitFlags, shared.Listed)
+pub enum Action {
+  Up
+  Down
+  Left
+  Right
+  Primary
+  Menu
+  Center
+  Time
+  Turn
+  Reload
+  EndTurn
+  Say
+}
+
+pub const ACTIONS: u64 = 12
+
+@repr(transparent) @derive(Copy, Eq, Show)
+pub struct Order {
+  pub raw: u32 = 0
+}
+
+pub const NO_ORDER: Order = Order { raw: 0 }
+
+@derive(Copy)
+pub struct Input {
+  pub move_by: V2 = V2 {}
+  pub pan: V2 = V2 {}
+  pub turn: V2 = V2 {}
+  pub zoom: f32 = 0.0
+  pub held: std.Flags32<Action> = std.Flags32.empty()
+  pub pressed: std.Flags32<Action> = std.Flags32.empty()
+  pub order: Order = Order {}
+}
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Device { Keyboard, Gamepad }
+
+pub struct Prompt {
+  pub name: str = ""
+  pub position_name: str = ""
+}

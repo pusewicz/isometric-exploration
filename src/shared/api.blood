@@ -1,0 +1,58 @@
+namespace shared
+
+pub const TICKS_PER_SECOND: u64 = 60
+pub const BOT_LIMIT_SECONDS: u64 = 900
+pub const BOT_LIMIT_TICKS: u64 = 54000
+pub const TICK_SECONDS: f32 = 0.016666666666666666
+
+@derive(Copy, Eq, Show)
+pub struct Status {
+  pub seed: u64 = 0
+  pub tick: u64 = 0
+  pub hash: u64 = 0
+  pub valid: bool = false
+  pub bot_finished: bool = false
+  pub save_revision: u64 = 0
+}
+
+@derive(Copy)
+pub struct ViewPointer {
+  pub position: V2 = V2 {}
+  pub inside: bool = false
+  pub down: bool = false
+  pub clicked: bool = false
+  pub runs: bool = false
+}
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum OnlineState { Alone, Joining, Playing, Refused, Lost }
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum OnlineRefusal { None, Version, Name, NameTaken, Character, Full, ServerOld }
+
+@derive(Copy, Eq, Show)
+pub struct OnlineStatus {
+  pub state: OnlineState = .Alone
+  pub refusal: OnlineRefusal = .None
+}
+
+pub struct ViewInput {
+  pub seconds: f32 = 0.0
+  pub tick_fraction: f32 = 0.0
+  pub pressed: std.Flags32<Action> = std.Flags32.empty()
+  pub device: Device = .Keyboard
+  pub prompts: Vec<Prompt> = []
+  pub captured: bool = false
+  pub interrupted: bool = false
+  pub tweaks: Tweaks = Tweaks {}
+  pub pointer: ViewPointer = ViewPointer {}
+  pub pan: V2 = V2 {}
+  pub touch: bool = false
+  pub screen_fixed: bool = false
+  pub online: OnlineStatus = OnlineStatus {}
+  pub starting: bool = false
+  pub asking: bool = false
+  pub typed: str = ""
+  pub erased: u64 = 0
+  pub pasted: bool = false
+}

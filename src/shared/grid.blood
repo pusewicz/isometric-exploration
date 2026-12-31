@@ -1,0 +1,86 @@
+namespace shared
+
+pub const PIXELS_PER_UNIT: i64 = 32
+pub const VIEW_LINES: i64 = 360
+pub const VIEW_UNITS: i64 = 15
+pub const UNIT_STEP: i64 = 4
+pub const ROW_PIXELS: i64 = 12
+pub const ROW_DEPTH: f32 = 0.8660254
+pub const PITCH_SINE: f32 = 0.43301270369
+pub const PITCH_COSINE: f32 = 0.9013878
+
+@derive(Copy)
+pub struct StageGrid {
+  pub step: i64
+  pub visible: I2
+  pub unit: f32
+}
+
+@derive(Copy)
+pub struct TurnAxes {
+  pub right: V3
+  pub up: V3
+  pub forward: V3
+}
+
+pub fn stage_grid(output: I2, resolution: Resolution) -> StageGrid {
+  let normal = most_int((output.y + VIEW_LINES / 2) / VIEW_LINES, 1)
+  let step = match resolution {
+    .Normal => normal
+    .Fine => (normal + 1) / 2
+    .Coarse => normal * 2
+  }
+  let visible = i2((output.x + step - 1) / step, (output.y + step - 1) / step)
+  let steps = std.f32.round(visible.y.to_f32() / (VIEW_UNITS * UNIT_STEP).to_f32())
+  StageGrid { step, visible, unit: 1.0 / (most(steps, 1.0) * UNIT_STEP.to_f32()) }
+}
+
+pub fn world_to_grid(grid: StageGrid, center: V2, world: V3) -> V2 {
+  let middle = grid.visible.over(2).to_v2()
+  let corner = grid_corner(grid, center)
+  middle.add(v2(
+    world.x / grid.unit - corner.x,
+    (world.z * PITCH_SINE - world.y * PITCH_COSINE) / grid.unit - corner.y,
+  ))
+}
+
+pub fn grid_to_ground(grid: StageGrid, center: V2, pixel: V2) -> V2 {
+  let middle = grid.visible.over(2).to_v2()
+  let place = pixel.sub(middle).add(grid_corner(grid, center)).scale(grid.unit)
+  v2(place.x, place.y / PITCH_SINE)
+}
+
+pub fn grid_corner(grid: StageGrid, center: V2) -> V2 {
+  v2(
+    std.f32.floor(center.x / grid.unit + 0.5),
+    std.f32.floor(center.y * PITCH_SINE / grid.unit + 0.5),
+  )
+}
+
+pub fn turn_axes(turn: Turn) -> TurnAxes {
+  let pitch = asin(PITCH_SINE) + turn.tilt
+  let away = v3(-sin(turn.yaw), 0.0, -cos(turn.yaw))
+  let right = v3(-away.z, 0.0, away.x)
+  let forward = away.scale(cos(pitch)).sub(v3(0.0, sin(pitch), 0.0))
+  TurnAxes { right, up: right.cross(forward), forward }
+}
+
+pub fn turn_unit(grid: StageGrid, turn: Turn) -> f32 {
+  grid.unit / pow(2.0, turn.zoom)
+}
+
+pub fn turn_to_grid(grid: StageGrid, turn: Turn, center: V2, world: V3) -> V2 {
+  let axes = turn_axes(turn)
+  let middle = grid.visible.to_v2().over(2.0)
+  let offset = world.sub(v3(center.x, 0.0, center.y))
+  middle.add(v2(offset.dot(axes.right), -offset.dot(axes.up)).over(turn_unit(grid, turn)))
+}
+
+pub fn turn_to_ground(grid: StageGrid, turn: Turn, center: V2, pixel: V2) -> V2 {
+  let axes = turn_axes(turn)
+  let middle = grid.visible.to_v2().over(2.0)
+  let offset = pixel.sub(middle).scale(turn_unit(grid, turn))
+  let place = v3(center.x, 0.0, center.y).add(axes.right.scale(offset.x)).sub(axes.up.scale(offset.y))
+  let ground = place.sub(axes.forward.scale(place.y / axes.forward.y))
+  v2(ground.x, ground.z)
+}

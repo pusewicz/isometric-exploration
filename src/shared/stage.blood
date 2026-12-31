@@ -1,0 +1,157 @@
+namespace shared
+
+pub const MAX_INSTANCES: u64 = 4096
+pub const MAX_LIGHTS: u64 = 24
+pub const MAX_PALETTE: u64 = 256
+pub const FIRE_COLORS: u64 = 5
+pub const FLAME_SHADES: u64 = 10
+pub const LOOK_VALUES: u64 = 16
+pub const GUST_WAVES: u64 = 4
+pub const MAX_SAMPLES: u64 = 4
+
+@repr(C) @derive(Copy)
+pub struct Light {
+  pub position: V3 = V3 {}
+  pub radius: f32 = 0.0
+  pub color: V3 = V3 {}
+  pub shadow: f32 = 0.0
+}
+
+@derive(Copy, Eq, Show, std.BitFlags, shared.Listed)
+pub enum InstanceFlag { Billboard, NoShadow, OnlyShadow, Cut, OnlyRain, Blended, Glowing }
+
+@derive(Copy)
+pub struct Instance {
+  pub rows: [V4; 3] = [V4 {}; 3]
+  pub tint: V4 = V4 {}
+  pub id: f32 = 0.0
+  pub phase: f32 = 0.0
+  pub custom: f32 = 0.0
+  pub flags: std.Flags32<InstanceFlag> = std.Flags32.empty()
+  pub mesh: u32 = 0
+}
+
+@derive(Copy)
+pub struct Cut {
+  pub on: bool = false
+  pub at: V3 = V3 {}
+  pub radius: V2 = V2 {}
+}
+
+@derive(Copy)
+pub struct Room {
+  pub open: bool = false
+  pub center: V2 = V2 {}
+  pub along: V2 = V2 {}
+  pub half: V2 = V2 {}
+  pub height: f32 = 0.0
+}
+
+@derive(Copy)
+pub struct Clouds {
+  pub cover: f32 = 0.0
+  pub light: f32 = 0.0
+  pub drift: V2 = V2 {}
+}
+
+@derive(Copy)
+pub struct Rain {
+  pub amount: f32 = 0.0
+  pub drips: f32 = 0.0
+  pub slant: V2 = V2 {}
+  pub wetness: f32 = 0.0
+  pub darkness: f32 = 0.0
+  pub shine: f32 = 0.0
+  pub mirror: f32 = 0.0
+}
+
+@derive(Copy)
+pub struct GustWave {
+  pub along: V2 = V2 {}
+  pub phase: f32 = 0.0
+  pub power: f32 = 0.0
+}
+
+@derive(Copy)
+pub struct Wind {
+  pub way: V2 = V2 {}
+  pub strength: f32 = 0.0
+  pub edges: V2 = V2 {}
+  pub waves: [GustWave; 4] = [GustWave {}; 4]
+}
+
+@derive(Copy)
+pub struct Water {
+  pub on: bool = false
+  pub low: V3 = V3 {}
+  pub high: V3 = V3 {}
+  pub sky: V3 = V3 {}
+}
+
+@derive(Copy, Eq, Show)
+pub struct Turn {
+  pub yaw: f32 = 0.0
+  pub tilt: f32 = 0.0
+  pub zoom: f32 = 0.0
+}
+
+pub struct Stage {
+  pub waiting: bool = false
+  pub scene: SceneId = .Camp
+  pub resolution: Resolution = .Normal
+  pub samples: u64 = 1
+  pub center: V2 = V2 {}
+  pub turned: bool = false
+  pub turn: Turn = Turn {}
+  pub focus: V3 = V3 {}
+  pub distance: f32 = 0.0
+  pub perspective: f32 = 0.0
+  pub haze: f32 = 0.0
+  pub time: f32 = 0.0
+  pub beat: f32 = 0.0
+  pub fade: f32 = 1.0
+  pub sun: V3 = V3 { x: -0.4, y: 0.8, z: 0.4 }
+  pub sun_color: V3 = V3 { x: 1.0, y: 1.0, z: 1.0 }
+  pub ambient_up: V3 = V3 { x: 0.5, y: 0.5, z: 0.5 }
+  pub ambient_down: V3 = V3 { x: 0.3, y: 0.3, z: 0.3 }
+  pub outside: V3 = V3 {}
+  pub shadow_radius: f32 = 30.0
+  pub occlusion_radius: f32 = 0.6
+  pub occlusion: f32 = 0.8
+  pub cut: Cut = Cut {}
+  pub room: Room = Room {}
+  pub clouds: Clouds = Clouds {}
+  pub rain: Rain = Rain {}
+  pub wind: Wind = Wind {}
+  pub dust: f32 = 0.0
+  pub mist: Mist = Mist {}
+  pub tracks: Tracks = Tracks {}
+  pub water: Water = Water {}
+  pub cloths: [Cloth; 2] = [Cloth {}; 2]
+  pub features: std.Flags32<Feature> = std.Flags32.empty()
+  pub look: [f32; 16] = [0.0; 16]
+  pub palette_fixed: u64 = 0
+  pub palette: Vec<[u8; 3]> = []
+  pub lights: Vec<Light> = []
+  pub instances: Vec<Instance> = []
+}
+
+pub fn stage_clear(mut stage: Stage) {
+  let palette = std.mem.take(mut stage.palette)
+  let lights = std.mem.take(mut stage.lights)
+  let instances = std.mem.take(mut stage.instances)
+  let cells = std.mem.take(mut stage.mist.cells)
+  let prints = std.mem.take(mut stage.tracks.prints)
+  let height = stage.mist.height
+  let drift = stage.mist.drift
+  palette.clear()
+  lights.clear()
+  instances.clear()
+  stage = Stage {
+    palette: move palette
+    lights: move lights
+    instances: move instances
+    mist: Mist { amount: 0.0, height, drift, cells: move cells }
+    tracks: Tracks { power: 0.0, prints: move prints }
+  }
+}

@@ -1,0 +1,34 @@
+namespace shared
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum SceneId { Camp }
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Mood { Day, Dusk, Night, Morning }
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Weather { Clear, Overcast, Rain, Storm }
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum WeatherChoice { Automatic, Clear, Overcast, Rain, Storm }
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum PaletteChoice { Full, Small, Off }
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum RateChoice { Rate10, Rate5, Rate15, Rate30 }
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Resolution { Normal, Fine, Coarse }
+
+@derive(Copy, Eq, Show, std.BitFlags, shared.Listed)
+pub enum Feature { Shadows, Occlusion, Dither, SeeThrough }
+
+pub fn rate_of(choice: RateChoice) -> u64 {
+  match choice {
+    .Rate10 => 10
+    .Rate5 => 5
+    .Rate15 => 15
+    .Rate30 => 30
+  }
+}

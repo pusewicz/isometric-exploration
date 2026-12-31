@@ -1,0 +1,5 @@
+Package {
+  name: "shared"
+  caps: []
+  deps: []
+}
