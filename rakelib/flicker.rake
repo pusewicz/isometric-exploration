@@ -52,7 +52,7 @@ def block_values(path)
 end
 
 desc "Measure the pixels that flicker while the camera moves (MOOD, RESOLUTION), then flicker:sand"
-task flicker: "build:release" do
+task flicker: "build:fast" do
   mkdir_p LOOK_DIR, verbose: false
   count = look_lines < 360 ? FLICKER_COARSE_FRAMES : FLICKER_FRAMES
   frames = Array.new(count) do |index|
@@ -73,7 +73,7 @@ task flicker: "build:release" do
 end
 
 desc "Measure the largest jump of the blown sand between two pictures, while only the sand moves"
-task "flicker:sand": "build:release" do
+task "flicker:sand": "build:fast" do
   mkdir_p LOOK_DIR, verbose: false
   waiting = Queue.new(SAND_TICKS.to_a).close
   frames = {}

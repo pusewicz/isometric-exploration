@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "digest"
+
 MACOS_MINIMUM_VERSION = "27.0"
 HOST_FLAGS = HOST_OS == :macos ? ["-minimum-os-version:#{MACOS_MINIMUM_VERSION}"] : []
 VET_FLAGS = %w[-vet -strict-style -disallow-do -warnings-as-errors].freeze
@@ -13,21 +15,30 @@ CONFIG_FLAGS = {
   release: %w[-o:speed -source-code-locations:filename]
 }.freeze
 FAST_BUILD_FLAGS = %w[-use-separate-modules].freeze
+FAST_BINARY = "#{HOST_BUILD_DIR}/fast/#{GAME.fetch(:id)}#{EXECUTABLE}".freeze
+BUILD_SOURCES = ["src", "assets", "packaging/windows", ATLAS_DIR, MATERIALS_DIR, "#{BUILD_DIR}/shaders", File.dirname(GAME_INFO)].freeze
+TOOL_FILES = "#{TOOLS_DIR}/*/**/*.{a,lib,odin}".freeze
 LIBRARY_EXTENSION = { macos: ".dylib", linux: ".so", windows: ".dll" }.fetch(HOST_OS)
 MODULE_LIBRARY = "#{HOST_BUILD_DIR}/debug/module#{LIBRARY_EXTENSION}".freeze
 MODULE_INPUTS = %w[src/module src/game src/view src/shared assets].freeze
 SYSTEM_LIBRARY_PATHS = %w[/usr/lib/ /System/].freeze
 WATCH_INTERVAL_SECONDS = 0.25
 
-def in_parallel(items)
-  threads = items.map do |item|
+def in_parallel(items, limit: items.size)
+  results = Array.new(items.size)
+  waiting = Queue.new(items.each_index.to_a).close
+  threads = Array.new([limit, items.size].min) do
     Thread.new do
-      [yield(item), nil]
-    rescue SystemExit, StandardError => error
-      [nil, error]
+      while (index = waiting.pop)
+        results[index] = begin
+          [yield(items[index]), nil]
+        rescue SystemExit, StandardError => error
+          [nil, error]
+        end
+      end
     end
   end
-  results = threads.map(&:value)
+  threads.each(&:join)
   failure = results.filter_map(&:last).first
   raise failure if failure
 
@@ -76,18 +87,44 @@ def check_linked_libraries(binary)
   abort "#{binary} uses libraries that other computers do not have:\n  #{outside.join("\n  ")}" if outside.any?
 end
 
+def build_stamp(command)
+  digest = Digest::SHA256.new
+  digest << `odin version` << command.join("\n")
+  FileList[*BUILD_SOURCES.map { |directory| "#{directory}/**/*" }].sort.each do |path|
+    digest << path << Digest::SHA256.file(path).digest if File.file?(path)
+  end
+  FileList[TOOL_FILES].sort.each { |path| digest << "#{path} #{File.size(path)} #{File.mtime(path).to_f}" }
+  digest.hexdigest
+end
+
+def build_when_changed(output, command)
+  stamp = build_stamp(command)
+  stamp_file = "#{output}.stamp"
+  if File.exist?(output) && File.exist?(stamp_file) && File.read(stamp_file) == stamp
+    puts "Nothing changed since the last build of #{output}"
+    return
+  end
+
+  rm_f stamp_file, verbose: false
+  sh(*command)
+  yield
+  File.write(stamp_file, stamp)
+end
+
 def build_host(config, *flags, output: host_binary(config), linker: LINKER)
   mkdir_p File.dirname(output), verbose: false
   flags << "-resource:#{build_windows_resource(config)}" if HOST_OS == :windows
   flags << "-subsystem:windows" if HOST_OS == :windows && config == :release
   symbols = config == :release ? { windows: ["/MAP:#{output.ext("map")}"], macos: ["-Wl,-S"] }.fetch(HOST_OS, []) : []
-  sh "odin", "build", HOST_PACKAGE, "-out:#{output}", *flags, *CONFIG_FLAGS.fetch(config),
-     *engine_flags(HOST_PLATFORM), *VET_FLAGS, *HOST_FLAGS, *link_flags(*engine_link_arguments, *symbols, linker:)
-  check_linked_libraries output if HOST_OS == :macos
-  return unless HOST_OS == :windows
-
-  check_windows_libraries output
-  check_windows_manifest output
+  command = ["odin", "build", HOST_PACKAGE, "-out:#{output}", *flags, *CONFIG_FLAGS.fetch(config),
+             *engine_flags(HOST_PLATFORM), *VET_FLAGS, *HOST_FLAGS, *link_flags(*engine_link_arguments, *symbols, linker:)]
+  build_when_changed(output, command) do
+    check_linked_libraries output if HOST_OS == :macos
+    if HOST_OS == :windows
+      check_windows_libraries output
+      check_windows_manifest output
+    end
+  end
 end
 
 def build_module
@@ -160,6 +197,11 @@ namespace :build do
   desc "Build the release binary"
   task release: :generated do
     build_host :release
+  end
+
+  desc "Build the release binary in many parts: faster to build, for pictures, not for speed measurements or players"
+  task fast: :generated do
+    build_host :release, *FAST_BUILD_FLAGS, output: FAST_BINARY
   end
 end
 
