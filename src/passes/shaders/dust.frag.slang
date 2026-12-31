@@ -29,5 +29,6 @@ float4 fragment_main(Dust_Input input) : SV_Target0 {
   if (alpha <= 0.01) {
     discard;
   }
-  return float4(input.color.rgb, alpha);
+  float visible = has(SHADOWS) ? sun_tap(input.world, float3(0.0)) : 1.0;
+  return float4(input.color.rgb + input.sun * visible, alpha);
 }

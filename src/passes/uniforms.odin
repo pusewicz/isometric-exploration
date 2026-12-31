@@ -211,11 +211,16 @@ DUST_WISPS :: 260
 @(private = "file")
 wind_data :: proc(data: ^Frame_Data, stage: ^shared.Stage, center: [3]f32) {
   wind := &stage.wind
-  data.wind = {wind.way.x, wind.way.y, wind.strength, 0}
+  data.wind = {wind.way.x, wind.way.y, wind.strength, wind.travelled}
   data.gust_edges.xy = wind.edges
   data.gusts = wind.waves
   data.dust = {center.x, center.z, DUST_AREA, stage.dust}
-  data.dust_counts = {u32(DUST_GRAINS * stage.dust), u32(DUST_WISPS * stage.dust), 0, 0}
+  data.dust_counts = {
+    u32(DUST_GRAINS * stage.dust),
+    u32(DUST_WISPS * stage.dust),
+    DUST_GRAINS,
+    DUST_WISPS,
+  }
 }
 
 @(private)

@@ -191,12 +191,21 @@ float cloud_light(float3 world) {
   return lerp(1.0, frame.clouds.y, shade);
 }
 
-float gust_at(float2 place) {
+float gust_later(float2 place, float travelled) {
   float sum = 0.0;
   for (int i = 0; i < GUST_WAVES; i++) {
-    sum += frame.gusts[i].w * sin(dot(frame.gusts[i].xy, place) + frame.gusts[i].z);
+    float phase = frame.gusts[i].z - travelled * length(frame.gusts[i].xy);
+    sum += frame.gusts[i].w * sin(dot(frame.gusts[i].xy, place) + phase);
   }
   return smoothstep(frame.gust_edges.x, frame.gust_edges.y, sum);
+}
+
+float gust_at(float2 place) {
+  return gust_later(place, 0.0);
+}
+
+float gust_now(float2 place) {
+  return gust_later(place, frame.wind.w);
 }
 
 static const float GROUND_BOUNCE = 0.17;
