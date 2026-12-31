@@ -156,6 +156,18 @@ order_time :: proc(order: shared.Order) -> (minute: int, ok: bool) {
   return int(order - first), true
 }
 
+order_of_day :: proc(day: int) -> shared.Order {
+  return order_of_time(0) + DAY_MINUTES + shared.Order(clamp(day, 0, YEAR_DAYS))
+}
+
+order_day :: proc(order: shared.Order) -> (day: int, ok: bool) {
+  first := order_of_day(0)
+  if order < first || order > first + YEAR_DAYS {
+    return 0, false
+  }
+  return int(order - first), true
+}
+
 order_hex :: proc(order: shared.Order) -> (hex: Hex, ok: bool) {
   index := int(order &~ RUN_ORDER) - 1
   if index < 0 || index >= COLUMNS * ROWS {

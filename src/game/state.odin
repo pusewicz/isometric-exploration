@@ -14,6 +14,7 @@ CAMERA_LOW :: [2]f32{-16, -39}
 VIEW_REACH :: [2]f32{shared.VIEW_UNITS * 8.0 / 9, shared.VIEW_UNITS / (2 * shared.PITCH_SINE)}
 FLARE_TICKS :: 5 * shared.TICKS_PER_SECOND
 PINNED_SEEDS :: 1_000_000
+PINNED_DAYS :: YEAR_DAYS + 1
 CAMERA_PLACES :: 9
 TURN_POSES :: 19
 TURN_SHOW :: 18
@@ -183,6 +184,8 @@ state_step :: proc(state: ^State, input: shared.Input) {
   if state.online.role == .Alone {
     if minute, chosen := order_time(input.order); chosen {
       time_choose(state, minute)
+    } else if day, turned := order_day(input.order); turned {
+      day_choose(state, day)
     } else {
       time_step(state)
     }
@@ -520,7 +523,8 @@ pin :: proc(state: ^State, code: u64) {
   state.sky.choice = weather_held(shared.Weather(digit(&code, len(shared.Weather))))
   state.actors[PLAYER].character = Character(digit(&code, len(Character)))
   hour := digit(&code, DAY_HOURS + 1)
-  state.day_start = (hour - 1 if hour > 0 else MOOD_HOURS[mood]) * HOUR_TICKS
+  day := digit(&code, PINNED_DAYS)
+  state.day_start = day * DAY_TICKS + (hour - 1 if hour > 0 else MOOD_HOURS[mood]) * HOUR_TICKS
 }
 
 state_is_valid :: proc(state: ^State) -> bool {

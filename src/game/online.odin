@@ -384,11 +384,11 @@ known_predict :: proc(state: ^State) {
 #assert(WALK_UNITS <= protocol.MAX_STRIDES)
 
 online_join :: proc(state: ^State, name: string, character: u32) {
-  save, save_revision, time := state.save, state.save_revision, time_of_day(state)
+  save, save_revision, moment := state.save, state.save_revision, moment_now(state)
   weather := state.sky.choice
   state_init(state, state.seed % PINNED_SEEDS)
   state.save, state.save_revision = save, save_revision
-  time_set(state, time)
+  moment_set(state, moment)
   state.sky.choice = weather
   weather_settle(state)
   state.fight.on = false
@@ -611,7 +611,7 @@ snapshot_is_valid :: proc(snapshot: ^protocol.Snapshot) -> bool {
 
 @(private = "file")
 sky_is_valid :: proc(sky: ^protocol.Sky, tick: u64) -> bool {
-  if sky.day_start >= DAY_TICKS {
+  if sky.day_start >= TIME_LIMIT {
     return false
   }
   if sky.weather >= len(shared.Weather) || sky.next >= len(shared.Weather) {

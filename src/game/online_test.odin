@@ -198,7 +198,7 @@ a_client_refuses_numbers_out_of_range :: proc(t: ^testing.T) {
     proc(snapshot: ^protocol.Snapshot) {snapshot.actors[0].units = 127},
     proc(snapshot: ^protocol.Snapshot) {camp := &snapshot.camp.?; camp.station = 99},
     proc(snapshot: ^protocol.Snapshot) {camp := &snapshot.camp.?; clear(&camp.uses)},
-    proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.day_start = DAY_TICKS},
+    proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.day_start = TIME_LIMIT},
     proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.weather = len(shared.Weather)},
     proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.next = len(shared.Weather)},
     proc(snapshot: ^protocol.Snapshot) {sky := &snapshot.sky.?; sky.rain =
@@ -333,7 +333,7 @@ all_clients_have_the_sky_of_the_server :: proc(t: ^testing.T) {
   strikes := 0
   for tick in 0 ..< 30 * 60 * shared.TICKS_PER_SECOND {
     if tick == 5 * HOUR_TICKS {
-      time_set(server, 1 * HOUR_TICKS)
+      moment_set(server, DAY_TICKS + HOUR_TICKS)
     }
     if tick == 10 * 60 * shared.TICKS_PER_SECOND + 1 {
       bo = client_make(t, server, "Bo", .Clear)
