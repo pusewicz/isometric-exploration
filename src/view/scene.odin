@@ -16,6 +16,7 @@ FIRE_SINK :: 0.10
 CAT_STRIDES :: 4
 CAT_POSE_UNITS :: 5
 WHISPER_SECONDS :: 11
+SHOP_LAMP_ROOM :: 1.4
 
 @(private = "file", rodata)
 ACTOR_NAMES := #partial [game.Actor_Id]string {
@@ -310,7 +311,8 @@ draw_fire :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
 draw_lamps :: proc(c: ^Context, rules: ^game.State, lamps: f32, sway: ^Sway_Poses) {
   shop := node_place(c, "mark_shop_lamp")
   if rules.lamp_on {
-    light(c, shop, 7.5, [3]f32{2.5, 1.65, 0.85} * max(lamps, 0.8), shadow = true)
+    power := max(lamps, 0.8)
+    light(c, shop, 7.5, [3]f32{2.5, 1.65, 0.85} * power, shadow = true, room = SHOP_LAMP_ROOM)
   }
   draw_nodes(c, "shoplamp", {.No_Shadow}, glow = 0.9 if rules.lamp_on else 0)
   hangers := 0

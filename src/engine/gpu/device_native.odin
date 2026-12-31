@@ -49,6 +49,7 @@ device_open :: proc(window: ^sdl.Window) -> bool {
       append(&features, feature)
     }
   }
+  rays_queue_watch()
   wgpu.AdapterRequestDevice(
     graphics.adapter,
     &{
@@ -59,6 +60,7 @@ device_open :: proc(window: ^sdl.Window) -> bool {
     },
     {callback = on_device},
   )
+  rays_queue_found()
   return graphics.state == .Ready
 }
 
@@ -77,6 +79,7 @@ device_close :: proc() {
     if graphics.surface_size != {} {
       wgpu.SurfaceUnconfigure(graphics.surface)
     }
+    rays_queue_release()
     wgpu.QueueRelease(graphics.queue)
     wgpu.DeviceRelease(graphics.device)
   }

@@ -65,3 +65,15 @@ ray_dispatch :: proc(
 @(private)
 rays_timings :: proc(timer: ^Timer) {
 }
+
+@(private)
+rays_queue_watch :: proc() {
+}
+
+@(private)
+rays_queue_found :: proc() {
+}
+
+@(private)
+rays_queue_release :: proc() {
+}

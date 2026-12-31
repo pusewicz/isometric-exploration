@@ -4,6 +4,7 @@ import "core:log"
 import "core:slice"
 import "core:strings"
 import NS "core:sys/darwin/Foundation"
+import ObjC "core:sys/darwin/ObjectiveC"
 import MTL "vendor:darwin/Metal"
 import sdl "vendor:sdl3"
 import "webgpu:wgpu"
@@ -15,13 +16,22 @@ RAY_ENTRY :: "compute_main"
 @(private = "file")
 SCRATCH_ALIGNMENT :: 256
 @(private = "file")
-MAX_RAY_TIMINGS :: 16
+MAX_WORKS :: 32
 @(private = "file")
 GENERATIONS :: 4
 @(private = "file")
 POSITION_BYTES :: size_of([3]f32)
 @(private = "file")
 NOT_BOUND :: -1
+@(private = "file")
+QUEUE_SELECTOR :: "newCommandQueueWithMaxCommandBufferCount:"
+
+@(private = "file")
+Queue_Create :: #type proc "c" (
+  device: ObjC.id,
+  selector: ObjC.SEL,
+  count: NS.UInteger,
+) -> ^MTL.CommandQueue
 
 @(private = "file")
 Bound :: struct {
@@ -75,7 +85,7 @@ Ray_Pipeline :: struct {
 }
 
 @(private = "file")
-Ray_Timing :: struct {
+Ray_Work :: struct {
   name:   string,
   buffer: ^MTL.CommandBuffer,
 }
@@ -83,8 +93,10 @@ Ray_Timing :: struct {
 @(private = "file")
 Rays :: struct {
   samplers: [Ray_Filter]^MTL.SamplerState,
-  timings:  [dynamic; MAX_RAY_TIMINGS]Ray_Timing,
+  works:    [dynamic; MAX_WORKS]Ray_Work,
   queue:    ^MTL.CommandQueue,
+  method:   ObjC.Method,
+  create:   Queue_Create,
 }
 
 @(private = "file")
@@ -112,9 +124,55 @@ rays_supported :: proc() -> bool {
     return false
   }
   if rays.queue == nil {
-    rays.queue = device->newCommandQueue()
+    log.warn("The rays are off, because the queue of the graphics card is unknown")
   }
   return rays.queue != nil
+}
+
+@(private)
+rays_queue_watch :: proc() {
+  device := MTL.CreateSystemDefaultDevice()
+  if device == nil {
+    return
+  }
+  defer device->release()
+  class := ObjC.object_getClass(ObjC.id(device))
+  rays.method = ObjC.class_getInstanceMethod(class, ObjC.sel_registerName(QUEUE_SELECTOR))
+  if rays.method == nil {
+    return
+  }
+  rays.create = Queue_Create(ObjC.method_getImplementation(rays.method))
+  ObjC.method_setImplementation(rays.method, ObjC.IMP(queue_create))
+}
+
+@(private)
+rays_queue_found :: proc() {
+  if rays.method == nil {
+    return
+  }
+  ObjC.method_setImplementation(rays.method, ObjC.IMP(rays.create))
+  rays.method = nil
+}
+
+@(private)
+rays_queue_release :: proc() {
+  if rays.queue != nil {
+    rays.queue->release()
+    rays.queue = nil
+  }
+}
+
+@(private = "file")
+queue_create :: proc "c" (
+  device: ObjC.id,
+  selector: ObjC.SEL,
+  count: NS.UInteger,
+) -> ^MTL.CommandQueue {
+  queue := rays.create(device, selector, count)
+  if queue != nil && rays.queue == nil {
+    rays.queue = queue->retain()
+  }
+  return queue
 }
 
 ray_models_create :: proc(vertex_bytes, index_bytes, stride, meshes: int) -> ^Ray_Models {
@@ -587,7 +645,6 @@ ray_dispatch :: proc(
   NS.scoped_autoreleasepool()
   commands := (^Commands)(handle)
   commands_split(commands)
-  device_wait()
   frame := buffer_from(metal_device(), info.frame)
   defer frame->release()
   work := metal_commands()
@@ -635,29 +692,37 @@ metal_texture :: proc(texture: ^sdl.GPUTexture) -> ^MTL.Texture {
 
 @(private = "file")
 work_commit :: proc(commands: ^Commands, work: ^MTL.CommandBuffer) {
-  name := commands.timing_name
+  name := commands.timing_name if graphics.timer.on else ""
   commands.timing_name = ""
-  if graphics.timer.on && name != "" && len(rays.timings) < MAX_RAY_TIMINGS {
-    append(&rays.timings, Ray_Timing{name, work->retain()})
+  if !graphics.timer.on {
+    works_collect(&graphics.timer)
+  }
+  if len(rays.works) < MAX_WORKS {
+    append(&rays.works, Ray_Work{name, work->retain()})
   }
   work->commit()
-  work->waitUntilCompleted()
-  if work->status() != .Completed {
-    log_fault("Metal stopped the work for the rays", work->error())
-  }
 }
 
 @(private)
 rays_timings :: proc(timer: ^Timer) {
-  for index := 0; index < len(rays.timings); {
-    timing := rays.timings[index]
-    if timing.buffer->status() < .Completed {
+  works_collect(timer)
+}
+
+@(private = "file")
+works_collect :: proc(timer: ^Timer) {
+  for index := 0; index < len(rays.works); {
+    work := rays.works[index]
+    if work.buffer->status() < .Completed {
       index += 1
       continue
     }
-    spent := f64(timing.buffer->GPUEndTime() - timing.buffer->GPUStartTime()) * 1000
-    append(&timer.results, Timing{timing.name, spent})
-    timing.buffer->release()
-    ordered_remove(&rays.timings, index)
+    if work.buffer->status() == .Error {
+      log_fault("Metal stopped the work for the rays", work.buffer->error())
+    } else if work.name != "" {
+      spent := f64(work.buffer->GPUEndTime() - work.buffer->GPUStartTime()) * 1000
+      append(&timer.results, Timing{work.name, spent})
+    }
+    work.buffer->release()
+    ordered_remove(&rays.works, index)
   }
 }

@@ -4,7 +4,7 @@
 [[vk::binding(44, 2)]]
 WTexture2D<float2> output;
 
-static const int AROUND = 8;
+static const int AROUND = 4;
 
 float occlusion_from(Pixel p, int turn) {
   float reach = frame.occlusion.x * frame.rays.x;
@@ -18,7 +18,7 @@ float occlusion_from(Pixel p, int turn) {
     float wide = sqrt((float(number) + 0.5) / float(AROUND * 4));
     float3 way = (side * cos(angle) + other * sin(angle)) * wide + p.normal * sqrt(1.0 - wide * wide);
     float open = distance_along(from, way, reach, HIDES) / reach;
-    hidden += (1.0 - open) * (1.0 - open * 0.5);
+    hidden += 1.0 - open * open;
   }
   return saturate(1.0 - hidden / float(AROUND));
 }

@@ -126,7 +126,11 @@ float3 lamp_light(Pixel p, Wet wet, float4 position_radius, float4 color_shadow,
   float facing = saturate(dot(p.normal, offset / max(distance, 0.001)) * 0.8 + 0.2);
   float amount = reach * reach * facing;
   if (amount > FAINT_LAMP && color_shadow.w > 0.5 && has(SHADOWS)) {
+#ifdef RAY_STAGE
+    amount *= lamp_shadow(p, float4(position_radius.xyz, lamp_room(color_shadow.w)), amount);
+#else
     amount *= lamp_shadow(p, position_radius.xyz, amount);
+#endif
   }
   if (color_shadow.w < 0.5) {
     amount *= 1.0 - swept;

@@ -39,6 +39,7 @@ Ray_Models :: struct {
   vertices: [dynamic; MAX_MESHES]int,
   bends:    [dynamic; MAX_MESHES]bool,
   ground:   [dynamic; MAX_MESHES]bool,
+  leaves:   [dynamic; MAX_MESHES]bool,
 }
 
 @(private)
@@ -109,6 +110,7 @@ ray_models_create :: proc(set: ^Ray_Models, pack: ^shared.Pack) {
   resize(&set.vertices, len(pack.meshes))
   resize(&set.bends, len(pack.meshes))
   resize(&set.ground, len(pack.meshes))
+  resize(&set.leaves, len(pack.meshes))
 }
 
 @(private)
@@ -141,12 +143,13 @@ ray_models_fill :: proc(
     if int(mesh.part) != int(part) {
       continue
     }
-    solid, bends, ground := true, false, true
+    solid, bends, ground, leaves := true, false, true, true
     first := int(mesh.first_vertex) - range.first_vertex
     for &vertex in vertices[first:][:mesh.vertex_count] {
       kind := kinds[vertex.material]
       solid &= kind != .Cutout && kind != .Flame
       ground &= kind == .Ground
+      leaves &= kind == .Cutout
       bends |= vertex.bend > 0
     }
     set.meshes[index] = {
@@ -156,8 +159,9 @@ ray_models_fill :: proc(
       solid        = solid,
     }
     set.vertices[index] = int(mesh.vertex_count)
-    set.bends[index] = bends
+    set.bends[index] = bends && !leaves
     set.ground[index] = ground
+    set.leaves[index] = leaves
     gpu.ray_models_set_mesh(set.models, index, set.meshes[index])
   }
 }
@@ -250,7 +254,10 @@ ray_uses :: proc(set: ^Ray_Models, instance: ^shared.Instance) -> (uses: Ray_Use
     uses += {.Shows}
   }
   if .No_Shadow not_in instance.flags {
-    uses += {.Casts, .Hides}
+    uses += {.Casts}
+    if !set.leaves[instance.mesh] {
+      uses += {.Hides}
+    }
   }
   if set.ground[instance.mesh] {
     uses += {.Hides}

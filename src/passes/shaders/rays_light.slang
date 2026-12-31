@@ -4,12 +4,15 @@
 #include "rays.slang"
 #include "material.slang"
 
-static const int SUN_RAYS = 2;
+static const float LEAF_AWAY = 0.4;
 static const float SUN_SPREAD = 0.022;
 static const float CLOUD_SPREAD = 0.16;
 static const float LAMP_SIZE = 0.16;
-static const float LAMP_ROOM = 0.35;
-static const float MIRROR_FAR = 40.0;
+static const float MIRROR_FAR = 16.0;
+static const float MIRROR_FADE = 7.0;
+static const float BRIGHTEST_MIRRORED = 1.6;
+static const float PUDDLE_MIRROR = 0.34;
+static const float PUDDLE_SKY = 0.45;
 static const float LEAST_LAMP = 0.02;
 static const float REFLECTED_LEVEL = 2.0;
 static const float STEADY_FILM = 0.55;
@@ -19,18 +22,22 @@ float3 ray_start(Pixel p) {
   return p.world + p.normal * START_AWAY;
 }
 
+float lamp_room(float shadow) {
+  return shadow - 1.0;
+}
+
+float3 shadow_start(Pixel p, float3 way) {
+  return ray_start(p) + way * (p.kind == CUTOUT ? LEAF_AWAY : 0.0);
+}
+
 float pattern_in(int2 at, int index) {
   return bayer4((native_of(at) + int2(frame.grid.xy)) * 2 + int2(index & 1, index >> 1));
 }
 
-float sun_part(Pixel p, float pattern, float shade, int count) {
+float sun_part(Pixel p, float pattern, float shade, int index) {
   float spread = lerp(SUN_SPREAD, CLOUD_SPREAD, shade) * frame.rays.y;
-  float open = 0.0;
-  for (int i = 0; i < count; i++) {
-    float3 way = normalize(aimed(frame.sun.xyz, disc_place(pattern, i, count) * spread));
-    open += is_blocked(ray_start(p), way, SUN_FAR, CASTS) ? 0.0 : 1.0;
-  }
-  return open / float(count);
+  float3 way = normalize(aimed(frame.sun.xyz, disc_place(pattern, index, 2) * spread));
+  return is_blocked(shadow_start(p, way), way, SUN_FAR, CASTS) ? 0.0 : 1.0;
 }
 
 float sun_visibility(Pixel p, float shade) {
@@ -38,33 +45,44 @@ float sun_visibility(Pixel p, float shade) {
     return 1.0;
   }
   if (!p.whole) {
-    return sun_part(p, pattern_at(p.at), shade, 1);
+    return sun_part(p, pattern_at(p.at), shade, 0);
   }
-  float first = sun_part(p, pattern_in(p.at, 0), shade, SUN_RAYS) + sun_part(p, pattern_in(p.at, 3), shade, SUN_RAYS);
-  if (first == 0.0 || first == 2.0) {
-    return first * 0.5;
+  float sum = sun_part(p, pattern_in(p.at, 0), shade, 0) + sun_part(p, pattern_in(p.at, 3), shade, 1);
+  if (sum != 1.0) {
+    return sum * 0.5;
   }
-  return (first + sun_part(p, pattern_in(p.at, 1), shade, SUN_RAYS) + sun_part(p, pattern_in(p.at, 2), shade, SUN_RAYS)) * 0.25;
+  sum += sun_part(p, pattern_in(p.at, 1), shade, 1) + sun_part(p, pattern_in(p.at, 2), shade, 0);
+  for (int i = 0; i < 4; i++) {
+    sum += sun_part(p, pattern_in(p.at, i), shade, 1 - (i & 1));
+  }
+  return sum * 0.125;
 }
 
-float lamp_part(Pixel p, float3 lamp, float pattern) {
-  float3 start = ray_start(p);
-  float3 way = normalize(lamp - start);
-  float3 target = lamp + (aimed(way, disc_place(pattern, 0, 1) * LAMP_SIZE * frame.rays.y) - way);
+float lamp_part(Pixel p, float4 lamp, float pattern, int index) {
+  float3 way = normalize(lamp.xyz - p.world);
+  float3 start = shadow_start(p, way);
+  float3 target = lamp.xyz + aimed(way, disc_place(pattern, index, 2) * LAMP_SIZE * frame.rays.y) - way;
   float3 path = target - start;
   float distance = length(path);
-  return is_blocked(start, path / distance, max(distance - LAMP_ROOM, 0.0), CASTS) ? 0.0 : 1.0;
+  return is_blocked(start, path / distance, max(distance - lamp.w, 0.0), CASTS) ? 0.0 : 1.0;
 }
 
-float lamp_shadow(Pixel p, float3 lamp, float amount) {
+float lamp_shadow(Pixel p, float4 lamp, float amount) {
   if (!p.whole) {
-    return lamp_part(p, lamp, pattern_at(p.at));
+    return lamp_part(p, lamp, pattern_at(p.at), 0);
   }
-  float first = lamp_part(p, lamp, pattern_in(p.at, 0)) + lamp_part(p, lamp, pattern_in(p.at, 3));
-  if (first != 1.0 && amount < LEAST_LAMP * 2.0) {
-    return first * 0.5;
+  float sum = lamp_part(p, lamp, pattern_in(p.at, 0), 0) + lamp_part(p, lamp, pattern_in(p.at, 3), 1);
+  if (sum != 1.0 && amount < LEAST_LAMP * 2.0) {
+    return sum * 0.5;
   }
-  return (first + lamp_part(p, lamp, pattern_in(p.at, 1)) + lamp_part(p, lamp, pattern_in(p.at, 2))) * 0.25;
+  sum += lamp_part(p, lamp, pattern_in(p.at, 1), 1) + lamp_part(p, lamp, pattern_in(p.at, 2), 0);
+  if (sum == 0.0 || sum == 4.0) {
+    return sum * 0.25;
+  }
+  for (int i = 0; i < 4; i++) {
+    sum += lamp_part(p, lamp, pattern_in(p.at, i), 1 - (i & 1));
+  }
+  return sum * 0.125;
 }
 
 float3 sky_along(float3 way) {
@@ -80,7 +98,7 @@ float3 lamps_at(float3 world, float3 normal) {
     float reach = saturate(1.0 - distance / frame.lights[i].position_radius.w);
     float amount = reach * reach * saturate(dot(normal, path / distance) * 0.8 + 0.2);
     if (amount > LEAST_LAMP * 2.0 && frame.lights[i].color_shadow.w > 0.5
-        && is_blocked(world + normal * START_AWAY, path / distance, max(distance - LAMP_ROOM, 0.0), CASTS)) {
+        && is_blocked(world + normal * START_AWAY, path / distance, max(distance - lamp_room(frame.lights[i].color_shadow.w), 0.0), CASTS)) {
       amount = 0.0;
     }
     sum += frame.lights[i].color_shadow.rgb * amount;
@@ -134,24 +152,24 @@ float3 light_from(Hit hit, float3 from, float3 way) {
   return lerp(albedo * albedo * light, albedo * albedo * 2.0, glow);
 }
 
-float3 light_along(Pixel p, float3 way) {
-  float3 from = ray_start(p);
-  Hit hit = hit_along(from, way, MIRROR_FAR, SHOWS);
-  return hit.found ? light_from(hit, from, way) : sky_along(way);
-}
-
 float3 wet_over(float3 color, Pixel p, Wet wet, float hidden) {
-  float film = smoothstep(0.2, 0.85, wet.film) * wet.film;
-  if (film * frame.rays.z < 0.01) {
+  float film = smoothstep(0.12, 1.0, wet.film);
+  if (film * frame.rays.z < 0.02) {
     return color + wet_sky(p, wet, hidden);
   }
   float3 view = normalize(view_direction(p.world));
-  float3 normal = normalize(lerp(wet.normal, float3(0.0, 1.0, 0.0), p.kind == GROUND ? smoothstep(0.25, STEADY_FILM, wet.film) * 0.93 : 0.0));
+  float3 up = float3(0.0, 1.0, 0.0);
+  float3 normal = normalize(lerp(wet.normal, up, p.kind == GROUND ? smoothstep(0.25, STEADY_FILM, wet.film) * 0.93 : 0.0));
   float edge = pow(1.0 - saturate(-dot(normal, view)), 5.0);
-  float amount = saturate(film * lerp(0.36, 1.0, edge) * frame.rays.z);
   float3 away = reflect(view, normal);
   away.y = max(away.y, 0.02);
-  return lerp(color, light_along(p, normalize(away)), amount);
+  away = normalize(away);
+  float3 from = ray_start(p);
+  Hit hit = hit_along(from, away, MIRROR_FAR, SHOWS);
+  float3 sky = sky_along(away) * PUDDLE_SKY;
+  float3 seen = hit.found ? lerp(light_from(hit, from, away), sky, smoothstep(MIRROR_FAR * 0.6, MIRROR_FAR, hit.distance)) : sky;
+  float amount = saturate(film * lerp(PUDDLE_MIRROR, 1.0, edge) * frame.rays.z);
+  return lerp(color, min(seen, float3(BRIGHTEST_MIRRORED)), amount);
 }
 
 float3 mirror_over(Material m, Pixel p, float3 normal, float3 toward, float3 bounce) {
@@ -161,19 +179,18 @@ float3 mirror_over(Material m, Pixel p, float3 normal, float3 toward, float3 bou
     return sky;
   }
   float3 away = reflect(-toward, normal);
-  float spread = m.rough * m.rough * 0.8;
-  float3 sum = 0.0;
-  int count = p.whole ? 2 : 1;
-  for (int i = 0; i < count; i++) {
-    float pattern = p.whole ? pattern_in(p.at, i * 3) : pattern_at(p.at);
-    float3 way = normalize(aimed(away, disc_place(pattern, 0, 1) * spread));
-    if (dot(way, p.normal) < 0.02) {
-      way = away;
-    }
-    sum += light_along(p, way);
+  if (dot(away, p.normal) < 0.02) {
+    return sky;
   }
+  float3 from = ray_start(p);
+  Hit hit = hit_along(from, away, MIRROR_FADE, SHOWS);
+  if (!hit.found) {
+    return sky;
+  }
+  float close = 1.0 - hit.distance / MIRROR_FADE;
   float graze = pow(1.0 - saturate(dot(normal, toward)), 5.0) * (1.0 - m.rough);
-  return lerp(sky, sum / float(count) * lerp(m.mirror, float3(1.0), graze * 0.6), min(part, 1.0));
+  float3 seen = min(light_from(hit, from, away), float3(BRIGHTEST_MIRRORED));
+  return lerp(sky, seen * lerp(m.mirror, float3(1.0), graze * 0.6), min(part, 1.0) * close * close);
 }
 
 #endif
