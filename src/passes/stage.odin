@@ -291,6 +291,16 @@ stage_pass_load_scene :: proc(
   return model_set_load(&pass.models[scene], base, assets)
 }
 
+stage_pass_load_part :: proc(
+  pass: ^Stage_Pass,
+  base: ^renderer.Renderer,
+  scene: shared.Scene_Id,
+  part: shared.Model_Part,
+  assets: shared.Scene_Assets,
+) -> bool {
+  return model_part_load(&pass.models[scene], base, assets, part)
+}
+
 stage_pass_ready :: proc(pass: ^Stage_Pass, scene: shared.Scene_Id) -> bool {
   pipelines := [?]^sdl.GPUGraphicsPipeline {
     pass.scene_pipelines[scene],
@@ -383,7 +393,7 @@ stage_pass_draw :: proc(
     draw_height_map(pass, commands, stage, &pass.rain_map, &from_rain, &pass.shelters)
   }
   if stage.sweep.power > 0 {
-    plan := pass.models[stage.scene].plan
+    plan := pass.models[stage.scene].plan.texture
     sweep_pass_draw(&pass.sweep, commands, plan, pass.shadow.nearest, &frame)
   }
   targets := &pass.targets
@@ -582,7 +592,7 @@ draw_meshes :: proc(
   gpu.BindIndexBuffer(render, {buffer = models.indices}, ._32BIT)
   for index in models.order {
     mesh := models.meshes[index]
-    if counts[index] > 0 {
+    if counts[index] > 0 && mesh.index_count > 0 {
       gpu.DrawIndexedPrimitives(
         render,
         mesh.index_count,

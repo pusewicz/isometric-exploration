@@ -5,7 +5,7 @@ require "fileutils"
 SCENE_DIR = "assets/scenes/camp"
 MATERIAL_FILE = "#{SCENE_DIR}/materials.txt"
 TEXTURE_FILE = "#{SCENE_DIR}/textures.txt"
-MODEL_FILE = "#{SCENE_DIR}/models.pack"
+MODEL_FILE = "#{SCENE_DIR}/models/index.pack"
 OUTPUT = "build/materials/materials.odin"
 COLUMNS = %w[name color texture scale kind shine glow smooth].freeze
 KINDS = %w[solid water unlit figure ground cutout flame ember lamp paint metal].freeze
@@ -13,7 +13,7 @@ NONE = "-"
 NO_LAYER = 255
 LIMIT = 128
 NAME_LIMIT = 31
-PACK_HEADER = "a4V5"
+PACK_HEADER = "a4V6"
 PACK_NAME = 32
 
 def fail_at(name, message)
@@ -105,8 +105,8 @@ end
 
 def packed_names
   File.open(MODEL_FILE, "rb") do |file|
-    magic, count = file.read(24).unpack(PACK_HEADER)
-    abort "#{MODEL_FILE} is damaged or old" unless magic == "PIX3"
+    magic, count = file.read(28).unpack(PACK_HEADER)
+    abort "#{MODEL_FILE} is damaged or old" unless magic == "PIX4"
     Array.new(count) { file.read(PACK_NAME).delete("\0") }
   end
 end

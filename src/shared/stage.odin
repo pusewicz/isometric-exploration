@@ -112,6 +112,8 @@ Turn :: struct {
 
 Stage :: struct {
   waiting:          bool,
+  needed:           Model_Parts,
+  wanted:           Model_Parts,
   scene:            Scene_Id,
   resolution:       Resolution,
   samples:          int,
@@ -161,6 +163,8 @@ stage_clear :: proc(stage: ^Stage) {
   clear(&stage.lights)
   clear(&stage.instances)
   stage.waiting = false
+  stage.needed = {}
+  stage.wanted = {}
   stage.scene = .Camp
   stage.resolution = .Normal
   stage.samples = 1

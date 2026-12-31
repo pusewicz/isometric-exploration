@@ -23,6 +23,37 @@ Fixture :: struct {
 }
 
 @(private)
+Shapes :: struct {
+  pack:     shared.Pack,
+  vertices: []shared.Pack_Vertex,
+  indices:  []u32le,
+}
+
+@(private)
+shapes_create :: proc(t: ^testing.T) -> (shapes: Shapes) {
+  assets := scene_assets()
+  opened: bool
+  shapes.pack, opened = shared.pack_open(assets[.Camp].models)
+  testing.expect(t, opened)
+  shapes.vertices = make([]shared.Pack_Vertex, shapes.pack.vertices)
+  shapes.indices = make([]u32le, shapes.pack.indices)
+  for bytes, part in assets[.Camp].parts {
+    range := shared.pack_range(&shapes.pack, part)
+    vertices := shapes.vertices[range.first_vertex:][:range.vertices]
+    indices := shapes.indices[range.first_index:][:range.indices]
+    opened = shared.part_open(&shapes.pack, part, bytes, vertices, indices)
+    testing.expectf(t, opened, "The part %v is damaged", part)
+  }
+  return shapes
+}
+
+@(private)
+shapes_delete :: proc(shapes: Shapes) {
+  delete(shapes.vertices)
+  delete(shapes.indices)
+}
+
+@(private)
 fixture_create :: proc() -> ^Fixture {
   fixture := new(Fixture)
   fixture.settings = shared.settings_default()

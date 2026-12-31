@@ -41,6 +41,8 @@ Picture :: struct {
 
 Scene_Assets :: struct {
   models:    []u8,
+  parts:     [Model_Part][]u8,
+  loaded:    Model_Parts,
   textures:  []u8,
   materials: []Material,
 }

@@ -180,11 +180,13 @@ build_stage :: proc(
   frame: ^shared.Frame,
 ) {
   stage := &frame.stage
-  stage.waiting = len(input.scenes[stage.scene].models) == 0
+  scene := &input.scenes[stage.scene]
+  parts_select(stage, rules, scene)
+  stage.waiting = len(scene.models) == 0 || stage.needed - scene.loaded != {}
   if stage.waiting {
     return
   }
-  pack, opened := shared.pack_open(input.scenes[stage.scene].models)
+  pack, opened := shared.pack_open(scene.models)
   fmt.assertf(opened, "The pack of %v is damaged", stage.scene)
   tick := int(rules.tick % TIME_WRAP)
   c := Context {
