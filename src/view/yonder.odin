@@ -23,8 +23,8 @@ LAMP_COLOR :: [3]f32{2.6, 1.0, 0.42}
 
 @(private)
 yonder_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
-  low := rules.camera.value - game.VIEW_REACH - shared.KEEP_REACH - YONDER_MARGIN
-  high := rules.camera.value + game.VIEW_REACH + shared.KEEP_REACH + YONDER_MARGIN
+  low := rules.camera.value - game.VIEW_REACH - keep_reach(c.stage) - YONDER_MARGIN
+  high := rules.camera.value + game.VIEW_REACH + keep_reach(c.stage) + YONDER_MARGIN
   sun := c.stage.sun
   slope := -sun.xz / max(sun.y, 0.05)
   for &node, index in c.pack.nodes {

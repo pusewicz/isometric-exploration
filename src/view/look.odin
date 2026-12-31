@@ -9,6 +9,11 @@ SAMPLES :: 4
 FINE_SAMPLES :: 2
 
 @(private)
+keep_reach :: proc(stage: ^shared.Stage) -> [2]f32 {
+  return shared.KEEP_REACH if stage.potato else {}
+}
+
+@(private)
 resolution_seen :: proc(rules: ^game.State, potato: bool) -> shared.Resolution {
   return .Normal if potato && rules.resolution == .Fine else rules.resolution
 }
@@ -62,6 +67,6 @@ look_prepare :: proc(c: ^Context, rules: ^game.State) -> (lamps: f32) {
   }
   stage.features = rules.features
   fireflies := fireflies_amount(day, &rules.sky) > 0
-  palette_fill(c, rules.palette, fireflies, ghost_is_near(rules))
+  palette_fill(c, rules.palette, fireflies, ghost_is_near(stage, rules))
   return day.lamps * knob(c, look, "Lamps", 1, 0, 3)
 }
