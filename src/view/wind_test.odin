@@ -22,6 +22,18 @@ gusts_travel_with_the_wind :: proc(t: ^testing.T) {
 }
 
 @(test)
+gusts_of_the_dust_move_between_two_beats :: proc(t: ^testing.T) {
+  beat, now := wind_at(10, 0), wind_at(10.05, 0)
+  for &wave in beat.waves {
+    wave.phase -= gust_travel(0.05) * linalg.length(wave.along)
+  }
+  for index in 0 ..< 400 {
+    place := [2]f32{f32(index % 20), f32(index / 20)} * 2 - 20
+    testing.expect(t, abs(gust_at(&beat, place) - gust_at(&now, place)) < 0.001)
+  }
+}
+
+@(test)
 gusts_come_and_go_at_each_place :: proc(t: ^testing.T) {
   for place in ([?][2]f32{{0, 0}, {15, -8}, {-20, 21}}) {
     low, high, middle: f32 = 1, 0, 0

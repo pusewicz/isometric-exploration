@@ -47,11 +47,16 @@ wind_at :: proc(time, strong: f32) -> (wind: shared.Wind) {
     dense := math.TAU / shape.length
     wind.waves[index] = {
       along = turned * dense,
-      phase = math.mod(shape.offset - time * GUST_SPEED * dense, math.TAU),
+      phase = math.mod(shape.offset - gust_travel(time) * dense, math.TAU),
       power = shape.power,
     }
   }
   return wind
+}
+
+@(private)
+gust_travel :: proc(seconds: f32) -> f32 {
+  return seconds * GUST_SPEED
 }
 
 @(private)

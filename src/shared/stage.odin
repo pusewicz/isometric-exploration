@@ -76,10 +76,11 @@ Gust_Wave :: struct {
 }
 
 Wind :: struct {
-  way:      [2]f32,
-  strength: f32,
-  edges:    [2]f32,
-  waves:    [GUST_WAVES]Gust_Wave,
+  way:       [2]f32,
+  strength:  f32,
+  travelled: f32,
+  edges:     [2]f32,
+  waves:     [GUST_WAVES]Gust_Wave,
 }
 
 Water :: struct {
