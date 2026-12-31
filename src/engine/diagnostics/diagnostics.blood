@@ -35,14 +35,18 @@ fn append(path: str, text: str) needs { std.sys.Fs } {
 fn log_line(folder: str, mut size: u64, level: shared.LogLevel, text: str) needs { std.sys.Fs, std.sys.Clock } {
   if size >= LOG_SIZE_LIMIT || folder.len() == 0 { return }
   let time = std.time.format_civil(std.time.utc(std.sys.Clock.wall()), "%T")
-  let line = "$time $level $text\n"
+  let line = "$time [${level_name(level)}] $text\n"
   size += line.len()
   if size >= LOG_SIZE_LIMIT { line = "The log is full\n" }
   append(file_path(folder, LOG_NAME, 0), line)
 }
 
+fn level_name(level: shared.LogLevel) -> str {
+  match level { .Info => "INFO", .Warning => "WARN", .Error => "ERROR" }
+}
+
 pub layer ConsoleLog: shared.Log needs { std.sys.Stdio } {
-  fn write(level: shared.LogLevel, text: str) { std.sys.Stdio.eprintln("[$level] $text") }
+  fn write(level: shared.LogLevel, text: str) { std.sys.Stdio.eprintln("[${level_name(level)}] $text") }
 }
 
 pub layer FileLog(folder: str): shared.Log needs { shared.Log, std.sys.Fs, std.sys.Clock } {

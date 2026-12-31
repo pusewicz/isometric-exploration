@@ -43,7 +43,7 @@ pub fn save_load(path: str, newest_version: u32) -> Stored needs { std.sys.Fs, s
     if backup.status != .Loaded {
       return Stored { status: if main.status != .Missing { main.status } else { backup.status } }
     }
-    shared.log_warning("The save is ${main.status}. The game uses the backup")
+    shared.log_warning("The save is ${if main.status == .Missing { "missing" } else { "damaged" }}. The game uses the backup")
     main = move backup
     main.status = .LoadedBackup
   }

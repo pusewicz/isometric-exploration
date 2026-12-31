@@ -30,7 +30,7 @@ pub struct Options {
 
 fn character_of(name: str) -> u64 {
   for i in 0..shared.Listed.count<shared.Character>() {
-    if name == "${shared.Listed.at<shared.Character>(i)}" { return i }
+    if name == shared.Listed.name(shared.Listed.at<shared.Character>(i)) { return i }
   }
   0
 }
@@ -38,7 +38,7 @@ fn character_of(name: str) -> u64 {
 fn crash_of(name: str) -> diagnostics.TestCrash {
   for i in 0..shared.Listed.count<diagnostics.TestCrash>() {
     let kind = shared.Listed.at<diagnostics.TestCrash>(i)
-    if name == "$kind" { return kind }
+    if name == shared.Listed.name(kind) { return kind }
   }
   .Nothing
 }
@@ -47,6 +47,12 @@ fn assets_folder(chosen: str) -> str needs { sdl.Sdl, std.sys.Fs } {
   if chosen.len() > 0 { return chosen.clone() }
   let beside = "${sdl.text_of(sdl.Sdl.get_base_path())}assets"
   if storage.exists(beside) { beside } else { "build/assets" }
+}
+
+fn system_name() -> str {
+  if std.os.macos() { return "macOS" }
+  if std.os.windows() { return "Windows" }
+  "Linux"
 }
 
 fn surface_of(source: sdl.SurfaceSource) -> gpu.Surface {
@@ -101,7 +107,7 @@ pub fn main() -> u8 needs { std.sys.Net, std.sys.Dns, std.sys.TlsRoots, std.sys.
 fn play(mut app: App, assets_path: str) -> bool needs { std.sys.Net, std.sys.Dns, std.sys.TlsRoots, std.sys.Threads, std.sys.Clock, std.sys.Random, std.sys.Fs, diagnostics.Crash, sdl.Sdl, sdl.SdlSystem, audio.Mix, gpu.Wgpu, gpu.Glue, physics.Box3d, shared.Log } {
   fact_add(mut app, "Game", "${game_info.NAME} ${game_info.VERSION}")
   fact_add(mut app, "Commit", game_info.COMMIT)
-  fact_add(mut app, "System", "${std.os.target()}")
+  fact_add(mut app, "System", system_name())
   let window = platform.Window {}
   let desc = platform.WindowDesc {
     title: game_info.WINDOW_TITLE

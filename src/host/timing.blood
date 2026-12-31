@@ -4,7 +4,7 @@ const TIMING_FRAMES: u64 = 120
 const MAX_TIMING_ROWS: u64 = 24
 pub const FRAME_ROW: str = "Between frames"
 
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, Show, shared.Listed)
 pub enum TimingGroup { Processor, Graphics }
 
 pub struct TimingRow {
@@ -84,7 +84,7 @@ pub fn timing_log(table: TimingTable) needs { shared.Log } {
   let text = "Timings:"
   for row in table.rows {
     let summary = timing_summary(row)
-    text.push("\n  ${row.group}, ${row.name}: median ${thousandths(summary.middle)} ms, highest ${thousandths(summary.highest)} ms")
+    text.push("\n  ${shared.Listed.name(row.group)}, ${row.name}: median ${thousandths(summary.middle)} ms, highest ${thousandths(summary.highest)} ms")
   }
   shared.log_info(text)
 }

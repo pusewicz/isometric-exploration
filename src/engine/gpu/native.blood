@@ -206,6 +206,7 @@ fn device_open(surface: Surface) -> Graphics needs { Wgpu, Glue, shared.Log } {
   g.queue = Wgpu.device_get_queue(device) ?? WgpuQueue { raw: 0 }
   if g.surface.raw != 0 {
     g.surface_format = if Glue.surface_format(g.surface, adapter) == TEXTURE_FORMAT_RGBA8_UNORM { Format.Rgba8 } else { Format.Bgra8 }
+    g.window = Texture { format: g.surface_format }
   }
   shared_objects_create(mut g)
   timer_create(mut g, timed)

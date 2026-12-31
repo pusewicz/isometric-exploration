@@ -2,14 +2,16 @@ namespace host
 
 fn action_name(index: u64) -> str {
   let action = shared.Listed.at<shared.Action>(index)
-  if action is .EndTurn { "End_Turn" } else { "$action" }
+  if action is .EndTurn { "End_Turn" } else { shared.Listed.name(action) }
 }
+
+fn volume_name(index: u64) -> str { shared.Listed.name(shared.Listed.at<shared.Volume>(index)) }
 
 pub fn settings_format(settings: shared.Settings) -> str {
   let text = ""
-  for i in 0..settings.volumes.len() { text.push("volume.${shared.Listed.at<shared.Volume>(i)} = ${settings.volumes[i]}\n") }
+  for i in 0..settings.volumes.len() { text.push("volume.${volume_name(i)} = ${settings.volumes[i]}\n") }
   text.push("full_screen = ${settings.full_screen}\n")
-  text.push("language = ${settings.language}\n")
+  text.push("language = ${shared.Listed.name(settings.language)}\n")
   for i in 0..shared.ACTIONS {
     if settings.keys[i] != 0 { text.push("key.${action_name(i)} = ${settings.keys[i]}\n") }
   }
@@ -54,7 +56,7 @@ fn number_read(mut value: i64, text: str, limit: i64) -> bool {
 
 fn settings_read(mut settings: shared.Settings, name: str, text: str) -> bool {
   for i in 0..settings.volumes.len() {
-    if name == "volume.${shared.Listed.at<shared.Volume>(i)}" { return number_read(mut settings.volumes[i], text, shared.VOLUME_STEPS) }
+    if name == "volume.${volume_name(i)}" { return number_read(mut settings.volumes[i], text, shared.VOLUME_STEPS) }
   }
   for i in 0..shared.ACTIONS {
     if name == "key.${action_name(i)}" { return number_read(mut settings.keys[i], text, platform.KEY_LIMIT) }
@@ -67,7 +69,7 @@ fn settings_read(mut settings: shared.Settings, name: str, text: str) -> bool {
   if name == "language" {
     for i in 0..shared.Listed.count<shared.Language>() {
       let language = shared.Listed.at<shared.Language>(i)
-      if text == "$language" {
+      if text == shared.Listed.name(language) {
         settings.language = language
         return true
       }
