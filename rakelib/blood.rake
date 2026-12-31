@@ -158,7 +158,7 @@ namespace :blood do
   desc "Collect the files that the Blood game reads in #{BLOOD_ASSETS_DIR}"
   task assets: %i[shaders atlas] do
     mkdir_p BLOOD_ASSETS_DIR, verbose: false
-    [SHADER_DIR, "#{ATLAS_DIR}/atlas.png", "assets/fire.png", "assets/scenes", "assets/sounds"].each do |source|
+    [SHADER_DIR, "#{ATLAS_DIR}/atlas.png", "assets/fire.png", "assets/icon.png", "assets/scenes", "assets/sounds"].each do |source|
       ln_sf File.expand_path(source), BLOOD_ASSETS_DIR, verbose: false unless File.exist?("#{BLOOD_ASSETS_DIR}/#{File.basename(source)}")
     end
   end

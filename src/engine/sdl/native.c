@@ -176,3 +176,10 @@ void sdl_surface_drop(uint32_t kind, uint64_t second) {
   (void)second;
 #endif
 }
+
+bool sdl_icon_set(SDL_Window *window, const uint8_t *png, size_t length) {
+  SDL_Surface *picture = SDL_LoadPNG_IO(SDL_IOFromConstMem(png, length), true);
+  bool done = picture != NULL && SDL_SetWindowIcon(window, picture);
+  SDL_DestroySurface(picture);
+  return done;
+}

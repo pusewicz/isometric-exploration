@@ -61,6 +61,7 @@ pub extern service SdlSystem {
   priv fn user_folder(id: std.ffi.CStr, mut text: [u8]) -> u64 = "sdl_user_folder"
   priv fn message_show(title: std.ffi.CStr, message: std.ffi.CStr) = "sdl_message_show"
   priv fn surface_find(window: SdlWindow, mut first: u64, mut second: u64) -> u32 = "sdl_surface_find"
+  priv fn icon_set(window: SdlWindow, png: [u8]) -> bool = "sdl_icon_set"
   priv fn surface_drop(kind: u32, second: u64) = "sdl_surface_drop"
 }
 
@@ -148,6 +149,8 @@ pub fn metadata_set(title: str, version: str, id: str) -> bool needs { Sdl } {
   provide { std.mem.Arena } { done = Sdl.set_app_metadata(text_c(title), text_c(version), text_c(id)) }
   done
 }
+
+pub fn icon_set(window: SdlWindow, png: Vec<u8>) -> bool needs { SdlSystem } { SdlSystem.icon_set(window, png) }
 
 pub fn window_create(title: str, width: i64, height: i64, flags: u64) -> Option<SdlWindow> needs { Sdl } {
   let window: Option<SdlWindow> = .None

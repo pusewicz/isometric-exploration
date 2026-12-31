@@ -1,9 +1,12 @@
 namespace platform
 
+const MACOS_APP_RESOURCES: str = ".app/Contents/Resources/"
+
 pub struct WindowDesc {
   pub title: str
   pub id: str
   pub version: str
+  pub icon: Vec<u8>
   pub size: shared.I2
   pub minimum: shared.I2
   pub on_top: bool = false
@@ -22,6 +25,9 @@ pub fn window_open(mut window: Window, desc: WindowDesc) -> bool needs { sdl.Sdl
     return false
   }
   if !display_start(mut window, desc.size, desc.minimum) { return false }
+  if !std.os.windows() && !sdl.text_of(sdl.Sdl.get_base_path()).ends_with(MACOS_APP_RESOURCES) {
+    if !sdl.icon_set(handle, desc.icon) { shared.log_warning("Cannot set the icon of the window: ${sdl.error()}") }
+  }
   window.surface = sdl.surface_find(handle)
   true
 }
