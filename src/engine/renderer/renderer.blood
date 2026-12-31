@@ -1,0 +1,72 @@
+namespace renderer
+
+pub struct Renderer { pub blit: gpu.Blit = gpu.Blit {} }
+
+@derive(Copy)
+pub struct Target {
+  pub output: Option<gpu.Texture> = .None
+  pub size: shared.I2 = shared.I2 {}
+}
+
+pub fn renderer_create() -> Renderer needs { gpu.Gpu } { Renderer { blit: gpu.blit_create() } }
+
+pub fn renderer_ready(renderer: Renderer) -> bool needs { gpu.Gpu } { gpu.blit_ready(renderer.blit) }
+
+pub fn renderer_destroy(mut renderer: Renderer) needs { gpu.Gpu } { gpu.blit_destroy(mut renderer.blit) }
+
+pub fn window_begin(size: shared.I2) -> Result<Target, gpu.SurfaceResult> needs { gpu.Gpu } {
+  let result = gpu.Gpu.surface_acquire(size)
+  if !(result is .Ready) { return .Err(result) }
+  gpu.Gpu.begin()
+  .Ok(Target { size })
+}
+
+pub fn window_end() -> bool needs { gpu.Gpu } {
+  gpu.Gpu.submit()
+  gpu.Gpu.surface_present()
+}
+
+pub fn capture_begin(size: shared.I2) -> Target needs { gpu.Gpu } {
+  let output = gpu.Gpu.texture_create(gpu.TextureInfo { size, use_: .Copied })
+  gpu.Gpu.begin()
+  Target { output: .Some(output), size }
+}
+
+pub fn capture_end(target: Target) -> Option<image.Image> needs { gpu.Gpu } {
+  let .Some(output) = target.output else { return .None }
+  let read = gpu.Gpu.texture_read(output)
+  gpu.Gpu.texture_release(output)
+  let .Some(pixels) = move read else { return .None }
+  .Some(image.Image { w: target.size.x.to_u32(), h: target.size.y.to_u32(), pixels: move pixels })
+}
+
+pub fn capture_discard(target: Target) needs { gpu.Gpu } {
+  gpu.Gpu.submit()
+  if target.output is .Some(output) { gpu.Gpu.texture_release(output) }
+}
+
+pub fn target_show(renderer: Renderer, target: Target, picture: gpu.Texture, source: gpu.Area, output: gpu.Area, background: shared.V4) needs { gpu.Gpu } {
+  gpu.picture_show(renderer.blit, picture, target.output, source, output, background)
+}
+
+pub fn image_decode(png: [u8]) -> Option<image.Image> needs { shared.Log } {
+  match try image.decode(png, image.Caps.default()) {
+    .Ok(decoded) => .Some(decoded)
+    .Err(error) => {
+      shared.log_error("Cannot read a PNG picture: $error")
+      .None
+    }
+  }
+}
+
+pub fn texture_load(png: [u8]) -> Option<gpu.Texture> needs { gpu.Gpu, shared.Log } {
+  let .Some(decoded) = image_decode(png) else { return .None }
+  let size = shared.i2(decoded.w.to_i64(), decoded.h.to_i64())
+  let texture = gpu.Gpu.texture_create(gpu.TextureInfo { size, use_: .Sampled })
+  gpu.Gpu.texture_write(texture, 0, size, decoded.pixels)
+  .Some(texture)
+}
+
+pub fn texture_plain(size: shared.I2, format: gpu.Format) -> gpu.Texture needs { gpu.Gpu } {
+  gpu.Gpu.texture_create(gpu.TextureInfo { size, format, use_: if format is .Depth32 { gpu.Use.Depth } else { gpu.Use.Target } })
+}

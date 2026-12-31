@@ -1,0 +1,4 @@
+Package {
+  name: "renderer"
+  deps: [Dep { name: "shared" }, Dep { name: "gpu", allow_ffi: true }, Dep { name: "image", source: .Blood }]
+}
