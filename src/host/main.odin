@@ -243,12 +243,8 @@ app_frame :: proc(user_data: rawptr, window: ^platform.Window) {
     input.interrupted = true
   }
   take_window_changes(app, window, &input)
-  if input.tweak {
-    app.tweak.open = !app.tweak.open
-  }
-  if input.timing {
-    app.tweak.timing.open = !app.tweak.timing.open
-  }
+  tweak_toggle(&app.tweak, input.overlays)
+  tweak_aim(&app.tweak, input.pointer)
   drag_update(app, &input)
   previous := app.settings
   layout := shared.picture_layout(platform.window_size(window))

@@ -27,6 +27,7 @@ Page :: enum {
   Settings,
   Controls,
   Together,
+  Debug,
 }
 
 Menu :: struct {
@@ -42,6 +43,7 @@ Item :: enum {
   Settings,
   Controls,
   Together,
+  Debug,
   Quit,
   Master,
   Effects,
@@ -63,6 +65,9 @@ Item :: enum {
   End_Turn,
   Say,
   Reset_Controls,
+  Sliders,
+  Times,
+  Fps,
   Name,
   Character,
   Server,
@@ -73,9 +78,10 @@ Item :: enum {
 
 #assert(int(Item.Full_Screen) - int(Item.Master) == len(shared.Volume))
 #assert(int(Item.Reset_Controls) - int(Item.Up) == len(shared.Action))
+#assert(int(Item.Name) - int(Item.Sliders) == len(shared.Overlay))
 
 @(private = "file", rodata)
-START_ITEMS := [?]Item{.Alone, .Together, .Settings, .Controls, .Quit}
+START_ITEMS := [?]Item{.Alone, .Together, .Settings, .Controls, .Debug, .Quit}
 
 @(private = "file", rodata)
 PAGE_TITLES := [Page]Text {
@@ -85,6 +91,7 @@ PAGE_TITLES := [Page]Text {
   .Settings = .Settings,
   .Controls = .Controls,
   .Together = .Together,
+  .Debug    = .Debug,
 }
 
 @(private = "file", rodata)
@@ -94,6 +101,10 @@ ITEM_TEXTS := [Item]Text {
   .Together       = .Together,
   .Settings       = .Settings,
   .Controls       = .Controls,
+  .Debug          = .Debug,
+  .Sliders        = .Sliders,
+  .Times          = .Times,
+  .Fps            = .Fps,
   .Quit           = .Quit,
   .Master         = .Volume_Master,
   .Effects        = .Volume_Effects,
@@ -145,15 +156,22 @@ REFUSED_TEXTS := [shared.Online_Refusal]Text {
 page_items :: proc(page: Page) -> (first, last: Item) {
   switch page {
   case .Closed, .Start, .Main:
-    return .Continue, .Together when ODIN_OS == .JS else .Quit
+    return .Continue, .Debug when ODIN_OS == .JS else .Quit
   case .Settings:
     return .Master, .Language
   case .Controls:
     return .Up, .Reset_Controls
   case .Together:
     return .Name, .Join
+  case .Debug:
+    return .Sliders, .Fps
   }
   return
+}
+
+@(private = "file")
+overlay_of :: proc(item: Item) -> shared.Overlay {
+  return shared.Overlay(int(item) - int(Item.Sliders))
 }
 
 @(private = "file")
@@ -222,7 +240,8 @@ menu_update :: proc(
     first, _ := page_items(.Controls)
     frame.capture = shared.Action(int(item_at(.Controls, menu.item)) - int(first))
   }
-  if !input.interrupted && !input.starting && (menu^ != before || settings^ != previous_settings) {
+  changed := menu^ != before || settings^ != previous_settings || frame.overlays != {}
+  if !input.interrupted && !input.starting && changed {
     shared.frame_sound(frame, int(Sound.Click), group = .Interface, gain = 0.3)
   }
 }
@@ -321,6 +340,8 @@ go_back :: proc(menu: ^Menu) {
     item = .Controls
   case .Together:
     item = .Together
+  case .Debug:
+    item = .Debug
   }
   page_open(menu, .Start if menu.first == .Start else .Main)
   for index in 0 ..< item_count(menu.page) {
@@ -377,6 +398,12 @@ use_item :: proc(
     if confirmed {
       page_open(menu, .Controls)
     }
+  case .Debug:
+    if confirmed {
+      page_open(menu, .Debug)
+    }
+  case .Sliders, .Times, .Fps:
+    frame.overlays = {overlay_of(item)}
   case .Quit:
     frame.quit = confirmed
   case .Master, .Effects, .Music, .Interface:
@@ -478,6 +505,8 @@ draw_value :: proc(
     draw_right(frame, texts[.On if settings.full_screen else .Off], right, color)
   case .Potato:
     draw_right(frame, texts[.On if settings.potato else .Off], right, color)
+  case .Sliders, .Times, .Fps:
+    draw_right(frame, texts[.On if overlay_of(item) in input.overlays else .Off], right, color)
   case .Language:
     draw_right(frame, texts[.Language_Name], right, color)
   case .Name, .Server:
