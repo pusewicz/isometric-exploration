@@ -44,6 +44,7 @@ View_Input :: struct {
   interrupted:   bool,
   tweaks:        ^Tweaks,
   tweaking:      bool,
+  timing:        bool,
   physics:       Physics,
   pointer:       View_Pointer,
   pan:           [2]f32,

@@ -240,12 +240,7 @@ app_frame :: proc(user_data: rawptr, window: ^platform.Window) {
     input.interrupted = true
   }
   take_window_changes(app, window, &input)
-  if input.tweak {
-    app.tweak.open = !app.tweak.open
-  }
-  if input.timing {
-    app.tweak.timing.open = !app.tweak.timing.open
-  }
+  tweak_toggle(&app.tweak, input.tweak, input.timing)
   tweak_aim(&app.tweak, input.pointer)
   drag_update(&app.drag, app.tweak.hovered, is_on_console(app, input.pointer), &input)
   previous := app.settings

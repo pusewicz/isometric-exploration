@@ -27,6 +27,7 @@ Page :: enum {
   Settings,
   Controls,
   Together,
+  Debug,
 }
 
 Menu :: struct {
@@ -63,6 +64,8 @@ Item :: enum {
   End_Turn,
   Say,
   Reset_Controls,
+  Sliders,
+  Timing,
   Name,
   Character,
   Server,
@@ -85,6 +88,7 @@ PAGE_TITLES := [Page]Text {
   .Settings = .Settings,
   .Controls = .Controls,
   .Together = .Together,
+  .Debug    = .Debug,
 }
 
 @(private = "file", rodata)
@@ -95,6 +99,8 @@ ITEM_TEXTS := [Item]Text {
   .Settings       = .Settings,
   .Controls       = .Controls,
   .Debug          = .Debug,
+  .Sliders        = .Sliders,
+  .Timing         = .Timing,
   .Quit           = .Quit,
   .Master         = .Volume_Master,
   .Effects        = .Volume_Effects,
@@ -152,6 +158,8 @@ page_items :: proc(page: Page) -> (first, last: Item) {
     return .Up, .Reset_Controls
   case .Together:
     return .Name, .Join
+  case .Debug:
+    return .Sliders, .Timing
   }
   return
 }
@@ -222,7 +230,7 @@ menu_update :: proc(
     first, _ := page_items(.Controls)
     frame.capture = shared.Action(int(item_at(.Controls, menu.item)) - int(first))
   }
-  changed := menu^ != before || settings^ != previous_settings || frame.tweak
+  changed := menu^ != before || settings^ != previous_settings || frame.tweak || frame.timing
   if !input.interrupted && !input.starting && changed {
     shared.frame_sound(frame, int(Sound.Click), group = .Interface, gain = 0.3)
   }
@@ -322,6 +330,8 @@ go_back :: proc(menu: ^Menu) {
     item = .Controls
   case .Together:
     item = .Together
+  case .Debug:
+    item = .Debug
   }
   page_open(menu, .Start if menu.first == .Start else .Main)
   for index in 0 ..< item_count(menu.page) {
@@ -379,7 +389,13 @@ use_item :: proc(
       page_open(menu, .Controls)
     }
   case .Debug:
+    if confirmed {
+      page_open(menu, .Debug)
+    }
+  case .Sliders:
     frame.tweak = true
+  case .Timing:
+    frame.timing = true
   case .Quit:
     frame.quit = confirmed
   case .Master, .Effects, .Music, .Interface:
@@ -477,8 +493,10 @@ draw_value :: proc(
     }
   case .Full_Screen:
     draw_right(frame, texts[.On if settings.full_screen else .Off], right, color)
-  case .Debug:
+  case .Sliders:
     draw_right(frame, texts[.On if input.tweaking else .Off], right, color)
+  case .Timing:
+    draw_right(frame, texts[.On if input.timing else .Off], right, color)
   case .Language:
     draw_right(frame, texts[.Language_Name], right, color)
   case .Name, .Server:

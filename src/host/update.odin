@@ -136,6 +136,7 @@ app_update :: proc(
     scenes        = &m.api.assets.picture.scenes,
     tweaks        = &app.tweak.tweaks,
     tweaking      = app.tweak.open,
+    timing        = app.tweak.timing.open,
     physics       = physics.physics_of(&app.physics),
     pointer       = view_pointer(app, input.pointer, layout),
     pan           = input.pan,
@@ -151,9 +152,7 @@ app_update :: proc(
     app.clock.order = app.frame.order
   }
   app.clock.pressed += app.frame.pressed
-  if app.frame.tweak {
-    app.tweak.open = !app.tweak.open
-  }
+  tweak_toggle(&app.tweak, app.frame.tweak, app.frame.timing)
   tweak_update(&app.tweak, &app.frame, input.pointer, layout.pixels, input.touch_density)
   audio.audio_set_paused(&app.audio, {.Effects, .Music} if app.frame.paused else {})
   audio.audio_update(&app.audio, app.frame.sounds[:], app.frame.loops[:])

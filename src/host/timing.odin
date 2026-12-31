@@ -14,6 +14,7 @@ TIMING_FRAMES :: 120
 MAX_TIMING_ROWS :: 24
 @(private = "file")
 TIMING_WIDTH :: 400
+TIMING_TITLE :: "Timing (F2)"
 @(private = "file")
 TIMING_HEIGHT :: 490
 @(private = "file")
@@ -139,11 +140,17 @@ timing_log :: proc(table: ^Timing_Table) {
   log.infof("Timings:%s", strings.to_string(text))
 }
 
-timing_window :: proc(table: ^Timing_Table, ui: ^microui.Context) {
-  if !microui.begin_window(ui, "Timing (F2)", {10, 10, TIMING_WIDTH, TIMING_HEIGHT}, {.NO_CLOSE}) {
+timing_window :: proc(table: ^Timing_Table, ui: ^microui.Context, room: [2]i32) {
+  width := min(TIMING_WIDTH, room.x - 2)
+  left := min(10, room.x - width - 1)
+  place := microui.Rect{left, 10, width, min(TIMING_HEIGHT, room.y - 20)}
+  window := microui.get_container(ui, TIMING_TITLE)
+  window.open = true
+  if !microui.begin_window(ui, TIMING_TITLE, place) {
     return
   }
   defer microui.end_window(ui)
+  table.open = bool(window.open)
   microui.layout_row(ui, {100, 100, -1})
   if .SUBMIT in microui.button(ui, "Reset times") {
     clear(&table.rows)

@@ -164,24 +164,29 @@ the_menu_asks_for_a_new_key :: proc(t: ^testing.T) {
 }
 
 @(test)
-the_menu_turns_the_debug_ui_on_and_off :: proc(t: ^testing.T) {
-  fixture := fixture_create()
-  defer free(fixture)
-  fixture_press(fixture, .Menu, .Up, .Up)
-  testing.expect(t, !fixture.frame.tweak)
-  fixture_press(fixture, .Primary)
-  testing.expect(t, fixture.frame.tweak)
-  testing.expect(t, fixture.frame.paused)
-  testing.expect_value(t, len(fixture.frame.sounds), 1)
-  fixture_update(fixture, {tweaking = true})
-  testing.expect(t, !fixture.frame.tweak)
-  fixture_press(fixture, .Primary)
-  testing.expect(t, fixture.frame.tweak)
-  fixture.view.menu = {}
-  fixture_update(fixture, {starting = true})
-  fixture_press(fixture, .Up, .Up, .Primary)
-  testing.expect(t, fixture.frame.tweak)
-  testing.expect_value(t, fixture.view.menu.page, Page.Start)
+the_debug_page_opens_and_closes_each_overlay :: proc(t: ^testing.T) {
+  for first in ([?]Page{.Main, .Start}) {
+    fixture := fixture_create()
+    defer free(fixture)
+    if first == .Start {
+      fixture_update(fixture, {starting = true})
+    } else {
+      fixture_press(fixture, .Menu)
+    }
+    fixture_press(fixture, .Up, .Up, .Primary)
+    testing.expect_value(t, fixture.view.menu.page, Page.Debug)
+    testing.expect(t, !fixture.frame.tweak && !fixture.frame.timing)
+    fixture_press(fixture, .Primary)
+    testing.expect(t, fixture.frame.tweak && !fixture.frame.timing)
+    testing.expect_value(t, len(fixture.frame.sounds), 1)
+    fixture_update(fixture, {tweaking = true})
+    testing.expect(t, !fixture.frame.tweak)
+    fixture_press(fixture, .Down, .Primary)
+    testing.expect(t, fixture.frame.timing && !fixture.frame.tweak)
+    fixture_press(fixture, .Down, .Primary)
+    testing.expect_value(t, fixture.view.menu.page, first)
+    testing.expect(t, fixture.frame.paused)
+  }
 }
 
 @(test)

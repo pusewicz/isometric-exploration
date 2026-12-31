@@ -28,10 +28,22 @@ Tweak_Panel :: struct {
   hovered: bool,
   scale:   int,
   output:  [2]int,
+  front:   string,
   ui:      microui.Context,
   tweaks:  shared.Tweaks,
   timing:  Timing_Table,
   sprites: [dynamic; shared.MAX_SPRITES]shared.Sprite,
+}
+
+tweak_toggle :: proc(panel: ^Tweak_Panel, sliders, timing: bool) {
+  if sliders {
+    panel.open = !panel.open
+    panel.front = TWEAK_TITLE
+  }
+  if timing {
+    panel.timing.open = !panel.timing.open
+    panel.front = TIMING_TITLE
+  }
 }
 
 tweak_update :: proc(
@@ -120,11 +132,23 @@ tweak_pass :: proc(
 ) {
   tweak_input(panel, pointer)
   microui.begin(&panel.ui)
+  if panel.output != output {
+    panel.output = output
+    for title in ([?]string{TWEAK_TITLE, TIMING_TITLE}) {
+      microui.get_container(&panel.ui, title).rect = {}
+    }
+  }
+  if panel.front != "" {
+    microui.bring_to_front(&panel.ui, microui.get_container(&panel.ui, panel.front))
+    panel.front = ""
+  }
+  size := [2]int{world_right(frame, output), output.y} / panel.scale
+  room := [2]i32{i32(size.x), i32(size.y)}
   if panel.open {
-    tweak_window(panel, frame, output)
+    tweak_window(panel, frame, room)
   }
   if panel.timing.open {
-    timing_window(&panel.timing, &panel.ui)
+    timing_window(&panel.timing, &panel.ui, room)
   }
   microui.end(&panel.ui)
 }
@@ -146,16 +170,11 @@ tweak_input :: proc(panel: ^Tweak_Panel, pointer: platform.Pointer) {
 }
 
 @(private = "file")
-tweak_window :: proc(panel: ^Tweak_Panel, frame: ^shared.Frame, output: [2]int) {
+tweak_window :: proc(panel: ^Tweak_Panel, frame: ^shared.Frame, room: [2]i32) {
   ui := &panel.ui
-  right := i32(world_right(frame, output) / panel.scale)
-  height := min(OVERLAY_HEIGHT, i32(output.y / panel.scale) - 20)
-  place := microui.Rect{max(right - OVERLAY_WIDTH - 10, 0), 10, OVERLAY_WIDTH, height}
+  height := min(OVERLAY_HEIGHT, room.y - 20)
+  place := microui.Rect{max(room.x - OVERLAY_WIDTH - 10, 0), 10, OVERLAY_WIDTH, height}
   window := microui.get_container(ui, TWEAK_TITLE)
-  if panel.output != output {
-    panel.output = output
-    window.rect = place
-  }
   window.open = true
   if !microui.begin_window(ui, TWEAK_TITLE, place) {
     return

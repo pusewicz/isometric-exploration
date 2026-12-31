@@ -2,6 +2,7 @@
 package main
 
 import "core:testing"
+import "vendor:microui"
 
 import "../shared"
 import "engine:platform"
@@ -106,7 +107,8 @@ the_sliders_are_large_enough_for_a_finger_and_fit_next_to_the_console :: proc(t:
     output := test.points * test.density
     layout := shared.picture_layout(output, .Window, f32(test.density))
     frame.layout = shared.layout_with_console(layout)
-    panel.open = true
+    tweak_toggle(panel, true, true)
+    timing_add(&panel.timing, .Processor, FRAME_ROW, 20)
     tweak_update(panel, frame, {}, output, f32(test.density))
     testing.expect_value(t, panel.scale, test.scale)
     for sprite in panel.sprites {
@@ -115,4 +117,33 @@ the_sliders_are_large_enough_for_a_finger_and_fit_next_to_the_console :: proc(t:
       testing.expect(t, sprite.position.y + sprite.size.y <= f32(output.y))
     }
   }
+}
+
+@(test)
+the_times_open_in_front_of_the_sliders_and_close_with_a_tap :: proc(t: ^testing.T) {
+  panel := new(Tweak_Panel)
+  defer free(panel)
+  frame := new(shared.Frame)
+  defer free(frame)
+  output := [2]int{844, 390} * 3
+  frame.layout = shared.layout_with_console(shared.picture_layout(output, .Window, 3))
+  tweak_toggle(panel, true, false)
+  tweak_update(panel, frame, {}, output, 3)
+  tweak_toggle(panel, false, true)
+  tweak_update(panel, frame, {}, output, 3)
+  window := microui.Rect{}
+  for root in panel.ui.root_list.items[:panel.ui.root_list.idx] {
+    window = root.rect
+  }
+  corner := [2]f32{f32(window.x + window.w - 10), f32(window.y + 10)} * f32(panel.scale)
+  tap := platform.Pointer {
+    position = corner,
+    pressed  = true,
+    released = true,
+  }
+  tweak_aim(panel, tap)
+  testing.expect(t, panel.hovered)
+  tweak_update(panel, frame, tap, output, 3)
+  testing.expect(t, !panel.timing.open)
+  testing.expect(t, panel.open)
 }
