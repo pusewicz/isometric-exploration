@@ -38,6 +38,7 @@ Frame :: struct {
   blocked:       bool,
   turning:       bool,
   quit:          bool,
+  overlays:      Overlays,
   capture:       Maybe(Action),
   order:         Order,
   pressed:       Actions,
@@ -57,6 +58,7 @@ frame_clear :: proc(frame: ^Frame, layout: Picture_Layout) {
   frame.blocked = false
   frame.turning = false
   frame.quit = false
+  frame.overlays = {}
   frame.capture = nil
   frame.order = NO_ORDER
   frame.pressed = {}

@@ -167,6 +167,7 @@ app_frame :: proc(seconds: f64) {
   platform.window_poll_gamepad(window)
   input := platform.window_take_input(window)
   input.touch = page.page_touch()
+  input.touch_density = platform.window_touch_density()
   input.screen_fixed = page.page_screen_fixed()
   if captured, ok := input.captured.?; ok {
     platform.bindings_assign(&app.settings, captured)
@@ -176,12 +177,8 @@ app_frame :: proc(seconds: f64) {
   if full_screen, ok := input.full_screen.?; ok {
     app.settings.full_screen = full_screen
   }
-  if input.tweak {
-    app.tweak.open = !app.tweak.open
-  }
-  if input.timing {
-    app.tweak.timing.open = !app.tweak.timing.open
-  }
+  tweak_toggle(&app.tweak, input.overlays)
+  tweak_aim(&app.tweak, input.pointer)
   drag_update(app, &input)
   upright := page.page_upright()
   if upright {
@@ -200,7 +197,7 @@ app_frame :: proc(seconds: f64) {
     input,
     platform.window_prompts(window),
     0 if app.waiting || upright else seconds,
-    shared.picture_layout(size, touch_density = platform.window_touch_density()),
+    shared.picture_layout(size, touch_density = input.touch_density),
   )
   if app.settings != previous {
     app_apply_settings(app, window)
