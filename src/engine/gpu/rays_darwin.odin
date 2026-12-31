@@ -84,7 +84,7 @@ Ray_Timing :: struct {
 Rays :: struct {
   samplers: [Ray_Filter]^MTL.SamplerState,
   timings:  [dynamic; MAX_RAY_TIMINGS]Ray_Timing,
-  last:     ^MTL.CommandBuffer,
+  queue:    ^MTL.CommandQueue,
 }
 
 @(private = "file")
@@ -93,7 +93,6 @@ rays: Rays
 @(private = "file")
 @(default_calling_convention = "c")
 foreign _ {
-  wgpuQueueGetNativeMetalCommandQueue :: proc(queue: wgpu.Queue) -> rawptr ---
   wgpuTextureGetNativeMetalTexture :: proc(texture: wgpu.Texture) -> rawptr ---
 }
 
@@ -104,13 +103,18 @@ metal_device :: proc() -> ^MTL.Device {
 
 @(private = "file")
 metal_commands :: proc() -> ^MTL.CommandBuffer {
-  queue := (^MTL.CommandQueue)(wgpuQueueGetNativeMetalCommandQueue(graphics.queue))
-  return queue->commandBuffer()
+  return rays.queue->commandBuffer()
 }
 
 rays_supported :: proc() -> bool {
   device := metal_device()
-  return device != nil && device->supportsRaytracing() && device->supportsFamily(.Apple9)
+  if device == nil || !device->supportsRaytracing() || !device->supportsFamily(.Apple9) {
+    return false
+  }
+  if rays.queue == nil {
+    rays.queue = device->newCommandQueue()
+  }
+  return rays.queue != nil
 }
 
 ray_models_create :: proc(info: Ray_Model_Info) -> ^Ray_Models {
@@ -128,7 +132,6 @@ ray_models_destroy :: proc(models: ^Ray_Models) {
   if models == nil {
     return
   }
-  work_wait()
   for structure in models.structures {
     if structure != nil {
       structure->release()
@@ -149,7 +152,6 @@ ray_scene_destroy :: proc(scene: ^Ray_Scene) {
   if scene == nil {
     return
   }
-  work_wait()
   for _ in 0 ..< GENERATIONS {
     scene_next(scene)
   }
@@ -434,7 +436,7 @@ ray_pipeline_create :: proc(code: []u8, names: []Ray_Name) -> ^Ray_Pipeline {
   problem: ^NS.Error
   state := device->newComputePipelineStateWithFunction_options_reflection_error(
     function,
-    {},
+    {.BindingInfo},
     &reflection,
     &problem,
   )
@@ -477,10 +479,16 @@ pipeline_bind :: proc(
     bound = {NOT_BOUND, NOT_BOUND, names[slot].filter if slot < len(names) else .Nearest}
   }
   bindings := reflection->bindings()
+  if bindings->count() == 0 {
+    graphics.errors += 1
+    log.error("Metal does not tell what a shader for rays reads")
+    return false
+  }
   for position in 0 ..< bindings->count() {
     binding := (^MTL.Binding)(bindings->objectAtIndex(position))
     name := string(binding->name()->UTF8String())
     if !binding_place(pipeline, names, name, binding->type(), int(binding->index())) {
+      graphics.errors += 1
       log.errorf("A shader for rays needs %s, which has no value", name)
       return false
     }
@@ -564,6 +572,7 @@ ray_dispatch :: proc(
   NS.scoped_autoreleasepool()
   commands := (^Commands)(handle)
   commands_split(commands)
+  device_wait()
   frame := buffer_from(metal_device(), info.frame)
   defer frame->release()
   work := metal_commands()
@@ -616,29 +625,11 @@ work_commit :: proc(commands: ^Commands, work: ^MTL.CommandBuffer) {
   if graphics.timer.on && name != "" && len(rays.timings) < MAX_RAY_TIMINGS {
     append(&rays.timings, Ray_Timing{name, work->retain()})
   }
-  work_check()
-  rays.last = work->retain()
   work->commit()
-}
-
-@(private = "file")
-work_wait :: proc() {
-  if rays.last != nil {
-    rays.last->waitUntilCompleted()
-    work_check()
+  work->waitUntilCompleted()
+  if work->status() != .Completed {
+    log_fault("Metal stopped the work for the rays", work->error())
   }
-}
-
-@(private = "file")
-work_check :: proc() {
-  if rays.last == nil {
-    return
-  }
-  if rays.last->status() == .Error {
-    log_fault("Metal stopped the work for the rays", rays.last->error())
-  }
-  rays.last->release()
-  rays.last = nil
 }
 
 @(private)
