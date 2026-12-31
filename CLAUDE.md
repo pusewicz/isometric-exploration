@@ -50,7 +50,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 ## Skills
 
-- `verify-change`: prove a change. `add-content`: add a sprite, sound, action, text, shader or setting. `release`: make a release.
+- `verify-change`: prove a change. `add-content`: add a material, sprite, sound, action, text, shader or setting. `release`: make a release.
 
 ## Layers
 
