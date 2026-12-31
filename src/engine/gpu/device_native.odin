@@ -13,6 +13,9 @@ ROW_ALIGNMENT :: 256
 @(private = "file")
 BACKEND :: wgpu.BackendType.Metal when ODIN_OS == .Darwin else wgpu.BackendType.Vulkan
 
+@(private = "file", rodata)
+WANTED_FEATURES := [?]wgpu.FeatureName{.TimestampQuery, .TextureAdapterSpecificFormatFeatures}
+
 device_open :: proc(window: ^sdl.Window) -> bool {
   graphics = {}
   graphics.ctx = context
@@ -40,12 +43,16 @@ device_open :: proc(window: ^sdl.Window) -> bool {
     device_fail("Found no graphics card")
     return false
   }
-  features := [?]wgpu.FeatureName{.TimestampQuery}
-  timed := wgpu.AdapterHasFeature(graphics.adapter, .TimestampQuery)
+  features: [dynamic; len(WANTED_FEATURES)]wgpu.FeatureName
+  for feature in WANTED_FEATURES {
+    if wgpu.AdapterHasFeature(graphics.adapter, feature) {
+      append(&features, feature)
+    }
+  }
   wgpu.AdapterRequestDevice(
     graphics.adapter,
     &{
-      requiredFeatureCount = len(features) if timed else 0,
+      requiredFeatureCount = len(features),
       requiredFeatures = raw_data(features[:]),
       uncapturedErrorCallbackInfo = {callback = on_error},
       deviceLostCallbackInfo = {callback = on_lost},
