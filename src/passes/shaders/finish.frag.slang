@@ -2,10 +2,12 @@
 #include "palette.slang"
 
 static const float FIRE_COVERED = 0.1;
+static const float2 GHOST_COVERED = float2(0.015, 0.07);
+static const float GHOST_DITHER = 0.16;
 
-float3 resolve(int2 native, int id) {
+float4 resolve(int2 native, int id) {
   int count = samples();
-  float3 sum = 0.0;
+  float4 sum = 0.0;
   float weight = 0.0;
   for (int y = 0; y < count; y++) {
     for (int x = 0; x < count; x++) {
@@ -15,7 +17,8 @@ float3 resolve(int2 native, int id) {
       bool fire = (kind == FLAME || kind == EMBER) && depth_at(at) < FAR_DEPTH * 0.5;
       float part = int(material.x * 255.0 + 0.5) == id ? 1.0 : look(13);
       part = fire ? 0.0 : part;
-      sum += saturate(color_texture.SampleLevel(uv_of(at), 0.0).rgb) * part;
+      float4 lit = color_texture.SampleLevel(uv_of(at), 0.0);
+      sum += saturate(float4(lit.rgb, lit.a - 1.0)) * part;
       weight += part;
     }
   }
@@ -48,11 +51,13 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
   }
   int id = int(material.x * 255.0 + 0.5);
   int2 cell = native + int2(frame.grid.xy);
-  float3 color = fire ? lit.rgb + flame * flame * (1.0 - lit.a) : max(resolve(native, id), 0.0);
+  float4 resolved = fire ? float4(lit.rgb + flame * flame * (1.0 - lit.a), saturate(lit.a - 1.0)) : max(resolve(native, id), 0.0);
+  float3 color = resolved.rgb;
   float through = 1.0;
+  float ghostly = resolved.a;
   if (!empty && frame.mist.x > 0.0) {
     Mist mist = mist_along(world_at(middle, depth_at(middle)), bayer4(cell));
-    float ghost = saturate(lit.a - 1.0) * GHOST_CLEAR;
+    float ghost = ghostly * GHOST_CLEAR;
     color = lerp(color * mist.through + mist.light, color, ghost);
     through = lerp(mist.through, 1.0, ghost);
   }
@@ -63,5 +68,8 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
   if (has(DITHER)) {
     color += (bayer4(cell) - 0.5) * look(6) * slow_gradient(native, through);
   }
-  return float4(palette_nearest(saturate(color)), 1.0);
+  float pattern = bayer4(cell);
+  color = saturate(color + (pattern - 0.5) * GHOST_DITHER * ghostly * (1.0 - ghostly));
+  bool haunted = ghostly > lerp(GHOST_COVERED.x, GHOST_COVERED.y, pattern);
+  return float4(haunted ? palette_nearest_ghost(color) : palette_nearest(color), 1.0);
 }
