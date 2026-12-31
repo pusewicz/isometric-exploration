@@ -17,7 +17,7 @@ LOWEST_SHADOW :: 0.3
 @(private = "file")
 SHOWN_ABOVE :: shared.PITCH_COSINE / shared.PITCH_SINE
 @(private = "file")
-LAMP_REACH :: 8
+LAMP_REACH :: 10
 @(private = "file")
 LAMP_COLOR :: [3]f32{2.6, 1.0, 0.42}
 

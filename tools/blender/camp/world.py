@@ -45,14 +45,15 @@ YARD_SIZE = (24.0, 18.0)
 YARD_TURN = SHOP_TURN
 YARD_HAUNTS = ((-1.8, -1.6), (2.6, -1.2), (-6.4, 0.8), (7.4, 0.2), (-2.2, 4.4), (3.6, 3.8), (-7.6, 5.4), (6.8, -5.4), (-0.4, -5.6), (8.2, 5.2))
 
-BUNKER = (30.4, -8.0)
-BUNKER_TURN = SHOP_TURN
-BUNKER_SIZE = (11.0, 6.6)
-RANGE_EAST, RANGE_NORTH, RANGE_SOUTH = 44.0, -60.0, 60.0
-BUTTRESS = 5.4
-RANGE_CORNERS = ((-7.4, 4.2), (-6.3, 3.4), (-5.3, -0.9), (5.3, -0.9), (6.4, 3.4), (7.6, 4.4))
-RANGE_NORTH_FOOT = ((28.0, -80.0), (26.5, -58.0), (28.5, -48.0), (25.8, -38.0), (28.2, -28.0), (25.0, -20.0), (23.4, -14.0), (22.0, -8.5), (21.8, -4.6), (23.2, -2.0))
-RANGE_SOUTH_FOOT = ((38.0, -3.0), (38.2, 4.5), (36.2, 10.5), (33.0, 15.5), (34.2, 23.0), (30.8, 31.0), (33.2, 40.0), (30.6, 50.0), (33.0, 80.0))
+BUNKER = (34.0, -8.0)
+BUNKER_TURN = SHOP_TURN - 90
+BUNKER_SCALE = 1.3
+BUNKER_SIZE = (12.4, 6.6)
+RANGE_EAST, RANGE_NORTH, RANGE_SOUTH = 50.2, -60.0, 66.0
+BUTTRESS = 7.4
+RANGE_CORNERS = ((-8.1, 4.2), (-7.0, 3.4), (-6.0, -0.9), (6.0, -0.9), (7.0, -0.7))
+RANGE_NORTH_FOOT = ((28.0, -80.0), (26.5, -58.0), (28.5, -48.0), (25.8, -38.0), (28.2, -28.0), (25.6, -20.0))
+RANGE_SOUTH_FOOT = ((40.0, 3.5), (40.2, 9.0), (39.0, 15.5), (37.0, 23.0), (34.4, 31.0), (35.4, 40.0), (33.4, 50.0), (34.0, 80.0))
 
 ENTRIES = ((-21.0, 6.0), (21.0, -10.0), (-20.0, -14.0), (19.0, 21.0), (-21.0, 24.0))
 TALL, LOW, WATER, INDOOR, OPEN = "#x~o."
@@ -104,18 +105,18 @@ def yard_corner(side):
 
 
 def bunker_place(u, v):
-    return turned_place(BUNKER, BUNKER_TURN, u, v)
+    return turned_place(BUNKER, BUNKER_TURN, u * BUNKER_SCALE, v * BUNKER_SCALE)
 
 
 def bunker_side(x, z):
-    return turned_place((0, 0), -BUNKER_TURN, x - BUNKER[0], z - BUNKER[1])
+    return turned_place((0, 0), -BUNKER_TURN, (x - BUNKER[0]) / BUNKER_SCALE, (z - BUNKER[1]) / BUNKER_SCALE)
 
 
 RANGE_FOOT = [*RANGE_NORTH_FOOT, *[bunker_place(*at) for at in RANGE_CORNERS], *RANGE_SOUTH_FOOT]
 
 
 def buttress(x, z):
-    across = bunker_side(x, z)[1] + 2.4 * noise.noise(Vector((x * 0.11, z * 0.11, 14.0))) + 1.1 * noise.noise(Vector((x * 0.3, z * 0.3, 15.0)))
+    across = turned_place((0, 0), -SHOP_TURN, x, z)[1] + 2.4 * noise.noise(Vector((x * 0.11, z * 0.11, 14.0))) + 1.1 * noise.noise(Vector((x * 0.3, z * 0.3, 15.0)))
     part = across / BUTTRESS % 1
     return part / 0.86 if part < 0.86 else (1 - part) / 0.14
 
@@ -130,10 +131,10 @@ def range_depth(x, z):
         if (az > z) != (bz > z) and x < ax + (z - az) / (bz - az) * dx:
             inside = not inside
     u, v = bunker_side(x, z)
-    free = min(max(max(abs(u) - 6.0, v - 3.8, -v - 1.4) / 2.2, 0), 1)
+    free = min(max(max(abs(u) - 6.7, v - 3.8, -v - 1.4) / 2.2, 0), 1)
     at = Vector((x, z, 0))
     rough = 1.7 * noise.noise(at * 0.13 + Vector((3, 7, 1))) + 1.3 * abs(noise.noise(at * 0.36 + Vector((9, 2, 4)))) - 0.4 + 0.30 * noise.noise(at * 0.7)
-    return (best if inside else -best) + (rough + 2.8 * (buttress(x, z) - 0.55)) * free
+    return (best if inside else -best) + (rough + 4.0 * (buttress(x, z) - 0.55)) * free
 
 
 def pond_reach(angle):
@@ -161,7 +162,7 @@ def out_of_pond(x, z):
 
 
 RADIO = shop_place(4.56, -1.99)
-EAST_WAY = [(16.8, 6.6), (19.0, 7.4), (21.4, 8.0), (23.9, 8.1), (26.3, 7.7), (28.5, 6.8), (30.6, 5.4), (32.4, 3.4), (33.3, 1.0), (33.6, -1.4), bunker_place(0.3, 5.0), bunker_place(0.0, 1.0)]
+EAST_WAY = [(16.8, 6.6), (18.8, 6.5), (20.6, 5.3), (22.0, 3.3), (23.4, 0.9), (25.2, -1.4), bunker_place(0.2, 6.6), bunker_place(0.1, 5.0), bunker_place(0.0, 1.0)]
 YARD_WAYS = [[(-1.9, 15.5), (-5.6, 18.4), *[yard_place(*at) for at in ((0.0, -9.5), (0.4, -5.0), (0.4, 0.4), (-1.6, 3.0), (-1.8, 8.0))]], [yard_place(*at) for at in ((-10.5, 1.2), (0.4, 0.4), (9.8, 0.4))]]
 
 
@@ -220,6 +221,7 @@ def make_materials(layers):
     material("door", "#c3c9b6", layers["paint"], 4.0, kind=PAINT_KIND, shine=0.35)
     material("door_dark", "#848f80", layers["paint"], 4.0, kind=PAINT_KIND, shine=0.35)
     material("spray", "#d8341c", None)
+    material("beacon", "#9c1410", None, shine=0.7, smooth=True)
     material("vein", "#7fb8a4", None, kind=LAMP_KIND, shine=0.5, smooth=True)
 
 
@@ -284,7 +286,7 @@ def ground_point(x, z):
 
 
 def make_ground():
-    west, wide, deep, north, cell, parts = 36, 36 + 46, 120, 60, 0.5, 4
+    west, wide, deep, north, cell, parts = 36, 36 + 52, 120, 60, 0.5, 4
     columns, rows = int(wide / cell), int(deep / cell)
     points, tones, shares, known = [], [], [], {}
 
@@ -1400,7 +1402,7 @@ def write_level(root):
         lines.append(f"  .{name} = {{hex = {code(nearest(*place, lambda h: h in reached and h not in used.values()))}, facing = .{way}}},")
     entries = [nearest(x, z, lambda h: h in reached) for x, z in ENTRIES]
     behind = nearest(*shop_place(-0.5, -5.6), lambda h: h in reached and cells[h] == ".")
-    views = [(-3.5, 0.0), (8.0, -4.0), (-10.5, 4.0), (9.5, 4.0), (-9.0, -11.0), (4.0, 11.0), (1.0, 1.0), (3.0, -34.0), YARD, bunker_place(0.0, -1.6)]
+    views = [(-3.5, 0.0), (8.0, -4.0), (-10.5, 4.0), (9.5, 4.0), (-9.0, -11.0), (4.0, 11.0), (1.0, 1.0), (3.0, -34.0), YARD, (32.5, -13.0)]
     lines += ["}", "", f"LEVEL_HAND :: Hex{code(nearest(*HAND, lambda h: True))}", *[f"LEVEL_YARD_{name} :: Hex{code(nearest(*yard_corner(side), lambda h: True))}" for name, side in (("LOW", min), ("HIGH", max))], f"LEVEL_BUNKER :: Hex{code(nearest(*bunker_place(0.0, 1.2), lambda h: h in reached))}", f"LEVEL_BEHIND :: Hex{code(behind)}", f"LEVEL_CAT_SHELTER :: Hex{code(nearest(*shop_place(-1.7, -0.2), lambda h: h in reached and h not in used.values()))}", "", "@(rodata)", "LEVEL_VIEWS := [?]Hex {"]
     lines += [f"  {code(nearest(x, z, lambda h: True))}," for x, z in views]
     lines += ["}", "", "@(rodata)", "LEVEL_HAUNTS := [?]Hex {"]

@@ -7,16 +7,16 @@ from mathutils.bvhtree import BVHTree
 
 import pixel
 from parts import box, crust, cylinder, finish, ground, group, lathe, loft, mats, ring, rivets, soften, tube
-from world import (BUNKER, BUNKER_SIZE, BUNKER_TURN, EAST_WAY, RANGE_EAST, RANGE_NORTH, RANGE_SOUTH, TALL, block_box, block_circle, blocked, bunker_place,
+from world import (BUNKER, BUNKER_SCALE, BUNKER_SIZE, BUNKER_TURN, EAST_WAY, RANGE_EAST, RANGE_NORTH, RANGE_SOUTH, TALL, block_box, block_circle, blocked, bunker_place,
                    bunker_side, is_free, path_distance, range_depth)
 
-CELL = 0.5
+CELL = 0.6
 PART = 12.0
-LEDGES = ((0.0, 1.5), (1.5, 1.7), (2.9, 1.3), (4.6, 2.0), (6.6, 1.6), (8.8, 1.9), (11.2, 1.5))
+LEDGES = ((0.0, 2.1), (1.7, 2.5), (3.6, 2.3), (5.8, 3.4), (8.4, 3.2), (11.4, 4.0), (14.6, 3.4))
 TILT = 0.13
 FLOOR = -0.25
-DOOR = (6.4, 4.7)
-RECESS = 0.34
+DOOR = (7.6, 4.7)
+RECESS = 0.16
 LETTERS = {
     "D": [[(0, 0), (0, 1)], [(0, 1), (0.45, 0.98), (0.82, 0.76), (0.86, 0.45), (0.70, 0.14), (0.40, 0.01), (0, 0)]],
     "O": [[(0.45, 1), (0.14, 0.86), (0.0, 0.52), (0.10, 0.16), (0.42, 0.0), (0.76, 0.14), (0.88, 0.50), (0.76, 0.86), (0.40, 1.02)]],
@@ -25,13 +25,17 @@ LETTERS = {
     "E": [[(0.02, 1.02), (0, 0)], [(0, 1), (0.78, 0.97)], [(0, 0.52), (0.62, 0.55)], [(0, 0.02), (0.80, 0.0)]],
     "R": [[(0, 0), (0.02, 1)], [(0.02, 1), (0.50, 1.0), (0.78, 0.80), (0.70, 0.56), (0.02, 0.46)], [(0.30, 0.48), (0.84, -0.04)]],
 }
-SIGN = (("DO NOT", 2.72, 1.42, -0.03, 0.08), ("ENTER", 0.50, 1.40, 0.01, 0.05))
+SIGN = (("DO NOT", 2.70, 1.44, -0.02, 0.0), ("ENTER", 0.46, 1.44, 0.01, 0.0))
 SIGN_CELL = 0.035
-BRUSH = 0.125
+BRUSH = 0.150
+BRUSH_SHAPE = Vector((1.55, 1.0))
+LETTER_GAP, WORD_GAP = 0.36, 0.42
 
 
-def put(name, parts, at, turn=0, lift=0, tilt=(0, 0)):
-    return group(name, parts, bunker_place(*at), turn + BUNKER_TURN, lift, tilt)
+def put(name, parts, at, turn=0, lift=0, tilt=(0, 0), size=BUNKER_SCALE):
+    made = group(name, parts, bunker_place(*at), turn + BUNKER_TURN, lift * size, tilt)
+    made.scale = (size, size, size)
+    return made
 
 
 def close_box(x, z, wide, deep, turn=0.0, room=0.3, low=False):
@@ -52,7 +56,7 @@ def peak(x, z):
 
 def steep_part(x, z, room, soft):
     u, v = bunker_side(x, z)
-    part = min(max(1 - max(abs(u) - 5.8, v - 4.0, -v - 4.0) / soft, 0), 1)
+    part = min(max(1 - max(abs(u) - 6.5, v - 4.0, -v - 4.0) / soft, 0), 1)
     return part * part * (3 - 2 * part) if room else part
 
 
@@ -69,6 +73,7 @@ def rock_height(tier, depth, x, z):
     near = steep_part(x, z, False, 4.0)
     size = peak(x, z)
     size += (1.12 - size) * near
+    size *= 1 - 0.72 * min(max((z - 44) / 18, 0), 1)
     return height * size + 0.16 * noise.noise(Vector((x * 0.55, z * 0.55, 5.0 + tier))) + 0.06 * noise.noise(Vector((x * 1.6, z * 1.6, 5.0)))
 
 
@@ -141,7 +146,7 @@ def make_range():
     deep = rows // count
     for part in range(count):
         start = part * deep
-        points, faces, known = [], [], {}
+        points, faces, known, made_faces = [], [], {}, set()
 
         def index(at):
             key = tuple(round(value * 500) for value in at)
@@ -153,7 +158,8 @@ def make_range():
         def add(places):
             face = [index(at) for at in places]
             face = [one for k, one in enumerate(face) if one != face[k - 1]]
-            if len(set(face)) == len(face) >= 3:
+            if len(set(face)) == len(face) >= 3 and frozenset(face) not in made_faces:
+                made_faces.add(frozenset(face))
                 faces.append(face)
 
         for r in range(start, start + deep):
@@ -198,7 +204,7 @@ def rubble_near(reach):
         depth = range_depth(x, z)
         if -reach < depth < 0.1:
             u, v = bunker_side(x, z)
-            if abs(u) < 6.6 and -2 < v < 9:
+            if abs(u) < 7.3 and -2 < v < 9:
                 continue
             return x, z
     raise SystemExit("No place for a rock")
@@ -230,7 +236,7 @@ def make_scree():
         if size > 0.6:
             block_circle(x, z, size * 0.42, low=size < 1.7)
     for index in range(110):
-        x, z = random.uniform(22, 43), random.uniform(-58, 54)
+        x, z = random.uniform(24, 49), random.uniform(-58, 54)
         depth = range_depth(x, z)
         if depth < 0.8 or steep_part(x, z, False, 4.0) > 0:
             continue
@@ -316,7 +322,7 @@ def make_road():
 
 def make_poles():
     tops = []
-    for index, (x, z, lean) in enumerate(((17.6, 4.4, 3), (22.6, 4.2, -4), (25.6, 1.8, 5))):
+    for index, (x, z, lean) in enumerate(((16.8, 3.6, 3), (20.9, 0.4, -4), (24.6, -4.9, 5))):
         turn = (8, 28, 52)[index]
         parts = [cylinder("pole", 0.15, 5.6, "post", sides=10, top=0.10), box("arm", (1.5, 0.12, 0.14), "plank_dark", (0, -0.12, 4.95), bevel=0.02), box("arm", (1.0, 0.11, 0.12), "plank_dark", (0, -0.12, 4.45), bevel=0.02)]
         parts.append(tube("brace", [(-0.55, -0.12, 4.98), (0, -0.14, 4.55), (0.55, -0.12, 4.98)], 0.022, "chain", 5))
@@ -328,7 +334,7 @@ def make_poles():
         bpy.context.view_layer.update()
         tops.append([made.matrix_world @ at for at in places])
         block_circle(x, z, 0.1)
-    wall = [Vector((*bunker_place(-4.7 + 0.5 * k, 0.0), 6.2)) for k in range(2)]
+    wall = [Vector((*bunker_place(-4.7 + 0.5 * k, 0.0), 6.2 * BUNKER_SCALE)) for k in range(2)]
     wall = [Vector((at.x, -at.y, at.z)) for at in wall]
     for index, (first, second) in enumerate(zip(tops, [*tops[1:], wall])):
         wires = []
@@ -376,13 +382,14 @@ def lock_wheel():
 def sign_strokes():
     lines = []
     for text, low, high, lean, shift in SIGN:
-        wide = high * 0.58
-        step = wide + 0.24
-        total = sum(0.36 if letter == " " else step for letter in text) - 0.24
+        spaces = text.count(" ")
+        total = DOOR[0] - 0.75
+        step = (total + LETTER_GAP - spaces * WORD_GAP) / (len(text) - spaces)
+        wide = (step - LETTER_GAP) / 0.86
         x = shift - total / 2
         for letter in text:
             if letter == " ":
-                x += 0.36
+                x += WORD_GAP
                 continue
             drop, turn, size = random.uniform(-0.05, 0.05), random.uniform(-0.05, 0.05), random.uniform(0.96, 1.05)
             for stroke in LETTERS[letter]:
@@ -396,9 +403,9 @@ def sign_strokes():
 
 
 def away_from(point, a, b):
-    side = b - a
-    t = min(max((point - a).dot(side) / max(side.length_squared, 1e-6), 0), 1)
-    return (point - a - side * t).length
+    side, way = (b - a) * BRUSH_SHAPE, (point - a) * BRUSH_SHAPE
+    t = min(max(way.dot(side) / max(side.length_squared, 1e-6), 0), 1)
+    return (way - side * t).length
 
 
 def make_sign(parts):
@@ -412,7 +419,7 @@ def make_sign(parts):
     drips = []
     for stroke in strokes:
         for at in random.sample(stroke, min(2, len(stroke))):
-            if random.random() < 0.62:
+            if random.random() < 0.34:
                 drips.append((at + Vector((random.uniform(-0.05, 0.05), 0)), random.uniform(0.18, 0.75), random.uniform(0.014, 0.026)))
     specks = [(at + Vector((random.gauss(0, 0.20), random.gauss(0, 0.20))), random.uniform(0.012, 0.030)) for stroke in strokes for at in stroke for _ in range(5)]
     low_x, high_x, low_z, high_z = -DOOR[0] / 2 + 0.05, DOOR[0] / 2 - 0.05, 0.06, DOOR[1] - 0.05
@@ -422,7 +429,7 @@ def make_sign(parts):
         away = min(away_from(at, a, b) for a, b in pieces)
         rough = 0.022 * noise.noise(Vector((at.x * 9, at.y * 9, 1))) + 0.018 * noise.noise(Vector((at.x * 24, at.y * 24, 5)))
         thin = noise.noise(Vector((at.x * 2.2, at.y * 2.2, 9)))
-        if away < BRUSH + rough and not (thin > 0.58 and noise.noise(Vector((at.x * 31, at.y * 31, 2))) > 0.05):
+        if away < BRUSH + rough and not (thin > 0.66 and noise.noise(Vector((at.x * 31, at.y * 31, 2))) > 0.05):
             return True
         for start, length, wide in drips:
             if abs(at.x - start.x) < wide and 0 < start.y - at.y < length + 0.1:
@@ -457,6 +464,17 @@ def make_sign(parts):
     return pixel.paint(made, lambda co, normal: 0.94 + 0.10 * noise.noise(Vector((co.x * 1.4, co.z * 1.4, 3))))
 
 
+def beacon():
+    glass = [(0.23, 0.12), (0.23, 0.38), (0.21, 0.49), (0.15, 0.57), (0.07, 0.61), (0.0, 0.62)]
+    parts = [cylinder("base", 0.31, 0.13, "iron", sides=20, top=0.28), lathe("glass", glass, "beacon", 20)]
+    parts += [ring("band", 0.245, 0.33, "chain", 0.035, 0.02, 20)]
+    for k in range(4):
+        a = math.tau * (k + 0.5) / 4
+        parts.append(tube("guard", [(math.cos(a) * reach, math.sin(a) * reach, z) for reach, z in ((0.27, 0.10), (0.27, 0.42), (0.20, 0.58), (0.06, 0.67))], 0.014, "chain", 5))
+    parts.append(cylinder("knob", 0.07, 0.04, "chain", (0, 0, 0.65), sides=8))
+    return parts
+
+
 def make_bunker():
     wide, high = BUNKER_SIZE
     half, door, top = wide / 2, DOOR[0] / 2, DOOR[1]
@@ -465,15 +483,15 @@ def make_bunker():
         outline = [(side * (door + 0.10), -0.3), (side * half, -0.3), (side * (half - 0.35), high - 0.5), (side * (half - 0.9), high), (side * (door + 0.10), high)]
         parts.append(worn(upright(outline, 0.0, 1.4, "concrete", 0.08), 0.02))
         jamb = [(side * (door - 0.02), -0.3), (side * (door + 0.62), -0.3), (side * (door + 0.62), top + 0.7), (side * (door + 0.28), top + 0.7), (side * (door - 0.02), top + 0.30)]
-        parts.append(upright(jamb, -0.12, 1.3, "concrete_dark", 0.06))
+        parts.append(upright(jamb, -0.03, 1.3, "concrete_dark", 0.06))
         for k in range(5):
             z = 0.12 + k * 0.40
-            parts.append(upright([(side * (door + 0.03), z), (side * (door + 0.57), z + 0.22), (side * (door + 0.57), z + 0.42), (side * (door + 0.03), z + 0.20)], -0.14, -0.08, "plate_ochre", 0.008))
+            parts.append(upright([(side * (door + 0.03), z), (side * (door + 0.57), z + 0.22), (side * (door + 0.57), z + 0.42), (side * (door + 0.03), z + 0.20)], -0.045, 0.0, "plate_ochre", 0.008))
         parts.append(worn(box("rib", (0.55, 0.50, high - 1.0), "concrete", (side * (half - 1.05), -0.18, -0.2), bevel=0.07), 0.02))
         parts.append(worn(box("rib_cap", (0.70, 0.66, 0.22), "concrete_dark", (side * (half - 1.05), -0.18, high - 1.22), bevel=0.05), 0.015))
     parts.append(worn(upright([(-door - 0.12, top + 0.1), (door + 0.12, top + 0.1), (door + 0.12, high), (-door - 0.12, high)], 0.0, 1.4, "concrete", 0.05), 0.012))
-    parts.append(upright([(-door - 0.30, top + 0.02), (door + 0.30, top + 0.02), (door + 0.30, top + 0.55), (door + 0.02, top + 0.80), (-door - 0.02, top + 0.80), (-door - 0.30, top + 0.55)], -0.16, 1.2, "concrete_dark", 0.07))
-    parts.append(worn(box("crown", (wide - 1.4, 2.2, 0.34), "concrete_dark", (0, 0.75, high - 0.06), bevel=0.08), 0.03))
+    parts.append(upright([(-door - 0.30, top + 0.02), (door + 0.30, top + 0.02), (door + 0.30, top + 0.55), (door + 0.02, top + 0.80), (-door - 0.02, top + 0.80), (-door - 0.30, top + 0.55)], -0.05, 1.2, "concrete_dark", 0.07))
+    parts.append(worn(box("crown", (wide - 1.4, 2.2, 0.34), "concrete_dark", (0, 0.95, high - 0.06), bevel=0.08), 0.03))
     parts.append(box("hollow", (DOOR[0] + 0.3, 0.1, top + 0.2), "dark", (0, 1.15, -0.1)))
     parts.append(box("sill", (DOOR[0] + 0.1, 1.1, 0.10), "iron", (0, 0.35, -0.045), bevel=0.02))
     for x in (-2.4, 2.4):
@@ -500,11 +518,13 @@ def make_bunker():
     lamp = [tube("arm", [(0, 0.0, 0.0), (0, -0.40, 0.10), (0, -0.62, 0.02)], 0.028, "chain", 6), lathe("shade", [(0.05, 0.05), (0.09, 0.04), (0.22, -0.10), (0.20, -0.10), (0.06, 0.02), (0.0, 0.02)], "iron", 16, (0, -0.62, 0.02))]
     put("yonder_lamp_arm", lamp, (0, 0.16), 0, top + 0.56)
     put("yonder_lamp", [pixel.ball("bulb", 0.09, mats["bulb"][0], 2, (0, -0.62, -0.05))], (0, 0.16), 0, top + 0.56)
+    for index, side in enumerate((-1, 1)):
+        put(f"yonder_beacon_{index}", beacon(), (side * (half - 1.05), 0.24), 0, high - 1.02)
     x, z = bunker_place(0, 0.92)
-    pixel.marker("yonder_light", ground(x, z, top + 0.25))
-    close_box(0, -0.4, wide + 0.4, 1.6, 0, 0.35)
+    pixel.marker("yonder_light", ground(x, z, (top + 0.25) * BUNKER_SCALE))
+    close_box(0, -0.4, (wide + 0.4) * BUNKER_SCALE, 1.6 * BUNKER_SCALE, 0, 0.35)
     for side in (-1, 1):
-        steps = [(-0.4, 4.6), (1.0, 3.7), (2.3, 2.7), (3.6, 1.6), (4.6, 0.9)]
+        steps = [(-0.4, 4.6), (1.0, 3.7), (2.3, 2.7), (3.6, 1.6), (4.6, 0.9)] if side < 0 else [(-0.4, 1.5), (0.7, 1.1), (1.9, 0.8), (3.2, 0.6), (4.6, 0.45)]
         outline = [(v, tall) for v, tall in steps]
         shape = [(steps[0][0], -0.3), (steps[-1][0], -0.3), *reversed(outline)]
         thick = 0.42
@@ -514,7 +534,7 @@ def make_bunker():
         at = (side * (half - 0.25), 0.2)
         put(f"yonder_wing_{side + 1}", [wall, *cap], at, side * 14)
         a = math.radians(side * 14)
-        close_box(at[0] + math.sin(a) * 2.2, at[1] + math.cos(a) * 2.2, thick, 4.8, side * 14, 0.2)
+        close_box(at[0] + math.sin(a) * 2.2, at[1] + math.cos(a) * 2.2, thick * BUNKER_SCALE, 4.8 * BUNKER_SCALE, side * 14, 0.2, low=side > 0)
 
 
 def make_apron():
@@ -561,7 +581,7 @@ def make_defence():
         x, z = bunker_place(u, v)
         pixel.place(cross, f"yonder_cross_{index}", ground(x, z), (0, 0, index * 47), 1)
         block_circle(x, z, 0.55, low=True)
-    x, z = 25.6, 10.4
+    x, z = 23.4, 7.4
     parts = [tube("leg", [(side * 0.45, 0, -0.1), (side * 0.45, 0, 1.75)], 0.045, "chain", 6) for side in (-1, 1)]
     parts += [box("board", (1.35, 0.05, 0.86), "plate_ochre", (0, -0.06, 0.92), bevel=0.01), box("face", (1.24, 0.02, 0.76), "bone", (0, -0.09, 0.97))]
     parts.append(loft("sign", [[(px, y, pz) for px, pz in ((-0.46, 1.02), (0.46, 1.02), (0, 1.70))] for y in (-0.112, -0.10)], "spray"))
@@ -570,7 +590,7 @@ def make_defence():
     block_box(x, z, 1.1, 0.1, 12, 0.2, low=True)
     for index, (u, v, kind) in enumerate(((-4.3, 2.0, "plate_red"), (-3.75, 2.7, "plate_ochre"))):
         parts = [cylinder("drum", 0.34, 0.95, kind, sides=20), ring("hoop", 0.345, 0.30, "chain", 0.05, 0.015, 20), ring("hoop", 0.345, 0.62, "chain", 0.05, 0.015, 20), cylinder("lid", 0.30, 0.02, "iron", (0, 0, 0.945), sides=20)]
-        put(f"yonder_drum_{index}", parts, (u, v), index * 70, 0.36 if index else 0.04, (88, 0) if index else (0, 0))
+        put(f"yonder_drum_{index}", parts, (u, v), index * 70, 0.36 if index else 0.04, (88, 0) if index else (0, 0), 1)
         close_box(u, v, 0.7, 0.9 if index else 0.7, index * 70, 0.12, low=True)
 
 

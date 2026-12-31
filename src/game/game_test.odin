@@ -396,7 +396,7 @@ the_player_can_follow_the_road_to_the_bunker :: proc(t: ^testing.T) {
   state_init(state, 1)
   path: Path
   testing.expect(t, path_find(state, LEVEL_STARTS[PLAYER].hex, LEVEL_BUNKER, PLAYER, &path))
-  behind := hex_from_place(hex_place(LEVEL_BUNKER) - {1, 2})
+  behind := hex_from_place(hex_place(LEVEL_BUNKER) + {1.9, -1.1})
   testing.expect(t, level_is_tall(behind), "The door must be closed")
   testing.expect(t, hex_place(LEVEL_BUNKER).x < CAMERA_LIMIT.x + VIEW_REACH.x)
 }

@@ -316,12 +316,14 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 ## East
 
 - `tools/blender/camp/east.py` makes the mountains, the bunker, the road and what stands at it. `BUNKER`, `EAST_WAY` and the foot of the mountains are in `world.py`, because the ground uses them.
-  The bunker has the turn of the shop: use `put`, `close_box` and `bunker_place` there. Its door stays closed until there is a place behind it. `LEVEL_BUNKER` is the hexagon in front of the door.
+  The bunker stands at the east edge and has the angle of the shop, but its door faces the camp: `BUNKER_TURN`. Use `put`, `close_box` and `bunker_place` there. They multiply by `BUNKER_SCALE`. Its door stays closed until there is a place behind it. `LEVEL_BUNKER` is the hexagon in front of the door.
 - `range_depth` tells how far a place is inside the mountains. `LEDGES` cuts this into steps, and `buttress` turns the cliffs to the camera, also at the angle of the shop.
+  In the south the mountains get lower, so that the picture never shows their end.
   Without it, the long west side shows only its flat tops.
 - The nodes are `yonder_*`: the name comes after `yard`, so it does not change the sway of older things. `yonder_draw` in `src/view/yonder.odin` leaves out the nodes that are not in the view and cast no shadow into it.
 - The sun rises behind the mountains. Their shadows to the west have at most `LONGEST_SHADOW_ON_CAMP` units: a lower copy casts them, so the camp keeps its morning light, and no shadow appears in one frame.
-- The letters on the door are a mesh of thin strips, see `make_sign`. The lamp over it is lit when the lanterns are.
+- The letters on the door are a mesh of thin strips, see `make_sign`. It is seen from the side, so `BRUSH_SHAPE` makes the lines thinner across than up. The lamp over it is lit when the lanterns are.
+- `yonder_beacon_0` and `yonder_beacon_1` are the two rotating emergency lights. They are off. They must turn on when a person tries to open the door, but this is not built yet.
 
 ## Hot reload
 
