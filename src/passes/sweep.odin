@@ -11,8 +11,10 @@ SWEEP_CELLS :: 256
 SWEEP_SIDES :: 8
 @(private)
 SWEEP_WAYS :: 6
+@(private)
+SWEEP_PAIR :: 2
 @(private = "file")
-SWEEP_BEAMS :: SWEEP_SIDES * SWEEP_WAYS
+SWEEP_BEAMS :: SWEEP_SIDES * SWEEP_WAYS / SWEEP_PAIR
 @(private = "file")
 SWEEP_GROUP :: 8
 @(private = "file")

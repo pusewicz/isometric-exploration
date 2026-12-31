@@ -66,6 +66,7 @@ shader_and_pass_have_the_same_numbers :: proc(t: ^testing.T) {
     fmt.tprintf(" CELLS = %d;", SWEEP_CELLS),
     fmt.tprintf(" SIDES = %d;", SWEEP_SIDES),
     fmt.tprintf(" WAYS = %d;", SWEEP_WAYS),
+    fmt.tprintf(" PAIR = %d;", SWEEP_PAIR),
   }
   for number in numbers {
     testing.expect(t, strings.contains(PLAN_SHADER, number), number)
