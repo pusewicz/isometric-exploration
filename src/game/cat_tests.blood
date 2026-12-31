@@ -1,0 +1,48 @@
+namespace game
+
+test "the player pets the cat and it follows" {
+  let state = state_new(3)
+  let cat = state.actors[CAT].hex
+  assert state.actors[CAT].activity is .Sleep
+  assert order_is_possible(state, cat)
+  state_step(mut state, click(order_of(cat, false)))
+  for _ in 0..15 * shared.TICKS_PER_SECOND {
+    state_step(mut state, shared.Input {})
+    if state.cat.pets > 0 { break }
+  }
+  assert state.cat.pets == 1
+  assert state.actors[CAT].activity is .Love
+  assert hex_distance(state.actors[CAT].hex, state.actors[PLAYER].hex) <= CAT_REACH
+  state.fight.on = false
+  state_step(mut state, click(order_of(LEVEL_SPOTS[SpotKind.Pump.index()].at, false)))
+  idle(mut state, 25 * shared.TICKS_PER_SECOND)
+  assert state.uses[SpotKind.Pump.index()] == 1
+  assert hex_distance(state.actors[CAT].hex, state.actors[PLAYER].hex) <= 7
+}
+
+test "a pinned picture has no cat" {
+  let state = state_new(7 * PINNED_SEEDS)
+  assert state.pinned
+  assert state.actors[CAT].activity is .Away
+}
+
+test "the radio goes through its stations" {
+  let state = state_new(1)
+  for station in [Station.Static, Station.Voice, Station.Tune, Station.Off] {
+    spot_use(mut state, .Radio)
+    assert state.station == station
+  }
+}
+
+test "the radio knows the next weather" {
+  let state = state_new(5)
+  let before = state.sky.kind
+  let next = weather_forecast(state)
+  assert state.sky.kind == before
+  for _ in 0..3600 * shared.TICKS_PER_SECOND {
+    state.tick += 1
+    weather_step(mut state)
+    if state.sky.kind != before { break }
+  }
+  assert state.sky.kind == next
+}

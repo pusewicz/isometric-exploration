@@ -1,0 +1,90 @@
+namespace game
+
+priv fn pass(mut state: State, seconds: u64) { idle(mut state, seconds * shared.TICKS_PER_SECOND) }
+
+priv fn sky_shows(sky: Sky, kind: shared.Weather) -> bool {
+  let values = weather_values(kind)
+  sky.clouds == values.clouds && sky.rain == values.rain && sky.wind == values.wind
+}
+
+test "the weather starts clear and visits all kinds" {
+  let state = state_new(5)
+  assert state.sky.kind is .Clear && sky_shows(state.sky, .Clear)
+  let seen = std.Flags32.empty<shared.Weather>()
+  for _ in 0..3600 {
+    let before = state.sky
+    pass(mut state, 1)
+    seen.insert(state.sky.kind)
+    assert (state.sky.clouds - before.clouds).abs() < 0.1
+    assert (state.sky.rain - before.rain).abs() < 0.15
+    assert state.sky.rain == 0.0 || state.sky.clouds > 0.85
+  }
+  assert seen == std.Flags32.all<shared.Weather>()
+}
+
+test "a held weather stays" {
+  let state = state_new(5)
+  weather_choose(mut state, .Storm)
+  pass(mut state, 300)
+  assert state.sky.kind is .Storm && sky_shows(state.sky, .Storm)
+  assert state.sky.wetness == 1.0
+  weather_choose(mut state, .Clear)
+  pass(mut state, 200)
+  assert sky_shows(state.sky, .Clear)
+  assert state.sky.wetness == 0.0
+}
+
+test "the panel row saves the weather" {
+  let state = state_new(5)
+  state.panel = true
+  state.row = .Weather
+  for _ in 0..shared.WeatherChoice.Rain.index() { state_step(mut state, press(.Right)) }
+  assert state.sky.choice is .Rain
+  let loaded = state_new(6)
+  assert save_read(mut loaded, SAVE_VERSION, save_write(state))
+  assert loaded.sky.choice is .Rain && sky_shows(loaded.sky, .Rain)
+}
+
+test "a pinned seed has its weather at once" {
+  let before = shared.Listed.count<shared.Mood>() * shared.Listed.count<shared.PaletteChoice>()
+  before *= shared.Listed.count<shared.RateChoice>() * shared.Listed.count<shared.Resolution>()
+  before *= 16 * shared.Listed.count<Exhibit>() * CAMERA_PLACES * TURN_POSES
+  for i in 0..shared.Listed.count<shared.Weather>() {
+    let weather = shared.Listed.at<shared.Weather>(i)
+    let state = state_new(PINNED_SEEDS + i * before)
+    assert state.sky.kind == weather && sky_shows(state.sky, weather)
+    pass(mut state, PINNED_STRIKE_SECONDS)
+    assert state.sky.strikes == (if weather is .Storm { 1 } else { 0 })
+    pass(mut state, 200)
+    assert state.sky.kind == weather
+  }
+}
+
+test "every weather can be held" {
+  for i in 0..shared.Listed.count<shared.Weather>() {
+    let weather = shared.Listed.at<shared.Weather>(i)
+    let state = state_new(5)
+    weather_choose(mut state, weather_held(weather))
+    assert state.sky.kind == weather
+  }
+}
+
+test "only a storm has lightning and the strikes have space" {
+  let state = state_new(5)
+  weather_choose(mut state, .Rain)
+  pass(mut state, 200)
+  assert state.sky.strikes == 0
+  weather_choose(mut state, .Storm)
+  let last: u64 = 0
+  let strikes: i64 = 0
+  for _ in 0..300 * shared.TICKS_PER_SECOND {
+    state_step(mut state, shared.Input {})
+    if state.sky.strikes == strikes { continue }
+    assert state.sky.strikes == strikes + 1
+    assert state_is_valid(state)
+    if strikes > 0 { assert state.sky.strike.tick - last >= STRIKE_LEAST_SECONDS.to_u64() * shared.TICKS_PER_SECOND }
+    strikes = state.sky.strikes
+    last = state.sky.strike.tick
+  }
+  assert strikes >= 300 / 18 - 2
+}

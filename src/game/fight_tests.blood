@@ -1,0 +1,270 @@
+namespace game
+
+const OPEN_HEX: Hex = Hex { column: 34, row: 22 }
+
+priv fn west_of(steps: i64) -> Hex { hex(OPEN_HEX.column - steps, OPEN_HEX.row) }
+
+priv fn fight_create(player: Hex, raider: Hex) -> State {
+  let state = state_new(1)
+  state.actors[PLAYER].hex = player
+  state.actors[RAIDER].hex = raider
+  set_activity(mut state.actors[RAIDER], .Stand)
+  state_step(mut state, shared.Input {})
+  state
+}
+
+priv fn wait_for_player(mut state: State) -> bool {
+  for _ in 0..60 * shared.TICKS_PER_SECOND {
+    if fight_may_act(state, PLAYER) { return true }
+    state_step(mut state, shared.Input {})
+  }
+  false
+}
+
+priv fn wait_while_busy(mut state: State) {
+  for _ in 0..60 * shared.TICKS_PER_SECOND {
+    if !fight_is_busy(state) { return }
+    state_step(mut state, shared.Input {})
+  }
+}
+
+test "sight is the same from both ends" {
+  let random = Random { state: 9 }
+  let clear: u64 = 0
+  let closed: u64 = 0
+  for _ in 0..20000 {
+    let a = any_hex(mut random)
+    let b = any_hex(mut random)
+    if !level_is_open(a) || !level_is_open(b) { continue }
+    assert sight_between(a, b).clear == sight_between(b, a).clear
+    if sight_between(a, b).clear { clear += 1 } else { closed += 1 }
+  }
+  assert clear > 0 && closed > 0
+}
+
+test "tall objects stop a shot and low objects give cover" {
+  let behind = hex(19, 35)
+  let before = hex(21, 35)
+  assert level_is_tall(hex(20, 35))
+  assert !sight_between(behind, before).clear && !sight_between(behind, before).cover
+  assert hit_chance(behind, before) == 0
+  let close = hex(20, 32)
+  let far = hex(24, 32)
+  assert level_is_low(hex(21, 32))
+  assert sight_between(far, close).clear && sight_between(far, close).cover
+  assert sight_between(close, far).clear && !sight_between(close, far).cover
+  assert hit_chance(close, far) - hit_chance(far, close) == COVER_CHANCE_LOSS
+}
+
+test "water is closed but gives no cover" {
+  let count: u64 = 0
+  for i in 0..HEXES {
+    let water = hex_at(i)
+    if !level_is_water(water) { continue }
+    count += 1
+    assert !level_is_open(water) && !level_is_low(water) && !level_is_tall(water)
+    let sight = sight_between(hex_next(water, .West), hex_next(water, .East))
+    assert sight.clear && !sight.cover
+  }
+  assert count > 0
+}
+
+test "chance and damage fall with the distance" {
+  let expected: [i64; 6] = [95, 95, 95, 86, 77, 68]
+  for i in 0..6 { assert hit_chance(OPEN_HEX, west_of(i.to_i64() + 1)) == expected[i] }
+  assert hit_chance(hex(44, 74), hex(44 - SIGHT_RANGE, 74)) == LEAST_CHANCE
+  assert hit_chance(hex(44, 74), hex(43 - SIGHT_RANGE, 74)) == 0
+  let last = damage_range(CLOSE_RANGE)
+  assert last == Damage { least: 6, most: 10 }
+  for distance in 1i64..=SIGHT_RANGE {
+    let next = damage_range(distance)
+    assert next.least <= last.least && next.most <= last.most
+    assert next.least >= LEAST_DAMAGE && next.least <= next.most
+    last = next
+  }
+}
+
+test "a fight starts when they see each other" {
+  let state = fight_create(OPEN_HEX, west_of(5))
+  assert state.fight.phase is .Fighting
+  assert state.fight.turn == PLAYER
+  assert state.fight.points == ACTION_POINTS
+  let far = fight_create(OPEN_HEX, west_of(SIGHT_RANGE + 4))
+  assert far.fight.phase is .Quiet
+}
+
+test "each action costs points" {
+  let raider = west_of(6)
+  let state = fight_create(OPEN_HEX, raider)
+  let orders = state.orders
+  state_step(mut state, click(order_of(west_of(2), false)))
+  wait_while_busy(mut state)
+  assert state.fight.points == ACTION_POINTS - 2 * WALK_COST
+  assert state.actors[PLAYER].hex == west_of(2)
+  state_step(mut state, press(.Reload))
+  assert state.actors[PLAYER].activity is .Stand
+  state_step(mut state, click(order_of(raider, false)))
+  assert state.actors[PLAYER].activity is .Shoot
+  assert state.actors[PLAYER].shells == FULL_SHELLS - 1
+  assert state.fight.points == ACTION_POINTS - 2 * WALK_COST - SHOT_COST
+  wait_while_busy(mut state)
+  assert state.fight.shots == 1
+  state_step(mut state, click(order_of(raider, false)))
+  assert state.fight.shots == 1
+  assert state.actors[PLAYER].activity is .Stand
+  assert state.orders == orders
+}
+
+test "a reload fills the shotgun" {
+  let state = fight_create(OPEN_HEX, west_of(6))
+  state.actors[PLAYER].shells = 0
+  assert !fight_can_shoot(state, PLAYER)
+  state_step(mut state, press(.Reload))
+  assert state.fight.points == ACTION_POINTS - RELOAD_COST
+  wait_while_busy(mut state)
+  assert state.actors[PLAYER].shells == FULL_SHELLS
+}
+
+test "orders beyond the points or the turn do nothing" {
+  let state = fight_create(OPEN_HEX, west_of(6))
+  let far = order_of(hex(OPEN_HEX.column, OPEN_HEX.row + ACTION_POINTS + 1), false)
+  state_step(mut state, click(far))
+  assert state.actors[PLAYER].activity is .Stand
+  assert state.fight.points == ACTION_POINTS
+  state_step(mut state, press(.EndTurn))
+  assert state.fight.turn == RAIDER
+  state_step(mut state, click(order_of(west_of(-1), false)))
+  assert state.actors[PLAYER].activity is .Stand
+  assert wait_for_player(mut state)
+  assert state.fight.points == ACTION_POINTS
+}
+
+test "each fighter has health" {
+  for id in FIGHTERS { assert full_health(id) > 0 }
+}
+
+test "a lost fight starts again" {
+  let raider = west_of(2)
+  let state = fight_create(OPEN_HEX, raider)
+  state.actors[PLAYER].health = 1
+  state_step(mut state, press(.EndTurn))
+  for _ in 0..60 * shared.TICKS_PER_SECOND {
+    if state.fight.phase is .Lost { break }
+    state_step(mut state, shared.Input {})
+    if fight_may_act(state, PLAYER) { state_step(mut state, press(.EndTurn)) }
+  }
+  assert state.fight.phase is .Lost
+  assert state.actors[PLAYER].activity is .Down
+  idle(mut state, LOST_TICKS + 1)
+  assert state.fight.phase is .Fighting
+  assert state.fight.losses == 1
+  for id in FIGHTERS {
+    assert state.actors[id].health == full_health(id)
+    assert state.actors[id].shells == FULL_SHELLS
+    assert state.actors[id].activity is .Stand
+  }
+  assert state.actors[PLAYER].hex == OPEN_HEX
+  assert state.actors[RAIDER].hex == raider
+}
+
+test "a beaten raider stays down" {
+  let state = fight_create(OPEN_HEX, west_of(2))
+  for _ in 0..20 {
+    if !(state.fight.phase is .Fighting) { break }
+    state.actors[RAIDER].health = 1
+    state.actors[PLAYER].health = full_health(PLAYER)
+    state.actors[PLAYER].shells = FULL_SHELLS
+    assert wait_for_player(mut state)
+    let target = order_of(state.actors[RAIDER].hex, false)
+    state_step(mut state, click(target))
+    wait_while_busy(mut state)
+    state_step(mut state, press(.EndTurn))
+  }
+  assert state.fight.phase is .Quiet
+  assert state.fight.wins == 1
+  idle(mut state, 60 * shared.TICKS_PER_SECOND)
+  assert state.fight.phase is .Quiet
+  assert state.actors[RAIDER].activity is .Down
+  let place = state.actors[RAIDER].hex
+  assert actor_send(mut state, PLAYER, place, Errand {})
+}
+
+test "the raider comes only when it is on" {
+  let latest = (RAIDER_FIRST_SECONDS + RAIDER_JITTER_SECONDS + 1).to_u64() * shared.TICKS_PER_SECOND
+  let state = state_new(1)
+  idle(mut state, latest)
+  assert !(state.actors[RAIDER].activity is .Away)
+  fight_switch(mut state)
+  assert state.fight.phase is .Quiet
+  idle(mut state, latest)
+  assert state.actors[RAIDER].activity is .Away
+  let pinned = state_new(PINNED_SEEDS)
+  idle(mut pinned, latest)
+  assert pinned.actors[RAIDER].activity is .Away
+  fight_switch(mut state)
+  idle(mut state, (RAIDER_AGAIN_SECONDS + 1) * shared.TICKS_PER_SECOND)
+  assert !(state.actors[RAIDER].activity is .Away)
+}
+
+test "people hide from a fight" {
+  let state = state_new(1)
+  for _ in 0..shared.BOT_LIMIT_TICKS {
+    state_step(mut state, shared.Input {})
+    if state.fight.phase is .Fighting { break }
+  }
+  assert state.fight.phase is .Fighting
+  idle(mut state, 10 * shared.TICKS_PER_SECOND)
+  for id in [TINKER, KEEPER] {
+    assert state.fight.hidden >> id & 1 == 1
+    for fighter in FIGHTERS {
+      assert !sight_between(state.actors[fighter].hex, state.actors[id].hex).clear
+    }
+  }
+}
+
+test "each entry is open and leads to the camp" {
+  let state = state_new(1)
+  for entry in LEVEL_ENTRIES {
+    assert level_is_open(entry)
+    assert path_find(state, entry, LEVEL_BEHIND, RAIDER).is_some()
+  }
+}
+
+priv fn true_offers(state: State) -> u64 {
+  let refusals: u64 = 0
+  for i in 0..HEXES {
+    let offer = fight_offer(state, hex_at(i))
+    refusals |= 1 << offer.refusal.index()
+    let copy = state.clone()
+    fight_order(mut copy, hex_at(i), false)
+    assert (copy.changes != state.changes) == (offer.refusal is .None)
+  }
+  refusals
+}
+
+test "an offer tells exactly what a click does" {
+  let state = fight_create(OPEN_HEX, west_of(5))
+  assert wait_for_player(mut state)
+  let seen = true_offers(state)
+  state.fight.points = SHOT_COST - 1
+  seen |= true_offers(state)
+  state.fight.points = ACTION_POINTS
+  state.actors[PLAYER].shells = 0
+  seen |= true_offers(state)
+  state.actors[PLAYER].shells = FULL_SHELLS
+  state.actors[PLAYER].hex = hex(19, 35)
+  state.actors[RAIDER].hex = hex(21, 35)
+  seen |= true_offers(state)
+  state.fight.turn = RAIDER
+  seen |= true_offers(state)
+  assert seen == (1 << shared.Listed.count<Refusal>()) - 1
+}
+
+test "a run costs the points of a walk" {
+  let state = fight_create(OPEN_HEX, west_of(6))
+  state_step(mut state, click(order_of(west_of(2), true)))
+  assert state.actors[PLAYER].activity is .Run
+  wait_while_busy(mut state)
+  assert state.fight.points == ACTION_POINTS - 2 * WALK_COST
+  assert state.actors[PLAYER].hex == west_of(2)
+}

@@ -1,0 +1,435 @@
+namespace game
+
+priv fn hello_of(name: str) -> protocol.Hello { protocol.Hello { version: protocol.VERSION, name: name.clone(), character: 0 } }
+
+priv fn join(mut state: State, name: str) -> u64 {
+  match guest_add(mut state, hello_of(name)) {
+    .Ok(id) => id
+    .Err(_) => {
+      assert false
+      0
+    }
+  }
+}
+
+priv fn refused(mut state: State, hello: protocol.Hello) -> protocol.Reason {
+  match guest_add(mut state, hello) {
+    .Ok(_) => .None
+    .Err(reason) => reason
+  }
+}
+
+priv fn deliver(mut client: State, message: protocol.ServerMessage) {
+  assert online_receive(mut client, protocol.server_encode(message))
+}
+
+priv fn welcome(id: u64) -> protocol.ServerMessage {
+  .Welcome(protocol.Welcome { version: protocol.VERSION, you: id.to_u32() })
+}
+
+priv fn speech(id: u64, words: str) -> protocol.ServerMessage {
+  .Speech(protocol.Speech { id: id.to_u32(), words: words.clone() })
+}
+
+priv fn client_make(mut server: State, name: str, choice: shared.WeatherChoice) -> State {
+  let client = state_new(9)
+  weather_choose(mut client, choice)
+  online_join(mut client, name, 0)
+  deliver(mut client, welcome(join(mut server, name)))
+  deliver(mut client, .Snapshot(snapshot_full(server)))
+  client
+}
+
+priv fn beside(state: State, id: u64) -> Hex {
+  let from = state.actors[id].hex
+  for direction in DIRECTIONS {
+    let next = hex_next(from, direction)
+    if level_is_open(next) && !is_occupied(state, next, id) { return next }
+  }
+  from
+}
+
+test "players get their own places" {
+  let server = server_new(3)
+  for i in 0..protocol.MAX_PLAYERS {
+    let _ = join(mut server, "Player $i")
+    assert state_is_valid(server)
+  }
+  assert refused(mut server, hello_of("One more")) is .Full
+  let fourth = FIRST_GUEST + 3
+  guest_remove(mut server, fourth)
+  assert join(mut server, "One more") == fourth
+}
+
+test "bad visitors are refused" {
+  let server = server_new(3)
+  let _ = join(mut server, "Ada")
+  assert refused(mut server, hello_of("Ada")) is .NameTaken
+  let old = hello_of("Bo")
+  old.version += 1
+  assert refused(mut server, old) is .Version
+  assert refused(mut server, hello_of("")) is .Name
+  let faceless = hello_of("Bo")
+  faceless.character = shared.Listed.count<shared.Character>().to_u32()
+  assert refused(mut server, faceless) is .Character
+}
+
+priv fn refusal_shown(message: protocol.ServerMessage) -> shared.OnlineRefusal {
+  let client = state_new(9)
+  online_join(mut client, "Bo", 1)
+  deliver(mut client, message)
+  assert client.online.status.state is .Refused
+  client.online.status.refusal
+}
+
+test "a client tells which side is old" {
+  let now = protocol.VERSION
+  assert refusal_shown(.Refusal(protocol.Refusal { reason: .Version, version: now + 1 })) is .Version
+  assert refusal_shown(.Refusal(protocol.Refusal { reason: .Version, version: now - 1 })) is .ServerOld
+  assert refusal_shown(.Refusal(protocol.Refusal { reason: .Version })) is .ServerOld
+  assert refusal_shown(.Refusal(protocol.Refusal { reason: .Full, version: now })) is .Full
+  let you = FIRST_GUEST.to_u32()
+  assert refusal_shown(.Welcome(protocol.Welcome { version: now + 1, you })) is .Version
+  assert refusal_shown(.Welcome(protocol.Welcome { version: now - 1, you })) is .ServerOld
+}
+
+test "many players walk and the camp stays valid" {
+  let server = server_new(3)
+  let random = Random { state: 77 }
+  let starts: Vec<Hex> = []
+  let moved: Vec<bool> = Vec.filled(protocol.MAX_PLAYERS, false)
+  for i in 0..protocol.MAX_PLAYERS {
+    let id = join(mut server, "Player $i")
+    starts.push(server.actors[id].hex)
+  }
+  for tick in 0u64..2400 {
+    let index = random_below(mut random, HEXES.to_i64() + 50).to_u64()
+    if index >= HEXES || level_is_open(hex_at(index)) {
+      guest_order(mut server, FIRST_GUEST + tick % protocol.MAX_PLAYERS, index.to_u32(), false)
+    }
+    state_step(mut server, shared.Input {})
+    for slot in 0..protocol.MAX_PLAYERS {
+      if server.actors[FIRST_GUEST + slot].hex != starts[slot] { moved[slot] = true }
+    }
+    assert state_is_valid(server)
+  }
+  let still: u64 = 0
+  for walked in moved { if !walked { still += 1 } }
+  assert still < protocol.MAX_PLAYERS / 20
+  assert server.actors[PLAYER].activity is .Away
+  assert server.actors[RAIDER].activity is .Away
+}
+
+test "a client shows the people of the server" {
+  let server = server_new(3)
+  let other = join(mut server, "Ada")
+  let client = state_new(9)
+  online_join(mut client, "Bo", shared.Character.Courier.index().to_u32())
+  let sent = online_send(mut client)
+  assert online_send(mut client).len() == 0
+  let me: u64 = 0
+  match protocol.client_decode(sent)? {
+    .Hello(hello) => {
+      match guest_add(mut server, hello) {
+        .Ok(id) => { me = id }
+        .Err(_) => { assert false }
+      }
+    }
+    _ => { assert false }
+  }
+  deliver(mut client, welcome(me))
+  deliver(mut client, .Roster(roster_take(server)))
+  deliver(mut client, .Snapshot(snapshot_full(server)))
+  let goal = beside(server, other)
+  guest_order(mut server, other, hex_index(goal).to_u32(), false)
+  for _ in 0..300 {
+    state_step(mut server, shared.Input {})
+    if is_people_step(server) { deliver(mut client, .Snapshot(snapshot_take(mut server))) }
+    state_step(mut client, shared.Input {})
+    if client.online.shown { assert state_is_valid(client) }
+  }
+  assert server.actors[other].hex == goal
+  assert client.actors[other].hex == goal
+  assert client.actors[PLAYER].hex == server.actors[me].hex
+  assert client.actors[PLAYER].character is .Courier
+  assert client.actors[other].character == server.actors[other].character
+  assert client.actors[me].activity is .Away
+  assert guest_name(client, other) == "Ada"
+  guest_remove(mut server, other)
+  deliver(mut client, .Snapshot(snapshot_take(mut server)))
+  idle(mut client, 30)
+  assert client.actors[other].activity is .Away
+}
+
+const WRONG_CHANGES: u64 = 13
+
+priv fn snapshot_break(mut snapshot: protocol.Snapshot, change: u64) {
+  let last = snapshot.actors.len()
+  snapshot.actors.push(protocol.Actor {})
+  if change == 0 { snapshot.actors[last].id = ACTORS.to_u32() }
+  if change == 1 { snapshot.actors[last].hex = HEXES.to_u32() }
+  if change == 2 { snapshot.actors[last].facing = 6 }
+  if change == 3 { snapshot.actors[last].activity = 15 }
+  if change == 4 { snapshot.actors[last].units = 127 }
+  if change < 5 { return }
+  let camp = match snapshot.camp { .Some(found) => found.clone(), .None => protocol.Camp {} }
+  if change == 5 { camp.station = 99 }
+  if change == 6 { camp.uses = [] }
+  snapshot.camp = .Some(move camp)
+  let sky = snapshot.sky ?? protocol.Sky {}
+  let weathers = shared.Listed.count<shared.Weather>().to_u32()
+  if change == 7 { sky.day_start = DAY_TICKS.to_u32() }
+  if change == 8 { sky.weather = weathers }
+  if change == 9 { sky.next = weathers }
+  if change == 10 { sky.rain = protocol.WHOLE_SHARE + 1 }
+  if change == 11 { sky.strikes = std.u32.MAX }
+  if change == 12 { sky.strike_age = std.u32.MAX }
+  snapshot.sky = .Some(sky)
+}
+
+test "a client refuses numbers out of range" {
+  let server = server_new(3)
+  let me = join(mut server, "Ada")
+  let client = state_new(9)
+  online_join(mut client, "Ada", 0)
+  deliver(mut client, welcome(me))
+  for change in 0..WRONG_CHANGES {
+    let snapshot = snapshot_full(server)
+    snapshot_break(mut snapshot, change)
+    assert !online_receive(mut client, protocol.server_encode(.Snapshot(snapshot)))
+  }
+  let whole = snapshot_full(server)
+  snapshot_break(mut whole, WRONG_CHANGES)
+  assert online_receive(mut client, protocol.server_encode(.Snapshot(whole)))
+  assert !online_receive(mut client, protocol.server_encode(welcome(0)))
+}
+
+priv fn shows_same(server: State, client: State, me: u64) -> bool {
+  for id in 1..ACTORS {
+    let first = server.actors[id]
+    let second = client.actors[if id == me { PLAYER } else { id }]
+    if first.activity != second.activity { return false }
+    if first.activity is .Away { continue }
+    if is_guest(id) && id != me && guest_name(server, id) != guest_name(client, id) { return false }
+    if first.hex != second.hex || first.facing != second.facing { return false }
+    if first.units != second.units || first.stride != second.stride { return false }
+  }
+  true
+}
+
+test "a late client follows a full camp exactly" {
+  let server = server_new(3)
+  let client = state_new(9)
+  for i in 0..protocol.MAX_PLAYERS - 1 { let _ = join(mut server, "Player $i") }
+  let random = Random { state: 5 }
+  let me: u64 = 0
+  let ran = false
+  for tick in 0u64..1200 {
+    if tick % 2 == 0 {
+      let id = FIRST_GUEST + random_below(mut random, protocol.MAX_PLAYERS.to_i64() - 1).to_u64()
+      let goal = random_below(mut random, HEXES.to_i64()).to_u32()
+      guest_order(mut server, id, goal, tick % 4 == 0)
+    }
+    if tick == 300 {
+      online_join(mut client, "Late", 0)
+      me = join(mut server, "Late")
+      deliver(mut client, welcome(me))
+      deliver(mut client, .Roster(roster_take(server)))
+      deliver(mut client, .Snapshot(snapshot_full(server)))
+    }
+    if tick == 600 { guest_remove(mut server, FIRST_GUEST) }
+    if tick == 700 {
+      let again = join(mut server, "Again")
+      assert again == FIRST_GUEST
+      deliver(mut client, .Roster(roster_of(server, again)))
+    }
+    state_step(mut server, shared.Input {})
+    if !is_people_step(server) { continue }
+    let snapshot = snapshot_take(mut server)
+    if tick < 300 { continue }
+    deliver(mut client, .Snapshot(snapshot))
+    while client.online.moments.len() > 0 { state_step(mut client, shared.Input {}) }
+    assert shows_same(server, client, me)
+    for actor in client.actors { if actor.activity is .Run { ran = true } }
+  }
+  assert ran
+}
+
+test "orders out of range are ignored" {
+  let server = server_new(3)
+  let id = join(mut server, "Ada")
+  let place = server.actors[id].hex
+  for order in [HEXES.to_u32(), HEXES.to_u32() + 1, 0x80000000, std.u32.MAX] {
+    guest_order(mut server, id, order, false)
+    idle(mut server, 60)
+    assert server.actors[id].hex == place
+  }
+}
+
+priv fn skies_agree(server: State, client: State) -> bool {
+  let a = client.sky
+  let b = server.sky
+  if client.day_start != server.day_start || a.kind != b.kind || a.strikes != b.strikes { return false }
+  if weather_forecast(client) != weather_forecast(server) { return false }
+  if (a.clouds - b.clouds).abs() >= 0.003 || (a.rain - b.rain).abs() >= 0.003 { return false }
+  if (a.wind - b.wind).abs() >= 0.003 || (a.wetness - b.wetness).abs() >= 0.003 { return false }
+  (a.strike.side - b.strike.side).abs() < 0.001 && (a.strike.away - b.strike.away).abs() < 0.001
+}
+
+priv fn expect_sky(server: State, client: State) {
+  let gap = shared.most_size(server.tick, client.tick) - shared.least_size(server.tick, client.tick)
+  assert gap <= shared.TICKS_PER_SECOND / 2
+  if client.online.tick != server.tick || client.online.moments.len() > 0 { return }
+  assert skies_agree(server, client)
+  assert state_is_valid(client)
+}
+
+test "all clients have the sky of the server" {
+  let stall = 20 * shared.TICKS_PER_SECOND
+  let server = server_new(3)
+  let ada = client_make(mut server, "Ada", .Storm)
+  let bo = state_new(9)
+  let joined = false
+  let kinds = std.Flags32.empty<shared.Weather>()
+  let moods = std.Flags32.empty<shared.Mood>()
+  for tick in 0..1800 * shared.TICKS_PER_SECOND {
+    if tick == 5 * HOUR_TICKS.to_u64() { time_set(mut server, HOUR_TICKS) }
+    if tick == 600 * shared.TICKS_PER_SECOND + 1 {
+      bo = client_make(mut server, "Bo", .Clear)
+      joined = true
+    }
+    state_step(mut server, shared.Input {})
+    if is_people_step(server) {
+      let snapshot = snapshot_take(mut server)
+      deliver(mut ada, .Snapshot(snapshot.clone()))
+      if joined { deliver(mut bo, .Snapshot(snapshot)) }
+    }
+    kinds.insert(server.sky.kind)
+    moods.insert(time_mood(server))
+    state_step(mut ada, press(.Time))
+    let late = tick % (5 * stall)
+    if !joined || late < stall { continue }
+    state_step(mut bo, shared.Input {})
+    if late < stall + shared.TICKS_PER_SECOND { continue }
+    expect_sky(server, ada)
+    expect_sky(server, bo)
+  }
+  assert kinds == std.Flags32.all<shared.Weather>()
+  assert moods == std.Flags32.all<shared.Mood>()
+  assert server.sky.strikes > 0
+}
+
+test "a client cannot change the shared sky" {
+  let server = server_new(3)
+  let client = client_make(mut server, "Ada", .Automatic)
+  state_step(mut client, shared.Input {})
+  let revision = client.save_revision
+  let start = client.day_start
+  let choice = client.sky.choice
+  client.panel = true
+  client.row = .Weather
+  state_step(mut client, press(.Right))
+  state_step(mut client, press(.Time))
+  state_step(mut client, click(order_of_time(3 * HOUR_MINUTES)))
+  assert client.save_revision == revision
+  assert client.day_start == start
+  assert client.sky.choice == choice
+}
+
+test "time never goes back on a client" {
+  let server = server_new(3)
+  state_step(mut server, shared.Input {})
+  let client = client_make(mut server, "Ada", .Automatic)
+  assert !online_receive(mut client, protocol.server_encode(.Snapshot(protocol.Snapshot {})))
+}
+
+test "messages keep their age when the clock changes" {
+  let server = server_new(3)
+  server.tick = 1000000
+  let other = join(mut server, "Bo")
+  let client = client_make(mut server, "Ada", .Automatic)
+  deliver(mut client, .Roster(roster_take(server)))
+  deliver(mut client, speech(other, "Hello"))
+  while online_say(mut client, "Hello") { client.online.said = .None }
+  let heard = client.tick - client.online.heard[0].tick
+  let wait = client.online.say_at - client.tick
+  state_step(mut client, shared.Input {})
+  assert client.tick == server.tick
+  assert client.tick - client.online.heard[0].tick == heard + 1
+  assert client.online.say_at - client.tick == wait - 1
+}
+
+priv fn say(server: State, mut client: State, mut say_at: u64) -> bool {
+  let can = online_can_say(client)
+  assert online_say(mut client, "Hello") == can
+  if !can { return false }
+  let sent = online_send(mut client)
+  let message = protocol.client_decode(sent) catch { protocol.Damaged {} => return false }
+  match message {
+    .Say(words) => { assert guest_say(server, words, mut say_at) }
+    _ => { assert false }
+  }
+  true
+}
+
+test "a client waits after many messages" {
+  let server = server_new(3)
+  let me = join(mut server, "Ada")
+  let client = state_new(9)
+  assert !online_say(mut client, "Hello")
+  online_join(mut client, "Ada", 0)
+  assert !online_say(mut client, "Hello")
+  deliver(mut client, welcome(me))
+  assert !online_say(mut client, "   ")
+  let _ = online_send(mut client)
+  let say_at: u64 = 0
+  let count: u64 = 0
+  while say(server, mut client, mut say_at) { count += 1 }
+  assert count > 1 && count < 10
+  let waited: u64 = 0
+  while !online_can_say(client) && waited < 600 {
+    state_step(mut client, shared.Input {})
+    state_step(mut server, shared.Input {})
+    waited += 1
+  }
+  assert waited > 0 && waited < 600
+  assert say(server, mut client, mut say_at)
+}
+
+test "a client hears only valid words of players" {
+  let server = server_new(3)
+  let me = join(mut server, "Ada")
+  let other = join(mut server, "Bo")
+  let client = state_new(9)
+  online_join(mut client, "Ada", 0)
+  deliver(mut client, speech(other, "Hello"))
+  assert client.online.hears == 0
+  deliver(mut client, welcome(me))
+  deliver(mut client, .Roster(roster_take(server)))
+  for _ in 0..SPEECH_LIMIT + 3 { deliver(mut client, speech(other, "Hello")) }
+  assert client.online.hears == SPEECH_LIMIT + 3
+  assert client.online.heard[2].name == "Bo"
+  assert !online_receive(mut client, protocol.server_encode(speech(ACTORS, "Hello")))
+  assert !online_receive(mut client, protocol.server_encode(speech(0, "Hello")))
+  assert !online_receive(mut client, protocol.server_encode(speech(other, "")))
+  assert !online_receive(mut client, protocol.server_encode(speech(other, "\u{1}")))
+}
+
+test "a client sends a run and the server runs" {
+  let server = server_new(3)
+  let ada = client_make(mut server, "Ada", .Clear)
+  while ada.online.moments.len() > 0 { state_step(mut ada, shared.Input {}) }
+  let id = ada.online.me
+  while online_send(mut ada).len() > 0 {}
+  for runs in [true, false] {
+    state_step(mut ada, click(order_of(LEVEL_SPOTS[SpotKind.Pump.index()].at, runs)))
+    match protocol.client_decode(online_send(mut ada))? {
+      .Walk(walk) => {
+        assert walk.runs == runs
+        guest_order(mut server, id, walk.hex, walk.runs)
+      }
+      _ => { assert false }
+    }
+    assert server.actors[id].activity == (if runs { Activity.Run } else { Activity.Walk })
+  }
+}

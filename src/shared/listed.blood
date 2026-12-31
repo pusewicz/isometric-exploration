@@ -1,4 +1,3 @@
-/// Numbers for the variants of an enum without fields, in the order of their declaration.
 namespace shared
 
 @deriver(shared.derive_listed)

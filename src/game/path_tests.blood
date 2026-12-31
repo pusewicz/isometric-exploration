@@ -1,0 +1,59 @@
+namespace game
+
+priv fn plain_distance(open: Board, others: Board, from: Hex, goal: Hex) -> i64 {
+  if from == goal { return 0 }
+  if !board_has(open, goal) || board_has(others, goal) || !board_has(open, from) { return -1 }
+  let distances: Vec<i64> = Vec.filled(HEXES, 0)
+  let queue: Vec<Hex> = [goal]
+  distances[hex_index(goal)] = 1
+  let at: u64 = 0
+  while at < queue.len() {
+    let place = queue[at]
+    at += 1
+    if place == from {
+      let steps = distances[hex_index(place)] - 1
+      return if steps <= PATH_LIMIT.to_i64() { steps } else { -1 }
+    }
+    for direction in DIRECTIONS {
+      let next = hex_next(place, direction)
+      if !board_has(open, next) || distances[hex_index(next)] != 0 { continue }
+      if next != from && board_has(others, next) { continue }
+      distances[hex_index(next)] = distances[hex_index(place)] + 1
+      queue.push(next)
+    }
+  }
+  -1
+}
+
+priv fn any_hex(mut random: Random) -> Hex { hex_at(random_below(mut random, HEXES.to_i64()).to_u64()) }
+
+test "paths are as short as those of a plain search" {
+  let open = board_open()
+  let random = Random { state: 11 }
+  let found: u64 = 0
+  for round in 0u64..3000 {
+    let others = Board {}
+    for _ in 0..round % 900 { board_add(mut others, any_hex(mut random)) }
+    let from = any_hex(mut random)
+    let goal = any_hex(mut random)
+    let steps = plain_distance(open, others, from, goal)
+    let .Some(path) = path_search(open, others, from, goal) else {
+      assert steps < 0
+      continue
+    }
+    assert path.len().to_i64() == steps
+    found += 1
+    let place = from
+    for direction in path {
+      place = hex_next(place, direction)
+      assert board_has(open, place) && !board_has(others, place)
+    }
+    assert place == goal
+  }
+  assert found > 500
+}
+
+test "the board of the level has all open hexagons" {
+  let open = board_open()
+  for i in 0..HEXES { assert board_has(open, hex_at(i)) == level_is_open(hex_at(i)) }
+}

@@ -3,10 +3,10 @@ namespace shared
 @derive(Copy, Eq, Show, shared.Listed)
 pub enum SceneId { Camp }
 
-@derive(Copy, Eq, Show, shared.Listed)
+@derive(Copy, Eq, Show, std.BitFlags, shared.Listed)
 pub enum Mood { Day, Dusk, Night, Morning }
 
-@derive(Copy, Eq, Show, shared.Listed)
+@derive(Copy, Eq, Show, std.BitFlags, shared.Listed)
 pub enum Weather { Clear, Overcast, Rain, Storm }
 
 @derive(Copy, Eq, Show, shared.Listed)
