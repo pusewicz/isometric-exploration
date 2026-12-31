@@ -6,6 +6,8 @@ import "core:log"
 import "core:strings"
 import sdl "vendor:sdl3"
 
+MACOS_APP_RESOURCES :: ".app/Contents/Resources/"
+
 Window_Desc :: struct {
   title:   string,
   id:      string,
@@ -131,7 +133,9 @@ window_create :: proc(window: ^Window, desc: Window_Desc) -> bool {
     return false
   }
   when ODIN_OS != .Windows {
-    window_set_icon(window, desc.icon)
+    if !strings.has_suffix(string(sdl.GetBasePath()), MACOS_APP_RESOURCES) {
+      window_set_icon(window, desc.icon)
+    }
   }
   return display_start(window, desc.size, desc.minimum)
 }
