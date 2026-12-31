@@ -154,7 +154,7 @@ app_update :: proc(
   if app.frame.tweak {
     app.tweak.open = !app.tweak.open
   }
-  tweak_update(&app.tweak, &app.frame, input.pointer, layout.pixels, input.touch)
+  tweak_update(&app.tweak, &app.frame, input.pointer, layout.pixels, input.touch_density)
   audio.audio_set_paused(&app.audio, {.Effects, .Music} if app.frame.paused else {})
   audio.audio_update(&app.audio, app.frame.sounds[:], app.frame.loops[:])
 }

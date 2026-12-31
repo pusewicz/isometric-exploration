@@ -2,6 +2,7 @@ package main
 
 import "core:fmt"
 import "core:log"
+import "core:math"
 import "core:strings"
 import "vendor:microui"
 
@@ -16,6 +17,8 @@ OVERLAY_HEIGHT :: 560
 OVERLAY_LINES :: 720
 @(private = "file")
 TOUCH_SCROLLBAR :: 24
+@(private = "file")
+TOUCH_LINE_POINTS :: 1.3
 @(private = "file")
 TWEAK_TITLE :: "Look (F1)"
 
@@ -36,7 +39,7 @@ tweak_update :: proc(
   frame: ^shared.Frame,
   pointer: platform.Pointer,
   output: [2]int,
-  touch := false,
+  touch_density: f32 = 0,
 ) {
   clear(&panel.sprites)
   if !panel.open && !panel.timing.open {
@@ -48,11 +51,11 @@ tweak_update :: proc(
     panel.ui.text_width = microui.default_atlas_text_width
     panel.ui.text_height = microui.default_atlas_text_height
     panel.started = true
-    if touch {
+    if touch_density > 0 {
       panel.ui.style.scrollbar_size = TOUCH_SCROLLBAR
     }
   }
-  panel.scale = max((output.y + OVERLAY_LINES / 2) / OVERLAY_LINES, 1)
+  panel.scale = tweak_scale(frame, output, touch_density)
   if pointer.pressed {
     resting := platform.Pointer {
       position = pointer.position,
@@ -73,6 +76,20 @@ tweak_update :: proc(
   }
   panel.hovered = panel.ui.hover_root != nil || panel.ui.focus_id != 0
   tweak_sprites(panel)
+}
+
+@(private = "file")
+tweak_scale :: proc(frame: ^shared.Frame, output: [2]int, touch_density: f32) -> int {
+  scale := max((output.y + OVERLAY_LINES / 2) / OVERLAY_LINES, 1)
+  wanted := int(math.ceil(TOUCH_LINE_POINTS * touch_density))
+  most := world_right(frame, output) / (OVERLAY_WIDTH + 10)
+  return max(scale, min(wanted, most))
+}
+
+@(private = "file")
+world_right :: proc(frame: ^shared.Frame, output: [2]int) -> int {
+  world := frame.layout.world.x
+  return world if world > 0 else output.x
 }
 
 tweak_aim :: proc(panel: ^Tweak_Panel, pointer: platform.Pointer) {
@@ -131,8 +148,7 @@ tweak_input :: proc(panel: ^Tweak_Panel, pointer: platform.Pointer) {
 @(private = "file")
 tweak_window :: proc(panel: ^Tweak_Panel, frame: ^shared.Frame, output: [2]int) {
   ui := &panel.ui
-  world := frame.layout.world.x
-  right := i32((world if world > 0 else output.x) / panel.scale)
+  right := i32(world_right(frame, output) / panel.scale)
   height := min(OVERLAY_HEIGHT, i32(output.y / panel.scale) - 20)
   place := microui.Rect{max(right - OVERLAY_WIDTH - 10, 0), 10, OVERLAY_WIDTH, height}
   window := microui.get_container(ui, TWEAK_TITLE)

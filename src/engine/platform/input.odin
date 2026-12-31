@@ -6,19 +6,20 @@ import sdl "vendor:sdl3"
 import "../../shared"
 
 Window_Input :: struct {
-  using input:  shared.Input,
-  device:       shared.Device,
-  captured:     Maybe(Captured),
-  full_screen:  Maybe(bool),
-  touch:        bool,
-  screen_fixed: bool,
-  interrupted:  bool,
-  tweak:        bool,
-  timing:       bool,
-  pointer:      Pointer,
-  typed:        shared.Typed,
-  erased:       int,
-  pasted:       bool,
+  using input:   shared.Input,
+  device:        shared.Device,
+  captured:      Maybe(Captured),
+  full_screen:   Maybe(bool),
+  touch:         bool,
+  touch_density: f32,
+  screen_fixed:  bool,
+  interrupted:   bool,
+  tweak:         bool,
+  timing:        bool,
+  pointer:       Pointer,
+  typed:         shared.Typed,
+  erased:        int,
+  pasted:        bool,
 }
 
 Pointer :: struct {

@@ -41,7 +41,7 @@ a_tap_without_a_motion_before_it_changes_a_slider :: proc(t: ^testing.T) {
     append(&frame.knobs, shared.Knob{11, "Scene", "Sun", 0.5, 0.5, 0, 1})
     output := [2]int{1280, 720}
     panel.open = true
-    tweak_update(panel, frame, {}, output, true)
+    tweak_update(panel, frame, {}, output, 0.5)
     testing.expect(t, !panel.hovered)
     tap := platform.Pointer {
       position = {1230, 97},
@@ -51,7 +51,7 @@ a_tap_without_a_motion_before_it_changes_a_slider :: proc(t: ^testing.T) {
     }
     tweak_aim(panel, tap)
     testing.expect(t, panel.hovered)
-    tweak_update(panel, frame, tap, output, true)
+    tweak_update(panel, frame, tap, output, 0.5)
     value, found := shared.tweaks_find(&panel.tweaks, 11)
     testing.expect(t, found)
     testing.expect(t, value > 0.7 && value <= 1)
@@ -82,4 +82,37 @@ the_sliders_leave_the_console_free_and_close_with_a_tap :: proc(t: ^testing.T) {
   tweak_update(panel, frame, {}, output)
   testing.expect(t, panel.open)
   testing.expect(t, len(panel.sprites) > 0)
+}
+
+@(test)
+the_sliders_are_large_enough_for_a_finger_and_fit_next_to_the_console :: proc(t: ^testing.T) {
+  Case :: struct {
+    points:  [2]int,
+    density: int,
+    scale:   int,
+  }
+  cases := [?]Case {
+    {{844, 390}, 3, 4},
+    {{750, 340}, 3, 4},
+    {{667, 375}, 2, 2},
+    {{1194, 834}, 2, 3},
+    {{1366, 1024}, 2, 3},
+  }
+  for test in cases {
+    panel := new(Tweak_Panel)
+    defer free(panel)
+    frame := new(shared.Frame)
+    defer free(frame)
+    output := test.points * test.density
+    layout := shared.picture_layout(output, .Window, f32(test.density))
+    frame.layout = shared.layout_with_console(layout)
+    panel.open = true
+    tweak_update(panel, frame, {}, output, f32(test.density))
+    testing.expect_value(t, panel.scale, test.scale)
+    for sprite in panel.sprites {
+      testing.expect(t, sprite.position.x >= 0)
+      testing.expect(t, sprite.position.x + sprite.size.x <= f32(frame.layout.world.x))
+      testing.expect(t, sprite.position.y + sprite.size.y <= f32(output.y))
+    }
+  }
 }
