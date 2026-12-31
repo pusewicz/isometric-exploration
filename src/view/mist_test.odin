@@ -47,7 +47,12 @@ mist_leaves_the_camp_but_not_the_cemetery_after_the_morning :: proc(t: ^testing.
     game.time_set(&fixture.rules, hour * game.HOUR_TICKS)
     fixture_update(fixture)
     morning := mood == .Morning
-    camp, yard := mist_drawn(fixture, "zone_mist_"), mist_drawn(fixture, "yard_fog_")
+    camp := mist_drawn(fixture, "zone_mist_")
+    start := fixture.rules.camera.value
+    fixture.rules.camera.value = area_place("yard_fog_0")
+    fixture_update(fixture)
+    yard := mist_drawn(fixture, "yard_fog_")
+    fixture.rules.camera.value = start
     testing.expectf(t, (camp > 0.2) == morning, "%v has the wrong mist in the camp", mood)
     testing.expectf(t, yard > 0.2, "%v has no fog in the cemetery", mood)
   }

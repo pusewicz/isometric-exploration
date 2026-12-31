@@ -7,14 +7,15 @@ from mathutils.bvhtree import BVHTree
 
 import pixel
 from parts import box, crust, cylinder, finish, ground, group, lathe, loft, mats, ring, rivets, soften, tube
-from world import (BUNKER, BUNKER_SCALE, BUNKER_SIZE, BUNKER_TURN, EAST_WAY, RANGE_EAST, RANGE_NORTH, RANGE_SOUTH, TALL, block_box, block_circle, blocked, bunker_place,
-                   bunker_side, is_free, path_distance, range_depth)
+from world import (BUNKER, BUNKER_SCALE, BUNKER_SIZE, BUNKER_TURN, EAST_WAY, RANGE_EAST, RANGE_NORTH, RANGE_SOUTH, ROAD_HALF, TALL, block_box, block_circle, blocked, bunker_place,
+                   bunker_side, curved, is_free, path_distance, range_depth, road_away, yard_out)
 
 CELL = 0.6
 PART = 12.0
 LEDGES = ((0.0, 2.1), (1.7, 2.5), (3.6, 2.3), (5.8, 3.4), (8.4, 3.2), (11.4, 4.0), (14.6, 3.4))
 TILT = 0.13
 FLOOR = -0.25
+SPUR, SPUR_LOWER = (31.0, -23.5), 0.72
 DOOR = (7.6, 4.7)
 RECESS = 0.16
 LETTERS = {
@@ -23,6 +24,9 @@ LETTERS = {
     "N": [[(0, -0.02), (0.03, 1)], [(0.03, 1), (0.80, 0.02)], [(0.80, 0.02), (0.84, 1.05)]],
     "T": [[(-0.04, 0.96), (0.90, 1.02)], [(0.43, 1.0), (0.40, -0.04)]],
     "E": [[(0.02, 1.02), (0, 0)], [(0, 1), (0.78, 0.97)], [(0, 0.52), (0.62, 0.55)], [(0, 0.02), (0.80, 0.0)]],
+    "C": [[(0.80, 0.84), (0.46, 1.0), (0.10, 0.80), (0.0, 0.46), (0.14, 0.12), (0.46, 0.0), (0.82, 0.14)]],
+    "M": [[(0, 0), (0.06, 1)], [(0.06, 1), (0.44, 0.34)], [(0.44, 0.34), (0.82, 1.02)], [(0.82, 1.02), (0.90, -0.02)]],
+    "Y": [[(0, 1.02), (0.42, 0.48)], [(0.86, 1.0), (0.42, 0.48)], [(0.42, 0.48), (0.38, -0.03)]],
     "R": [[(0, 0), (0.02, 1)], [(0.02, 1), (0.50, 1.0), (0.78, 0.80), (0.70, 0.56), (0.02, 0.46)], [(0.30, 0.48), (0.84, -0.04)]],
 }
 SIGN = (("DO NOT", 2.70, 1.44, -0.02, 0.0), ("ENTER", 0.46, 1.44, 0.01, 0.0))
@@ -73,6 +77,7 @@ def rock_height(tier, depth, x, z):
     near = steep_part(x, z, False, 4.0)
     size = peak(x, z)
     size += (1.12 - size) * near
+    size *= 1 - SPUR_LOWER * min(max(1.6 - math.hypot((x - SPUR[0]) / 11, (z - SPUR[1]) / 6), 0), 1)
     size *= 1 - 0.72 * min(max((z - 44) / 18, 0), 1)
     return height * size + 0.16 * noise.noise(Vector((x * 0.55, z * 0.55, 5.0 + tier))) + 0.06 * noise.noise(Vector((x * 1.6, z * 1.6, 5.0)))
 
@@ -200,11 +205,11 @@ def make_range():
 
 def rubble_near(reach):
     for _ in range(400):
-        x, z = random.uniform(22, 38), random.uniform(-58, 56)
+        x, z = random.uniform(22, 46), random.uniform(-84, 56)
         depth = range_depth(x, z)
         if -reach < depth < 0.1:
             u, v = bunker_side(x, z)
-            if abs(u) < 7.3 and -2 < v < 9:
+            if abs(u) < 7.3 and -2 < v < 9 or yard_out(x, z) < 1.8 or road_away(x, z) < ROAD_HALF + 0.9:
                 continue
             return x, z
     raise SystemExit("No place for a rock")
@@ -226,8 +231,8 @@ def boulder(k):
 
 def make_scree():
     boulders = [boulder(k) for k in range(5)]
-    for index in range(190):
-        large = index < 46
+    for index in range(230):
+        large = index < 56
         x, z = rubble_near(1.3 if large else 3.2)
         size = random.uniform(0.9, 2.0) if large else random.uniform(0.18, 0.75)
         if path_distance(x, z, [EAST_WAY]) < 2.2 + size / 2:
@@ -236,7 +241,7 @@ def make_scree():
         if size > 0.6:
             block_circle(x, z, size * 0.42, low=size < 1.7)
     for index in range(110):
-        x, z = random.uniform(24, 49), random.uniform(-58, 54)
+        x, z = random.uniform(24, 49), random.uniform(-84, 54)
         depth = range_depth(x, z)
         if depth < 0.8 or steep_part(x, z, False, 4.0) > 0:
             continue
@@ -246,14 +251,7 @@ def make_scree():
 
 
 def smooth_way(step):
-    way = [Vector((*at, 0)) for at in EAST_WAY]
-    way = [way[0] * 2 - way[1], *way, way[-1] * 2 - way[-2]]
-    fine = []
-    for a, b, c, d in zip(way, way[1:], way[2:], way[3:]):
-        for k in range(12):
-            t = k / 12
-            fine.append(0.5 * ((2 * b) + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t))
-    fine.append(way[-2])
+    fine = [Vector((*at, 0)) for at in curved(EAST_WAY)]
     places, passed, wanted = [], 0.0, 0.0
     for a, b in zip(fine, fine[1:]):
         length = (b - a).length
@@ -602,12 +600,12 @@ def make_growth():
     for index in range(170):
         source, low, high = (grass, 0.35, 0.95) if index % 2 else (rocks[index // 2 % 5], 0.12, 0.6)
         for _ in range(40):
-            x, z = random.uniform(24, 37), random.uniform(-50, 52)
+            x, z = random.uniform(24, 41), random.uniform(-80, 52)
             if index % 3 == 0:
                 x, z = random.uniform(17, 37), random.uniform(-8, 16)
             u, v = bunker_side(x, z)
             on_slabs = abs(u) < 4.8 and 0 < v < 6
-            if range_depth(x, z) < -0.5 and is_free(x, z, 0) and path_distance(x, z, [EAST_WAY]) > 1.9 and not on_slabs:
+            if range_depth(x, z) < -0.5 and is_free(x, z, 0) and path_distance(x, z, [EAST_WAY]) > 1.9 and not on_slabs and yard_out(x, z) > 0.6 and road_away(x, z) > ROAD_HALF:
                 break
         else:
             continue
@@ -623,7 +621,7 @@ def settle():
             continue
         for _ in range(300):
             x, z = random.uniform(19, 36), random.uniform(z - 8, z + 8)
-            if range_depth(x, z) < -0.6 and is_free(x, z, 0) and path_distance(x, z, [EAST_WAY]) > 1.9:
+            if range_depth(x, z) < -0.6 and is_free(x, z, 0) and path_distance(x, z, [EAST_WAY]) > 1.9 and yard_out(x, z) > 0.6 and road_away(x, z) > ROAD_HALF:
                 break
         made.location.x, made.location.y = x, -z
 

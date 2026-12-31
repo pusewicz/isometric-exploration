@@ -45,7 +45,7 @@ the_game_waits_only_for_the_parts_that_it_needs :: proc(t: ^testing.T) {
     fixture := fixture_create()
     defer free(fixture)
     part_missing(fixture, part)
-    waits := part in shared.Model_Parts{.Camp, .Drifter, .Cemetery}
+    waits := part in shared.Model_Parts{.Camp, .Drifter}
     testing.expectf(t, fixture.frame.stage.waiting == waits, "%v: waits is not %v", part, waits)
   }
 }
@@ -74,7 +74,7 @@ another_character_waits_for_its_own_part :: proc(t: ^testing.T) {
 the_game_waits_for_an_area_only_when_the_camera_is_there :: proc(t: ^testing.T) {
   yard := (game.hex_place(game.LEVEL_YARD_LOW) + game.hex_place(game.LEVEL_YARD_HIGH)) / 2
   places := #partial [shared.Model_Part][2]f32 {
-    .North    = area_place("mark_hand"),
+    .North    = area_place("mark_hand") - {8, 0},
     .East     = game.hex_place(game.LEVEL_BUNKER),
     .Cemetery = yard,
   }

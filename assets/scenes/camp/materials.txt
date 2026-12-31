@@ -99,3 +99,4 @@ door                 #c3c9b6  paint       4.0    paint   0.35   -     -
 door_dark            #848f80  paint       4.0    paint   0.35   -     -
 spray                #d8341c  -           -      solid   -      -     -
 beacon               #9c1410  -           -      solid   0.7    -     yes
+sign_paint           #efe4c8  stone       2.0    figure  -      -     yes
