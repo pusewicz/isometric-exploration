@@ -105,13 +105,19 @@ draw_nodes :: proc(
   flags := shared.Instance_Flags{},
   id := 0,
   glow: f32 = 0,
+  solid_below: f32 = 0,
 ) {
   for &node, index in c.pack.nodes {
     name := shared.pack_text(&node.name)
     if node.mesh < 0 || !strings.has_prefix(name, prefix) {
       continue
     }
-    draw_node(c, index, shared.pack_rows(&node), flags, id, glow)
+    rows := shared.pack_rows(&node)
+    node_flags := flags
+    if solid_below > 0 && box_top(rows, &c.pack.meshes[node.mesh]) < solid_below {
+      node_flags -= {.Cut}
+    }
+    draw_node(c, index, rows, node_flags, id, glow)
   }
 }
 
@@ -136,6 +142,14 @@ draw_node :: proc(
       mesh = u32(node.mesh),
     },
   )
+}
+
+box_top :: proc(rows: [3][4]f32, mesh: ^shared.Pack_Mesh) -> f32 {
+  top := rows[1].w
+  for axis in 0 ..< 3 {
+    top += max(rows[1][axis] * f32(mesh.low[axis]), rows[1][axis] * f32(mesh.high[axis]))
+  }
+  return top
 }
 
 node_rows :: proc(c: ^Context, name: string) -> [3][4]f32 {

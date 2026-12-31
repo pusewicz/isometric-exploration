@@ -225,6 +225,11 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - Time in the rules has two clocks: 60 ticks a second for input and camera, and 5, 10, 15 or 30 steps a second for people. Never move a person between two steps.
 - `tools/blender/camp` makes models, textures, people and `src/game/level_data.odin`. Do not edit the level file. Names of nodes select the drawing:
   `ground`, `prop`, `tall` and `wall` (open around the player), `roof`, `lantern`, `shoplamp`, `mark_`, `zone_`.
+- What is higher than a person opens around the player: `wall`, `roof`, and each `tall` whose top is above `FIGURE_HEIGHT`. All other things stay solid.
+  The scene pass leaves out the open part. The pass "Opening" lights it with `opening_camp.frag.slang` and blends it over the lit picture, so the edge fades without a pattern of dots.
+  Both use `opening_at`, so a part is in one of the two passes, never in both.
+- The pass "Outline" draws a line around the parts of the player that a solid thing hides. It is only for the player of this client: a line around others would show where they hide.
+  `ITEM_REACH` in `outline.frag.slang` is the size of a thing that is too small for a line, such as a net or a flag. "Opening" and "Outline" use the mirror target after the light pass has read it.
 - The order of the names gives the sway of flags and grass. A new name before `prop`, `tall` or `wall` changes all pictures, so the mist areas are `zone_mist_*`.
 - The mist is in the view, not in the rules: `src/view/mist.odin` steps it by `rules.tick`. It must be complete in the first frame, because a shot can start there.
 - The number of samples must be even. With an odd number, the pairs of the shader derivatives change when the camera moves one pixel, and the ground flickers.

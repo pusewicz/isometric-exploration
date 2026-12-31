@@ -3,7 +3,7 @@ package gpu
 import sdl "vendor:sdl3"
 import "webgpu:wgpu"
 
-MAX_TIMINGS :: 16
+MAX_TIMINGS :: 24
 TIMING_SETS :: 4
 
 Timing :: struct {

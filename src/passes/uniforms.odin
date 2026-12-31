@@ -290,6 +290,63 @@ water_area :: proc(
 }
 
 @(private)
+area_around :: proc(
+  frame: ^Frame_Data,
+  at: [3]f32,
+  reach: [2]f32,
+  size: [2]int,
+) -> (
+  area: sdl.Rect,
+  visible: bool,
+) {
+  clip := frame.view_projection * extend(at, 1)
+  if clip.w <= 0 {
+    return {}, false
+  }
+  pixels := [2]f32{f32(size.x), f32(size.y)}
+  middle := ([2]f32{clip.x, -clip.y} / clip.w + 1) / 2 * pixels
+  wide := reach / (clip.w * frame.grid.w) * frame.grid.z
+  first := linalg.floor(linalg.clamp(middle - wide, [2]f32{}, pixels))
+  last := linalg.ceil(linalg.clamp(middle + wide, [2]f32{}, pixels))
+  if first.x >= last.x || first.y >= last.y {
+    return {}, false
+  }
+  return {i32(first.x), i32(first.y), i32(last.x - first.x), i32(last.y - first.y)}, true
+}
+
+@(private = "file")
+SWAY_ROOM :: 1.0
+
+@(private)
+box_is_near_cut :: proc(frame: ^Frame_Data, rows: ^[3][4]f32, low, high: [3]f32) -> bool {
+  middle := (low + high) / 2
+  half := (high - low) / 2
+  center, reach: [3]f32
+  for row, axis in rows {
+    center[axis] = linalg.dot(row.xyz, middle) + row.w
+    reach[axis] = linalg.dot(linalg.abs(row.xyz), half) + SWAY_ROOM
+  }
+  offset := center - frame.eye.xyz
+  forward := [3]f32{frame.forward.x, 0, frame.forward.z}
+  nearest := linalg.dot(offset, forward) - linalg.dot(reach, linalg.abs(forward))
+  if nearest > frame.cut.z {
+    return false
+  }
+  across := [2][3]f32{frame.axis_x.xyz, frame.axis_y.xyz}
+  size := frame.size.xy / frame.grid.z
+  for axis, index in across {
+    unit := axis * size[index] / 2 / linalg.dot(axis, axis)
+    side := f32(1) if index == 0 else -1
+    place := linalg.dot(offset, unit) * side + size[index] / 2
+    if abs(place - frame.cut[index]) >
+       frame.cut_size[index] + linalg.dot(reach, linalg.abs(unit)) {
+      return false
+    }
+  }
+  return true
+}
+
+@(private)
 rain_is_drawn :: proc(rain: ^shared.Rain) -> bool {
   return rain.amount > 0 || rain.wetness > 0
 }

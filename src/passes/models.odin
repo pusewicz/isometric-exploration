@@ -26,6 +26,8 @@ Mesh_Range :: struct {
   first_index:  u32,
   index_count:  u32,
   first_vertex: i32,
+  low:          [3]f32,
+  high:         [3]f32,
 }
 
 @(private)
@@ -69,10 +71,16 @@ model_set_create :: proc(
   textures: []u8,
 ) -> bool {
   for mesh in pack.meshes {
-    append(
-      &set.meshes,
-      Mesh_Range{u32(mesh.first_index), u32(mesh.index_count), i32(mesh.first_vertex)},
-    )
+    range := Mesh_Range {
+      first_index  = u32(mesh.first_index),
+      index_count  = u32(mesh.index_count),
+      first_vertex = i32(mesh.first_vertex),
+    }
+    for axis in 0 ..< 3 {
+      range.low[axis] = f32(mesh.low[axis])
+      range.high[axis] = f32(mesh.high[axis])
+    }
+    append(&set.meshes, range)
   }
   order_meshes(set, pack)
   set.vertices = buffer_load(base, {.VERTEX}, slice.to_bytes(pack.vertices)) or_return

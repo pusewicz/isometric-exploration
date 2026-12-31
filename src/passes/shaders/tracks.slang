@@ -3,7 +3,7 @@
 
 #include "frame.slang"
 
-[[vk::binding(TEXTURE_SLOT(2), 2)]]
+[[vk::binding(SURFACE_SLOT(2), 2)]]
 Sampler2D<float4> track_texture;
 
 static const int TRACK_TEXELS = 2;
