@@ -50,6 +50,7 @@ struct Frame {
   float4 mist;
   float4 mist_bounds;
   float4 tracks;
+  float4 track_middle;
   float4 clouds;
   float4x4 rain_projection;
   float4 rain;

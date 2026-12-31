@@ -19,8 +19,8 @@ debris :: proc(frame: ^shared.Frame) -> (count: int) {
 @(test)
 a_hit_lands_on_the_target_and_a_miss_does_not :: proc(t: ^testing.T) {
   shot := game.Shot {
-    from   = {34, 8},
-    target = {29, 8},
+    from   = {34, 22},
+    target = {29, 22},
     hit    = true,
   }
   target := game.hex_place(shot.target)

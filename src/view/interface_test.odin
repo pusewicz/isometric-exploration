@@ -52,10 +52,10 @@ fixture_update :: proc(
 @(private)
 fixture_fight :: proc(fixture: ^Fixture) {
   rules := &fixture.rules
-  rules.actors[game.PLAYER].hex = {34, 8}
-  rules.actors[.Raider].hex = {29, 8}
+  rules.actors[game.PLAYER].hex = {34, 22}
+  rules.actors[.Raider].hex = {29, 22}
   rules.actors[.Raider].activity = .Stand
-  rules.camera.target = game.hex_place({32, 8})
+  rules.camera.target = game.hex_place({32, 22})
   game.state_step(rules, {})
   game.state_step(rules, {})
 }

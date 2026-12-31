@@ -221,6 +221,16 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   the passes "Mirror" and "Mirror light" draw into the targets of the scene before the scene does. A second pond at another height needs its own mirror passes.
 - In the mirror passes, `is_mirror()` is true: all below the water, the water and the cursors are discarded, and flames get their palette color.
 
+## North
+
+- `tools/blender/camp/north.py` makes the monoliths, the hand and what lies around them. `HAND`, `SOCKET` and the ways to them are in `world.py`, because the ground uses them.
+  The game does not explain this place: do not add a text, a label or a task for it.
+- The map has `NORTH_ROWS` more rows in the north than in the south of the origin, so the camp keeps its places in the world. Row 0 is in the north. `MIDDLE_ROW` is the row of the origin.
+  `hex.odin`, `world.py`, `TRACK_MIDDLE` and `MIST_NORTH` must agree: `#assert` compares the numbers in Odin.
+- `tall_far_*` stand outside the map. A person sees their feet, but cannot go there.
+- Nodes with the name `whisper` are the lines that glow at night, see `draw_whispers`. The name comes after `wall`, so it does not change the sway of older things.
+- The hum plays near `LEVEL_HAND`, and only when a person can hear it.
+
 ## Hot reload
 
 - Debug builds load `build/<platform>/debug/module`. Release builds import `src/module` directly.

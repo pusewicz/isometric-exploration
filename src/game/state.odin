@@ -10,10 +10,11 @@ SCROLL_SPEED :: 0.98 * shared.VIEW_UNITS
 FOLLOW_ROOM :: [2]f32{4.5, 5}
 FOLLOW_SPEED :: 3.2
 CAMERA_LIMIT :: [2]f32{16, 19}
+CAMERA_LOW :: [2]f32{-16, -39}
 VIEW_REACH :: [2]f32{shared.VIEW_UNITS * 8.0 / 9, shared.VIEW_UNITS / (2 * shared.PITCH_SINE)}
 FLARE_TICKS :: 5 * shared.TICKS_PER_SECOND
 PINNED_SEEDS :: 1_000_000
-CAMERA_PLACES :: 8
+CAMERA_PLACES :: 9
 TURN_POSES :: 19
 TURN_SHOW :: 18
 TURN_DIRECTIONS :: 8
@@ -418,7 +419,7 @@ turn_between :: proc(state: ^State, fraction: f32) -> shared.Turn {
 
 @(private = "file")
 limit_camera :: proc(place: [2]f32) -> [2]f32 {
-  return linalg.clamp(place, -CAMERA_LIMIT, CAMERA_LIMIT)
+  return linalg.clamp(place, CAMERA_LOW, CAMERA_LIMIT)
 }
 
 @(private = "file")
