@@ -37,6 +37,7 @@ State :: struct {
   fallen:    bit_set[game.Actor_Id;u8],
   world:     World,
   mist:      Mist,
+  gas:       Gas,
   talk:      Talk,
   hears:     int,
   saying:    Saying,
@@ -220,6 +221,7 @@ build_stage :: proc(
   footsteps_draw(&c, &state.footsteps, rules)
   tracks_draw(&c, &state.tracks)
   mist_draw(&c, &state.mist, rules)
+  gas_draw(&c, &state.gas, rules)
   if hex, ok := hover.?; ok && input.pointer.clicked {
     frame.order = game.order_of(hex, input.pointer.runs)
   }
