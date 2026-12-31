@@ -37,9 +37,8 @@ Physics_Poses :: struct {
 }
 
 Physics :: struct {
-  world:     rawptr,
-  preferred: bool,
-  start:     proc(world: rawptr, scene: ^Physics_Scene),
-  step:      proc(world: rawptr, wind: ^Physics_Wind, seconds: f32),
-  poses:     proc(world: rawptr, poses: ^Physics_Poses),
+  world: rawptr,
+  start: proc(world: rawptr, scene: ^Physics_Scene),
+  step:  proc(world: rawptr, wind: ^Physics_Wind, seconds: f32),
+  poses: proc(world: rawptr, poses: ^Physics_Poses),
 }

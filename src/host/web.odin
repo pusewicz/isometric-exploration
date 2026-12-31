@@ -43,12 +43,11 @@ Link :: struct {}
 
 App :: struct {
   options:       struct {
-    mute:  bool,
-    bot:   bool,
-    shot:  bool,
-    box3d: bool,
-    from:  f64,
-    seed:  u64,
+    mute: bool,
+    bot:  bool,
+    shot: bool,
+    from: f64,
+    seed: u64,
   },
   ctx:           runtime.Context,
   window:        platform.Window,
@@ -85,7 +84,6 @@ main :: proc() {
   app.options.from = page.page_option("from", 0)
   app.options.bot = page.page_option("bot", 0) != 0
   app.options.shot = page.page_option("shot", 0) != 0
-  app.options.box3d = page.page_option("box3d", 0) != 0
   app.options.mute = page.page_option("mute", 0) != 0
   app.tweak.open = page.page_option("tweaks", 0) != 0
   gpu.device_request("#" + CANVAS)

@@ -10,27 +10,19 @@ import "../shared"
 @(private = "file")
 GRAVITY :: 12.3
 @(private = "file")
+DOWN :: [3]f32{0, -1, 0}
+@(private = "file")
 HOOK_HEIGHT :: 0.35
 @(private = "file")
 LAMP_RADIUS :: 0.21
-@(private = "file")
-LAMP_LEAN :: 0.085
-@(private = "file")
-LAMP_DAMPING :: 0.10
-@(private = "file")
-LAMP_MEMORY :: 60
-@(private = "file")
-LAMP_STEP :: 0.1
 @(private = "file")
 LAMP_WIND :: 6.5
 @(private = "file")
 CLOTH_LIFT :: 5.5
 @(private = "file")
-CLOTH_RIPPLE :: 0.4
-@(private = "file")
 WARM_TICKS :: 480
 @(private = "file")
-CATCH_UP_TICKS :: 120
+CATCH_UP_TICKS :: 30
 
 @(private = "file")
 Cloth_Shape :: struct {
@@ -38,7 +30,6 @@ Cloth_Shape :: struct {
   low:      [2]f32,
   high:     [2]f32,
   sag:      f32,
-  billow:   f32,
   fastened: bit_set[Cloth_Edge;u8],
 }
 
@@ -51,14 +42,15 @@ Cloth_Edge :: enum u8 {
 
 @(private = "file", rodata)
 CLOTH_SHAPES := [shared.CLOTHS]Cloth_Shape {
-  {"wall_canvas", {-2.4, -1.35}, {2.4, 1.65}, 0.40, 0.17, {.Corners}},
-  {"wall_awning", {-4.3, 3.1}, {-0.7, 4.8}, 0.16, 0.10, {.Front, .Back}},
+  {"wall_canvas", {-2.4, -1.35}, {2.4, 1.65}, 0.40, {.Corners}},
+  {"wall_awning", {-4.3, 3.1}, {-0.7, 4.8}, 0.16, {.Front, .Back}},
 }
 
 @(private)
 Sway :: struct {
   tick:  u64,
   ready: bool,
+  scene: shared.Physics_Scene,
 }
 
 @(private)
@@ -75,35 +67,21 @@ sway_prepare :: proc(
 ) -> (
   poses: Sway_Poses,
 ) {
-  scene := physics_scene(c)
-  chosen := knob(c, "Wind", "Box3D (0 or 1)", 1 if physics.preferred else 0, 0, 1) >= 0.5
   power := knob(c, "Wind", "Lamps and tent", 1, 0, 2)
-  if chosen && physics.world != nil {
-    moved := physics_follow(state, rules, physics, &scene)
-    for hanger, index in scene.hangers {
-      _ = hanger
-      poses.hangers[index] = linalg.normalize(
-        linalg.lerp([3]f32{0, -1, 0}, moved.hangers[index], power),
-      )
-    }
-    for &cloth, index in c.stage.cloths {
-      for &offset, point in cloth.offsets {
-        offset = moved.cloths[index][point] * power
-      }
-    }
+  poses.hangers = DOWN
+  if physics.world == nil {
     return poses
   }
-  state.ready = false
-  past := wind_past(c.stage.beat, rules.sky.wind)
-  for hanger, index in scene.hangers {
-    lean := lamp_lean(&past, c.stage.beat, hanger.hook.xz) * power
-    poses.hangers[index] = linalg.normalize([3]f32{lean.x, -1, lean.y})
+  moved := physics_follow(c, state, rules, physics)
+  for _, index in state.scene.hangers {
+    poses.hangers[index] = linalg.normalize(linalg.lerp(DOWN, moved.hangers[index], power))
   }
-  wind := wind_at(c.stage.beat, rules.sky.wind)
-  for &cloth, index in c.stage.cloths {
+  for &shape, index in CLOTH_SHAPES {
+    cloth := &c.stage.cloths[index]
+    cloth.low = shape.low
+    cloth.size = shape.high - shape.low
     for &offset, point in cloth.offsets {
-      u, v := cloth_uv(point)
-      offset = cloth_billow(&wind, c.stage.beat, scene.cloths[index][point], u, v, index) * power
+      offset = moved.cloths[index][point] * power
     }
   }
   return poses
@@ -122,61 +100,11 @@ wind_push :: proc(wind: ^shared.Wind, place: [2]f32, time: f32) -> [2]f32 {
   return (wind.way * along + side * across) * wind.strength
 }
 
-@(private)
-Wind_Past :: [LAMP_MEMORY]shared.Wind
-
-@(private)
-wind_past :: proc(time, strong: f32) -> (past: Wind_Past) {
-  for &wind, index in past {
-    wind = wind_at(time - moment_ago(index), strong)
-  }
-  return past
-}
-
-@(private = "file")
-moment_ago :: proc(index: int) -> f32 {
-  return (f32(index) + 0.5) * LAMP_STEP
-}
-
-@(private)
-lamp_lean :: proc(past: ^Wind_Past, time: f32, place: [2]f32) -> (lean: [2]f32) {
-  speed := math.sqrt(f32(GRAVITY) / HOOK_HEIGHT)
-  ring := speed * math.sqrt(f32(1 - LAMP_DAMPING * LAMP_DAMPING))
-  for &wind, index in past {
-    ago := moment_ago(index)
-    answer := math.exp(-LAMP_DAMPING * speed * ago) * math.sin(ring * ago) * speed * speed / ring
-    lean += wind_push(&wind, place, time - ago) * answer * LAMP_STEP
-  }
-  return lean * LAMP_LEAN
-}
-
 @(private = "file")
 cloth_uv :: proc(point: int) -> (u, v: f32) {
   u = f32(point % shared.CLOTH_COLUMNS) / (shared.CLOTH_COLUMNS - 1)
   v = f32(point / shared.CLOTH_COLUMNS) / (shared.CLOTH_ROWS - 1)
   return u, v
-}
-
-@(private = "file")
-cloth_billow :: proc(
-  wind: ^shared.Wind,
-  time: f32,
-  place: [3]f32,
-  u, v: f32,
-  index: int,
-) -> [3]f32 {
-  shape := &CLOTH_SHAPES[index]
-  across, down := math.sin(math.PI * u), math.sin(math.PI * v)
-  free := (0.75 + 0.25 * across) * down
-  if .Corners in shape.fastened {
-    free = 0.45 * (across + down) + 0.10 * across * down
-  }
-  gust := gust_at(wind, place.xz)
-  phase := linalg.dot(wind.way, place.xz) * 2.1 - time * 6.5
-  ripple := math.sin(phase) + 0.5 * math.sin(phase * 1.6 + u * 4)
-  lift := gust * (0.75 + CLOTH_RIPPLE * ripple) + 0.06 * ripple
-  height := shape.billow * wind.strength * free * lift
-  return {wind.way.x * height * 0.35, height, wind.way.y * height * 0.35}
 }
 
 @(private = "file")
@@ -195,8 +123,6 @@ physics_scene :: proc(c: ^Context) -> (scene: shared.Physics_Scene) {
   for &shape, index in CLOTH_SHAPES {
     rows := node_rows(c, shape.name)
     size := shape.high - shape.low
-    c.stage.cloths[index].low = shape.low
-    c.stage.cloths[index].size = size
     for &place, point in scene.cloths[index] {
       u, v := cloth_uv(point)
       sag := shape.sag * math.sin(math.PI * v)
@@ -218,23 +144,28 @@ physics_scene :: proc(c: ^Context) -> (scene: shared.Physics_Scene) {
 
 @(private = "file")
 physics_follow :: proc(
+  c: ^Context,
   state: ^Sway,
   rules: ^game.State,
   physics: ^shared.Physics,
-  scene: ^shared.Physics_Scene,
 ) -> (
   poses: shared.Physics_Poses,
 ) {
-  if !state.ready || rules.tick < state.tick || rules.tick > state.tick + CATCH_UP_TICKS {
-    physics.start(physics.world, scene)
+  if !state.ready {
     state.ready = true
-    state.tick = rules.tick - min(rules.tick, WARM_TICKS)
-    for back := WARM_TICKS; back > int(rules.tick - state.tick); back -= 1 {
-      physics_tick(rules, physics, scene, f32(int(rules.tick % TIME_WRAP) - back))
+    state.scene = physics_scene(c)
+    state.tick = rules.tick
+    physics.start(physics.world, &state.scene)
+    for back := WARM_TICKS; back > 0; back -= 1 {
+      physics_tick(rules, physics, &state.scene, f32(int(rules.tick % TIME_WRAP) - back))
     }
   }
+  gap := max(rules.tick, state.tick) - min(rules.tick, state.tick)
+  if gap > CATCH_UP_TICKS {
+    state.tick = rules.tick
+  }
   for state.tick < rules.tick {
-    physics_tick(rules, physics, scene, f32(state.tick % TIME_WRAP))
+    physics_tick(rules, physics, &state.scene, f32(state.tick % TIME_WRAP))
     state.tick += 1
   }
   physics.poses(physics.world, &poses)
@@ -278,9 +209,7 @@ cloth_custom :: proc(name: string) -> f32 {
 
 @(private = "file")
 hang_turn :: proc(down: [3]f32) -> matrix[3, 3]f32 {
-  return linalg.matrix3_from_quaternion(
-    linalg.quaternion_between_two_vector3([3]f32{0, -1, 0}, down),
-  )
+  return linalg.matrix3_from_quaternion(linalg.quaternion_between_two_vector3(DOWN, down))
 }
 
 @(private)

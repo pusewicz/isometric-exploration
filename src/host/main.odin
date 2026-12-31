@@ -36,7 +36,6 @@ Options :: struct {
   timings: bool `usage:"Start with the open timing window. F2 opens and closes it."`,
   replay:  string `usage:"Play this replay file. It replaces -seed, -bot and the save."`,
   display: bool `usage:"Write the sizes and scales of the window and the displays to the log, and exit."`,
-  box3d:   bool `usage:"Move the lamps and the tent with Box3D."`,
   alone:   bool `usage:"Start the game of one player, without the start page."`,
   join:    string `usage:"Join this multiplayer server at the start, for example localhost:8020."`,
   name:    string `usage:"The name for -join."`,
@@ -205,6 +204,7 @@ app_stop :: proc(user_data: rawptr) {
   session_close(&app.session)
   audio.audio_destroy(&app.audio)
   destroy_renderer(app)
+  physics.physics_destroy(&app.physics)
   module_destroy(&app.module)
 }
 

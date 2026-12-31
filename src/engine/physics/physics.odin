@@ -35,8 +35,8 @@ World :: struct {
   settled: [shared.CLOTHS][shared.CLOTH_POINTS][3]f32,
 }
 
-physics_of :: proc(world: ^World, preferred: bool) -> shared.Physics {
-  return {world, preferred, physics_start, physics_step, physics_poses}
+physics_of :: proc(world: ^World) -> shared.Physics {
+  return {world, physics_start, physics_step, physics_poses}
 }
 
 physics_destroy :: proc(world: ^World) {

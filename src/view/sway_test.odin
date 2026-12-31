@@ -7,25 +7,6 @@ import "core:testing"
 
 import "../shared"
 
-@(private = "file")
-LEAN_LIMIT :: 0.45
-
-@(test)
-lamps_swing_but_stay_near_their_hooks :: proc(t: ^testing.T) {
-  for strong in ([]f32{0, 0.35, 1}) {
-    least, most := f32(LEAN_LIMIT), f32(-LEAN_LIMIT)
-    for step in 0 ..< 600 {
-      time := f32(step) * 0.1
-      past := wind_past(time, strong)
-      lean := lamp_lean(&past, time, {3, 4})
-      testing.expect(t, linalg.length(lean) < LEAN_LIMIT)
-      least = min(least, lean.x)
-      most = max(most, lean.x)
-    }
-    testing.expect(t, most - least > 0.05)
-  }
-}
-
 @(test)
 a_lamp_keeps_its_distance_from_the_hook :: proc(t: ^testing.T) {
   lantern := [3]f32{2, 2.38, 5}
