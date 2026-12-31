@@ -310,6 +310,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 - `rake package:*`, `rake app` and `app:release` stop if a binary or package has the home folder, the project folder or the user name of this computer.
   A user name with less than 5 characters counts only in a folder path of a user.
+  `package:windows` always stops on GitHub: wgpu-native was built there too, by a user with the same name. GitHub therefore only builds the release.
 - `build_shipped` builds with names in the folder `symbols`, and `strip` makes the binary for players from it. The binary with names has private paths: do not give it away.
 
 ## Save and settings
