@@ -4,6 +4,7 @@
 #include "screen.slang"
 
 static const float SWEPT_STEP = 0.24;
+static const float SWEPT_STEP_ABOVE = 1.3;
 static const float SWEPT_LIMIT = 0.8;
 
 struct Swept {
@@ -23,7 +24,8 @@ Swept swept_at(Pixel p) {
   uint2 size;
   swept_texture.GetDimensions(size.x, size.y);
   float cells = float(size.y);
-  float2 place = (p.world.xz + p.normal.xz * SWEPT_STEP - frame.sweep.xy) / (frame.sweep.z * cells);
+  float above = p.kind == FIGURE ? 0.0 : smoothstep(0.9, 1.6, p.world.y);
+  float2 place = (p.world.xz + p.normal.xz * lerp(SWEPT_STEP, SWEPT_STEP_ABOVE, above) - frame.sweep.xy) / (frame.sweep.z * cells);
   float2 inside = smoothstep(0.0, 0.04, min(place, 1.0 - place));
   found.part = frame.sweep.w * inside.x * inside.y * (1.0 - smoothstep(1.9, 3.2, p.world.y));
   if (found.part <= 0.0) {

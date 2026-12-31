@@ -39,7 +39,8 @@ void compute_main(uint3 local : SV_GroupThreadID, uint3 group : SV_GroupID) {
     beams.Store(uint3(uint2(cell), uint(beam)), (straight + slanted) * 0.5 * share);
     bool open = here.a >= 2.0;
     float through = open ? here.a - 2.0 : here.a;
-    float4 added = float4(here.rgb, open ? through * sky : 0.0);
-    front[1 - turn][row] = added + through * lerp(straight, slanted, slope);
+    float clear = through > 0.0 ? 1.0 - haze : 0.0;
+    float4 added = float4(here.rgb, open ? clear * sky : 0.0);
+    front[1 - turn][row] = added + float4(through, through, through, clear) * lerp(straight, slanted, slope);
   }
 }
