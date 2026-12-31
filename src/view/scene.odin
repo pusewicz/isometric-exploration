@@ -14,6 +14,7 @@ CELL :: [2]f32{2.2, 5.6}
 FIRE_SINK :: 0.10
 CAT_STRIDES :: 4
 CAT_POSE_UNITS :: 5
+WHISPER_SECONDS :: 11
 
 @(private = "file", rodata)
 ACTOR_NAMES := #partial [game.Actor_Id]string {
@@ -98,6 +99,7 @@ when ODIN_OS == .JS {
 scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
   draw_nodes(c, "ground", {.No_Shadow}, id = GROUND_ID)
   draw_water(c)
+  fireflies_draw(c, rules)
   draw_nodes(c, "prop")
   draw_nodes(c, "tall", {.Cut})
   draw_nodes(c, "wall", {.Cut}, id = WALL_ID)
@@ -142,6 +144,7 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
   shot_draw(c, rules)
   impact_draw(c, rules)
   draw_lamps(c, rules, lamps)
+  draw_whispers(c, rules, lamps)
   radio_turn := [3]f32{0, node_yaw(c, "mark_radio"), 0}
   draw(c, "radio", {at = node_place(c, "mark_radio"), turn = radio_turn, id = RADIO_ID})
 }
@@ -294,6 +297,18 @@ draw_lamps :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
     shadow := index < 3 && c.day.lamp_shadows
     light(c, place, 6.5, [3]f32{1.1, 1.7, 1.4} * lamps * c.day.lit, shadow = shadow)
   }
+}
+
+@(private = "file")
+draw_whispers :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
+  breath := f32(rules.tick % (WHISPER_SECONDS * shared.TICKS_PER_SECOND))
+  breath /= WHISPER_SECONDS * shared.TICKS_PER_SECOND
+  power := c.day.lit * (0.7 + 0.3 * math.sin(breath * math.TAU))
+  draw_nodes(c, "whisper", {.No_Shadow, .Cut}, glow = 0.9 * power)
+  if c.day.lit <= 0 {
+    return
+  }
+  light(c, node_place(c, "mark_hand"), 8, [3]f32{0.7, 1.5, 1.25} * lamps * power)
 }
 
 @(private)

@@ -4,6 +4,7 @@ package view
 
 import "core:testing"
 
+import "../../build/atlas"
 import "../game"
 import "../shared"
 
@@ -43,9 +44,25 @@ click_line :: proc(fixture: ^Fixture, line: int, offset: [2]f32) {
 }
 
 @(test)
-the_atlas_has_the_font_and_the_console :: proc(t: ^testing.T) {
-  testing.expect_value(t, atlas_size(t), FONT_SHEET + {0, CONSOLE_SHEET.y})
-  testing.expect_value(t, CONSOLE_SHEET.x, shared.CONSOLE_WIDTH)
+the_versions_of_a_sprite_have_one_size :: proc(t: ^testing.T) {
+  testing.expect_value(t, atlas_size(t), atlas.SIZE)
+  for piece in ([?]Box{atlas.CONSOLE_TOP, atlas.CONSOLE_SEGMENT, atlas.CONSOLE_BOTTOM}) {
+    testing.expect_value(t, piece.size.x, shared.CONSOLE_WIDTH)
+  }
+  testing.expect_value(t, atlas.BUTTON_DOWN.size, atlas.BUTTON_UP.size)
+  testing.expect_value(t, atlas.LAMP_SPEND.size, atlas.LAMP_LIT.size)
+  testing.expect_value(t, atlas.LAMP_DARK.size, atlas.LAMP_LIT.size)
+  testing.expect_value(t, atlas.SHELL_EMPTY.size, atlas.SHELL_LOADED.size)
+  for versions in CURSORS {
+    for cursor in versions {
+      testing.expect_value(t, cursor.size, CURSOR_EXTENT)
+    }
+  }
+  for row, y in ARROWS {
+    for arrow, x in row {
+      testing.expect_value(t, arrow.size, [2]f32{} if x == 1 && y == 1 else ARROW_EXTENT)
+    }
+  }
 }
 
 @(test)
@@ -224,9 +241,17 @@ a_long_key_name_shows_that_it_is_cut :: proc(t: ^testing.T) {
   prompt: shared.Prompt
   buffer: [2 * shared.PROMPT_LIMIT]u8
   append(&prompt.name, "Right Shift")
-  testing.expect_value(t, prompt_fit(buffer[:], &prompt, CONSOLE_BUTTON.x - 4), "Right Shift")
+  testing.expect_value(
+    t,
+    prompt_fit(buffer[:], &prompt, atlas.BUTTON_UP.size.x - 4),
+    "Right Shift",
+  )
   clear(&prompt.name)
   append(&prompt.name, "Keypad Enter")
-  testing.expect_value(t, prompt_fit(buffer[:], &prompt, CONSOLE_BUTTON.x - 4), "Keypad Ent.")
+  testing.expect_value(
+    t,
+    prompt_fit(buffer[:], &prompt, atlas.BUTTON_UP.size.x - 4),
+    "Keypad Ent.",
+  )
   testing.expect_value(t, prompt_fit(buffer[:], &prompt, 5), "")
 }

@@ -373,3 +373,18 @@ an_order_selects_the_time_of_day :: proc(t: ^testing.T) {
     testing.expect(t, !is_time)
   }
 }
+
+@(test)
+the_player_can_walk_to_the_hand_in_the_north :: proc(t: ^testing.T) {
+  state := new(State)
+  defer free(state)
+  state_init(state, 1)
+  testing.expect(t, level_is_tall(LEVEL_HAND))
+  start := LEVEL_STARTS[PLAYER].hex
+  near := Hex{LEVEL_HAND.column, LEVEL_HAND.row + 4}
+  testing.expect(t, level_is_open(near))
+  path: Path
+  testing.expect(t, path_find(state, start, near, PLAYER, &path))
+  camera_show(state, hex_place(LEVEL_HAND))
+  testing.expect_value(t, state.camera.value, hex_place(LEVEL_HAND))
+}

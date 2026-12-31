@@ -2,18 +2,30 @@ package view
 
 import "core:math/linalg"
 
+import "../../build/atlas"
 import "../game"
 import "../shared"
 
-CURSOR_ORIGIN :: [2]f32{16, 0}
-CURSOR_EXTENT :: [2]f32{24, 12}
-ARROW_ORIGIN :: [2]f32{112, 16}
-ARROW_EXTENT :: [2]f32{14, 14}
+CURSOR_EXTENT :: atlas.CURSOR_WALK.size
+ARROW_EXTENT :: atlas.ARROW_UP.size
 ARROW_DARK :: shared.Color{0.42, 0.42, 0.42, 1}
 
 Cursor_Kind :: enum {
   Walk,
   Use,
+}
+
+@(rodata)
+CURSORS := [Cursor_Kind][2]Box {
+  .Walk = {atlas.CURSOR_WALK_DARK, atlas.CURSOR_WALK},
+  .Use  = {atlas.CURSOR_USE_DARK, atlas.CURSOR_USE},
+}
+
+@(rodata)
+ARROWS := [3][3]Box {
+  {atlas.ARROW_UP_LEFT, atlas.ARROW_UP, atlas.ARROW_UP_RIGHT},
+  {atlas.ARROW_LEFT, {}, atlas.ARROW_RIGHT},
+  {atlas.ARROW_DOWN_LEFT, atlas.ARROW_DOWN, atlas.ARROW_DOWN_RIGHT},
 }
 
 Cursor :: struct {
@@ -64,11 +76,12 @@ cursor_at :: proc(rules: ^game.State, hex: game.Hex) -> (cursor: Cursor, ok: boo
 }
 
 cursor_source :: proc(kind: Cursor_Kind, active: bool) -> [2]f32 {
-  return CURSOR_ORIGIN + {f32(int(kind) * 2 + int(active)) * CURSOR_EXTENT.x, 0}
+  return CURSORS[kind][int(active)].position
 }
 
 arrow_source :: proc(pan: [2]f32) -> [2]f32 {
-  return ARROW_ORIGIN + (linalg.sign(pan) + 1) * ARROW_EXTENT
+  side := linalg.sign(pan) + 1
+  return ARROWS[int(side.y)][int(side.x)].position
 }
 
 arrow_draw :: proc(rules: ^game.State, input: ^shared.View_Input, frame: ^shared.Frame) {

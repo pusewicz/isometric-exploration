@@ -17,6 +17,7 @@ Daylight :: struct {
   haze:         [3]f32,
   lit:          f32,
   mist:         f32,
+  fireflies:    f32,
   lamp_shadows: bool,
 }
 
@@ -51,6 +52,7 @@ MOOD_LIGHTS := [shared.Mood]Daylight {
     shadow = 0.35,
     haze = {0.11, 0.13, 0.21},
     lit = 1,
+    fireflies = 1,
     lamp_shadows = true,
   },
   .Morning = {
@@ -88,6 +90,8 @@ LIGHT_POINTS := [?]Light_Point {
 LANTERN_EDGES :: [2]f32{0.4, 0.8}
 @(private = "file")
 MIST_EDGES :: [2]f32{0.4, 1}
+@(private = "file")
+FIREFLY_EDGES :: [2]f32{0.4, 1}
 
 @(private)
 daylight_at :: proc(rules: ^game.State) -> Daylight {
@@ -136,6 +140,11 @@ daylight_of :: proc(time: int) -> (day: Daylight) {
       math.lerp(a.lit, b.lit, part),
     ),
     mist         = math.smoothstep(MIST_EDGES[0], MIST_EDGES[1], math.lerp(a.mist, b.mist, part)),
+    fireflies    = math.smoothstep(
+      FIREFLY_EDGES[0],
+      FIREFLY_EDGES[1],
+      math.lerp(a.fireflies, b.fireflies, part),
+    ),
     lamp_shadows = a.lamp_shadows if part < 0.5 else b.lamp_shadows,
   }
   if first.mood == .Day && last.mood == .Dusk {

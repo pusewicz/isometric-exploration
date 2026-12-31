@@ -5,6 +5,7 @@ package view
 import "core:fmt"
 import "core:testing"
 
+import "../../build/atlas"
 import "../game"
 import "../shared"
 
@@ -93,7 +94,7 @@ the_pointer_shows_the_chance_and_the_cost_of_the_rules :: proc(t: ^testing.T) {
   testing.expect(t, shows(frame, fmt.tprintf("%d%%", chance)))
   testing.expect(t, shows(frame, "Your turn"))
 
-  hex := game.Hex{33, 6}
+  hex := game.Hex{33, 22}
   place := game.hex_place(hex)
   eye := eye_of(fixture)
   cost, ok := game.fight_walk_cost(rules, game.PLAYER, hex)
@@ -203,7 +204,7 @@ the_console_has_room_for_its_texts :: proc(t: ^testing.T) {
     }
     for id in BUTTONS {
       width := text_width(texts[id])
-      testing.expectf(t, width <= CONSOLE_BUTTON.x - 8, "%v %v", language, id)
+      testing.expectf(t, width <= atlas.BUTTON_UP.size.x - 8, "%v %v", language, id)
     }
     testing.expectf(t, text_width(texts[.Health]) <= 40, "%v", language)
     for id in ([?]Text{.Points, .Shells}) {

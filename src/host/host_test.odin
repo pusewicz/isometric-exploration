@@ -93,6 +93,21 @@ settings_come_back_from_their_text :: proc(t: ^testing.T) {
 }
 
 @(test)
+only_changed_keys_and_buttons_are_stored :: proc(t: ^testing.T) {
+  settings := shared.settings_default()
+  settings.volumes[.Music] = 0
+  settings.keys[.Primary] = 44
+  settings.buttons[.Menu] = 5
+  text := settings_format(&settings)
+  testing.expect_value(t, strings.count(text, "key."), 1)
+  testing.expect_value(t, strings.count(text, "button."), 1)
+  testing.expect(t, strings.contains(text, "key.Primary = 44\n"))
+  testing.expect(t, strings.contains(text, "button.Menu = 5\n"))
+  testing.expect(t, strings.contains(text, "volume.Music = 0\n"))
+  testing.expect_value(t, settings_parse(text), settings)
+}
+
+@(test)
 wrong_settings_get_the_default :: proc(t: ^testing.T) {
   text := `
 volume.Music = 99
@@ -263,6 +278,8 @@ the_check_of_the_save_samples_finds_each_fault :: proc(t: ^testing.T) {
 @(test)
 each_setting_is_in_the_file :: proc(t: ^testing.T) {
   settings := shared.settings_default()
+  settings.keys[.Primary] = 44
+  settings.buttons[.Menu] = 5
   text := strings.concatenate({"\n", settings_format(&settings)}, context.temp_allocator)
   for name in reflect.struct_field_names(shared.Settings) {
     line := fmt.tprintf("\n%s", strings.trim_suffix(name, "s"))

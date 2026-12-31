@@ -9,6 +9,7 @@ import "core:slice"
 import "core:strings"
 import "core:testing"
 
+import "../../build/atlas"
 import "../game"
 import "../shared"
 
@@ -82,9 +83,9 @@ is_near :: proc(a, b: [2]f32) -> bool {
   return max(abs(a.x - b.x), abs(a.y - b.y)) < ROUNDING
 }
 
-@(private = "file")
+@(private)
 is_glyph :: proc(sprite: shared.Sprite) -> bool {
-  return sprite.extent == GLYPH_EXTENT && sprite.source.y >= GLYPH_ORIGIN.y
+  return sprite.extent == GLYPH_EXTENT && box_contains(atlas.FONT, {sprite.source, sprite.extent})
 }
 
 @(private = "file")
@@ -107,7 +108,7 @@ text_boxes :: proc(sprites: []shared.Sprite) -> (boxes: []Text_Box, hidden: Mayb
       if first.color.a == 1 {
         cover := Box{first.position, first.size}
         #reverse for text, position in texts {
-          if first.source != SOLID_SOURCE || !boxes_overlap(cover, text) {
+          if first.source != solid_source() || !boxes_overlap(cover, text) {
             continue
           }
           if !box_contains(cover, text) {

@@ -1,5 +1,7 @@
 package view
 
+import "core:math/linalg"
+
 import "../shared"
 
 SLOW_FIRE :: 0
@@ -34,6 +36,31 @@ FIXED := [FIXED_COLORS]u32 {
   0xfff4cc,
 }
 
+@(private, rodata)
+FIREFLY_COLORS := [?]u32 {
+  0x39402a,
+  0x454e2a,
+  0x525f2e,
+  0x535e46,
+  0x626e37,
+  0x71803a,
+  0x7a8947,
+  0x8a9c55,
+  0x9aae5e,
+  0xb6be55,
+  0xa8c36d,
+  0xbdd974,
+  0xd3e163,
+  0xd4ee8b,
+  0xeefa72,
+  0xf0fca1,
+}
+
+@(private = "file")
+PALEST_FROM :: 0xac
+@(private = "file")
+PALEST_SPREAD :: 0x30
+
 #assert(len(PALETTE_COLORS) == shared.MAX_PALETTE - FIXED_COLORS)
 #assert(len(PALETTE_SMALL) == SMALL_PALETTE - FIXED_COLORS)
 
@@ -50,7 +77,7 @@ palette_size :: proc(choice: shared.Palette_Choice) -> int {
 }
 
 @(private)
-palette_fill :: proc(c: ^Context, choice: shared.Palette_Choice) {
+palette_fill :: proc(c: ^Context, choice: shared.Palette_Choice, fireflies: bool) {
   slow := c.tick * SLOW_STEPS_PER_SECOND / shared.TICKS_PER_SECOND
   fast := c.tick * FAST_STEPS_PER_SECOND / shared.TICKS_PER_SECOND
   for color, index in FIXED {
@@ -65,8 +92,14 @@ palette_fill :: proc(c: ^Context, choice: shared.Palette_Choice) {
   c.stage.palette_fixed = FIXED_COLORS
   switch choice {
   case .Full:
+    greens := 0
     for code in PALETTE_COLORS {
-      append(&c.stage.palette, bytes_of(code))
+      color := bytes_of(code)
+      if fireflies && greens < len(FIREFLY_COLORS) && color_is_palest(color) {
+        color = bytes_of(FIREFLY_COLORS[greens])
+        greens += 1
+      }
+      append(&c.stage.palette, color)
     }
   case .Small:
     for code in PALETTE_SMALL {
@@ -74,6 +107,13 @@ palette_fill :: proc(c: ^Context, choice: shared.Palette_Choice) {
     }
   case .Off:
   }
+}
+
+@(private = "file")
+color_is_palest :: proc(color: [3]u8) -> bool {
+  low, high := linalg.min(color), linalg.max(color)
+  is_green := int(color.r) + int(color.b) < 2 * int(color.g)
+  return low >= PALEST_FROM && high - low < PALEST_SPREAD && !is_green
 }
 
 @(private = "file")
