@@ -77,6 +77,7 @@ settings_entries :: proc(settings: ^shared.Settings) -> []Entry {
     append(&entries, Entry{fmt.tprintf("volume.%v", volume), &value, shared.VOLUME_STEPS, false})
   }
   append(&entries, Entry{name = "full_screen", value = &settings.full_screen})
+  append(&entries, Entry{name = "potato", value = &settings.potato})
   append(&entries, Entry{name = "language", value = &settings.language})
   for &value, action in settings.keys {
     append(&entries, Entry{fmt.tprintf("key.%v", action), &value, platform.KEY_LIMIT, true})

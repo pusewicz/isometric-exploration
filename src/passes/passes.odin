@@ -39,10 +39,6 @@ passes_load_scene :: proc(
   return stage_pass_load_scene(&passes.stage, base, scene, assets)
 }
 
-passes_forget :: proc(passes: ^Passes) {
-  stage_pass_forget(&passes.stage)
-}
-
 passes_load_part :: proc(
   passes: ^Passes,
   base: ^renderer.Renderer,

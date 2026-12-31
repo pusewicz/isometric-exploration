@@ -56,6 +56,7 @@ Targets :: struct {
   lit:       ^sdl.GPUTexture,
   finished:  ^sdl.GPUTexture,
   layers:    [2]Layers,
+  kept:      bool,
 }
 
 @(private = "file")
@@ -320,6 +321,7 @@ stage_pass_load_scene :: proc(
 stage_pass_forget :: proc(pass: ^Stage_Pass) {
   pass.still = {}
   pass.maps = {}
+  pass.layer = 0
 }
 
 stage_pass_load_part :: proc(
@@ -403,10 +405,11 @@ stage_pass_draw :: proc(
   seen := grid.visible
   corner := shared.grid_corner(grid, stage.center)
   margin := still_margin(grid)
-  if !stage.turned {
+  kept := stage.kept && !stage.turned
+  if kept {
     grid.visible += 2 * margin
   }
-  if targets_resize(&pass.targets, base, grid.visible, stage.samples) or_return {
+  if targets_resize(&pass.targets, base, grid.visible, stage.samples, stage.kept) or_return {
     stage_pass_forget(pass)
   }
   upload_instances(pass, base, commands, stage) or_return
@@ -421,7 +424,7 @@ stage_pass_draw :: proc(
     cell_map_upload(&pass.tracks, base, commands, prints) or_return
   }
   view := still_view(stage, corner, margin, pass.models[stage.scene].parts)
-  plan := still_plan(&pass.still, &view, stage.turned)
+  plan := still_plan(&pass.still, &view, !kept)
   if plan.starts {
     frame_data(&pass.drawn, stage, grid, output_size, SHADOW_SIZE, plan.lead)
   }
@@ -434,28 +437,35 @@ stage_pass_draw :: proc(
   frame_data_follow(&frame, &now)
   maps_use(&pass.maps, &frame)
   targets := &pass.targets
-  textures := screen_textures(pass, targets.layers[pass.layer].lit)
-  gpu.TimePass(commands, "Copy")
-  draw_screen(pass, commands, pass.copy, targets.lit, textures[:], &frame)
+  lit := targets.layers[pass.layer].lit
+  textures := screen_textures(pass, lit)
+  if kept {
+    gpu.TimePass(commands, "Copy")
+    draw_screen(pass, commands, pass.copy, targets.lit, textures[:], &frame)
+    lit = targets.lit
+  }
   textures = screen_textures(pass, pass.empty)
-  draw_blended(pass, commands, stage, targets.lit, textures[:], &frame)
+  draw_blended(pass, commands, stage, lit, textures[:], &frame)
   if stage.dust > 0 {
     gpu.TimePass(commands, "Dust")
     count := frame.dust_counts.x + frame.dust_counts.y
-    draw_particles(pass, commands, pass.dust, count, textures[:], &frame)
+    draw_particles(pass, commands, pass.dust, lit, count, textures[:], &frame)
   }
   if rain_is_drawn(&stage.rain) && pass.maps.has_rain {
     gpu.TimePass(commands, "Rain")
     count := frame.rain_counts.x + frame.rain_counts.y + frame.rain_counts.z
-    draw_particles(pass, commands, pass.rain, count, textures[:], &frame)
+    draw_particles(pass, commands, pass.rain, lit, count, textures[:], &frame)
+  }
+  if !kept {
+    draw_outline(pass, commands, stage, &frame)
   }
   draw_palette_table(pass, commands, stage, &frame)
-  textures = screen_textures(pass, targets.lit)
+  textures = screen_textures(pass, lit)
   gpu.TimePass(commands, "Finish")
   draw_screen(pass, commands, pass.finish, targets.finished, textures[:], &frame)
   textures = screen_textures(pass, targets.finished)
   frame.eye.xy = 0
-  if !stage.turned {
+  if kept {
     middle := [2]f32{f32(seen.x / 2), f32(seen.y / 2)}
     frame.eye.xy = corner - middle - frame.grid.xy
   }
@@ -472,7 +482,7 @@ draw_still :: proc(
   plan: Still_Plan,
 ) {
   shown := pass.layer
-  pass.layer = 1 - shown
+  pass.layer = 1 - shown if pass.targets.kept else 0
   if .Surfaces in plan.steps {
     draw_sun_map(pass, commands, stage)
     if plan.whole || rain_is_drawn(&stage.rain) != pass.maps.has_rain {
@@ -495,7 +505,9 @@ draw_still :: proc(
     draw_edges(pass, commands, textures[:], &frame)
     draw_opening(pass, commands, stage, &frame)
     draw_ghost(pass, commands, stage, &frame)
-    draw_outline(pass, commands, stage, &frame)
+    if stage.kept && !stage.turned {
+      draw_outline(pass, commands, stage, &frame)
+    }
     pass.shown = pass.drawn
     shown = pass.layer
   }
@@ -1090,6 +1102,7 @@ draw_particles :: proc(
   pass: ^Stage_Pass,
   commands: ^sdl.GPUCommandBuffer,
   pipeline: ^sdl.GPUGraphicsPipeline,
+  lit: ^sdl.GPUTexture,
   count: u32,
   textures: []sdl.GPUTextureSamplerBinding,
   frame: ^Frame_Data,
@@ -1098,7 +1111,7 @@ draw_particles :: proc(
     return
   }
   target := sdl.GPUColorTargetInfo {
-    texture  = pass.targets.lit,
+    texture  = lit,
     load_op  = .LOAD,
     store_op = .STORE,
   }
@@ -1249,16 +1262,17 @@ targets_resize :: proc(
   base: ^renderer.Renderer,
   native: [2]int,
   samples: int,
+  kept: bool,
 ) -> (
   changed, ok: bool,
 ) {
   size := native * samples
-  if targets.size == size && targets.native == native {
+  if targets.size == size && targets.native == native && targets.kept == kept {
     return false, true
   }
   targets_destroy(targets, base)
   usage := sdl.GPUTextureUsageFlags{.SAMPLER, .COLOR_TARGET}
-  for &layers in targets.layers {
+  for &layers in targets.layers[:2 if kept else 1] {
     layers.albedo = renderer.texture_create(base, size, usage) or_return
     layers.normal = renderer.texture_create(base, size, usage, NORMAL_FORMAT) or_return
     layers.material = renderer.texture_create(base, size, usage) or_return
@@ -1267,7 +1281,9 @@ targets_resize :: proc(
   }
   targets.occlusion = renderer.texture_create(base, native, usage, OCCLUSION_FORMAT) or_return
   targets.whole = renderer.texture_create(base, native, usage, LIT_FORMAT) or_return
-  targets.lit = renderer.texture_create(base, size, usage, LIT_FORMAT) or_return
+  if kept {
+    targets.lit = renderer.texture_create(base, size, usage, LIT_FORMAT) or_return
+  }
   targets.mirror = renderer.texture_create(base, size, usage, LIT_FORMAT) or_return
   targets.depth = renderer.texture_create(
     base,
@@ -1278,6 +1294,7 @@ targets_resize :: proc(
   targets.finished = renderer.texture_create(base, native, usage) or_return
   targets.size = size
   targets.native = native
+  targets.kept = kept
   return true, true
 }
 

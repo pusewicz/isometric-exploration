@@ -119,6 +119,7 @@ Stage :: struct {
   samples:          int,
   center:           [2]f32,
   turned:           bool,
+  kept:             bool,
   turn:             Turn,
   focus:            [3]f32,
   distance:         f32,
@@ -170,6 +171,7 @@ stage_clear :: proc(stage: ^Stage) {
   stage.samples = 1
   stage.center = {}
   stage.turned = false
+  stage.kept = false
   stage.turn = {}
   stage.focus = {}
   stage.distance = 0

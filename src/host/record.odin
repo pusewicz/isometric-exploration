@@ -47,6 +47,7 @@ record :: proc(app: ^App) -> bool {
   }
   app.settings = user_data_load_settings(&app.user_data)
   user_data_close(&app.user_data)
+  app.settings.potato |= options.potato
   app_apply_settings(app, &app.window)
   load_assets(app) or_return
   whole := replay_is_loaded(&app.replay) && options.from == 0 && options.seconds == 0
@@ -143,7 +144,6 @@ capture :: proc(
 @(private = "file")
 measure_draws :: proc(app: ^App, target: ^renderer.Target) -> bool {
   for _ in 0 ..< MEASURE_DRAWS {
-    passes.passes_forget(&app.passes)
     renderer.capture_begin(&app.renderer, target)
     passes.passes_draw(
       &app.passes,
@@ -171,9 +171,6 @@ measure_moving :: proc(app: ^App, size: [2]int, layout: shared.Picture_Layout) -
   defer delete(totals)
   for step in 0 ..< int(app.options.seconds * RECORD_RATE + 0.5) {
     record_step(app, layout, nil) or_return
-    if app.options.whole {
-      passes.passes_forget(&app.passes)
-    }
     picture := &app.frame.picture
     picture.stage.center.x += app.options.moving * f32(step) / RECORD_RATE
     gpu.timings_enable(true)

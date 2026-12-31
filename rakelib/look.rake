@@ -154,7 +154,7 @@ def speed_moods
   ENV["MOOD"] ? [ENV["MOOD"].downcase] : look_values("Mood")
 end
 
-desc "Measure the picture time on the graphics card when all parts are drawn (the variables of look)"
+desc "Measure the picture time on the graphics card (the variables of look)"
 task "speed:gpu": "build:release" do
   speed_moods.each do |mood|
     text = speed_measure(mood)
@@ -165,10 +165,10 @@ task "speed:gpu": "build:release" do
   end
 end
 
-desc "Measure frames in a row, as in the game (the variables of look, SECONDS, MOVING: units of the view in a second, WHOLE=1: draw all parts in each frame)"
+desc "Measure frames in a row, as in the game (the variables of look, SECONDS, MOVING: units of the view in a second, POTATO=1: with Potato mode)"
 task "speed:frames": "build:release" do
   speed_moods.each do |mood|
-    text = speed_measure(mood, "-seconds:#{ENV.fetch("SECONDS", "2")}", "-moving:#{ENV.fetch("MOVING", "0")}", *("-whole" if ENV["WHOLE"] == "1"))
+    text = speed_measure(mood, "-seconds:#{ENV.fetch("SECONDS", "2")}", "-moving:#{ENV.fetch("MOVING", "0")}", *("-potato" if ENV["POTATO"] == "1"))
     mean, middle, slowest = text.match(/mean ([\d.]+) ms, median ([\d.]+) ms, slowest ([\d.]+) ms/).captures.map(&:to_f)
     puts format("%-7s mean %.2f ms, median %.2f ms, slowest %.2f ms", mood, mean, middle, slowest)
     warn "WARNING: #{mood} has a frame above #{FRAME_TIME_LIMIT_MS} ms" if slowest > FRAME_TIME_LIMIT_MS

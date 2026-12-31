@@ -309,6 +309,9 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 ## Kept picture
 
+- "Potato mode" of the settings turns this on, for slow devices. It is off at the start: then each frame draws the whole world once, exactly as without this section, and only the view.
+  `Stage.kept` has the setting. The second `Layers` and the copy of the lit picture exist only while it is on, because an iPad ends a page that uses too much memory.
+  The pictures of `references` and `rake look` have it off. `-potato` turns it on for a run, and `POTATO=1` for `rake speed:frames`.
 - People, grass, flags, clouds and gusts change only in each beat, 10 times a second. The fixed camera moves by whole pixels, and all patterns stay at a place in the world.
   So the lit world is drawn once for each beat, larger than the view, and "Present" moves it with the camera. `src/passes/still.odin` decides what each frame draws. It calls no graphics, so tests can use it.
 - The work of one picture is in five steps (`Still_Step`), one in each frame at 60 frames a second. The world shows after the third, so people and lightning come 2 frames late. With fewer frames in a beat, a frame takes more steps.
@@ -320,10 +323,11 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - What the view leaves out because it is far away must be outside `VIEW_REACH` and `KEEP_REACH`: the kept picture is larger than the view, and shows a place before the camera is there.
 - The ghost moves in beats, so "Ghost" is one of the kept passes.
 - A pass that must be new in each frame costs its full time in each frame. Put what moves in beats into the kept picture.
+- With the mode off, "Outline" comes after the puffs and the rain. With it on, it is a kept pass and comes before them.
 - `is_changed` starts a new picture before the next beat, for example for lightning. A new value of `Stage` that can jump between two beats belongs in `still_view`.
   A model file that arrives late also starts one, so it shows while the game is paused too.
 - The turned camera draws all steps in each frame, without the part around the view.
-- A saved picture and each frame of `rake speed:gpu` have all steps. A video keeps parts, as the game does.
+- A saved picture has all steps.
 
 ## Materials
 
@@ -407,7 +411,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   Only `device_*.odin` and `surface_*.odin` differ between the systems.
 - wgpu-native uses Metal on macOS, and Vulkan on Linux and Windows. It checks all calls in all builds. A fault goes to the log, and shots, `rake gpu` and
   `-frames` then fail.
-- F2 or `-timings` shows the time of each pass, and `rake speed:gpu` prints it for a frame with all parts. `rake speed:frames` measures frames in a row, see "Kept picture". Call `gpu.TimePass` before each new pass. A pass counts only the time
+- F2 or `-timings` shows the time of each pass, and `rake speed:gpu` prints it for one frame. `rake speed:frames` measures frames in a row, see "Kept picture". Call `gpu.TimePass` before each new pass. A pass counts only the time
   after the end of the previous pass, because the card starts passes early. The browser version has no timestamps.
 - If a pass samples with a linear sampler or reads a texture array, put the slot in `slots` of `renderer.Shader`.
 - Give each texture in a shader `TEXTURE_SLOT(n)`. In WGSL a texture and its sampler need two numbers.
