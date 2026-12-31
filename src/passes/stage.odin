@@ -292,11 +292,11 @@ stage_pass_ready :: proc(pass: ^Stage_Pass, scene: shared.Scene_Id) -> bool {
     pass.finish,
     pass.present,
   }
-  ready := true
+  ready := sweep_pass_ready(&pass.sweep)
   for pipeline in pipelines {
     ready &= gpu.PipelineReady(pipeline)
   }
-  return ready && sweep_pass_ready(&pass.sweep)
+  return ready
 }
 
 stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
