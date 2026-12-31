@@ -117,9 +117,11 @@ state_update :: proc(
     fight_draw(rules, &eye, offer, &areas, &input, language, frame)
     balloons_draw(rules, &eye, &areas, frame)
     names_draw(rules, &eye, &areas, frame)
-    talk_draw(&state.talk, rules, &eye, &areas, language, frame)
-    ghost_speak(rules, &eye, &areas, language, frame)
-    meeting_speak(rules, &eye, &areas, language, frame)
+    if !rules.dialog.open {
+      talk_draw(&state.talk, rules, &eye, &areas, language, frame)
+      ghost_speak(rules, &eye, &areas, language, frame)
+      meeting_speak(rules, &eye, &areas, language, frame)
+    }
     stranger_name(rules, &eye, hover, &areas, language, frame)
   }
   if console.box.size.x <= 0 {

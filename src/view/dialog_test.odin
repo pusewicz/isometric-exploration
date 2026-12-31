@@ -120,6 +120,24 @@ each_topic_shows_its_words_and_all_replies :: proc(t: ^testing.T) {
 }
 
 @(test)
+nobody_else_talks_into_a_dialog :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  layout := shared.picture_layout({1280, 720}, .Window)
+  rules := &fixture.rules
+  player := rules.actors[game.PLAYER].hex
+  rules.actors[.Tinker].hex = {player.column + 2, player.row}
+  rules.actors[.Keeper].hex = {player.column - 2, player.row}
+  rules.tick = TALK_FIRST_TICKS
+  gossip := TEXTS[.English][.Talk_Sea_1]
+  fixture_update(fixture, {seconds = shared.TICK_SECONDS}, layout)
+  testing.expect(t, shows(&fixture.frame, gossip))
+  dialog_start(fixture, .Peddler_Hello)
+  fixture_update(fixture, {seconds = shared.TICK_SECONDS}, layout)
+  testing.expect(t, !shows(&fixture.frame, gossip))
+}
+
+@(test)
 a_click_on_a_reply_gives_its_order :: proc(t: ^testing.T) {
   fixture := fixture_create()
   defer free(fixture)
