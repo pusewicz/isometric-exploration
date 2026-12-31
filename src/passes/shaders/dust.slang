@@ -11,6 +11,7 @@ struct Dust_Input {
   float3 world : WORLD;
   float2 uv : UV;
   nointerpolation float4 color : COLOR;
+  nointerpolation float3 sun : SUN;
   nointerpolation float3 shape : SHAPE;
 }
 
