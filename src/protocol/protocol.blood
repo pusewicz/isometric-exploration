@@ -1,0 +1,565 @@
+namespace protocol
+
+pub const VERSION: u32 = 6
+pub const MAX_PLAYERS: u64 = 256
+pub const MAX_ACTORS: u64 = 264
+pub const MAX_USES: u64 = 16
+pub const NAME_LETTERS: u64 = 16
+pub const NAME_BYTES: u64 = 32
+pub const WORDS_LETTERS: u64 = 80
+pub const WORDS_BYTES: u64 = 160
+pub const CLIENT_MESSAGE_LIMIT: u64 = 256
+pub const SERVER_MESSAGE_LIMIT: u64 = 16384
+pub const WHOLE_SHARE: u32 = 10000
+pub const NAME_EXTRA: str = "äöüÄÖÜßąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
+pub const MAX_HEXES: u64 = 4096
+pub const MAX_FACINGS: u64 = 8
+pub const MAX_ACTIVITIES: u64 = 16
+pub const MAX_UNITS: u64 = 128
+pub const MAX_STRIDES: u64 = 32
+
+@derive(Eq, Show)
+pub struct Hello {
+  pub version: u32 = 0
+  pub name: str = ""
+  pub character: u32 = 0
+}
+
+@derive(Copy, Eq, Show)
+pub struct Walk {
+  pub hex: u32 = 0
+  pub runs: bool = false
+}
+
+@derive(Eq, Show)
+pub enum ClientMessage {
+  Hello(protocol.Hello)
+  Walk(protocol.Walk)
+  Say(str)
+}
+
+@derive(Copy, Eq, Show)
+pub struct Welcome {
+  pub version: u32 = 0
+  pub you: u32 = 0
+}
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Reason { None, Version, Name, NameTaken, Character, Full }
+
+@derive(Copy, Eq, Show)
+pub struct Refusal {
+  pub reason: Reason = .None
+  pub version: u32 = 0
+}
+
+@derive(Eq, Show)
+pub struct Player {
+  pub id: u32 = 0
+  pub name: str = ""
+  pub character: u32 = 0
+}
+
+@derive(Copy, Eq, Show)
+pub struct Actor {
+  pub id: u32 = 0
+  pub hex: u32 = 0
+  pub facing: u32 = 0
+  pub activity: u32 = 0
+  pub units: u32 = 0
+  pub stride: u32 = 0
+  pub goal_plus_one: u32 = 0
+}
+
+@derive(Copy, Eq, Show)
+pub struct Turn {
+  pub id: u32 = 0
+  pub facing: u32 = 0
+}
+
+@derive(Eq, Show)
+pub struct Camp {
+  pub uses: Vec<u32> = []
+  pub lamp_on: bool = false
+  pub station: u32 = 0
+  pub flare_ticks: u32 = 0
+  pub pets: u32 = 0
+}
+
+@derive(Copy, Eq, Show)
+pub struct Sky {
+  pub day_start: u32 = 0
+  pub weather: u32 = 0
+  pub next: u32 = 0
+  pub clouds: u32 = 0
+  pub rain: u32 = 0
+  pub wind: u32 = 0
+  pub wetness: u32 = 0
+  pub strikes: u32 = 0
+  pub strike_age: u32 = 0
+  pub strike_away: u32 = 0
+  pub strike_side: u32 = 0
+}
+
+@derive(Eq, Show)
+pub struct Snapshot {
+  pub tick: u64 = 0
+  pub actors: Vec<Actor> = []
+  pub turns: Vec<Turn> = []
+  pub camp: Option<Camp> = .None
+  pub sky: Option<Sky> = .None
+}
+
+@derive(Eq, Show)
+pub struct Speech {
+  pub id: u32 = 0
+  pub words: str = ""
+}
+
+@derive(Eq, Show)
+pub enum ServerMessage {
+  Welcome(protocol.Welcome)
+  Refusal(protocol.Refusal)
+  Roster(Vec<Player>)
+  Snapshot(protocol.Snapshot)
+  Speech(protocol.Speech)
+}
+
+pub fn name_is_valid(text: str) -> bool {
+  let count = text.char_count()
+  if count == 0 || count > NAME_LETTERS || text.len() > NAME_BYTES { return false }
+  if text.byte(0) == ' ' || text.byte(text.len() - 1) == ' ' { return false }
+  for letter in text.chars() {
+    if !letter_is_valid(letter) { return false }
+  }
+  true
+}
+
+priv fn is_among(letter: u32, letters: str) -> bool {
+  for other in letters.chars() {
+    let code: u32 = other
+    if code == letter { return true }
+  }
+  false
+}
+
+priv fn letter_is_valid(letter: u32) -> bool {
+  letter >= 'a' && letter <= 'z' || letter >= 'A' && letter <= 'Z' || letter >= '0' && letter <= '9' || is_among(letter, " -_.'") || is_among(letter, NAME_EXTRA)
+}
+
+pub fn words_make(text: str) -> Option<str> {
+  let words = ""
+  let count: u64 = 0
+  let trimmed = text.trim()
+  for letter in trimmed.chars() {
+    if count == WORDS_LETTERS { break }
+    words.push_char(std.text.Char(words_letter(letter)))
+    count += 1
+  }
+  let size = words.len()
+  while size > 0 && words.byte(size - 1) == ' ' { size -= 1 }
+  let result = words[0..size].clone()
+  if words_are_valid(result) { .Some(result) } else { .None }
+}
+
+pub fn words_are_valid(text: str) -> bool {
+  let count = text.char_count()
+  if count == 0 || count > WORDS_LETTERS || text.len() > WORDS_BYTES { return false }
+  if text.byte(0) == ' ' || text.byte(text.len() - 1) == ' ' { return false }
+  for letter in text.chars() {
+    let code: u32 = letter
+    if words_letter(code) != code { return false }
+  }
+  true
+}
+
+priv fn words_letter(letter: u32) -> u32 {
+  if letter >= ' ' && letter <= '~' { return letter }
+  if letter == '\t' || letter == '\n' || letter == '\r' || letter == 0xa0 { return ' ' }
+  if is_among(letter, "‘’‚") { return '\'' }
+  if is_among(letter, "“”„") { return '"' }
+  if is_among(letter, "–—") { return '-' }
+  if is_among(letter, "…") { return '.' }
+  if is_among(letter, NAME_EXTRA) { return letter }
+  '?'
+}
+
+pub fn client_encode(message: ClientMessage) -> Vec<u8> {
+  let out = std.bytes.Bytes.new()
+  match message {
+    .Hello(body) => {
+      let start = message_begin(mut out, 1)
+      put_number(mut out, 1, body.version.to_u64())
+      put_text(mut out, 2, body.name)
+      put_number(mut out, 3, body.character.to_u64())
+      message_end(mut out, start)
+    }
+    .Walk(body) => {
+      let start = message_begin(mut out, 2)
+      put_number(mut out, 1, body.hex.to_u64())
+      put_number(mut out, 2, flag(body.runs))
+      message_end(mut out, start)
+    }
+    .Say(words) => {
+      let start = message_begin(mut out, 3)
+      put_text(mut out, 1, words)
+      message_end(mut out, start)
+    }
+  }
+  assert out.len() <= CLIENT_MESSAGE_LIMIT
+  out.into_vec()
+}
+
+priv fn flag(value: bool) -> u64 { if value { 1 } else { 0 } }
+
+pub fn client_decode(data: [u8]) -> ClientMessage fails { Damaged } {
+  let message: Option<ClientMessage> = .None
+  let at: u64 = 0
+  while at < data.len() {
+    let field = take_field(data, mut at)?
+    if !(field.wire is .Bytes) { continue }
+    let body = data[field.from..field.to]
+    if field.number == 1 {
+      message = .Some(ClientMessage.Hello(hello_decode(body)?))
+    } else if field.number == 2 {
+      message = .Some(ClientMessage.Walk(walk_decode(body)?))
+    } else if field.number == 3 {
+      message = .Some(ClientMessage.Say(say_decode(body)?))
+    }
+  }
+  match move message {
+    .Some(found) => found
+    .None => fail Damaged {}
+  }
+}
+
+priv fn hello_decode(data: [u8]) -> Hello fails { Damaged } {
+  let hello = Hello {}
+  let at: u64 = 0
+  while at < data.len() {
+    let field = take_field(data, mut at)?
+    if field.number == 1 {
+      hello.version = number(field)?
+    } else if field.number == 2 {
+      hello.name = text(data, field, NAME_BYTES)?
+    } else if field.number == 3 {
+      hello.character = number(field)?
+    }
+  }
+  hello
+}
+
+priv fn walk_decode(data: [u8]) -> Walk fails { Damaged } {
+  let walk = Walk {}
+  let at: u64 = 0
+  while at < data.len() {
+    let field = take_field(data, mut at)?
+    if field.number == 1 {
+      walk.hex = number(field)?
+    } else if field.number == 2 {
+      walk.runs = number(field)? != 0
+    }
+  }
+  walk
+}
+
+priv fn say_decode(data: [u8]) -> str fails { Damaged } {
+  let words = ""
+  let at: u64 = 0
+  while at < data.len() {
+    let field = take_field(data, mut at)?
+    if field.number == 1 { words = text(data, field, WORDS_BYTES)? }
+  }
+  words
+}
+
+pub fn server_encode(message: ServerMessage) -> Vec<u8> {
+  let out = std.bytes.Bytes.new()
+  match message {
+    .Welcome(body) => {
+      let start = message_begin(mut out, 1)
+      put_number(mut out, 1, body.version.to_u64())
+      put_number(mut out, 2, body.you.to_u64())
+      message_end(mut out, start)
+    }
+    .Refusal(body) => {
+      let start = message_begin(mut out, 2)
+      put_number(mut out, 1, body.reason.index())
+      put_number(mut out, 2, body.version.to_u64())
+      message_end(mut out, start)
+    }
+    .Roster(players) => {
+      let start = message_begin(mut out, 3)
+      for player in players {
+        let inner = message_begin(mut out, 1)
+        put_number(mut out, 1, player.id.to_u64())
+        put_text(mut out, 2, player.name)
+        put_number(mut out, 3, player.character.to_u64())
+        message_end(mut out, inner)
+      }
+      message_end(mut out, start)
+    }
+    .Snapshot(body) => {
+      let start = message_begin(mut out, 4)
+      snapshot_encode(mut out, body)
+      message_end(mut out, start)
+    }
+    .Speech(body) => {
+      let start = message_begin(mut out, 5)
+      put_number(mut out, 1, body.id.to_u64())
+      put_text(mut out, 2, body.words)
+      message_end(mut out, start)
+    }
+  }
+  assert out.len() <= SERVER_MESSAGE_LIMIT
+  out.into_vec()
+}
+
+priv fn snapshot_encode(mut out: std.bytes.Bytes, snapshot: Snapshot) {
+  put_number(mut out, 1, snapshot.tick)
+  if snapshot.actors.len() > 0 {
+    let inner = message_begin(mut out, 2)
+    for actor in snapshot.actors { put_varint(mut out, actor_bits(actor)) }
+    message_end(mut out, inner)
+  }
+  if snapshot.turns.len() > 0 {
+    let inner = message_begin(mut out, 3)
+    for turn in snapshot.turns { put_varint(mut out, turn.facing.to_u64() & 7 | (turn.id.to_u64() & 511) << 3) }
+    message_end(mut out, inner)
+  }
+  if snapshot.camp is .Some(camp) {
+    let inner = message_begin(mut out, 4)
+    camp_encode(mut out, camp)
+    message_end(mut out, inner)
+  }
+  if snapshot.sky is .Some(sky) {
+    let inner = message_begin(mut out, 5)
+    sky_encode(mut out, sky)
+    message_end(mut out, inner)
+  }
+}
+
+priv fn actor_bits(actor: Actor) -> u64 {
+  actor.id.to_u64() & 511 | (actor.hex.to_u64() & 4095) << 9 | (actor.facing.to_u64() & 7) << 21 | (actor.activity.to_u64() & 15) << 24 | (actor.units.to_u64() & 127) << 28 | (actor.stride.to_u64() & 31) << 35 | (actor.goal_plus_one.to_u64() & 4095) << 40
+}
+
+priv fn actor_from_bits(bits: u64) -> Actor {
+  Actor {
+    id: (bits & 511).to_u32()
+    hex: (bits >> 9 & 4095).to_u32()
+    facing: (bits >> 21 & 7).to_u32()
+    activity: (bits >> 24 & 15).to_u32()
+    units: (bits >> 28 & 127).to_u32()
+    stride: (bits >> 35 & 31).to_u32()
+    goal_plus_one: (bits >> 40 & 4095).to_u32()
+  }
+}
+
+priv fn camp_encode(mut out: std.bytes.Bytes, camp: Camp) {
+  if camp.uses.len() > 0 {
+    let inner = message_begin(mut out, 1)
+    for count in camp.uses { put_varint(mut out, count.to_u64()) }
+    message_end(mut out, inner)
+  }
+  put_number(mut out, 2, flag(camp.lamp_on))
+  put_number(mut out, 3, camp.station.to_u64())
+  put_number(mut out, 4, camp.flare_ticks.to_u64())
+  put_number(mut out, 5, camp.pets.to_u64())
+}
+
+priv fn sky_encode(mut out: std.bytes.Bytes, sky: Sky) {
+  let values: [u32; 11] = [
+    sky.day_start,
+    sky.weather,
+    sky.next,
+    sky.clouds,
+    sky.rain,
+    sky.wind,
+    sky.wetness,
+    sky.strikes,
+    sky.strike_age,
+    sky.strike_away,
+    sky.strike_side,
+  ]
+  for i in 0..11 { put_number(mut out, i + 1, values[i].to_u64()) }
+}
+
+pub fn server_decode(data: [u8]) -> ServerMessage fails { Damaged } {
+  let message: Option<ServerMessage> = .None
+  let at: u64 = 0
+  while at < data.len() {
+    let field = take_field(data, mut at)?
+    if !(field.wire is .Bytes) { continue }
+    let body = data[field.from..field.to]
+    if field.number == 1 {
+      message = .Some(ServerMessage.Welcome(welcome_decode(body)?))
+    } else if field.number == 2 {
+      message = .Some(ServerMessage.Refusal(refusal_decode(body)?))
+    } else if field.number == 3 {
+      message = .Some(ServerMessage.Roster(roster_decode(body)?))
+    } else if field.number == 4 {
+      message = .Some(ServerMessage.Snapshot(snapshot_decode(body)?))
+    } else if field.number == 5 {
+      message = .Some(ServerMessage.Speech(speech_decode(body)?))
+    }
+  }
+  match move message {
+    .Some(found) => found
+    .None => fail Damaged {}
+  }
+}
+
+priv fn welcome_decode(data: [u8]) -> Welcome fails { Damaged } {
+  let welcome = Welcome {}
+  let at: u64 = 0
+  while at < data.len() {
+    let field = take_field(data, mut at)?
+    if field.number == 1 {
+      welcome.version = number(field)?
+    } else if field.number == 2 {
+      welcome.you = number(field)?
+    }
+  }
+  welcome
+}
+
+priv fn refusal_decode(data: [u8]) -> Refusal fails { Damaged } {
+  let refusal = Refusal {}
+  let at: u64 = 0
+  while at < data.len() {
+    let field = take_field(data, mut at)?
+    if field.number == 1 {
+      let value = number(field)?.to_u64()
+      refusal.reason = if value < shared.Listed.count<Reason>() { shared.Listed.at<Reason>(value) } else { .None }
+    } else if field.number == 2 {
+      refusal.version = number(field)?
+    }
+  }
+  refusal
+}
+
+priv fn roster_decode(data: [u8]) -> Vec<Player> fails { Damaged } {
+  let players: Vec<Player> = []
+  let at: u64 = 0
+  while at < data.len() {
+    let field = take_field(data, mut at)?
+    if field.number != 1 { continue }
+    need_bytes(field)?
+    if players.len() == MAX_PLAYERS { fail Damaged {} }
+    players.push(player_decode(data[field.from..field.to])?)
+  }
+  players
+}
+
+priv fn player_decode(data: [u8]) -> Player fails { Damaged } {
+  let player = Player {}
+  let at: u64 = 0
+  while at < data.len() {
+    let field = take_field(data, mut at)?
+    if field.number == 1 {
+      player.id = number(field)?
+    } else if field.number == 2 {
+      player.name = text(data, field, NAME_BYTES)?
+    } else if field.number == 3 {
+      player.character = number(field)?
+    }
+  }
+  player
+}
+
+priv fn snapshot_decode(data: [u8]) -> Snapshot fails { Damaged } {
+  let snapshot = Snapshot {}
+  let at: u64 = 0
+  while at < data.len() {
+    let field = take_field(data, mut at)?
+    if field.number == 1 {
+      if !(field.wire is .Varint) { fail Damaged {} }
+      snapshot.tick = field.value
+    } else if field.number == 2 {
+      for value in numbers_decode(data, field)? {
+        if value >= 1 << 52 || snapshot.actors.len() == MAX_ACTORS { fail Damaged {} }
+        snapshot.actors.push(actor_from_bits(value))
+      }
+    } else if field.number == 3 {
+      for value in numbers_decode(data, field)? {
+        if value >= 1 << 12 || snapshot.turns.len() == MAX_ACTORS { fail Damaged {} }
+        snapshot.turns.push(Turn { id: (value >> 3).to_u32(), facing: (value & 7).to_u32() })
+      }
+    } else if field.number == 4 {
+      need_bytes(field)?
+      snapshot.camp = .Some(camp_decode(data[field.from..field.to])?)
+    } else if field.number == 5 {
+      need_bytes(field)?
+      snapshot.sky = .Some(sky_decode(data[field.from..field.to])?)
+    }
+  }
+  snapshot
+}
+
+priv fn speech_decode(data: [u8]) -> Speech fails { Damaged } {
+  let speech = Speech {}
+  let at: u64 = 0
+  while at < data.len() {
+    let field = take_field(data, mut at)?
+    if field.number == 1 {
+      speech.id = number(field)?
+    } else if field.number == 2 {
+      speech.words = text(data, field, WORDS_BYTES)?
+    }
+  }
+  speech
+}
+
+priv fn numbers_decode(data: [u8], field: Field) -> Vec<u64> fails { Damaged } {
+  if field.wire is .Varint { return [field.value] }
+  need_bytes(field)?
+  let values: Vec<u64> = []
+  let at = field.from
+  while at < field.to { values.push(take_varint(data[0..field.to], mut at)?) }
+  values
+}
+
+priv fn camp_decode(data: [u8]) -> Camp fails { Damaged } {
+  let camp = Camp {}
+  let at: u64 = 0
+  while at < data.len() {
+    let field = take_field(data, mut at)?
+    if field.number == 1 {
+      for value in numbers_decode(data, field)? {
+        if value > std.u32.MAX.to_u64() || camp.uses.len() == MAX_USES { fail Damaged {} }
+        camp.uses.push(value.to_u32())
+      }
+    } else if field.number == 2 {
+      camp.lamp_on = number(field)? != 0
+    } else if field.number == 3 {
+      camp.station = number(field)?
+    } else if field.number == 4 {
+      camp.flare_ticks = number(field)?
+    } else if field.number == 5 {
+      camp.pets = number(field)?
+    }
+  }
+  camp
+}
+
+priv fn sky_decode(data: [u8]) -> Sky fails { Damaged } {
+  let values: [u32; 12] = [0; 12]
+  let at: u64 = 0
+  while at < data.len() {
+    let field = take_field(data, mut at)?
+    if field.number < 12 { values[field.number] = number(field)? }
+  }
+  Sky {
+    day_start: values[1]
+    weather: values[2]
+    next: values[3]
+    clouds: values[4]
+    rain: values[5]
+    wind: values[6]
+    wetness: values[7]
+    strikes: values[8]
+    strike_age: values[9]
+    strike_away: values[10]
+    strike_side: values[11]
+  }
+}
