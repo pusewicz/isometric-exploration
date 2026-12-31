@@ -72,6 +72,8 @@ Frame_Data :: struct {
   sweep:           [4]f32,
   sweep_powers:    [4]f32,
   sweep_plan:      [4]i32,
+  gas:             [4]f32,
+  ghost:           [4]u32,
   counts:          [4]u32,
   look:            [shared.LOOK_VALUES]f32,
   palette:         [shared.MAX_PALETTE]u32,
@@ -180,6 +182,9 @@ frame_data :: proc(
     u32(len(stage.palette)),
     u32(stage.palette_fixed),
   }
+  gas := &stage.gas
+  data.gas = {gas.corner.x, gas.corner.y, 1.0 / shared.GAS_WIDTH, gas.power}
+  data.ghost.x = u32(len(stage.palette) - stage.palette_ghost)
   data.look = stage.look
   data.materials = stage.materials
   for color, index in stage.palette {
@@ -285,12 +290,24 @@ water_area :: proc(
   area: sdl.Rect,
   visible: bool,
 ) {
+  return area_of_box(frame, {water.low.x, water.high.y, water.low.z}, water.high, size)
+}
+
+@(private)
+area_of_box :: proc(
+  frame: ^Frame_Data,
+  box_low, box_high: [3]f32,
+  size: [2]int,
+) -> (
+  area: sdl.Rect,
+  visible: bool,
+) {
   low, high := [2]f32{1, 1}, [2]f32{-1, -1}
-  for corner in 0 ..< 4 {
+  for corner in 0 ..< 8 {
     at := [4]f32 {
-      water.low.x if corner & 1 == 0 else water.high.x,
-      water.high.y,
-      water.low.z if corner & 2 == 0 else water.high.z,
+      box_low.x if corner & 1 == 0 else box_high.x,
+      box_low.y if corner & 4 == 0 else box_high.y,
+      box_low.z if corner & 2 == 0 else box_high.z,
       1,
     }
     clip := frame.view_projection * at
