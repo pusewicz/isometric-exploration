@@ -18,7 +18,7 @@ description: Lists the files that change together for a new sprite, sound, loop,
 
 1. Add a WAV file in `assets/sounds`.
 2. Add a value and a `#load` in `src/view/sounds.odin`. A missing one is found by the compiler.
-3. Call `shared.frame_sound` at the event, or `shared.frame_loop` in each frame. A loop fades out when the call stops. The example has no loop. The argument `group` selects
+3. Call `shared.frame_sound` at the event, or `shared.frame_loop` in each frame. A loop fades out when the call stops. The argument `group` selects
    effects, music or interface. No check finds a sound that is never played.
 
 ## Text or language
