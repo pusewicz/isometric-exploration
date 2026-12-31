@@ -123,7 +123,9 @@ capture :: proc(
   image: renderer.Image,
   ok: bool,
 ) {
-  target := renderer.capture_begin(&app.renderer, size) or_return
+  target := renderer.capture_create(&app.renderer, size) or_return
+  defer renderer.capture_destroy(&app.renderer, &target)
+  renderer.capture_begin(&app.renderer, &target)
   drawn := passes.passes_draw(
     &app.passes,
     &app.renderer,
@@ -136,17 +138,17 @@ capture :: proc(
 }
 
 @(private = "file")
-measure_draws :: proc(app: ^App, size: [2]int) -> bool {
+measure_draws :: proc(app: ^App, target: ^renderer.Target) -> bool {
   for _ in 0 ..< MEASURE_DRAWS {
-    target := renderer.capture_begin(&app.renderer, size) or_return
+    renderer.capture_begin(&app.renderer, target)
     passes.passes_draw(
       &app.passes,
       &app.renderer,
-      &target,
+      target,
       &app.frame.picture,
       app.tweak.sprites[:],
     ) or_return
-    renderer.capture_discard(&app.renderer, &target) or_return
+    renderer.capture_discard(target) or_return
   }
   renderer.renderer_wait()
   return true
@@ -154,11 +156,13 @@ measure_draws :: proc(app: ^App, size: [2]int) -> bool {
 
 @(private = "file")
 record_measure :: proc(app: ^App, size: [2]int) -> bool {
+  target := renderer.capture_create(&app.renderer, size) or_return
+  defer renderer.capture_destroy(&app.renderer, &target)
   times: [MEASURE_ROUNDS]f64
   gpu.timings_enable(false)
   for &spent in times {
     start := time.tick_now()
-    measure_draws(app, size) or_return
+    measure_draws(app, &target) or_return
     spent = time.duration_milliseconds(time.tick_since(start)) / MEASURE_DRAWS
   }
   slice.sort(times[:])
@@ -169,7 +173,7 @@ record_measure :: proc(app: ^App, size: [2]int) -> bool {
   timing_take_graphics(table)
   clear(&table.rows)
   for _ in 0 ..< MEASURE_ROUNDS {
-    measure_draws(app, size) or_return
+    measure_draws(app, &target) or_return
     timing_take_graphics(table)
   }
   gpu.timings_enable(false)
