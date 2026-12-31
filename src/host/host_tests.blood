@@ -1,0 +1,385 @@
+namespace host
+
+const STEPS: u64 = 900
+const MIDDLE: shared.V2 = shared.V2 { x: 240.5, y: 180.5 }
+const ON_CONSOLE: shared.V2 = shared.V2 { x: 560.5, y: 170.5 }
+
+fn small_layout() -> shared.PictureLayout { shared.picture_layout(shared.CANVAS_SMALLEST, .Fixed, 0.0) }
+
+fn options_of(arguments: Vec<str>) -> Options fails { cli.Usage } { cli.parse<Options>(arguments)? }
+
+fn new_app(seed: u64) -> App fails { cli.Usage } { app_new(options_of([])?, seed, "") }
+
+fn actions(action: shared.Action) -> std.Flags32<shared.Action> { std.Flags32.of(action) }
+
+test "the clock makes whole ticks and keeps the rest" {
+  let clock = Clock {}
+  assert clock_advance(mut clock, 0.5 / 60.0, std.Flags32.empty()) == 0
+  assert (clock_tick_fraction(clock) - 0.5).abs() < 0.001
+  assert clock_advance(mut clock, 1.5 / 60.0, std.Flags32.empty()) == 2
+  assert clock_advance(mut clock, 10.0, std.Flags32.empty()) == 6
+}
+
+test "a press waits for the next tick" {
+  let clock = Clock {}
+  assert clock_advance(mut clock, 0.1 / 60.0, actions(.Primary)) == 0
+  assert clock_advance(mut clock, 1.0 / 60.0, std.Flags32.empty()) == 1
+  clock.order = shared.Order { raw: 7 }
+  let input = shared.Input {}
+  clock_take(mut clock, mut input)
+  assert input.pressed == actions(.Primary)
+  assert input.order.raw == 7
+  clock_take(mut clock, mut input)
+  assert input.pressed.is_empty()
+  assert input.order == shared.NO_ORDER
+}
+
+test "a long gap of the wall clock is a sleep" {
+  let clock = Clock {}
+  let start = 1000000 * SECOND
+  assert !clock_slept(mut clock, start)
+  assert !clock_slept(mut clock, start + SECOND)
+  assert clock_slept(mut clock, start + 3600 * SECOND)
+  assert !clock_slept(mut clock, start + 3601 * SECOND)
+}
+
+test "settings come back from their text" {
+  let settings = shared.Settings {}
+  settings.volumes[shared.Volume.Music.index()] = 3
+  settings.full_screen = true
+  settings.language = .German
+  settings.keys[shared.Action.Primary.index()] = 44
+  settings.keys[shared.Action.EndTurn.index()] = 10
+  settings.buttons[shared.Action.Menu.index()] = 5
+  settings.name = "Zoë"
+  settings.character = 2
+  settings.server = "camp.example:8020"
+  let text = settings_format(settings)
+  provide { shared.Log.Quiet } { assert settings_parse(text, .English) == settings }
+  assert text.contains("volume.Music = 3\n")
+  assert text.contains("key.Primary = 44\n")
+  assert text.contains("key.End_Turn = 10\n")
+  assert text.contains("button.Menu = 5\n")
+  assert text.contains("language = German\n")
+  assert !text.contains("key.Up")
+  assert !text.contains("button.Up")
+}
+
+test "wrong settings get the default" {
+  provide { shared.Log.Quiet } {
+    let text = "\nvolume.Music = 99\nvolume.Effects = many\nlanguage = Klingon\nfull_screen = true\nkey.Up = 100000\ncolor = red\nno value"
+    assert settings_parse(text, .English) == shared.Settings { full_screen: true }
+    assert settings_parse("language = Klingon", .Polish).language == .Polish
+    assert settings_parse("", .Polish).language == .Polish
+    assert settings_parse("language = English", .Polish).language == .English
+    let conflict = settings_parse("key.Up = 44\nkey.Down = 44\nvolume.Master = 1", .English)
+    assert conflict.keys == [0; 12]
+    assert conflict.volumes[0] == 1
+  }
+}
+
+test "the save survives a restart" {
+  provide { shared.Log.Quiet, std.sys.MemFs() } {
+    std.sys.Fs.make_dir_all("/data")?
+    let first = new_app(7)?
+    first.folder = "/data"
+    for _ in 0..shared.BOT_LIMIT_TICKS {
+      if game.bot_finished(first.rules) { break }
+      let input = game.bot_input(first.rules)
+      game.state_step(mut first.rules, input)
+    }
+    user_data_store_game(first)
+    let second = new_app(8)?
+    second.folder = "/data"
+    let fresh = game.save_write(second.rules)
+    let loaded = user_data_load_game(mut second)
+    assert loaded.version == game.SAVE_VERSION
+    assert game.save_write(second.rules) == game.save_write(first.rules)
+    assert game.save_write(second.rules) != fresh
+  }
+}
+
+test "only the edges of the window pan" {
+  let layout = small_layout()
+  let size = layout.pixels.to_v2()
+  let edge = (EDGE_WIDTH * layout.scale).to_f32()
+  let places: Vec<shared.V2> = [
+    MIDDLE, shared.v2(0.0, 100.0), shared.v2(edge, 100.0), shared.v2(size.x - 1.0, 100.0)
+    shared.v2(size.x - shared.CONSOLE_WIDTH.to_f32(), 100.0), shared.v2(100.0, 0.0), shared.v2(100.0, size.y - 1.0)
+    shared.v2(100.0, size.y + 1.0), shared.v2(-1.0, 100.0)
+  ]
+  let zero = shared.V2 {}
+  let pans: Vec<shared.V2> = [zero, shared.v2(-1.0, 0.0), zero, shared.v2(1.0, 0.0), zero, shared.v2(0.0, -1.0), shared.v2(0.0, 1.0), zero, zero]
+  for i in 0..places.len() {
+    let input = platform.WindowInput { pointer: platform.Pointer { position: places[i], inside: true } }
+    assert edge_pan(input, false, layout) == pans[i]
+    assert edge_pan(input, true, layout) == zero
+    input.pointer.down = true
+    assert edge_pan(input, false, layout) == zero
+    input.pointer.down = false
+    input.touch = true
+    assert edge_pan(input, false, layout) == zero
+    input.touch = false
+    input.pointer.inside = false
+    assert edge_pan(input, false, layout) == zero
+  }
+}
+
+test "timings keep the newest frames" {
+  let table = TimingTable {}
+  timing_add(mut table, .Processor, "View", 5.0)
+  assert table.rows.len() == 0
+  table.open = true
+  for _ in 0..TIMING_FRAMES { timing_add(mut table, .Processor, "View", 100.0) }
+  for i in 1..TIMING_FRAMES + 1 { timing_add(mut table, .Processor, "View", i.to_f64()) }
+  for age in [0u64, 1, TIMING_FRAMES - 1] { assert timing_at(table.rows[0], age) == .Some((TIMING_FRAMES - age).to_f64()) }
+  timing_add(mut table, .Processor, "View", 500.0)
+  assert timing_at(table.rows[0], 0) == .Some(500.0)
+  assert timing_at(table.rows[0], TIMING_FRAMES - 1) == .Some(2.0)
+  assert timing_at(table.rows[0], TIMING_FRAMES) is .None
+  timing_add(mut table, .Graphics, "View", 7.0)
+  assert table.rows.len() == 2
+  assert timing_summary(table.rows[0]).middle == (TIMING_FRAMES / 2 + 2).to_f64()
+  assert timing_summary(table.rows[0]).highest == 500.0
+  assert timing_summary(table.rows[1]).middle == 7.0
+}
+
+test "numbers have three digits after the point" {
+  assert thousandths(0.0) == "0.000"
+  assert thousandths(1.0625) == "1.063"
+  assert thousandths(-0.05) == "-0.050"
+  assert thousandths(12.9996) == "13.000"
+}
+
+fn pointer_step(mut app: App, pointer: platform.Pointer) needs { shared.Physics, gpu.Gpu, audio.Mix, std.sys.Fs, std.sys.Clock, shared.Log } {
+  let input = platform.WindowInput { pointer }
+  drag_update(mut app.drag, app.panel.hovered, is_on_console(app.frame.picture.layout, pointer), mut input)
+  host_step(mut app, input, shared.TICK_SECONDS.to_f64())
+}
+
+fn host_step(mut app: App, input: platform.WindowInput, seconds: f64) needs { shared.Physics, gpu.Gpu, audio.Mix, std.sys.Fs, std.sys.Clock, shared.Log } {
+  app_update(mut app, input, move Vec.filled(shared.ACTIONS, shared.Prompt {}), seconds, small_layout())
+}
+
+fn center_of(app: App) -> shared.V2 { app.frame.picture.stage.center }
+
+fn modelled_app(models: [u8]) -> App fails { cli.Usage } {
+  let app = new_app(7)?
+  app.context.pack = shared.pack_open(models) ?? shared.Pack {}
+  app
+}
+
+test "clicks, drags and the console reach the right place" {
+  let models = provide { std.os.Libc, std.sys.SystemFs, shared.Log.Quiet, assets.Folder("build/assets") } { shared.Assets.asset("scenes/camp/models.pack") }
+  provide { std.os.Libc, shared.Log.Quiet, std.sys.MemFs(), std.sys.Clock.Live, shared.Physics.Still, audio.Mix, gpu.Wgpu, gpu.Glue, gpu.Native(.None) } {
+    let app = modelled_app(models)?
+    pointer_step(mut app, platform.Pointer { position: MIDDLE, pressed: true, down: true })
+    assert app.frame.order == shared.NO_ORDER
+    pointer_step(mut app, platform.Pointer { position: MIDDLE, released: true })
+    assert app.frame.order != shared.NO_ORDER
+    assert app.clock.order == app.frame.order
+    let before = game.state_hash(app.rules)
+    pointer_step(mut app, platform.Pointer { position: MIDDLE })
+    assert app.frame.order == shared.NO_ORDER
+    assert app.clock.order == shared.NO_ORDER
+    assert game.state_hash(app.rules) != before
+
+    let dragged = modelled_app(models)?
+    pointer_step(mut dragged, platform.Pointer { position: MIDDLE, pressed: true, down: true })
+    let center = center_of(dragged)
+    for step in 1..11 {
+      pointer_step(mut dragged, platform.Pointer { position: MIDDLE.sub(shared.v2(step.to_f32() * 4.0, 0.0)), motion: shared.v2(-4.0, 0.0), down: true })
+    }
+    assert center_of(dragged).x > center.x
+    pointer_step(mut dragged, platform.Pointer { position: MIDDLE.sub(shared.v2(40.0, 0.0)), released: true })
+    assert dragged.frame.order == shared.NO_ORDER
+    assert dragged.drag.way == 0.0
+
+    let fast = modelled_app(models)?
+    pointer_step(mut fast, platform.Pointer { position: MIDDLE, motion: shared.v2(400.0, 0.0), pressed: true, down: true })
+    pointer_step(mut fast, platform.Pointer { position: MIDDLE, released: true })
+    assert fast.frame.order != shared.NO_ORDER
+
+    let console = modelled_app(models)?
+    pointer_step(mut console, platform.Pointer { position: MIDDLE })
+    let still = center_of(console)
+    pointer_step(mut console, platform.Pointer { position: ON_CONSOLE, pressed: true, down: true })
+    for step in 1..11 {
+      pointer_step(mut console, platform.Pointer { position: ON_CONSOLE.sub(shared.v2(step.to_f32() * 20.0, 0.0)), motion: shared.v2(-20.0, 0.0), down: true })
+    }
+    assert center_of(console) == still
+    pointer_step(mut console, platform.Pointer { position: MIDDLE, released: true })
+    assert console.frame.order == shared.NO_ORDER
+    pointer_step(mut console, platform.Pointer { position: ON_CONSOLE, wheel: 1.0 })
+    assert console.clock.zoom == 0.0
+
+    let pressed = modelled_app(models)?
+    pointer_step(mut pressed, platform.Pointer { position: MIDDLE })
+    let button = shared.v2(582.0, 318.0)
+    pointer_step(mut pressed, platform.Pointer { position: button, pressed: true, down: true })
+    pointer_step(mut pressed, platform.Pointer { position: button, released: true })
+    assert pressed.clock.pressed == actions(.Primary)
+    pointer_step(mut pressed, platform.Pointer { position: MIDDLE })
+    assert pressed.clock.pressed.is_empty()
+
+    let edge = modelled_app(models)?
+    let at_edge = platform.Pointer { position: shared.v2(1.0, 180.0), inside: true }
+    pointer_step(mut edge, platform.Pointer { position: MIDDLE, inside: true })
+    let start = center_of(edge)
+    for _ in 0..10 { pointer_step(mut edge, at_edge) }
+    assert center_of(edge).x < start.x
+    host_step(mut edge, platform.WindowInput { input: shared.Input { pressed: actions(.Menu) } }, shared.TICK_SECONDS.to_f64())
+    assert edge.frame.blocked
+    let stopped = center_of(edge)
+    for _ in 0..10 { pointer_step(mut edge, at_edge) }
+    assert center_of(edge) == stopped
+  }
+}
+
+test "a dragged slider changes one value, and its press gives no order" {
+  provide { std.os.Libc, shared.Log.Quiet, gpu.Wgpu, gpu.Glue, gpu.Native(.None) } {
+    let panel = Panel { open: true }
+    let tweaks = shared.Tweaks {}
+    let frame = shared.Frame {}
+    shared.frame_clear(mut frame, small_layout())
+    let canvas = shared.world_canvas(frame.picture)
+    let slider = shared.v2(canvas.x - PANEL_MARGIN - LOOK_WIDTH + PANEL_EDGE + LOOK_NAME + LOOK_SLIDER * 0.75, 48.0)
+    let knobs: Vec<shared.Knob> = [
+      shared.Knob { key: 11, group: "Scene", name: "Sun", value: 0.5, initial: 0.5, low: 0.0, high: 1.0 }
+      shared.Knob { key: 12, group: "Scene", name: "Wind", value: 0.5, initial: 0.5, low: 0.0, high: 1.0 }
+    ]
+    frame.knobs = knobs
+    panel_update(mut panel, mut tweaks, mut frame, platform.Pointer { position: slider })
+    assert panel.hovered
+    assert tweaks.entries.len() == 0
+    let press = platform.Pointer { position: slider, pressed: true, down: true }
+    panel_update(mut panel, mut tweaks, mut frame, press)
+    assert tweaks.entries.len() == 1
+    let value = shared.tweaks_find(tweaks, 11) ?? 0.0
+    assert value > 0.7 && value <= 0.8
+    panel_update(mut panel, mut tweaks, mut frame, platform.Pointer { position: slider.sub(shared.v2(400.0, 0.0)), down: true })
+    assert shared.tweaks_find(tweaks, 11) == .Some(0.0)
+    assert panel.hovered
+    let input = platform.WindowInput { pointer: platform.Pointer { position: slider, pressed: true, released: true } }
+    let drag = Drag {}
+    drag_update(mut drag, panel.hovered, false, mut input)
+    assert !drag.clicked
+  }
+}
+
+fn session_step(step: u64) -> platform.WindowInput {
+  let directions: Vec<shared.V2> = [shared.v2(1.0, 0.0), shared.v2(0.3, -0.7), shared.V2 {}, shared.v2(-1.0, 0.0), shared.v2(0.0, 1.0)]
+  let input = platform.WindowInput {
+    input: shared.Input { move_by: directions[step / 40 % directions.len()] }
+    pointer: platform.Pointer { position: shared.v2(1.0, 100.0), inside: step / 60 % 2 == 1 }
+    interrupted: step % 300 == 150
+  }
+  if step % 45 == 0 {
+    input.input.held = actions(.Time)
+    input.input.pressed = actions(.Time)
+  }
+  if step % 300 == 170 { let _ = input.input.pressed.insert(.Menu) }
+  input
+}
+
+struct Played {
+  end: ReplayEnd
+  tick: u64
+  hash: u64
+  checks: u64
+}
+
+fn play_again(bytes: [u8]) -> Option<Played> needs { shared.Physics, gpu.Gpu, audio.Mix, std.sys.Fs, std.sys.Clock, shared.Log } fails { cli.Usage } {
+  let .Some(replay) = replay_parse(bytes) else { return .None }
+  let app = new_app(replay.seed)?
+  app.replay = replay
+  app.replaying = true
+  if !app_start_replay(mut app) { return .None }
+  for step in 0..4 * STEPS {
+    host_step(mut app, session_step(step / 7), shared.TICK_SECONDS.to_f64() * (1 + step % 4).to_f64())
+    if replay_has_ended(app) { break }
+  }
+  .Some(Played { end: app.replay.end, tick: app.rules.tick, hash: game.state_hash(app.rules), checks: app.replay.checks })
+}
+
+test "a session plays again, also when it is cut off or changed" {
+  provide { std.os.Libc, shared.Log.Quiet, std.sys.MemFs(), std.sys.Clock.Live, shared.Physics.Still, audio.Mix, gpu.Wgpu, gpu.Glue, gpu.Native(.None) } {
+    std.sys.Fs.make_dir_all("/data")?
+    let app = new_app(7)?
+    for _ in 0..2 { game.state_step(mut app.rules, shared.Input { pressed: actions(.Time) }) }
+    let save = LoadedSave { version: game.SAVE_VERSION, bytes: game.save_write(app.rules) }
+    app.rules = game.state_new(7)
+    assert game.save_read(mut app.rules, save.version, save.bytes)
+    let name = session_open(mut app.session, "/data", app.seed, save) ?? ""
+    assert name.len() > 0
+    for step in 0..STEPS {
+      app.options.bot = step % 200 < 100
+      host_step(mut app, session_step(step), shared.TICK_SECONDS.to_f64() * (1 + step % 3).to_f64() / 2.0)
+    }
+    session_close(mut app.session)
+    let tick = app.rules.tick
+    assert tick > STEPS / 2
+    let bytes = std.sys.Fs.read("/data/$name")?
+    let .Some(whole) = play_again(bytes)? else { assert false; return }
+    assert whole.end == .Complete
+    assert whole.tick == tick
+    assert whole.hash == game.state_hash(app.rules)
+    assert whole.checks == tick / SESSION_HASH_TICKS
+
+    let .Some(cut) = play_again(bytes[0..bytes.len() * 2 / 3 + 5])? else { assert false; return }
+    assert cut.end == .Cut
+    assert cut.tick > 0 && cut.tick < tick
+    assert cut.checks > 0
+
+    let changed: u64 = 0
+    let at = SESSION_HEADER_BYTES + save.bytes.len() + 4
+    while at < bytes.len() {
+      if std.bytes.load_u32_le(bytes, at + 4) == 1 && std.bytes.load_u32_le(bytes, at) > 200 {
+        changed = std.bytes.load_u32_le(bytes, at).to_u64()
+        bytes[at + 40] = bytes[at + 40] ^ actions(.Time).bits().to_u8()
+        break
+      }
+      at += SESSION_ENTRY_BYTES
+    }
+    assert changed > 200
+    let .Some(different) = play_again(bytes)? else { assert false; return }
+    assert different.end == .Different
+    assert different.tick == (changed / SESSION_HASH_TICKS + 1) * SESSION_HASH_TICKS
+    assert different.checks == changed / SESSION_HASH_TICKS
+  }
+}
+
+test "a damaged start is refused" {
+  provide { shared.Log.Quiet, std.sys.MemFs(), std.sys.Clock.Live } {
+    std.sys.Fs.make_dir_all("/data")?
+    let session = Session {}
+    let name = session_open(mut session, "/data", 7, LoadedSave { version: 1, bytes: [1, 2, 3] }) ?? ""
+    session_close(mut session)
+    let bytes = std.sys.Fs.read("/data/$name")?
+    assert replay_parse(bytes) is .Some(_)
+    for size in [0u64, 10, SESSION_HEADER_BYTES, SESSION_HEADER_BYTES + 5] { assert replay_parse(bytes[0..size]) is .None }
+    bytes[96] = bytes[96] ^ 1
+    assert replay_parse(bytes) is .None
+  }
+}
+
+test "the replay files have a limit in size and number" {
+  provide { shared.Log.Quiet, std.sys.MemFs(), std.sys.Clock.Live } {
+    std.sys.Fs.make_dir_all("/data")?
+    let session = Session {}
+    let last = ""
+    for _ in 0..SESSIONS_KEPT + 3 {
+      last = session_open(mut session, "/data", 7, LoadedSave {}) ?? ""
+      session_close(mut session)
+    }
+    assert std.sys.Fs.list("/data")?.len() == SESSIONS_KEPT
+    assert storage.exists("/data/$last")
+    let name = session_open(mut session, "/data", 7, LoadedSave {}) ?? ""
+    session.size = SESSION_SIZE_LIMIT - 5 * SESSION_ENTRY_BYTES
+    for step in 0..10 { session_input(mut session, shared.Input { move_by: shared.v2(step.to_f32(), 0.0) }) }
+    assert !session_is_open(session)
+    let .Some(replay) = replay_parse(std.sys.Fs.read("/data/$name")?) else { assert false; return }
+    assert replay.entries.len() == 5
+    assert replay.entries[4].kind == .End
+  }
+}

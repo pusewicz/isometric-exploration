@@ -102,6 +102,12 @@ def blood_program(name, entry = "#{name}.main")
   program
 end
 
+def blood_game
+  program = blood_program("dry-fathom", "host.main")
+  ln_sf File.expand_path(BLOOD_ASSETS_DIR), "#{BLOOD_BUILD_DIR}/assets", verbose: false unless File.exist?("#{BLOOD_BUILD_DIR}/assets")
+  program
+end
+
 namespace :blood do
   desc "Install the pinned Blood in #{BLOOD_DIR}"
   task :install do
@@ -136,13 +142,29 @@ namespace :blood do
   end
 
   desc "Check the types and the packages of the Blood code"
-  task check: :libraries do
+  task check: %i[libraries atlas blood_game_info] do
     blood "check", *BLOOD_PACKAGES
   end
 
   desc "Run the tests of the Blood code"
-  task test: %i[libraries assets] do
+  task test: %i[libraries assets blood_game_info] do
     blood "test", *BLOOD_PACKAGES
+  end
+
+  desc "Build the Blood game"
+  task build: %i[libraries assets blood_game_info] do
+    blood_game
+  end
+
+  desc "Run the Blood game (ARGS)"
+  task run: :build do
+    sh "#{BLOOD_BUILD_DIR}/dry-fathom", *ENV.fetch("ARGS", "").split
+  end
+
+  desc "Save a picture and the sound of the Blood game without a window (SEED, AT, SECONDS for a video)"
+  task record: :build do
+    options = { "--seed" => ENV.fetch("SEED", "7"), "--from" => ENV.fetch("AT", "4"), "--seconds" => ENV["SECONDS"] }.compact
+    sh "#{BLOOD_BUILD_DIR}/dry-fathom", "--record", "#{BUILD_DIR}/blood-record", *options.flatten
   end
 
   desc "Play SEEDS games with the Blood rules; the hash must be the one of rake playtest"
