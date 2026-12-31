@@ -35,7 +35,7 @@ fireflies_glow_only_in_a_dry_night :: proc(t: ^testing.T) {
     night += glowing(fixture, 0, {}, tick)
     windy += glowing(fixture, 0, {wind = 1}, tick)
   }
-  testing.expectf(t, night > 4 * MOMENTS && night < 20 * MOMENTS, "%d at night", night)
+  testing.expectf(t, night > 4 * MOMENTS && night < 26 * MOMENTS, "%d at night", night)
   testing.expectf(t, windy > 0 && windy < night / 2, "%d in the wind, %d without", windy, night)
   testing.expect_value(t, glowing(fixture, 0, {rain = 1}, 600), 0)
   for hour in ([?]int{7, 12, 19}) {

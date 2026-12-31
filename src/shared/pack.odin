@@ -19,6 +19,7 @@ Model_Part :: enum u8 {
   Cat,
   North,
   East,
+  South,
   Cemetery,
   Ghost,
   Drifter,

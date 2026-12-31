@@ -56,6 +56,11 @@ RANGE_CORNERS = ((-8.1, 4.2), (-7.0, 3.4), (-6.0, -0.9), (6.0, -0.9), (7.0, -0.7
 RANGE_NORTH_FOOT = ((38.0, -110.0), (39.5, -80.0), (38.5, -66.0), (41.0, -55.0), (43.5, -44.0), (43.5, -36.0), (40.5, -29.0), (35.0, -25.0), (29.5, -22.5), (25.6, -19.0))
 RANGE_SOUTH_FOOT = ((40.0, 3.5), (40.2, 9.0), (39.0, 15.5), (37.0, 23.0), (34.4, 31.0), (35.4, 40.0), (33.4, 50.0), (34.0, 80.0))
 
+HIGHWAY = (16.2, 28.0)
+HIGHWAY_TURN = SHOP_TURN
+HIGHWAY_HALF = 5.0
+HIGHWAY_CAR = (-9.0, -2.5)
+
 ENTRIES = ((-21.0, 6.0), (21.0, -10.0), (-20.0, -14.0), (19.0, 21.0), (-21.0, 24.0))
 TALL, LOW, WATER, INDOOR, OPEN = "#x~o."
 CLOSED = TALL + LOW + WATER
@@ -111,6 +116,14 @@ def bunker_place(u, v):
 
 def bunker_side(x, z):
     return turned_place((0, 0), -BUNKER_TURN, (x - BUNKER[0]) / BUNKER_SCALE, (z - BUNKER[1]) / BUNKER_SCALE)
+
+
+def highway_place(u, v):
+    return turned_place(HIGHWAY, HIGHWAY_TURN, u, v)
+
+
+def highway_side(x, z):
+    return turned_place((0, 0), -HIGHWAY_TURN, x - HIGHWAY[0], z - HIGHWAY[1])
 
 
 RANGE_FOOT = [*RANGE_NORTH_FOOT, *[bunker_place(*at) for at in RANGE_CORNERS], *RANGE_SOUTH_FOOT]
@@ -232,6 +245,10 @@ def ground_point(x, z):
     gravel += (0.62 + rough * 0.5 - gravel) * road * 0.8
     salt -= 0.8 * road
     dust += (0.45 - dust) * road
+    along, across = highway_side(x, z)
+    bank = min(max((HIGHWAY_HALF + 2.6 - abs(across)) / 2.4, 0), 1)
+    gravel += (0.55 + rough * 0.7 - gravel) * bank * 0.85
+    salt -= 0.7 * bank
     if x > 20:
         scree = min(max((range_depth(x, z) + 1.8) / 2.0, 0), 1)
         gravel += (0.9 - gravel) * scree
@@ -1371,8 +1388,8 @@ def write_level(root):
         lines.append(f"  .{name} = {{hex = {code(nearest(*place, lambda h: h in reached and h not in used.values()))}, facing = .{way}}},")
     entries = [nearest(x, z, lambda h: h in reached) for x, z in ENTRIES]
     behind = nearest(*shop_place(-0.5, -5.6), lambda h: h in reached and cells[h] == ".")
-    views = [(-3.5, 0.0), (8.0, -4.0), (-10.5, 4.0), (9.5, 4.0), (-9.0, -11.0), (4.0, 11.0), (1.0, 1.0), (3.0, -34.0), YARD, (32.5, -13.0)]
-    lines += ["}", "", f"LEVEL_HAND :: Hex{code(nearest(*HAND, lambda h: True))}", *[f"LEVEL_YARD_{name} :: Hex{code(nearest(*yard_corner(side), lambda h: True))}" for name, side in (("LOW", min), ("HIGH", max))], f"LEVEL_BUNKER :: Hex{code(nearest(*bunker_place(0.0, 1.2), lambda h: h in reached))}", f"LEVEL_BEHIND :: Hex{code(behind)}", f"LEVEL_CAT_SHELTER :: Hex{code(nearest(*shop_place(-1.7, -0.2), lambda h: h in reached and h not in used.values()))}", "", "@(rodata)", "LEVEL_VIEWS := [?]Hex {"]
+    views = [(-3.5, 0.0), (8.0, -4.0), (-10.5, 4.0), (9.5, 4.0), (-9.0, -11.0), (4.0, 11.0), (1.0, 1.0), (3.0, -34.0), YARD, (32.5, -13.0), highway_place(HIGHWAY_CAR[0] + 3.0, HIGHWAY_CAR[1] + 2.0)]
+    lines += ["}", "", f"LEVEL_HAND :: Hex{code(nearest(*HAND, lambda h: True))}", *[f"LEVEL_YARD_{name} :: Hex{code(nearest(*yard_corner(side), lambda h: True))}" for name, side in (("LOW", min), ("HIGH", max))], f"LEVEL_BUNKER :: Hex{code(nearest(*bunker_place(0.0, 1.2), lambda h: h in reached))}", f"LEVEL_HIGHWAY :: Hex{code(nearest(*highway_place(HIGHWAY_CAR[0], HIGHWAY_CAR[1] + 2.2), lambda h: h in reached))}", f"LEVEL_BEHIND :: Hex{code(behind)}", f"LEVEL_CAT_SHELTER :: Hex{code(nearest(*shop_place(-1.7, -0.2), lambda h: h in reached and h not in used.values()))}", "", "@(rodata)", "LEVEL_VIEWS := [?]Hex {"]
     lines += [f"  {code(nearest(x, z, lambda h: True))}," for x, z in views]
     lines += ["}", "", "@(rodata)", "LEVEL_HAUNTS := [?]Hex {"]
     lines += [f"  {code(nearest(x, z, lambda h: h in reached))}," for x, z in (yard_place(*at) for at in YARD_HAUNTS)]

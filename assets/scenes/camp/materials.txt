@@ -100,3 +100,9 @@ door_dark            #848f80  paint       4.0    paint   0.35   -     -
 spray                #d8341c  -           -      solid   -      -     -
 beacon               #9c1410  -           -      solid   0.7    -     yes
 sign_paint           #efe4c8  stone       2.0    figure  -      -     yes
+car_paint            #809a9b  -           3.0    paint   0.4    -     -
+rubber               #34302f  leather     1.2    solid   0.1    -     yes
+pane                 #46585a  -           -      solid   0.72   -     yes
+suitcase             #7e4a2c  leather     1.4    solid   0.3    -     -
+suitcase_dark        #4a3628  leather     1.4    solid   0.25   -     -
+tar                  #211a18  -           -      cutout  -      -     -
