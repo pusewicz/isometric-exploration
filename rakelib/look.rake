@@ -122,7 +122,6 @@ namespace :look do
     end
     pictures += %w[drifter_walk tinker_walk keeper_walk raider_stalk].map { |exhibit| look_shot("#{LOOK_DIR}/raw_#{exhibit}.png", at: 0.1, palette: "off", off: ["dither"], exhibit:) }
     ruby "--yjit", "tools/palette.rb", *pictures
-    sh "odinfmt", "-w", "src/view/palette_colors.odin", verbose: false
   end
 end
 

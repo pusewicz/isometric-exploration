@@ -310,22 +310,21 @@ def render():
 
 
 def pair(values):
-    return "{" + ", ".join(str(value) for value in values) + "}"
+    return "shared.V2 { " + ", ".join(f"{name}: {float(value)}" for name, value in zip("xy", values)) + " }"
 
 
 def write_layout():
-    lines = ["package view", ""]
+    lines = ["namespace view", ""]
     for name, value in (("CONSOLE_GLASS", GLASS), ("CONSOLE_DIAL", DIAL),
-                        ("CONSOLE_POINTS_LABEL", POINTS_LABEL), ("CONSOLE_SHELLS_LABEL", SHELLS_LABEL)):
-        lines.append(f"{name} :: [2]f32{pair(value)}")
+                        ("CONSOLE_POINTS_LABEL", POINTS_LABEL), ("CONSOLE_SHELLS_LABEL", SHELLS_LABEL), ("CONSOLE_SWEEP", SWEEP)):
+        lines.append(f"pub const {name}: shared.V2 = {pair(value)}")
     for name, (start, size) in (("CONSOLE_LIP", (GLASS_TOP - LIP, TOP[1] - GLASS_TOP + LIP)), ("CONSOLE_BOTTOM_LIP", (0, LIP))):
-        lines.append(f"{name} :: Box{{{{0, {start}}}, {{{WIDTH}, {size}}}}}")
-    lines.append(f"CONSOLE_SWEEP :: [2]f32{pair(SWEEP)}")
+        lines.append(f"pub const {name}: atlas.Box = atlas.Box {{ position: {pair((0, start))}, size: {pair((WIDTH, size))} }}")
     buttons = [(column, row) for row in ROWS for column in COLUMNS]
     corners = [(x - LAMP // 2, y - LAMP // 2) for x, y in LAMPS]
     for name, places in (("CONSOLE_BUTTONS", buttons), ("CONSOLE_LAMPS", corners), ("CONSOLE_SHELLS", SHELL_PLACES)):
-        lines += ["", "@(rodata)", f"{name} := [?][2]f32{{{', '.join(pair(place) for place in places)}}}"]
-    with open(os.path.join(ROOT, "src", "view", "console_data.odin"), "w") as file:
+        lines += ["", f"pub const {name}: [shared.V2; {len(places)}] = [", *(f"  {pair(place)}," for place in places), "]"]
+    with open(os.path.join(ROOT, "src", "view", "console_data.blood"), "w") as file:
         file.write("\n".join(lines) + "\n")
 
 

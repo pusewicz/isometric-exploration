@@ -1236,7 +1236,7 @@ def close_barriers(cells):
 
 
 def write_level(root):
-    names = ["North_East", "East", "South_East", "South_West", "West", "North_West"]
+    names = ["NorthEast", "East", "SouthEast", "SouthWest", "West", "NorthWest"]
     cells = {}
     for row in range(ROWS):
         for column in range(COLUMNS):
@@ -1269,35 +1269,38 @@ def write_level(root):
         return names[max(range(6), key=lambda i: steps[i][0] * (bx - ax) + steps[i][1] * (bz - az))]
 
     def code(h):
-        return f"{{{h[0]}, {h[1]}}}"
+        return f"Hex {{ column: {h[0]}, row: {h[1]} }}"
 
     lamp = shop_place(2.95, -0.3)
     bell_edge = (BELL[0] - 1.2, BELL[1] + 3.0)
     spots = {"Brazier": (BRAZIER, (BRAZIER[0] - 0.7, BRAZIER[1] + 1.0), 1), "Pump": (PUMP, (PUMP[0] + 0.3, PUMP[1] + 1.1), 1),
              "Bench": (BENCH, (BENCH[0] + 0.9, BENCH[1] + 1.1), 1), "Lamp": (lamp, shop_place(1.8, 0.3), 1), "Bell": (bell_edge, (BELL[0] - 1.6, BELL[1] + 4.3), 2),
              "Radio": (RADIO, shop_place(3.75, -2.49), 1)}
-    lines = ["package game", "", "@(rodata)", "LEVEL_CELLS := [?]string {"]
+    lines = ["namespace game", "", f"pub const LEVEL_CELLS: [str; {ROWS}] = ["]
     lines += [f"  \"{''.join(cells[c, r] for c in range(COLUMNS))}\"," for r in range(ROWS)]
-    lines += ["}", "", "@(rodata)", "LEVEL_SPOTS := [Spot_Kind]Spot {"]
+    lines += ["]", "", f"pub const LEVEL_SPOTS: [Spot; {len(spots)}] = ["]
     used = {}
     for name, (at, stand, reach) in spots.items():
         stand_hex = nearest(*stand, lambda h: h in reached and h not in used.values())
         used[name] = stand_hex
         at_hex = nearest(*at, lambda h: cells[h] in TALL + LOW)
         print(f"NOTE {name}: stands {math.hypot(hex_place(*stand_hex)[0] - at[0], hex_place(*stand_hex)[1] - at[1]):.2f} units away")
-        lines.append(f"  .{name} = {{hex = {code(stand_hex)}, facing = .{facing(stand_hex, at)}, at = {code(at_hex)}, reach = {reach}}},")
-    lines += ["}", "", "@(rodata)", "LEVEL_STARTS := #partial [Actor_Id]Start {"]
-    for name, place, way in (("Drifter", (0.4, 6.6), "South_West"), ("Tinker", (-8.9, 7.0), "South_East"), ("Keeper", (6.6, 5.6), "West"), ("Raider", ENTRIES[0], "East"), ("Cat", (-0.6, 3.6), "South_East")):
-        lines.append(f"  .{name} = {{hex = {code(nearest(*place, lambda h: h in reached and h not in used.values()))}, facing = .{way}}},")
+        lines.append(f"  Spot {{ hex: {code(stand_hex)}, facing: Direction.{facing(stand_hex, at)}, at: {code(at_hex)}, reach: {reach} }},")
+    starts = (("Drifter", (0.4, 6.6), "SouthWest"), ("Tinker", (-8.9, 7.0), "SouthEast"), ("Keeper", (6.6, 5.6), "West"), ("Raider", ENTRIES[0], "East"), ("Cat", (-0.6, 3.6), "SouthEast"))
+    lines += ["]", "", f"pub const LEVEL_STARTS: [Start; {len(starts)}] = ["]
+    lines += [f"  Start {{ hex: {code(nearest(*place, lambda h: h in reached and h not in used.values()))}, facing: Direction.{way} }}," for _, place, way in starts]
     entries = [nearest(x, z, lambda h: h in reached) for x, z in ENTRIES]
     behind = nearest(*shop_place(-0.5, -5.6), lambda h: h in reached and cells[h] == ".")
     views = [(-3.5, 0.0), (8.0, -4.0), (-10.5, 4.0), (9.5, 4.0), (-9.0, -11.0), (4.0, 11.0), (1.0, 1.0), (3.0, -34.0)]
-    lines += ["}", "", f"LEVEL_HAND :: Hex{code(nearest(*HAND, lambda h: True))}", f"LEVEL_BEHIND :: Hex{code(behind)}", f"LEVEL_CAT_SHELTER :: Hex{code(nearest(*shop_place(-1.7, -0.2), lambda h: h in reached and h not in used.values()))}", "", "@(rodata)", "LEVEL_VIEWS := [?]Hex {"]
+    shelter = nearest(*shop_place(-1.7, -0.2), lambda h: h in reached and h not in used.values())
+    lines += ["]", ""]
+    lines += [f"pub const {name}: Hex = {code(place)}" for name, place in (("LEVEL_HAND", nearest(*HAND, lambda h: True)), ("LEVEL_BEHIND", behind), ("LEVEL_CAT_SHELTER", shelter))]
+    lines += ["", f"pub const LEVEL_VIEWS: [Hex; {len(views)}] = ["]
     lines += [f"  {code(nearest(x, z, lambda h: True))}," for x, z in views]
-    lines += ["}", "", "@(rodata)", "LEVEL_ENTRIES := [?]Hex {"]
+    lines += ["]", "", f"pub const LEVEL_ENTRIES: [Hex; {len(entries)}] = ["]
     lines += [f"  {code(h)}," for h in entries]
-    lines += ["}", ""]
-    with open(os.path.join(root, "src", "game", "level_data.odin"), "w") as file:
+    lines += ["]", ""]
+    with open(os.path.join(root, "src", "game", "level_data.blood"), "w") as file:
         file.write("\n".join(lines))
     print(f"NOTE level: {len(reached)} of {COLUMNS * ROWS} cells are open")
 

@@ -4,7 +4,7 @@ require "open3"
 
 ROOT = File.expand_path("..", __dir__)
 SHEET = "#{ROOT}/assets/fire.png".freeze
-TABLE = "#{ROOT}/src/shared/fire_data.odin".freeze
+TABLE = "#{ROOT}/src/shared/fire_data.blood".freeze
 SHADER_DATA = "#{ROOT}/src/passes/shaders/fire_data.slang".freeze
 SOURCE_GRID = [15, 4].freeze
 SOURCE_ROWS = (24...236)
@@ -70,17 +70,16 @@ pixels = Array.new(rows * high) do |y|
 end
 pipe(pixels.flatten.pack("C*"), "magick", "-size", "#{COLUMNS * wide}x#{rows * high}", "-depth", "8", "gray:-", "-strip", "PNG32:#{SHEET}")
 values = glows(frames).map { |glow| format("  %.3f,\n", glow) }
-File.write(TABLE, <<~ODIN)
-  package shared
+File.write(TABLE, <<~BLOOD)
+  namespace shared
 
-  FIRE_CELL :: [2]int{#{CELL.join(", ")}}
-  FIRE_COLUMNS :: #{COLUMNS}
-  FIRE_FRAMES :: #{FRAMES}
+  pub const FIRE_CELL: I2 = I2 { x: #{CELL.first}, y: #{CELL.last} }
+  pub const FIRE_COLUMNS: u64 = #{COLUMNS}
+  pub const FIRE_FRAMES: u64 = #{FRAMES}
 
-  @(rodata)
-  FIRE_GLOW := [FIRE_FRAMES]f32 {
-  #{values.join}}
-ODIN
+  pub const FIRE_GLOW: [f32; #{FRAMES}] = [
+  #{values.join}]
+BLOOD
 File.write(SHADER_DATA, <<~SLANG)
   #ifndef FIRE_DATA_SLANG
   #define FIRE_DATA_SLANG

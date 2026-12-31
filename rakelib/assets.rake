@@ -50,7 +50,6 @@ namespace :assets do
   task :fire do
     install_archive FIRE_URL, FIRE_CHECKSUM, FIRE_SOURCE_DIR
     ruby "tools/fire.rb", "#{FIRE_SOURCE_DIR}/SmallFlame01-smaller_16x4.tga"
-    sh "odinfmt", "-w", "src/shared/fire_data.odin", verbose: false
   end
 
   desc "Build the console of the interface with Blender, and cut it into sprites"
@@ -63,7 +62,6 @@ namespace :assets do
     output.scan(/^CUT (\w+) (\S+)$/) do |name, place|
       sh "magick", CONSOLE_SHEET, "-crop", place, "+repage", "-strip", "PNG32:assets/sprites/#{name}.png", verbose: false
     end
-    sh "odinfmt", "-w", "src/view/console_data.odin", verbose: false
   end
 
   desc "Make the music of the camp and of the fight again; needs flac (NAME=music or NAME=battle)"
@@ -80,6 +78,5 @@ namespace :assets do
       abort output unless status.success?
       puts output.lines.grep(/^(PACK|TILES|NOTE) /)
     end
-    sh "odinfmt", "-w", "src/game/level_data.odin", verbose: false
   end
 end

@@ -2,13 +2,13 @@
 
 require "open3"
 
-OUTPUT = File.expand_path("../src/view/palette_colors.odin", __dir__)
-VIEW = File.read(File.expand_path("../src/view/palette.odin", __dir__))
-STAGE = File.read(File.expand_path("../src/shared/stage.odin", __dir__))
-FIRE_COLORS = STAGE[/FIRE_COLORS :: (\d+)/, 1].to_i
-FIXED = 2 * FIRE_COLORS + STAGE[/FLAME_SHADES :: (\d+)/, 1].to_i
-FULL = STAGE[/MAX_PALETTE :: (\d+)/, 1].to_i - FIXED
-SMALL = VIEW[/SMALL_PALETTE :: (\d+)/, 1].to_i - FIXED
+OUTPUT = File.expand_path("../src/view/palette_colors.blood", __dir__)
+VIEW = File.read(File.expand_path("../src/view/palette.blood", __dir__))
+STAGE = File.read(File.expand_path("../src/shared/stage.blood", __dir__))
+FIRE_COLORS = STAGE[/FIRE_COLORS: u64 = (\d+)/, 1].to_i
+FIXED = 2 * FIRE_COLORS + STAGE[/FLAME_SHADES: u64 = (\d+)/, 1].to_i
+FULL = STAGE[/MAX_PALETTE: u64 = (\d+)/, 1].to_i - FIXED
+SMALL = VIEW[/SMALL_PALETTE: u64 = (\d+)/, 1].to_i - FIXED
 WEIGHTS = [2.0, 4.0, 2.6].freeze
 ROUNDS = 14
 
@@ -70,10 +70,10 @@ end
 
 def table(name, colors)
   codes = colors.map { |c| c.map { |v| v.round.clamp(0, 255) } }.sort_by { |r, g, b| r * 0.299 + g * 0.587 + b * 0.114 }
-  "@(rodata)\n#{name} := [?]u32 {\n#{codes.map { |c| format("  0x%02x%02x%02x,\n", *c) }.join}}\n"
+  "pub const #{name}: [u32; #{codes.size}] = [\n#{codes.map { |c| format("  0x%02x%02x%02x,\n", *c) }.join}]\n"
 end
 
 colors = histogram(ARGV)
 puts "#{colors.size} different colors"
 full, small = [FULL, SMALL].map { |count| Thread.new { refine(colors, split(colors, count)) } }.map(&:value)
-File.write(OUTPUT, "package view\n\n#{table("PALETTE_COLORS", full)}\n#{table("PALETTE_SMALL", small)}")
+File.write(OUTPUT, "namespace view\n\n#{table("PALETTE_COLORS", full)}\n#{table("PALETTE_SMALL", small)}")
