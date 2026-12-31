@@ -92,7 +92,8 @@ end
 def blood(*arguments)
   program = "#{BLOOD_DIR}/blood"
   abort "There is no Blood. Run: rake blood:install" unless File.exist?(program)
-  sh File.expand_path(program), *arguments
+  target = HOST_PLATFORM.start_with?("macos") ? { "MACOSX_DEPLOYMENT_TARGET" => MACOS_MINIMUM_VERSION } : {}
+  sh target, File.expand_path(program), *arguments
 end
 
 def blood_program(name, entry = "#{name}.main")
@@ -148,6 +149,7 @@ namespace :blood do
 
   desc "Run the tests of the Blood code"
   task test: %i[libraries assets blood_game_info] do
+    mkdir_p "build/fuzz", verbose: false
     blood "test", *BLOOD_PACKAGES
   end
 
@@ -164,7 +166,7 @@ namespace :blood do
   desc "Save a picture and the sound of the Blood game without a window (SEED, AT, SECONDS for a video)"
   task record: :build do
     options = { "--seed" => ENV.fetch("SEED", "7"), "--from" => ENV.fetch("AT", "4"), "--seconds" => ENV["SECONDS"] }.compact
-    sh "#{BLOOD_BUILD_DIR}/dry-fathom", "--record", "#{BUILD_DIR}/blood-record", *options.flatten
+    sh "#{BLOOD_BUILD_DIR}/dry-fathom", "--record", "#{BUILD_DIR}/blood-record", "--bot", *options.flatten
   end
 
   desc "Play SEEDS games with the Blood rules; the hash must be the one of rake playtest"
