@@ -104,6 +104,7 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32, sway: ^Sway_Pose
   draw_nodes(c, "tall", {.Cut}, solid_below = FIGURE_HEIGHT)
   draw_nodes(c, "wall", {.Cut}, id = WALL_ID)
   yard_draw(c, rules)
+  yonder_draw(c, rules, lamps)
   roof := shared.Instance_Flags{.Cut}
   if game.roof_is_open(rules) && c.stage.perspective <= 0.5 {
     roof = {.Only_Rain}

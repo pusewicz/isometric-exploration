@@ -122,7 +122,8 @@ yard_draws_only_what_is_near :: proc(t: ^testing.T) {
   defer free(fixture)
   far := count(fixture, {0, -30})
   camp := count(fixture, {0, 0})
-  yard := count(fixture, game.hex_place(game.LEVEL_VIEWS[len(game.LEVEL_VIEWS) - 1]))
+  low, high := game.hex_place(game.LEVEL_YARD_LOW), game.hex_place(game.LEVEL_YARD_HIGH)
+  yard := count(fixture, (low + high) / 2)
   testing.expectf(
     t,
     camp < yard && far < yard - 150,
