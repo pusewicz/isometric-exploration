@@ -109,6 +109,7 @@ State :: struct {
   orders:          int,
   fidget_at:       u64,
   flare_until:     u64,
+  alarm_until:     u64,
   lamp_on:         bool,
   uses:            [Spot_Kind]int,
   cat:             Cat,
@@ -329,6 +330,8 @@ spot_use :: proc(state: ^State, spot: Spot_Kind) {
     state.lamp_on = !state.lamp_on
   case .Radio:
     state.station = Station((int(state.station) + 1) % len(Station))
+  case .Door:
+    alarm_start(state)
   case .Pump, .Bench, .Bell:
   }
 }
