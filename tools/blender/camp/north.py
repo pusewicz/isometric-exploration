@@ -5,7 +5,7 @@ import bpy
 from mathutils import Matrix, Vector, noise
 
 import pixel
-from parts import box, crust, cylinder, finish, ground, group, jar, lathe, loft, mats, ring, rivets, soften, tube
+from parts import box, crust, cylinder, finish, ground, group, jar, lathe, loft, mats, outward, ring, rivets, soften, tube
 from world import HAND, HAND_ROOM, SOCKET, block_box, block_circle, is_free
 
 RING = (7.2, 7.0)
@@ -51,12 +51,20 @@ def face_at(height, wide, thick, z):
     return -thick / 2 * (1 - 0.16 * (z + 0.5) / (height + 0.5)) - 0.035
 
 
+def circle(radius, thick, mat, at):
+    turns = [math.tau * k / 6 - math.pi / 2 for k in range(7)]
+    kept = random.getstate()
+    made = outward(lathe("circle", [(radius + math.cos(a) * thick, math.sin(a) * thick) for a in turns], mat, 32, tuple(at), (90, 0, 0), sharp=180))
+    random.setstate(kept)
+    made.data.color_attributes.remove(made.data.color_attributes["Paint"])
+    return pixel.paint(made, lambda co, normal: 1.0)
+
+
 def sign(height, wide, thick, level, mat="vein"):
     middle = 0.9 + (height - 2.0) * level
     at = lambda z: Vector((0, face_at(height, wide, thick, z), z))
     parts = [tube("line", [at(z) for z in (0.12, middle - SIGN)], 0.035, mat, 4), tube("line", [at(z) for z in (middle + SIGN, height - 0.45)], 0.035, mat, 4)]
-    way = [at(middle) + Vector((math.cos(a) * SIGN, 0, math.sin(a) * SIGN)) for a in (math.tau * k / 24 for k in range(25))]
-    return parts + [tube("circle", way, 0.04, mat, 5)]
+    return parts + [circle(SIGN, 0.04, mat, at(middle))]
 
 
 def make_stones():
@@ -114,6 +122,8 @@ def make_far():
 
 
 HAND_SCALE = 1.12
+EYE = Vector((0.12, -0.62, 2.20))
+EYE_DEPTH, EYE_ROOM = 0.05, 0.42
 FINGERS = (("fore", -0.99, 2.75, 0.33, -8), ("long", -0.32, 3.15, 0.34, -2), ("band", 0.35, 2.90, 0.33, 4), ("small", 0.96, 2.2, 0.28, 12))
 
 
@@ -199,6 +209,9 @@ def make_hand():
     moved = [vertex.co - vertex.normal * (0.075 * cut + 0.05 * split - 0.03 * wear) for vertex, (cut, split, wear) in zip(made.data.vertices, cuts)]
     for vertex, place in zip(made.data.vertices, moved):
         vertex.co = place
+    for vertex in made.data.vertices:
+        if vertex.co.y < EYE.y + EYE_DEPTH and math.hypot(vertex.co.x - EYE.x, vertex.co.z - EYE.z) < EYE_ROOM:
+            vertex.co.y = EYE.y + EYE_DEPTH
     finish(made, "statue", False)
     layer = made.data.color_attributes.get("Paint")
     for polygon in made.data.polygons:
@@ -215,8 +228,7 @@ def make_hand():
     stone = box("ring_stone", (0.30, 0.16, 0.24), "slab", (0, -0.42, -0.12), bevel=0.04)
     for one in (band, stone):
         one.matrix_world = Matrix.LocRotScale(way[1], around, None) @ one.matrix_world
-    eye = Vector((0.12, -0.60, 2.20))
-    rim = lathe("eye_rim", [(0.30, -0.10), (0.44, -0.10), (0.46, 0.02), (0.42, 0.06), (0.36, 0.05), (0.34, -0.02), (0.0, -0.02)], "slab", 32, tuple(eye), (90, 0, 0))
+    rim = lathe("eye_rim", [(0.30, -0.10), (0.44, -0.10), (0.46, 0.02), (0.42, 0.06), (0.36, 0.05), (0.34, -0.02), (0.0, -0.02)], "slab", 32, tuple(EYE), (90, 0, 0))
     spots = []
     for k in range(260):
         a, z = random.uniform(0, math.tau), 1.25 * random.random() ** 1.8
@@ -225,8 +237,7 @@ def make_hand():
             spots.append((Vector((out.x * 0.90 + 0.04, out.y * 0.67, z)), out + Vector((0, 0, 0.3))))
     turn, tilt = 14, -9
     group("tall_hand", [made, band, stone, rim, crust("crust", spots, 0.03, 0.09)], HAND, turn, 0, (tilt, 0))
-    circle = [eye + Vector((math.cos(a) * 0.24, -0.03, math.sin(a) * 0.24)) for a in (math.tau * k / 24 for k in range(25))]
-    group("whisper_palm", [tube("circle", circle, 0.045, "vein", 5)], HAND, turn, 0, (tilt, 0))
+    group("whisper_palm", [circle(0.24, 0.045, "vein", EYE + Vector((0, -0.03, 0)))], HAND, turn, 0, (tilt, 0))
     pixel.marker("mark_hand", ground(HAND[0] + 0.1, HAND[1] + 1.5, 2.3))
     for name in ("tall_hand", "whisper_palm"):
         bpy.data.objects[name].scale = (HAND_SCALE, HAND_SCALE, HAND_SCALE)
