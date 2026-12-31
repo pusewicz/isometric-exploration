@@ -230,6 +230,10 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - An actor in the way of an order leaves its place. See `ask_to_leave`.
 - The pond is one flat surface, the node `water_pond`. `POND` in `world.py` owns its place and shape. `frame_data_mirrored` makes the mirrored camera, and
   the passes "Mirror" and "Mirror light" draw into the targets of the scene before the scene does. A second pond at another height needs its own mirror passes.
+- Light is calculated once for a pixel of the picture if all its samples show one surface: `light_whole.frag.slang` decides this, and `light_spread.frag.slang` copies the
+  result to the samples. The pass "Light edges" lights each sample of all other pixels, because the depth test skips the copied ones. Fire and water are always lit for each sample.
+  A whole pixel traces a shadow with two patterns of its samples, and with all four when the two differ or the lamp is not weak. With fewer, soft shadows get grainy, and thin things near a lamp cast lines.
+  The texture of the occlusion has one value and its depth for each pixel. Its pattern repeats after two pixels, so the blur over three pixels removes it. A wider blur takes the ridges from corrugated metal. The mirror passes light each sample.
 - In the mirror passes, `is_mirror()` is true: all below the water, the water and the cursors are discarded, and flames get their palette color.
 
 ## North
