@@ -9,7 +9,7 @@ import pixel
 from parts import (barrel, box, bucket, circle, cloth_edge, coil, corrugated, cover, crate, crust, cylinder, dented, drum, even, finish, gear, ground, group,
                    jar, lashing, lathe, loft, mats, ring, rivets, round_uv, sack, soften, tube, twisted)
 
-EAST_COLUMNS, NORTH_ROWS, SOUTH_ROWS = 15, 16, 24
+EAST_COLUMNS, NORTH_ROWS, SOUTH_ROWS = 15, 40, 24
 COLUMNS = 48 + EAST_COLUMNS
 MIDDLE_COLUMN = 24
 ROWS = NORTH_ROWS + 64 + SOUTH_ROWS
@@ -39,9 +39,11 @@ SOCKET = (10.2, -28.6)
 NORTH_WAY = [(4.6, -13.0), (2.2, -18.0), (3.0, -27.0)]
 DRAG_WAY = [SOCKET, (15.0, -27.4), (24.0, -29.0), (36.0, -28.0)]
 
-YARD = (-3.0, 31.0)
+YARD = (22.0, -46.6)
 YARD_SIZE = (24.0, 18.0)
 YARD_TURN = SHOP_TURN
+ROAD_HALF, RUT, RUT_DEPTH = 1.35, 0.72, 0.05
+FAR_NORTH, FAR_EAST = -40.4, 3.0
 YARD_HAUNTS = ((-1.8, -1.6), (2.6, -1.2), (-6.4, 0.8), (7.4, 0.2), (-2.2, 4.4), (3.6, 3.8), (-7.6, 5.4), (6.8, -5.4), (-0.4, -5.6), (8.2, 5.2))
 
 BUNKER = (34.0, -8.0)
@@ -50,10 +52,10 @@ BUNKER_SCALE = 1.3
 BUNKER_SIZE = (12.4, 6.6)
 BUNKER_DOOR = (7.6, 4.7)
 BUNKER_PANEL = BUNKER_SIZE[0] / 2 - 1.05
-RANGE_EAST, RANGE_NORTH, RANGE_SOUTH = 50.2, -60.0, 66.0
+RANGE_EAST, RANGE_NORTH, RANGE_SOUTH = 50.2, -90.0, 66.0
 BUTTRESS = 7.4
 RANGE_CORNERS = ((-8.1, 4.2), (-7.0, 3.4), (-6.0, -0.9), (6.0, -0.9), (7.0, -0.7))
-RANGE_NORTH_FOOT = ((28.0, -80.0), (26.5, -58.0), (28.5, -48.0), (25.8, -38.0), (28.2, -28.0), (25.6, -20.0))
+RANGE_NORTH_FOOT = ((38.0, -110.0), (39.5, -80.0), (38.5, -66.0), (41.0, -55.0), (43.5, -44.0), (43.5, -36.0), (40.5, -29.0), (35.0, -25.0), (29.5, -22.5), (25.6, -19.0))
 RANGE_SOUTH_FOOT = ((40.0, 3.5), (40.2, 9.0), (39.0, 15.5), (37.0, 23.0), (34.4, 31.0), (35.4, 40.0), (33.4, 50.0), (34.0, 80.0))
 
 ENTRIES = ((-21.0, 6.0), (21.0, -10.0), (-20.0, -14.0), (19.0, 21.0), (-21.0, 24.0))
@@ -124,7 +126,7 @@ def buttress(x, z):
 
 def range_depth(x, z):
     best, inside = 99.0, False
-    outline = [*RANGE_FOOT, (90.0, 80.0), (90.0, -80.0)]
+    outline = [*RANGE_FOOT, (90.0, 80.0), (90.0, -110.0)]
     for (ax, az), (bx, bz) in zip(outline, outline[1:] + outline[:1]):
         dx, dz = bx - ax, bz - az
         t = min(max(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0), 1)
@@ -164,7 +166,8 @@ def out_of_pond(x, z):
 
 RADIO = shop_place(4.56, -1.99)
 EAST_WAY = [(16.8, 6.6), (18.8, 6.5), (20.6, 5.3), (22.0, 3.3), (23.4, 0.9), (25.2, -1.4), bunker_place(0.2, 6.6), bunker_place(0.1, 5.0), bunker_place(0.0, 1.0)]
-YARD_WAYS = [[(-1.9, 15.5), (-5.6, 18.4), *[yard_place(*at) for at in ((0.0, -9.5), (0.4, -5.0), (0.4, 0.4), (-1.6, 3.0), (-1.8, 8.0))]], [yard_place(*at) for at in ((-10.5, 1.2), (0.4, 0.4), (9.8, 0.4))]]
+YARD_ROAD = [(11.6, 6.0), (13.7, 3.2), (14.2, -1.6), (14.7, -6.6), (16.2, -12.2), (18.2, -18.0), (19.6, -23.4), (21.8, -28.8), (25.0, -33.4), yard_place(-0.2, 11.0), yard_place(0.0, 8.4)]
+YARD_WAYS = [[yard_place(*at) for at in ((0.0, 9.5), (-0.6, 5.0), (-1.6, 2.6), (0.4, 0.4), (0.4, -5.0), (0.4, -7.4))], [yard_place(*at) for at in ((-10.5, 1.2), (0.4, 0.4), (9.8, 0.4))]]
 
 
 PATHS = [[(-2.2, -2.6), (0.5, 1.5), (3.5, 5), (8.4, 4.8)], [(0.5, 1.5), (-5, 5.5), (-10.5, 6.6)], [(3.5, 5), (5.5, -2), (7.0, -4.6)],
@@ -179,6 +182,24 @@ def path_distance(x, z, paths=PATHS):
             t = min(max(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0), 1)
             best = min(best, math.hypot(x - ax - dx * t, z - az - dz * t))
     return best
+
+
+def curved(way, count=12):
+    way = [Vector((*at, 0)) for at in way]
+    way = [way[0] * 2 - way[1], *way, way[-1] * 2 - way[-2]]
+    fine = []
+    for a, b, c, d in zip(way, way[1:], way[2:], way[3:]):
+        for k in range(count):
+            t = k / count
+            fine.append(0.5 * ((2 * b) + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t))
+    return [(at.x, at.y) for at in [*fine, way[-2]]]
+
+
+ROAD_LINE = curved(YARD_ROAD, 5)
+
+
+def road_away(x, z):
+    return path_distance(x, z, [ROAD_LINE])
 
 
 def yard_share(x, z):
@@ -217,6 +238,14 @@ def ground_point(x, z):
         scree = min(max((range_depth(x, z) + 1.8) / 2.0, 0), 1)
         gravel += (0.9 - gravel) * scree
         salt -= 0.5 * scree
+    away = road_away(x, z)
+    ragged = 0.35 * noise.noise(Vector((x * 0.9, z * 0.9, 21.0))) + 0.2 * noise.noise(Vector((x * 2.3, z * 2.3, 22.0)))
+    worn = min(max((ROAD_HALF + 0.35 + ragged - away) / 0.6, 0), 1) * min(max((x - 11.0) / 2.5, 0), 1)
+    rut = max(0.0, 1 - abs(away - RUT) / 0.34) * worn * (0.75 + 0.5 * noise.noise(Vector((x * 0.5, z * 0.5, 23.0))))
+    verge = max(0.0, 1 - abs(away - ROAD_HALF - 0.45 + ragged) / 0.55) * (1 - worn)
+    dust += (1.0 - dust) * worn
+    salt -= 1.2 * worn
+    gravel += (0.25 + 0.5 * max(0.0, 1 - away / 0.5) - 0.7 * rut - gravel) * worn + 0.45 * verge
     yard = yard_share(x, z)
     if yard > 0:
         path = max(0.0, 1 - path_distance(x, z, YARD_WAYS) / 1.5)
@@ -224,11 +253,11 @@ def ground_point(x, z):
         salt += (0.9 * path - 0.1 - salt) * yard
         gravel += (0.35 + rough * 1.1 - 0.6 * path - gravel) * yard
     dust, salt, gravel = [min(max(value, 0), 1) for value in (dust, salt, gravel)]
-    return ground(x, z, mound + pond_floor(shore)), (dust, salt, gravel, 1.0), yard
+    return ground(x, z, mound + pond_floor(shore) - RUT_DEPTH * rut), (dust, salt, gravel, 1.0), yard
 
 
 def make_ground():
-    west, wide, deep, north, cell, parts = 36, 36 + 52, 120, 60, 0.5, 4
+    west, wide, deep, north, cell, parts = 32, 32 + 52, 84 + 60, 84, 0.5, 4
     columns, rows = int(wide / cell), int(deep / cell)
     points, tones, shares, known = [], [], [], {}
 
@@ -242,7 +271,7 @@ def make_ground():
         return known[column, row]
 
     def is_fine(c, r):
-        return pond_shore((c + 0.5) * cell - west, (r + 0.5) * cell - north) > -POND_BANK - cell
+        return pond_shore((c + 0.5) * cell - west, (r + 0.5) * cell - north) > -POND_BANK - cell or road_away((c + 0.5) * cell - west, (r + 0.5) * cell - north) < ROAD_HALF + 0.6
 
     for r in range(rows + 1):
         for c in range(columns + 1):
@@ -1295,7 +1324,7 @@ def write_level(root):
         for column in range(COLUMNS):
             x, z = hex_place(column, row)
             border = min(column, row, COLUMNS - 1 - column, ROWS - 1 - row) < 2
-            hits = {kind for test, kind in blocked if test(x, z)} | ({TALL} if border else set())
+            hits = {kind for test, kind in blocked if test(x, z)} | ({TALL} if border or z < FAR_NORTH and x < FAR_EAST else set())
             inside = INDOOR if any(test(x, z) for test in indoor) else OPEN
             cells[column, row] = min(hits, key=CLOSED.index) if hits else inside
     print(f"NOTE barriers: closed {close_barriers(cells)} more cells")

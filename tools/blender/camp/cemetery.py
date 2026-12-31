@@ -2,15 +2,17 @@ import math
 import random
 
 import bpy
-from mathutils import Matrix, Vector, noise
+from mathutils import Matrix, Vector, geometry, noise
 
 import pixel
-from parts import box, cylinder, finish, ground, group, lathe, loft, mats, soften, tube
-from world import YARD_SIZE, YARD_TURN, YARD_WAYS, block_box, block_circle, blocked, is_free, path_distance, yard_out, yard_place
+from east import LETTERS
+from parts import box, cylinder, finish, ground, group, lathe, loft, mats, rivets, soften, tube
+from world import (ROAD_HALF, ROAD_LINE, YARD_SIZE, YARD_TURN, YARD_WAYS, block_box, block_circle, blocked, is_free, path_distance, range_depth, road_away, yard_out,
+                   yard_place)
 
 WEST, EAST = -YARD_SIZE[0] / 2, YARD_SIZE[0] / 2
 NORTH, SOUTH = -YARD_SIZE[1] / 2, YARD_SIZE[1] / 2
-GATE = (0.0, NORTH)
+GATE = (0.0, SOUTH)
 GATE_ROOM = 1.5
 CRYPT = (-8.6, -5.6)
 STATUE = (0.4, 0.4)
@@ -19,6 +21,11 @@ TOMBS = (("aside", -4.4, -2.6, 4), ("snapped", 4.6, -2.6, -6), ("breached", -5.2
          ("leaning", -9.6, 3.6, -5), ("tipped", 9.2, -2.4, 14), ("ajar", 2.6, 6.2, 95))
 PITS = ((9.4, -6.2, 3), (-6.2, 7.0, 90), (3.8, -6.6, -4))
 FOG = ((-6.0, -4.0, 8.0), (6.0, -4.0, 8.0), (-6.0, 4.5, 8.0), (6.0, 4.5, 8.0))
+SIGN = (13.9, -13.0)
+SIGN_TEXT = "CEMETERY"
+SIGN_BOARD = (3.0, 0.72, 1.36)
+SIGN_LETTER = 0.44
+BRUSH_CELL = 0.02
 TOMB = (1.45, 2.9, 1.05)
 SHELL = 0.17
 
@@ -316,9 +323,9 @@ def make_fence():
                 stand(posts[random.random() < 0.3], f"yard_post_{index}", (x, z), (random.gauss(0, 3), random.gauss(0, 3), turn), 1)
                 close_circle(x, z, 0.2, low=True)
             index += 1
-            if side == 0 and abs(mx - GATE[0]) < GATE_ROOM + length / count / 2 - 0.4:
+            if side == 2 and abs(mx - GATE[0]) < GATE_ROOM + length / count / 2 - 0.4:
                 continue
-            if (side, k) in ((1, 4), (2, 3), (3, 2)):
+            if (side, k) in ((1, 4), (0, 5), (3, 2)):
                 continue
             fallen = side == 2 and k in (1, 5) or (side, k) == (3, 4)
             size = (length / count - 0.42) / 3.0
@@ -351,9 +358,9 @@ def make_gate():
             parts += [box("cap", (0.95, 0.95, 0.16), "grave_pale", (0, 0, 2.80), bevel=0.05), lathe("urn", [(0.0, 2.95), (0.20, 2.95), (0.10, 3.05), (0.30, 3.28), (0.27, 3.45), (0.33, 3.50), (0.12, 3.56), (0.0, 3.70)], "grave", 14)]
         put(f"yard_gate_{side + 1}", parts, (at, z), 0, 0, (0, 2.5 * side))
         close_box(at, z, 0.7, 0.7, 0, 0.1, low=False)
-    put("yard_leaf_0", gate_leaf(False), (x - GATE_ROOM + 0.42, z + 0.1), -72, 0, (0, 4))
-    put("yard_leaf_1", gate_leaf(True), (x + GATE_ROOM - 0.1, z + 0.5), -38, 0.05, (-84, 0))
-    put("yard_urn", [lathe("urn", [(0.0, 0), (0.20, 0), (0.10, 0.10), (0.30, 0.33), (0.27, 0.5), (0.33, 0.55), (0.24, 0.55), (0.0, 0.40)], "grave", 14)], (x - GATE_ROOM - 0.75, z + 0.75), 30, 0.26, (78, 0))
+    put("yard_leaf_0", gate_leaf(False), (x - GATE_ROOM + 0.42, z - 0.1), 72, 0, (0, 4))
+    put("yard_leaf_1", gate_leaf(True), (x + GATE_ROOM - 0.1, z - 2.0), -38, 0.05, (-84, 0))
+    put("yard_urn", [lathe("urn", [(0.0, 0), (0.20, 0), (0.10, 0.10), (0.30, 0.33), (0.27, 0.5), (0.33, 0.55), (0.24, 0.55), (0.0, 0.40)], "grave", 14)], (x + GATE_ROOM + 0.95, z + 0.65), 30, 0.26, (78, 0))
 
 
 def make_crypt():
@@ -510,14 +517,98 @@ def make_growth():
 
 
 def settle_litter():
-    for made in sorted((one for one in bpy.data.objects if one.name.startswith("prop_litter_")), key=lambda one: one.name):
+    names = ("prop_litter_", "prop_north_")
+    for made in sorted((one for one in bpy.data.objects if one.name.startswith(names)), key=lambda one: one.name):
         x, z = made.location.x, -made.location.y
-        if yard_out(x, z) < 1:
+        if yard_out(x, z) < 1 or road_away(x, z) < ROAD_HALF + 0.1:
             for _ in range(200):
-                x, z = random.uniform(-26, 26), random.uniform(18, 56)
+                x, z = random.uniform(-26, 5), random.uniform(-74, -42)
                 if yard_out(x, z) > 1 and is_free(x, z, 0):
                     break
             made.location.x, made.location.y = x, -z
+
+
+def make_wilds():
+    grass, stones = bpy.data.objects["grass_tuft"], [bpy.data.objects[f"rock_{k}"] for k in range(5)]
+    line = [at for at in ROAD_LINE if at[1] < -4]
+    for index in range(290):
+        source, low, high = (grass, 0.35, 0.95) if index % 5 < 2 else (stones[index % 5], 0.10, 0.34 if index % 2 else 0.75)
+        by_road = index < 90
+        for _ in range(60):
+            x, z = random.uniform(-28, 38), random.uniform(-80, -40)
+            if by_road:
+                at = random.choice(line)
+                x, z = at[0] + random.gauss(0, 1.9), at[1] + random.gauss(0, 1.9)
+            elif index >= 210:
+                x, z = random.uniform(-28, 34), random.uniform(28, 56)
+            verge = ROAD_HALF + (0.1 if high < 0.4 else 0.45)
+            if is_free(x, z, 0) and yard_out(x, z) > 0.5 and road_away(x, z) > verge and range_depth(x, z) < -0.6:
+                break
+        else:
+            continue
+        size = random.uniform(low, high)
+        height = (index % 12) * 0.0016 if source is grass else -0.06 * size
+        pixel.place(source, f"yard_wild_{index}", ground(x, z, height), (0, 0, random.uniform(0, 360)), size)
+
+
+def brush(strokes, wide, front):
+    pieces = [(a, b) for stroke in strokes for a, b in zip(stroke, stroke[1:])]
+    low_x, low_z = [min(at[axis] for stroke in strokes for at in stroke) - wide for axis in (0, 1)]
+    high_x, high_z = [max(at[axis] for stroke in strokes for at in stroke) + wide for axis in (0, 1)]
+
+    def covered(x, z):
+        at = Vector((x, z))
+        away = min((at - geometry.intersect_point_line(at, a, b)[0].to_2d()).length if 0 < geometry.intersect_point_line(at, a, b)[1] < 1 else min((at - a).length, (at - b).length) for a, b in pieces)
+        return away < wide / 2 * (1 + 0.35 * noise.noise(Vector((x * 7, z * 7, 1))) + 0.25 * noise.noise(Vector((x * 26, z * 26, 5))))
+
+    corners, faces = [], []
+    for r in range(int((high_z - low_z) / BRUSH_CELL)):
+        start = None
+        for c in range(int((high_x - low_x) / BRUSH_CELL) + 2):
+            wet = covered(low_x + (c + 0.5) * BRUSH_CELL, low_z + (r + 0.5) * BRUSH_CELL)
+            if wet and start is None:
+                start = c
+            if not wet and start is not None:
+                x0, x1, z0, z1 = low_x + start * BRUSH_CELL, low_x + c * BRUSH_CELL, low_z + r * BRUSH_CELL, low_z + (r + 1) * BRUSH_CELL
+                faces.append(tuple(range(len(corners), len(corners) + 4)))
+                corners += [(x0, front, z0), (x1, front, z0), (x1, front, z1), (x0, front, z1)]
+                start = None
+    return finish(pixel.mesh("brush", corners, faces, mats["sign_paint"][0]), "sign_paint", False, 1.1)
+
+
+def make_sign():
+    front, thick = -0.17, 0.06
+    long, high, level = SIGN_BOARD
+    parts = [worn(box("post", (0.17, 0.17, 2.35), "post", (0.05, 0, -0.1), (2, -3, 4), 0.02), 0.02)]
+    for k in range(3):
+        a = math.tau * k / 3 + 0.4
+        parts.append(worn(box("wedge", (0.30, 0.24, 0.20), "stone", (0.05 + math.cos(a) * 0.20, math.sin(a) * 0.20, -0.04), (0, 0, math.degrees(a)), 0.05), 0.03))
+    board = []
+    for k in range(2):
+        low = level + k * high / 2 + 0.008 * k
+        top = low + high / 2 - 0.012
+        inner, outer = long / 2 - 0.02, long / 2 + 0.52
+        tip = level + high / 2
+        ends = [(inner, low - 0.10), (outer - 0.02, tip - 0.01)] if k == 0 else [(outer - 0.02, tip + 0.01), (inner, top + 0.10)]
+        ragged = [(-long / 2 + random.uniform(-0.10, 0.04), top - (top - low) * t) for t in (0.0, 0.3, 0.55, 0.8, 1.0)]
+        middle = [(inner, low), *ends] if k == 0 else [*ends, (inner, top)]
+        outline = [*ragged, *middle]
+        board.append(loft("plank", [[(px, front, pz) for px, pz in outline], [(px, front + thick, pz) for px, pz in outline]], "plank_dark", 0.95 + 0.1 * k))
+    board += [rivets("nails", [(Vector((px, front - 0.002, pz)), (0, -1, 0)) for px in (-0.02, 0.12) for pz in (level + 0.14, level + high - 0.14)], 0.022)]
+    strokes = []
+    step = (long - 0.30) / len(SIGN_TEXT)
+    for k, letter in enumerate(SIGN_TEXT):
+        turn, drop, size = random.uniform(-0.07, 0.07), random.uniform(-0.025, 0.025), random.uniform(0.92, 1.06)
+        for stroke in LETTERS[letter]:
+            points = []
+            for px, pz in stroke:
+                dx, dz = px * step * 0.74 * size, pz * SIGN_LETTER * size
+                points.append(Vector((-long / 2 + 0.17 + k * step + dx - dz * turn, level + (high - SIGN_LETTER) / 2 + drop + dz + dx * turn)))
+            strokes.append(points)
+    board.append(brush(strokes, 0.074, front - 0.026))
+    parts.append(moved(board, (0, 0, 0), (0, 2.5, 0)))
+    group("yard_sign", parts, SIGN, YARD_TURN)
+    block_circle(*SIGN, 0.1, low=True)
 
 
 def make_marks():
@@ -526,6 +617,6 @@ def make_marks():
 
 
 def make():
-    for index, action in enumerate((make_crypt, make_statue, make_tombs, make_pits, make_trees, make_fence, make_graves, make_growth, settle_litter, make_marks)):
+    for index, action in enumerate((make_crypt, make_statue, make_tombs, make_pits, make_trees, make_fence, make_graves, make_growth, make_sign, settle_litter, make_wilds, make_marks)):
         random.seed(f"{action.__name__} {index}")
         action()

@@ -51,7 +51,7 @@ the_bot_uses_each_place_and_finishes :: proc(t: ^testing.T) {
 
 @(test)
 each_direction_moves_one_hexagon :: proc(t: ^testing.T) {
-  for hex in ([?]Hex{{20, 20}, {20, 21}}) {
+  for hex in ([?]Hex{{20, 44}, {20, 45}}) {
     for direction in Direction {
       next := hex_next(hex, direction)
       expect_near(t, hex_place(hex) + direction_step(direction), hex_place(next))

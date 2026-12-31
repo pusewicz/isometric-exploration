@@ -65,13 +65,13 @@ STRANGER_POSTS :: 4
 
 @(rodata)
 POSTS := #partial [Actor_Id][STRANGER_POSTS]Hex {
-  .Peddler = {{27, 58}, {21, 55}, {33, 57}, {24, 48}},
-  .Beggar  = {{29, 52}, {27, 60}, {19, 52}, {25, 46}},
-  .Sounder = {{28, 45}, {16, 58}, {30, 60}, {38, 61}},
-  .Doorman = {{20, 53}, {31, 58}, {27, 44}, {23, 60}},
+  .Peddler = {{27, 82}, {21, 79}, {33, 81}, {24, 72}},
+  .Beggar  = {{29, 76}, {27, 84}, {19, 76}, {25, 70}},
+  .Sounder = {{28, 69}, {16, 82}, {30, 84}, {38, 85}},
+  .Doorman = {{20, 77}, {31, 82}, {27, 68}, {23, 84}},
 }
 
-ROAD_END :: Hex{55, 45}
+ROAD_END :: Hex{55, 69}
 
 @(private)
 strangers_init :: proc(state: ^State) {

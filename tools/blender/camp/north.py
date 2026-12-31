@@ -13,7 +13,7 @@ STONES = ((62, 7.3, 2.1), (118, 6.7, 2.0), (28, 6.0, 1.9), (152, 5.6, 1.8), (186
 STUMP, FALLEN = -38, 222
 AVENUE = ((-14.6, 0.7), (-17.4, 1.1), (-20.4, 1.6))
 AVENUE_ROOM = 2.5
-FAR = ((-9.5, -45.5, 11.0, 3.4), (13.5, -46.5, 13.0, 3.8), (3.4, -51.0, 15.0, 4.4))
+FAR = ((-9.5, -45.5, 11.0, 3.4), (-17.5, -52.0, 13.0, 3.8), (3.0, -54.0, 15.0, 4.4))
 LEAN = 3.5
 SIGN = 0.30
 VOXEL = 0.085
@@ -118,6 +118,7 @@ def make_avenue():
 
 def make_far():
     for index, (x, z, height, wide) in enumerate(FAR):
+        block_circle(x, z, wide / 2)
         group(f"tall_far_{index}", [slab(height, wide, wide * 0.4, index + 40)], (x, z), turn_to_hand(x, z), 0, (LEAN, 0))
 
 

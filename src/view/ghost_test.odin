@@ -106,7 +106,7 @@ ghost_brings_his_colors_and_takes_them_away :: proc(t: ^testing.T) {
   fixture_update(fixture)
   testing.expect_value(t, blues(fixture), len(GHOST_COLORS))
   testing.expect_value(t, len(fixture.frame.stage.palette), shared.MAX_PALETTE)
-  fixture.rules.camera.value = {0, -30}
+  fixture.rules.camera.value = {0, 30}
   fixture_update(fixture)
   testing.expect_value(t, blues(fixture), 0)
 }
@@ -120,7 +120,7 @@ yard_draws_only_what_is_near :: proc(t: ^testing.T) {
   }
   fixture := fixture_create()
   defer free(fixture)
-  far := count(fixture, {0, -30})
+  far := count(fixture, {0, 30})
   camp := count(fixture, {0, 0})
   low, high := game.hex_place(game.LEVEL_YARD_LOW), game.hex_place(game.LEVEL_YARD_HIGH)
   yard := count(fixture, (low + high) / 2)

@@ -239,7 +239,7 @@ the_talk_uses_keys_and_ends_when_the_player_walks :: proc(t: ^testing.T) {
   }
   testing.expect(t, state.dialog.open)
   testing.expect_value(t, state.actors[.Sounder].activity, Activity.Talk)
-  state_step(state, {order = order_of({22, 57})})
+  state_step(state, {order = order_of({22, 81})})
   testing.expect(t, !state.dialog.open)
   state.fight.on = true
 }

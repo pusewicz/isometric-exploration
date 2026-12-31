@@ -7,7 +7,7 @@ import "core:testing"
 import "../shared"
 
 @(private = "file")
-OPEN_HEX :: Hex{34, 22}
+OPEN_HEX :: Hex{34, 46}
 
 @(private = "file")
 fight_create :: proc(player, raider: Hex) -> ^State {
@@ -67,12 +67,12 @@ sight_is_the_same_from_both_ends :: proc(t: ^testing.T) {
 
 @(test)
 tall_objects_stop_a_shot_and_low_objects_give_cover :: proc(t: ^testing.T) {
-  behind, before := Hex{19, 35}, Hex{21, 35}
-  testing.expect(t, level_is_tall({20, 35}))
+  behind, before := Hex{19, 59}, Hex{21, 59}
+  testing.expect(t, level_is_tall({20, 59}))
   testing.expect_value(t, sight_between(behind, before), Sight{})
   testing.expect_value(t, hit_chance(behind, before), 0)
-  near, far := Hex{20, 32}, Hex{24, 32}
-  testing.expect(t, level_is_low({21, 32}))
+  near, far := Hex{20, 56}, Hex{24, 56}
+  testing.expect(t, level_is_low({21, 56}))
   testing.expect_value(t, sight_between(far, near), Sight{clear = true, cover = true})
   testing.expect_value(t, sight_between(near, far), Sight{clear = true})
   testing.expect_value(t, hit_chance(near, far) - hit_chance(far, near), COVER_CHANCE_LOSS)
@@ -324,8 +324,8 @@ an_offer_tells_exactly_what_a_click_does :: proc(t: ^testing.T) {
   state.actors[PLAYER].shells = 0
   seen += expect_true_offers(t, state)
   state.actors[PLAYER].shells = FULL_SHELLS
-  state.actors[PLAYER].hex = {19, 35}
-  state.actors[.Raider].hex = {21, 35}
+  state.actors[PLAYER].hex = {19, 59}
+  state.actors[.Raider].hex = {21, 59}
   seen += expect_true_offers(t, state)
   state.fight.turn = .Raider
   seen += expect_true_offers(t, state)

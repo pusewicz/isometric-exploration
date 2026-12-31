@@ -343,16 +343,19 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The camp has 64 rows and 48 columns. The map has `NORTH_ROWS` more in the north, `SOUTH_ROWS` more in the south and `EAST_COLUMNS` more in the east, and the camp keeps its places in the world.
   Row 0 is in the north. `MIDDLE_ROW` and `MIDDLE_COLUMN` are the row and the column of the origin. 63 columns are the most that a `Board` can hold.
   `hex.odin`, `world.py`, `TRACK_MIDDLE`, `MIST_NORTH` and `MIST_WEST` must agree: `#assert` compares the numbers in Odin.
-- `tall_far_*` stand outside the map. A person sees their feet, but cannot go there.
+- `tall_far_*` stand behind the border `FAR_NORTH`, which goes from the west edge to `FAR_EAST`. A person sees their feet, but cannot go there. East of it, the map goes on to the cemetery.
 - Nodes with the name `whisper` are the lines that glow at night, see `draw_whispers`. The name comes after `wall`, so it does not change the sway of older things.
 - The hum plays near `LEVEL_HAND`, and only when a person can hear it.
 
 ## Cemetery
 
 - `tools/blender/camp/cemetery.py` makes the graves, the crypt, the fence and the dead trees, and `ghost.py` the ghost. `YARD` and its paths are in `world.py`, because the ground uses them.
-  The whole place has the turn of the shop. `cemetery.py` places all things from the middle of the yard, before this turn: use `put`, `stand`, `close_box` and `yard_place` there.
+  The whole place has the turn of the shop, and lies in a bay of the mountains, northeast of the village. `cemetery.py` places all things from the middle of the yard, before this turn: use `put`, `stand`, `close_box` and `yard_place` there.
   Its nodes are `yard_*`: the name comes after `whisper`, so it does not change the sway of older things. They open around the player as `tall` does.
   `yard_draw` leaves out the nodes that are too far away to be seen or to cast a shadow into the view.
+- `YARD_ROAD` in `world.py` is the dirt road from the village to the gate, and `ROAD_LINE` its smooth line. `ground_point` paints it and presses the wheel ruts into the ground, and `make_ground` uses smaller faces there.
+  Use `road_away` to keep a new thing off the road. `make_sign` in `cemetery.py` makes the painted sign next to its start. The sign belongs to the part `camp`, because a player sees it from the village.
+  Its letters use the material `sign_paint` of the kind `figure`: dirt covers a `SOLID`, and then a letter can be missing.
 - The attribute `Glow` of the ground tells how gray it is. Ground does not glow, so `ground_surface` can use the value.
 - The fog is the mist, see `src/view/mist.odin`. The areas `yard_fog_*` have it all day: `Mist.stays` keeps them when `Daylight.mist` is 0. Then only the rows of the cemetery move,
   `mist_area` is a turned box around the areas and skips all other pixels, and `mist_color` takes most of the color out of the sun, so the fog is gray at dusk too. It runs only while `yard_is_near`.
@@ -376,7 +379,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   The bunker stands at the east edge and has the angle of the shop, but its door faces the camp: `BUNKER_TURN`. Use `put`, `close_box` and `bunker_place` there. They multiply by `BUNKER_SCALE`. `LEVEL_BUNKER` is the hexagon in front of the door.
 - `range_depth` tells how far a place is inside the mountains. `LEDGES` cuts this into steps, and `buttress` turns the cliffs to the camera, also at the angle of the shop.
   Without it, the long west side shows only its flat tops.
-  In the south the mountains get lower, so that the picture never shows their end.
+  In the south the mountains get lower, so that the picture never shows their end. Around `SPUR` they are also lower: this part stands between the camera and the road to the cemetery.
 - The nodes are `yonder_*`: the name comes after `yard`, so it does not change the sway of older things. `yonder_draw` in `src/view/yonder.odin` leaves out the nodes that are not in the view and cast no shadow into it.
 - The sun rises behind the mountains. Their shadows to the west have at most `LONGEST_SHADOW_ON_CAMP` units: a lower copy casts them, so the camp keeps its morning light, and no shadow appears in one frame.
 - The letters on the door are a mesh of thin strips, see `make_sign`. The door is seen from the side, so `BRUSH_SHAPE` makes the lines thinner across than up. The lamp over it is lit when the lanterns are.
