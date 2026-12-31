@@ -60,7 +60,8 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 
 ## How the look is made
 
-1. The camera is orthographic with a pitch of 25.66 degrees. In the Classic mode one hexagon is 32 x 16 pixels, and rows are 12 pixels apart.
+1. The camera is orthographic with a pitch of 25.66 degrees. The view is 15 hexagons high, and 20 wide beside the console in a 16:9 window. A character then has
+   about 13 % of the height. In the Classic mode one hexagon is 24 x 12 pixels, and rows are 9 pixels apart.
 2. The picture has 720 lines with 2 x 2 samples for each pixel, or 360 lines with 4 x 4 samples in the Classic mode. Both show the same area, and grow in
    whole steps. A screen with 1080 lines uses 540, because 720 does not fit in whole steps.
 3. `finish` makes one pixel from all its samples, so figures and outlines are smooth. Only fire keeps hard edges, because it has its own

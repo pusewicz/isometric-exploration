@@ -48,7 +48,7 @@ flight_draw :: proc(c: ^Context, rules: ^game.State, fraction: f32) {
   forward := linalg.normalize(target - eye)
   yaw := math.atan2(-forward.x, -forward.z)
   tilt := math.asin(-forward.y) - math.asin(f32(shared.PITCH_SINE))
-  zoom := math.log2(f32(shared.VIEW_LINES) / shared.PIXELS_PER_UNIT / 2 / FLIGHT_HEIGHT)
+  zoom := math.log2(f32(shared.VIEW_UNITS) / 2 / FLIGHT_HEIGHT)
   way := yaw - stage.turn.yaw
   way -= math.round(way / math.TAU) * math.TAU
   center := [3]f32{stage.center.x, 0, stage.center.y}
