@@ -70,6 +70,9 @@ struct Frame {
   uint4 dust_counts;
   float4 cloth_boxes[CLOTHS];
   float4 cloth_points[CLOTHS * CLOTH_COLUMNS * CLOTH_ROWS];
+  float4 sweep;
+  float4 sweep_powers;
+  int4 sweep_plan;
   uint4 counts;
   float4 look[4];
   uint4 palette[PALETTE_WORDS];

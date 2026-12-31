@@ -65,6 +65,9 @@ struct FrameData {
   gusts: [shared.GustWave; 4] = [shared.GustWave {}; 4]
   dust: shared.V4 = shared.V4 {}
   dust_counts: Counts = Counts {}
+  sweep: shared.V4 = shared.V4 {}
+  sweep_powers: shared.V4 = shared.V4 {}
+  sweep_plan: Counts = Counts {}
   counts: Counts = Counts {}
   cloths: Vec<u32> = []
   tail: Vec<u32> = []
@@ -124,6 +127,9 @@ fn frame_words(frame: FrameData) -> Vec<u32> {
   words_v4(mut words, frame.dust)
   words_counts(mut words, frame.dust_counts)
   words.append_copy(frame.cloths)
+  words_v4(mut words, frame.sweep)
+  words_v4(mut words, frame.sweep_powers)
+  words_counts(mut words, frame.sweep_plan)
   words_counts(mut words, frame.counts)
   words.append_copy(frame.tail)
   assert words.len() <= FRAME_WORDS
@@ -204,6 +210,7 @@ fn frame_data(stage: shared.Stage, start_grid: shared.StageGrid, output: shared.
     data.room_size = shared.v4(room.half.x, room.half.y, room.height, 1.0)
   }
   data.cloths = cloth_words(stage)
+  sweep_data(mut data, stage.sweep, center)
   data.counts = Counts {
     x: stage.features.bits()
     y: stage.lights.len().to_u32()
@@ -213,6 +220,16 @@ fn frame_data(stage: shared.Stage, start_grid: shared.StageGrid, output: shared.
   data.tail = tail_words(stage)
   data
 }
+
+fn sweep_data(mut data: FrameData, sweep: shared.Sweep, center: shared.V3) {
+  if sweep.power <= 0.0 { return }
+  let first = center.xz().over(PLAN_CELL).floor().sub(shared.V2.all((SWEEP_CELLS / 2).to_f32()))
+  data.sweep = shared.v4(first.x * PLAN_CELL, first.y * PLAN_CELL, PLAN_CELL, sweep.power)
+  data.sweep_plan = Counts { x: signed_bits(first.x.to_i64() + PLAN_MIDDLE.x), y: signed_bits(first.y.to_i64() + PLAN_MIDDLE.y) }
+  data.sweep_powers = shared.v4(sweep.lamps, sweep.sky, sweep.bounce, PLAN_CELL / sweep.reach)
+}
+
+fn signed_bits(value: i64) -> u32 { (value & 0xffffffff).to_u32() }
 
 fn cloth_words(stage: shared.Stage) -> Vec<u32> {
   let words: Vec<u32> = []

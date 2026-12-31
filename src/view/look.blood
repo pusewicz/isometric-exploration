@@ -40,6 +40,14 @@ pub fn look_prepare(c: Context, mut frame: shared.Frame, rules: game.State) -> f
   values[13] = knob(c, mut frame, look, "Smooth edges", 1.0, 0.0, 1.0)
   values[14] = knob(c, mut frame, look, "Dirt", 1.0, 0.0, 2.0)
   frame.picture.stage.look = values
+  let swept = "Swept light"
+  frame.picture.stage.sweep = shared.Sweep {
+    power: knob(c, mut frame, swept, "Amount", 1.0, 0.0, 1.0)
+    lamps: knob(c, mut frame, swept, "Lamp glow", 1.0, 0.0, 4.0)
+    sky: knob(c, mut frame, swept, "Sky", 0.7, 0.0, 1.0)
+    bounce: knob(c, mut frame, swept, "Bounce", 1.0, 0.0, 3.0)
+    reach: knob(c, mut frame, swept, "Reach", 5.0, 1.0, 20.0)
+  }
   frame.picture.stage.features = rules.features
   frame.picture.stage.resolution = rules.resolution
   palette_fill(c, mut frame, rules.palette, fireflies_amount(day, rules.sky) > 0.0)

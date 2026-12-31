@@ -21,6 +21,7 @@ const card = {
   uniformUsed: 0,
   vertexAt: 0,
   fragmentAt: 0,
+  computeAt: 0,
   surfaceView: 0,
 };
 
@@ -56,7 +57,7 @@ async function cardStart(canvas) {
   card.emptyLayout = device.createBindGroupLayout({ entries: [] });
   card.emptyGroup = device.createBindGroup({ layout: card.emptyLayout, entries: [] });
   card.uniformLayout = device.createBindGroupLayout({
-    entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: "uniform", hasDynamicOffset: true } }],
+    entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT | GPUShaderStage.COMPUTE, buffer: { type: "uniform", hasDynamicOffset: true } }],
   });
   card.uniformGroup = device.createBindGroup({
     layout: card.uniformLayout,
@@ -67,8 +68,10 @@ async function cardStart(canvas) {
 }
 
 function textureUsage(use) {
-  const { COPY_DST, COPY_SRC, TEXTURE_BINDING, RENDER_ATTACHMENT } = GPUTextureUsage;
-  return COPY_DST | [TEXTURE_BINDING, TEXTURE_BINDING | RENDER_ATTACHMENT, RENDER_ATTACHMENT, RENDER_ATTACHMENT | COPY_SRC][use];
+  const { COPY_DST, COPY_SRC, TEXTURE_BINDING, STORAGE_BINDING, RENDER_ATTACHMENT } = GPUTextureUsage;
+  return COPY_DST | [
+    TEXTURE_BINDING, TEXTURE_BINDING | RENDER_ATTACHMENT, RENDER_ATTACHMENT, RENDER_ATTACHMENT | COPY_SRC, TEXTURE_BINDING | STORAGE_BINDING,
+  ][use];
 }
 
 function pipelineRead(plan) {
@@ -113,23 +116,58 @@ function texturesLayout(info) {
   return card.device.createBindGroupLayout({ entries });
 }
 
-function pipelineCreate(vertex, fragment, plan) {
-  const info = pipelineRead(plan);
-  const pipeline = { textures: texturesLayout(info), handle: null };
-  const { device } = card;
-  device.createRenderPipelineAsync({
-    layout: device.createPipelineLayout({ bindGroupLayouts: [card.emptyLayout, card.uniformLayout, pipeline.textures, card.uniformLayout] }),
-    vertex: { module: device.createShaderModule({ code: vertex }), entryPoint: "vertex_main", buffers: info.inputs },
-    fragment: { module: device.createShaderModule({ code: fragment }), entryPoint: "fragment_main", targets: info.colors },
-    primitive: { topology: "triangle-list", frontFace: "ccw", cullMode: "none" },
-    depthStencil: info.depth ? { format: "depth32float", depthWriteEnabled: true, depthCompare: "less" } : undefined,
-  }).then(
+function pipelineKeep(pipeline, promise) {
+  promise.then(
     (handle) => { pipeline.handle = handle; },
     (error) => {
       console.error(error);
       cardFail("The graphics card cannot run a shader of the game");
     },
   );
+}
+
+function computeCreate(code, reads, output, arrays) {
+  const { device } = card;
+  const entries = [];
+  for (let binding = 0; binding <= reads; binding += 1) {
+    const viewDimension = (arrays >>> binding) & 1 ? "2d-array" : "2d";
+    const entry = { binding, visibility: GPUShaderStage.COMPUTE };
+    if (binding < reads) {
+      entry.texture = { sampleType: "unfilterable-float", viewDimension };
+    } else {
+      entry.storageTexture = { access: "write-only", format: FORMATS[output], viewDimension };
+    }
+    entries.push(entry);
+  }
+  const pipeline = { textures: device.createBindGroupLayout({ entries }), handle: null };
+  pipelineKeep(pipeline, device.createComputePipelineAsync({
+    layout: device.createPipelineLayout({ bindGroupLayouts: [card.emptyLayout, card.emptyLayout, pipeline.textures, card.uniformLayout] }),
+    compute: { module: device.createShaderModule({ code }), entryPoint: "compute_main" },
+  }));
+  return pipeline;
+}
+
+function uniformPush(pointer, length) {
+  const at = card.uniformUsed;
+  if (length * 4 > UNIFORM_WINDOW || at + UNIFORM_WINDOW > UNIFORM_CAPACITY) {
+    throw new Error("There is no room for the uniforms");
+  }
+  card.uniformBytes.set(programBytes(pointer, length * 4), at);
+  card.uniformUsed = at + Math.ceil((length * 4) / UNIFORM_STEP) * UNIFORM_STEP;
+  return at;
+}
+
+function pipelineCreate(vertex, fragment, plan) {
+  const info = pipelineRead(plan);
+  const pipeline = { textures: texturesLayout(info), handle: null };
+  const { device } = card;
+  pipelineKeep(pipeline, device.createRenderPipelineAsync({
+    layout: device.createPipelineLayout({ bindGroupLayouts: [card.emptyLayout, card.uniformLayout, pipeline.textures, card.uniformLayout] }),
+    vertex: { module: device.createShaderModule({ code: vertex }), entryPoint: "vertex_main", buffers: info.inputs },
+    fragment: { module: device.createShaderModule({ code: fragment }), entryPoint: "fragment_main", targets: info.colors },
+    primitive: { topology: "triangle-list", frontFace: "ccw", cullMode: "none" },
+    depthStencil: info.depth ? { format: "depth32float", depthWriteEnabled: true, depthCompare: "less" } : undefined,
+  }));
   return pipeline;
 }
 
@@ -174,6 +212,9 @@ const cardImports = {
     return cardKeep(pipelineCreate(programText(vertex, vertexLength), programText(fragment, fragmentLength), programWords(plan, planLength)));
   },
   card_pipeline_ready: (pipeline) => Number(Boolean(card.things[pipeline]?.handle)),
+  card_compute_create(code, length, reads, output, arrays) {
+    return cardKeep(computeCreate(programText(code, length), reads, output, arrays));
+  },
   card_drop(index) {
     card.things[index]?.destroy?.();
     card.things[index] = null;
@@ -191,13 +232,24 @@ const cardImports = {
     card.encoder = null;
   },
   card_uniforms(fragment, pointer, length) {
-    const at = card.uniformUsed;
-    if (length * 4 > UNIFORM_WINDOW || at + UNIFORM_WINDOW > UNIFORM_CAPACITY) {
-      throw new Error("There is no room for the uniforms");
-    }
-    card.uniformBytes.set(programBytes(pointer, length * 4), at);
-    card.uniformUsed = at + Math.ceil((length * 4) / UNIFORM_STEP) * UNIFORM_STEP;
-    card[fragment ? "fragmentAt" : "vertexAt"] = at;
+    card[fragment ? "fragmentAt" : "vertexAt"] = uniformPush(pointer, length);
+  },
+  card_compute_uniforms(pointer, length) {
+    card.computeAt = uniformPush(pointer, length);
+  },
+  card_compute_begin() {
+    card.compute = card.encoder.beginComputePass();
+  },
+  card_compute_end: () => card.compute.end(),
+  card_dispatch(index, pointer, length, x, y, z) {
+    const pipeline = card.things[index];
+    const entries = Array.from(programWords(pointer, length), (thing, binding) => ({ binding, resource: card.things[thing] }));
+    card.compute.setPipeline(pipeline.handle);
+    card.compute.setBindGroup(0, card.emptyGroup);
+    card.compute.setBindGroup(1, card.emptyGroup);
+    card.compute.setBindGroup(2, card.device.createBindGroup({ layout: pipeline.textures, entries }));
+    card.compute.setBindGroup(3, card.uniformGroup, [card.computeAt]);
+    card.compute.dispatchWorkgroups(x, y, z);
   },
   card_pass_begin(pointer, length, depth) {
     const numbers = programNumbers(pointer, length);

@@ -17,6 +17,8 @@ Sampler2D<float> depth_texture;
 Sampler2D<float> shadow_texture;
 [[vk::binding(TEXTURE_SLOT(6), 2)]]
 Sampler2D<float2> occlusion_texture;
+[[vk::binding(TEXTURE_SLOT(10), 2)]]
+Sampler2D<float4> swept_texture;
 
 static const float FAR_DEPTH = 100000.0;
 

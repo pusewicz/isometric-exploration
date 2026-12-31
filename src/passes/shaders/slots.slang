@@ -4,7 +4,7 @@
 #define TEXTURE_SLOT(index) (2 * (index))
 
 #ifdef OPENING_STAGE
-#define SURFACE_SLOT(index) TEXTURE_SLOT(10 + (index))
+#define SURFACE_SLOT(index) TEXTURE_SLOT(11 + (index))
 #else
 #define SURFACE_SLOT(index) TEXTURE_SLOT(index)
 #endif

@@ -34,7 +34,10 @@ def blood_bindings
         wgpuAdapterHasFeature wgpuAdapterRelease wgpuBindGroupLayoutRelease wgpuBindGroupRelease wgpuBufferDestroy
         wgpuBufferRelease wgpuBufferUnmap wgpuCommandBufferRelease wgpuCommandEncoderBeginRenderPass
         wgpuCommandEncoderCopyBufferToBuffer wgpuCommandEncoderCopyTextureToBuffer wgpuCommandEncoderFinish
-        wgpuCommandEncoderRelease wgpuCommandEncoderResolveQuerySet wgpuCreateInstance wgpuDeviceCreateBindGroup
+        wgpuCommandEncoderBeginComputePass wgpuCommandEncoderRelease wgpuCommandEncoderResolveQuerySet
+        wgpuComputePassEncoderDispatchWorkgroups wgpuComputePassEncoderEnd wgpuComputePassEncoderRelease
+        wgpuComputePassEncoderSetBindGroup wgpuComputePassEncoderSetPipeline wgpuComputePipelineRelease
+        wgpuDeviceCreateComputePipeline wgpuCreateInstance wgpuDeviceCreateBindGroup
         wgpuDeviceCreateBindGroupLayout wgpuDeviceCreateBuffer wgpuDeviceCreateCommandEncoder
         wgpuDeviceCreatePipelineLayout wgpuDeviceCreateQuerySet wgpuDeviceCreateRenderPipeline wgpuDeviceCreateSampler
         wgpuDeviceCreateShaderModule wgpuDeviceCreateTexture wgpuDeviceGetQueue wgpuDevicePoll wgpuDeviceRelease
@@ -61,7 +64,7 @@ def blood_bindings
         WGPUVertexStepMode_* WGPUBlendFactor_Zero WGPUBlendFactor_One WGPUBlendFactor_SrcAlpha
         WGPUBlendFactor_OneMinusSrcAlpha WGPUBlendOperation_Add WGPUColorWriteMask_All WGPUCompareFunction_Always
         WGPUCompareFunction_Less WGPUStencilOperation_Keep WGPUOptionalBool_True WGPUPrimitiveTopology_TriangleList
-        WGPUFrontFace_CCW WGPUCullMode_None WGPUTextureSampleType_* WGPUSamplerBindingType_* WGPUBufferBindingType_Uniform
+        WGPUFrontFace_CCW WGPUCullMode_None WGPUTextureSampleType_* WGPUStorageTextureAccess_WriteOnly WGPUSamplerBindingType_* WGPUBufferBindingType_Uniform
         WGPULoadOp_* WGPUStoreOp_* WGPUIndexFormat_* WGPUFeatureName_TimestampQuery WGPUQueryType_Timestamp
         WGPUPowerPreference_HighPerformance WGPUBackendType_Undefined WGPUBackendType_Metal WGPUBackendType_Vulkan WGPUSType_ShaderSourceWGSL WGPUSType_InstanceExtras WGPUPresentMode_Fifo WGPUCompositeAlphaMode_*
         WGPUSurfaceGetCurrentTextureStatus_* WGPUStatus_Success

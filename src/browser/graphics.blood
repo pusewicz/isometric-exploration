@@ -14,9 +14,14 @@ extern service Card {
   fn sampler_create(linear: bool, repeats: bool) -> u32 = "card_sampler_create"
   fn pipeline_create(vertex: [u8], fragment: [u8], plan: [u32]) -> u32 = "card_pipeline_create"
   fn pipeline_ready(pipeline: u32) -> bool = "card_pipeline_ready"
+  fn compute_create(code: [u8], reads: u32, output: u32, arrays: u32) -> u32 = "card_compute_create"
   fn drop(thing: u32) = "card_drop"
   fn begin() = "card_begin"
   fn submit() = "card_submit"
+  fn compute_uniforms(words: [u32]) = "card_compute_uniforms"
+  fn compute_begin() = "card_compute_begin"
+  fn compute_end() = "card_compute_end"
+  fn dispatch(pipeline: u32, textures: [u32], x: u32, y: u32, z: u32) = "card_dispatch"
   fn uniforms(fragment: bool, words: [u32]) = "card_uniforms"
   fn pass_begin(colors: [f64], depth: u32) = "card_pass_begin"
   fn pass_end() = "card_pass_end"
@@ -37,7 +42,7 @@ fn format_code(format: gpu.Format) -> u32 {
   match format { .Rgba8 => 0, .Bgra8 => 1, .Rgba16Float => 2, .R32Float => 3, .Rg16Float => 4, .Depth32 => 5 }
 }
 
-fn use_code(kind: gpu.Use) -> u32 { match kind { .Sampled => 0, .Target => 1, .Depth => 2, .Copied => 3 } }
+fn use_code(kind: gpu.Use) -> u32 { match kind { .Sampled => 0, .Target => 1, .Depth => 2, .Copied => 3, .Stored => 4 } }
 
 fn factor_code(factor: gpu.Factor) -> u32 {
   match factor { .Zero => 0, .One => 1, .SourceAlpha => 2, .OneMinusSourceAlpha => 3 }
@@ -150,11 +155,19 @@ layer Canvas: gpu.Gpu needs { Card } {
   fn pipeline_ready(pipeline: gpu.Pipeline) -> bool { Card.pipeline_ready(pipeline.handle.to_u32()) }
   fn pipeline_release(pipeline: gpu.Pipeline) { drop_thing(pipeline.handle) }
 
+  fn compute_pipeline_create(info: gpu.ComputeInfo) -> gpu.ComputePipeline {
+    let handle = Card.compute_create(letters(info.code), info.reads.to_u32(), format_code(info.output), info.arrays)
+    gpu.ComputePipeline { handle: handle.to_u64(), reads: info.reads }
+  }
+  fn compute_pipeline_ready(pipeline: gpu.ComputePipeline) -> bool { Card.pipeline_ready(pipeline.handle.to_u32()) }
+  fn compute_pipeline_release(pipeline: gpu.ComputePipeline) { drop_thing(pipeline.handle) }
+
   fn begin() { Card.begin() }
   fn submit() { Card.submit() }
   fn time_pass(name: str) {}
   fn vertex_uniforms(words: [u32]) { Card.uniforms(false, words) }
   fn fragment_uniforms(words: [u32]) { Card.uniforms(true, words) }
+  fn compute_uniforms(words: [u32]) { Card.compute_uniforms(words) }
   fn pass_begin(colors: [gpu.ColorTarget], depth: Option<gpu.Texture>) { pass_begin(colors, depth) }
   fn pass_end() { Card.pass_end() }
   fn bind_pipeline(pipeline: gpu.Pipeline) { Card.bind_pipeline(pipeline.handle.to_u32()) }
@@ -175,6 +188,15 @@ layer Canvas: gpu.Gpu needs { Card } {
   fn draw(vertices: u32, instances: u32) { Card.draw(vertices, instances) }
   fn draw_indexed(indices: u32, instances: u32, first_index: u32, first_vertex: i32, first_instance: u32) {
     Card.draw_indexed(indices, instances, first_index, first_vertex, first_instance)
+  }
+
+  fn compute_begin() { Card.compute_begin() }
+  fn compute_end() { Card.compute_end() }
+  fn dispatch(pipeline: gpu.ComputePipeline, reads: [gpu.Texture], output: gpu.Texture, groups: [u32; 3]) {
+    let views: Vec<u32> = []
+    for texture in reads { views.push(texture.view_.to_u32()) }
+    views.push(output.view_.to_u32())
+    Card.dispatch(pipeline.handle.to_u32(), views, groups[0], groups[1], groups[2])
   }
 
   fn surface_acquire(size: shared.I2) -> gpu.SurfaceResult {

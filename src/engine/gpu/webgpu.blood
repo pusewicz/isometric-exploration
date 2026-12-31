@@ -26,6 +26,14 @@ pub struct WgpuCommandEncoder { priv raw: u64 }
 
 @repr(transparent)
 @derive(Copy, Eq)
+pub struct WgpuComputePassEncoder { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
+pub struct WgpuComputePipeline { priv raw: u64 }
+
+@repr(transparent)
+@derive(Copy, Eq)
 pub struct WgpuDevice { priv raw: u64 }
 
 @repr(transparent)
@@ -173,6 +181,33 @@ pub struct WgpuColorTargetState {
   pub format: u32 = 0
   pub blend: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
   pub write_mask: u64 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuComputePassDescriptor {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub label: WgpuStringView = WgpuStringView {}
+  pub timestamp_writes: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuComputePipelineDescriptor {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub label: WgpuStringView = WgpuStringView {}
+  pub layout: WgpuPipelineLayout = WgpuPipelineLayout { raw: 0 }
+  pub compute: WgpuComputeState = WgpuComputeState {}
+}
+
+@repr(C)
+@derive(Copy)
+pub struct WgpuComputeState {
+  pub next_in_chain: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub module: WgpuShaderModule = WgpuShaderModule { raw: 0 }
+  pub entry_point: WgpuStringView = WgpuStringView {}
+  pub constant_count: std.ffi.CSize = std.ffi.CSize.from_u64(0)
+  pub constants: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
 }
 
 @repr(C)
@@ -582,6 +617,7 @@ pub const SAMPLER_BINDING_TYPE_NON_FILTERING: u32 = 3
 pub const SAMPLER_BINDING_TYPE_COMPARISON: u32 = 4
 pub const STATUS_SUCCESS: u32 = 1
 pub const STENCIL_OPERATION_KEEP: u32 = 1
+pub const STORAGE_TEXTURE_ACCESS_WRITE_ONLY: u32 = 2
 pub const STORE_OP_UNDEFINED: u32 = 0
 pub const STORE_OP_STORE: u32 = 1
 pub const STORE_OP_DISCARD: u32 = 2
@@ -656,8 +692,16 @@ pub extern service Wgpu {
   fn command_encoder_copy_buffer_to_buffer(command_encoder: WgpuCommandEncoder, source: WgpuBuffer, source_offset: u64, destination: WgpuBuffer, destination_offset: u64, size: u64) = "wgpuCommandEncoderCopyBufferToBuffer"
   fn command_encoder_copy_texture_to_buffer(command_encoder: WgpuCommandEncoder, source: WgpuTexelCopyTextureInfo, destination: WgpuTexelCopyBufferInfo, copy_size: WgpuExtent3D) = "wgpuCommandEncoderCopyTextureToBuffer"
   fn command_encoder_finish(command_encoder: WgpuCommandEncoder, descriptor: Option<std.ffi.Ptr<u8>>) -> Option<WgpuCommandBuffer> = "wgpuCommandEncoderFinish"
+  fn command_encoder_begin_compute_pass(command_encoder: WgpuCommandEncoder, descriptor: WgpuComputePassDescriptor) -> Option<WgpuComputePassEncoder> = "wgpuCommandEncoderBeginComputePass"
   fn command_encoder_release(command_encoder: WgpuCommandEncoder) = "wgpuCommandEncoderRelease"
   fn command_encoder_resolve_query_set(command_encoder: WgpuCommandEncoder, query_set: WgpuQuerySet, first_query: u32, query_count: u32, destination: WgpuBuffer, destination_offset: u64) = "wgpuCommandEncoderResolveQuerySet"
+  fn compute_pass_encoder_dispatch_workgroups(compute_pass_encoder: WgpuComputePassEncoder, workgroup_count_x: u32, workgroup_count_y: u32, workgroup_count_z: u32) = "wgpuComputePassEncoderDispatchWorkgroups"
+  fn compute_pass_encoder_end(compute_pass_encoder: WgpuComputePassEncoder) = "wgpuComputePassEncoderEnd"
+  fn compute_pass_encoder_release(compute_pass_encoder: WgpuComputePassEncoder) = "wgpuComputePassEncoderRelease"
+  fn compute_pass_encoder_set_bind_group(compute_pass_encoder: WgpuComputePassEncoder, group_index: u32, group: WgpuBindGroup, dynamic_offset_count: std.ffi.CSize, dynamic_offsets: Option<std.ffi.Ptr<u8>>) = "wgpuComputePassEncoderSetBindGroup"
+  fn compute_pass_encoder_set_pipeline(compute_pass_encoder: WgpuComputePassEncoder, pipeline: WgpuComputePipeline) = "wgpuComputePassEncoderSetPipeline"
+  fn compute_pipeline_release(compute_pipeline: WgpuComputePipeline) = "wgpuComputePipelineRelease"
+  fn device_create_compute_pipeline(device: WgpuDevice, descriptor: WgpuComputePipelineDescriptor) -> Option<WgpuComputePipeline> = "wgpuDeviceCreateComputePipeline"
   fn create_instance(descriptor: WgpuInstanceDescriptor) -> Option<WgpuInstance> = "wgpuCreateInstance"
   fn device_create_bind_group(device: WgpuDevice, descriptor: WgpuBindGroupDescriptor) -> Option<WgpuBindGroup> = "wgpuDeviceCreateBindGroup"
   fn device_create_bind_group_layout(device: WgpuDevice, descriptor: WgpuBindGroupLayoutDescriptor) -> Option<WgpuBindGroupLayout> = "wgpuDeviceCreateBindGroupLayout"

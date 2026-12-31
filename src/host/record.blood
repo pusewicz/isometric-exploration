@@ -58,7 +58,9 @@ fn record_step(mut app: App, window: platform.Window, layout: shared.PictureLayo
 }
 
 fn capture(mut app: App, size: shared.I2) -> Option<image.Image> needs { gpu.Gpu } {
-  let target = renderer.capture_begin(size)
+  let target = renderer.capture_create(size)
+  defer renderer.capture_destroy(target)
+  renderer.capture_begin()
   passes.passes_draw(mut app.passes, app.base, target, app.frame.picture)
   renderer.capture_end(target)
 }
@@ -107,22 +109,24 @@ fn record_video(mut app: App, window: platform.Window, folder: str, size: shared
   heard && drawn
 }
 
-fn measure_draws(mut app: App, size: shared.I2) needs { gpu.Gpu } {
+fn measure_draws(mut app: App, target: renderer.Target) needs { gpu.Gpu } {
   for _ in 0..MEASURE_DRAWS {
-    let target = renderer.capture_begin(size)
+    renderer.capture_begin()
     passes.passes_draw(mut app.passes, app.base, target, app.frame.picture)
-    renderer.capture_discard(target)
+    renderer.capture_discard()
   }
   gpu.Gpu.wait()
 }
 
 fn record_measure(mut app: App, size: shared.I2) needs { gpu.Gpu, std.sys.Clock, shared.Log } {
+  let target = renderer.capture_create(size)
+  defer renderer.capture_destroy(target)
   gpu.Gpu.timings_enable(false)
   let row = TimingRow { group: .Graphics, name: "Frame" }
   let fastest: f64 = 0.0
   for i in 0..MEASURE_ROUNDS {
     let start = std.sys.Clock.now()
-    measure_draws(mut app, size)
+    measure_draws(mut app, target)
     let spent = (std.sys.Clock.now() - start).to_f64() / 1000000.0 / MEASURE_DRAWS.to_f64()
     row.values.push(spent)
     fastest = if i == 0 { spent } else { least(fastest, spent) }
@@ -132,7 +136,7 @@ fn record_measure(mut app: App, size: shared.I2) needs { gpu.Gpu, std.sys.Clock,
   timing_take_graphics(mut table)
   table.rows.clear()
   for _ in 0..MEASURE_ROUNDS {
-    measure_draws(mut app, size)
+    measure_draws(mut app, target)
     timing_take_graphics(mut table)
   }
   gpu.Gpu.timings_enable(false)

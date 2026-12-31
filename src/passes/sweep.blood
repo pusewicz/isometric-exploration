@@ -1,0 +1,73 @@
+namespace passes
+
+const SWEEP_CELLS: i64 = 256
+const SWEEP_SIDES: u32 = 8
+const SWEEP_WAYS: u32 = 6
+const SWEEP_BEAMS: u32 = SWEEP_SIDES * SWEEP_WAYS
+const SWEEP_GROUP: i64 = 8
+
+@derive(Copy)
+struct SweepPass {
+  start: gpu.ComputePipeline = gpu.ComputePipeline {}
+  sweep: gpu.ComputePipeline = gpu.ComputePipeline {}
+  join: gpu.ComputePipeline = gpu.ComputePipeline {}
+  bounce: gpu.ComputePipeline = gpu.ComputePipeline {}
+  matter: gpu.Texture = gpu.Texture {}
+  bounced: gpu.Texture = gpu.Texture {}
+  beams: gpu.Texture = gpu.Texture {}
+  first: gpu.Texture = gpu.Texture {}
+  swept: gpu.Texture = gpu.Texture {}
+}
+
+fn sweep_pass_create() -> SweepPass needs { gpu.Gpu, shared.Assets } {
+  let cells = shared.i2(SWEEP_CELLS, SWEEP_CELLS)
+  let both = shared.i2(SWEEP_CELLS * 2, SWEEP_CELLS)
+  SweepPass {
+    start: sweep_pipeline("sweep_start", 2, 0)
+    sweep: sweep_pipeline("sweep", 1, slot(1))
+    join: sweep_pipeline("sweep_join", 1, slot(0))
+    bounce: sweep_pipeline("sweep_bounce", 3, 0)
+    matter: sweep_target(cells, 1)
+    bounced: sweep_target(cells, 1)
+    beams: sweep_target(cells, SWEEP_BEAMS.to_u64())
+    first: sweep_target(both, 1)
+    swept: sweep_target(both, 1)
+  }
+}
+
+fn sweep_pass_ready(pass: SweepPass) -> bool needs { gpu.Gpu } {
+  let ready = true
+  for pipeline in [pass.start, pass.sweep, pass.join, pass.bounce] {
+    if !gpu.Gpu.compute_pipeline_ready(pipeline) { ready = false }
+  }
+  ready
+}
+
+fn sweep_pass_destroy(pass: SweepPass) needs { gpu.Gpu } {
+  for pipeline in [pass.start, pass.sweep, pass.join, pass.bounce] { gpu.Gpu.compute_pipeline_release(pipeline) }
+  for texture in [pass.matter, pass.bounced, pass.beams, pass.first, pass.swept] { gpu.Gpu.texture_release(texture) }
+}
+
+fn sweep_pass_draw(pass: SweepPass, plan: gpu.Texture, shadow: gpu.Texture, words: [u32]) needs { gpu.Gpu } {
+  let side = (SWEEP_CELLS / SWEEP_GROUP).to_u32()
+  let tiles: [u32; 3] = [side, side, 1]
+  let beams: [u32; 3] = [1, 1, SWEEP_BEAMS]
+  gpu.Gpu.compute_uniforms(words)
+  gpu.Gpu.time_pass("Sweep")
+  gpu.Gpu.compute_begin()
+  gpu.Gpu.dispatch(pass.start, [plan, shadow], pass.matter, tiles)
+  gpu.Gpu.dispatch(pass.sweep, [pass.matter], pass.beams, beams)
+  gpu.Gpu.dispatch(pass.join, [pass.beams], pass.first, tiles)
+  gpu.Gpu.dispatch(pass.bounce, [plan, pass.matter, pass.first], pass.bounced, tiles)
+  gpu.Gpu.dispatch(pass.sweep, [pass.bounced], pass.beams, beams)
+  gpu.Gpu.dispatch(pass.join, [pass.beams], pass.swept, tiles)
+  gpu.Gpu.compute_end()
+}
+
+fn sweep_pipeline(name: str, reads: u64, arrays: u32) -> gpu.ComputePipeline needs { gpu.Gpu, shared.Assets } {
+  gpu.Gpu.compute_pipeline_create(gpu.ComputeInfo { code: shader("$name.comp"), reads, output: .Rgba16Float, arrays })
+}
+
+fn sweep_target(size: shared.I2, layers: u64) -> gpu.Texture needs { gpu.Gpu } {
+  gpu.Gpu.texture_create(gpu.TextureInfo { size, format: .Rgba16Float, use_: .Stored, layers, array: layers > 1 })
+}

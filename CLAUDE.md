@@ -250,9 +250,26 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   the passes "Mirror" and "Mirror light" draw into the targets of the scene before the scene does. A second pond at another height needs its own mirror passes.
 - Light is calculated once for a pixel of the picture if all its samples show one surface: `light_whole.frag.slang` decides this, and `light_spread.frag.slang` copies the
   result to the samples. The pass "Light edges" lights each sample of all other pixels, because the depth test skips the copied ones. Fire and water are always lit for each sample.
-  A whole pixel traces a shadow with two patterns of its samples, and with all four when the two differ or the lamp is not weak. With fewer, soft shadows get grainy, and thin things near a lamp cast lines.
+  A whole pixel traces a shadow with two patterns of its samples, and with all four when the two differ or the lamp is not weak. With fewer, soft shadows get grainy, and thin things near a lamp cast lines. A lamp below `FAINT_LAMP` traces none.
   The texture of the occlusion has one value and its depth for each pixel. Its pattern repeats after two pixels, so the blur over three pixels removes it. A wider blur takes the ridges from corrugated metal. The mirror passes light each sample.
 - In the mirror passes, `is_mirror()` is true: all below the water, the water and the cursors are discarded, and flames get their palette color.
+
+## Swept light
+
+- `src/passes/sweep.blood` calculates the light that comes from the side: lamps, fire, sunlit ground, light from walls, and sky light under a roof. The method is radiance sweeping,
+  see https://jason.today/radiance-sweeping-post. It is 2D, so it works on a map of the camp from above, and only for surfaces below about 3 units.
+- `src/passes/plan.blood` cuts the models of the camp at four heights when they load, and makes this map: color, how much light a cell stops, and if a roof is over it.
+  People, doors and all other things that move are not in it. A new prefix for solid nodes needs a line in `is_solid`.
+- The map around the camera has `SWEEP_CELLS` cells of `PLAN_CELL` units, and moves only by whole cells. Without this, the light flickers when the camera moves.
+- One workgroup of `sweep.comp.slang` does one direction for all columns: `SIDES` times `WAYS` groups run at the same time, and each waits once for each column.
+  Do not put more directions in one group: two save no time, and six leave most of the graphics card without work. `CELLS` is also the size of a group, and WebGPU promises only 256.
+- The light goes through two sweeps: the first has the lamps and the sun, and the second also has what the ground and the walls give back.
+  A first sweep with cells of twice the size saves no time on a GTX 1080 Ti.
+- `swept_at` in `swept.slang` reads it. It replaces `bounce_light`, and the lamps without a shadow. The sun, and the lamps with a shadow, stay as they are.
+  The map has no height. So a low thing such as a crate stops the light of lamps but not the light of the sky, and a surface above about 1.5 units reads the map `SWEPT_STEP_ABOVE` in front of it.
+  Without both, the wall above a pile of crates is black.
+- The group "Swept light" of F1 changes it. "Amount" at 0 gives the old light and skips the passes.
+- `gpu.Gpu.dispatch` runs one step of a compute pass, see `native_dispatch` and `card_dispatch`. A shader with the name `*.comp.slang` reads textures from slot 0 on, and writes one texture in the slot after them.
 
 ## North
 

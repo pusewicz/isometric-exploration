@@ -86,9 +86,11 @@ struct Graphics {
   uniform_group: WgpuBindGroup = WgpuBindGroup { raw: 0 }
   encoder: WgpuCommandEncoder = WgpuCommandEncoder { raw: 0 }
   pass: WgpuRenderPassEncoder = WgpuRenderPassEncoder { raw: 0 }
+  compute: WgpuComputePassEncoder = WgpuComputePassEncoder { raw: 0 }
   textures: WgpuBindGroupLayout = WgpuBindGroupLayout { raw: 0 }
   vertex_at: u32 = 0
   fragment_at: u32 = 0
+  compute_at: u32 = 0
   timer: Timer = Timer {}
   timing: Option<u64> = .None
   timing_name: str = ""
@@ -233,7 +235,7 @@ fn shared_objects_create(mut g: Graphics) needs { Wgpu, Glue } {
   g.empty_layout = layout_create(g, [])
   g.empty_group = group_create(g, g.empty_layout, [])
   g.uniform_layout = layout_create(g, [WgpuBindGroupLayoutEntry {
-    visibility: SHADER_STAGE_VERTEX | SHADER_STAGE_FRAGMENT
+    visibility: SHADER_STAGE_VERTEX | SHADER_STAGE_FRAGMENT | SHADER_STAGE_COMPUTE
     buffer: WgpuBufferBindingLayout { type_: BUFFER_BINDING_TYPE_UNIFORM, has_dynamic_offset: 1 }
   }])
   g.uniform_group = group_create(g, g.uniform_layout, [WgpuBindGroupEntry { buffer: g.uniforms, size: UNIFORM_WINDOW }])
@@ -290,6 +292,7 @@ fn native_texture_create(g: Graphics, info: TextureInfo) -> Texture needs { Wgpu
     .Target => TEXTURE_USAGE_TEXTURE_BINDING | TEXTURE_USAGE_RENDER_ATTACHMENT
     .Depth => TEXTURE_USAGE_RENDER_ATTACHMENT
     .Copied => TEXTURE_USAGE_RENDER_ATTACHMENT | TEXTURE_USAGE_COPY_SRC
+    .Stored => TEXTURE_USAGE_TEXTURE_BINDING | TEXTURE_USAGE_STORAGE_BINDING
   }
   let descriptor = WgpuTextureDescriptor {
     usage
@@ -535,6 +538,87 @@ fn native_pipeline_release(pipeline: Pipeline) needs { Wgpu } {
   Wgpu.pipeline_layout_release(WgpuPipelineLayout { raw: pipeline.layout })
   Wgpu.bind_group_layout_release(WgpuBindGroupLayout { raw: pipeline.textures })
   if pipeline.handle != 0 { Wgpu.render_pipeline_release(WgpuRenderPipeline { raw: pipeline.handle }) }
+}
+
+fn compute_layout(g: Graphics, info: ComputeInfo) -> WgpuBindGroupLayout needs { Wgpu, Glue } {
+  assert info.reads < MAX_SLOTS
+  let entries: Vec<WgpuBindGroupLayoutEntry> = []
+  for slot in 0..info.reads + 1 {
+    let array = info.arrays >> slot.to_u32() & 1 == 1
+    let entry = WgpuBindGroupLayoutEntry { binding: slot.to_u32(), visibility: SHADER_STAGE_COMPUTE }
+    let shape = if array { TEXTURE_VIEW_DIMENSION_2_D_ARRAY } else { TEXTURE_VIEW_DIMENSION_2_D }
+    if slot < info.reads {
+      entry.texture = WgpuTextureBindingLayout { sample_type: TEXTURE_SAMPLE_TYPE_UNFILTERABLE_FLOAT, view_dimension: shape }
+    } else {
+      entry.storage_texture = WgpuStorageTextureBindingLayout {
+        access: STORAGE_TEXTURE_ACCESS_WRITE_ONLY
+        format: format_code(info.output)
+        view_dimension: shape
+      }
+    }
+    entries.push(entry)
+  }
+  layout_create(g, entries)
+}
+
+fn native_compute_create(mut g: Graphics, info: ComputeInfo) -> ComputePipeline needs { Wgpu, Glue, shared.Log } {
+  let faults = Glue.faults()
+  let textures = compute_layout(g, info)
+  let layouts = [g.empty_layout, g.empty_layout, textures, g.uniform_layout]
+  defer keep(layouts)
+  let layout_info = WgpuPipelineLayoutDescriptor { bind_group_layout_count: size(4), bind_group_layouts: pointer(Glue.at_layouts(layouts)) }
+  let layout = Wgpu.device_create_pipeline_layout(g.device, layout_info) ?? WgpuPipelineLayout { raw: 0 }
+  let module = module_create(g, info.code)
+  defer Wgpu.shader_module_release(module)
+  let name = text_bytes("compute_main")
+  defer keep(name)
+  let descriptor = WgpuComputePipelineDescriptor { layout, compute: WgpuComputeState { module, entry_point: text_view(name) } }
+  let handle = Wgpu.device_create_compute_pipeline(g.device, descriptor) ?? WgpuComputePipeline { raw: 0 }
+  if handle.raw == 0 || Glue.faults() != faults {
+    messages_log(mut g)
+    device_fail(mut g, "The graphics card cannot run a shader of the game")
+  }
+  ComputePipeline { handle: handle.raw, layout: layout.raw, textures: textures.raw, reads: info.reads }
+}
+
+fn native_compute_release(pipeline: ComputePipeline) needs { Wgpu } {
+  if pipeline.layout == 0 { return }
+  Wgpu.pipeline_layout_release(WgpuPipelineLayout { raw: pipeline.layout })
+  Wgpu.bind_group_layout_release(WgpuBindGroupLayout { raw: pipeline.textures })
+  if pipeline.handle != 0 { Wgpu.compute_pipeline_release(WgpuComputePipeline { raw: pipeline.handle }) }
+}
+
+fn native_compute_begin(mut g: Graphics) needs { Wgpu, Glue } {
+  let writes: Vec<WgpuPassTimestampWrites> = []
+  if timing_begin(mut g) is .Some(write) { writes.push(write) }
+  defer keep(writes)
+  let descriptor = WgpuComputePassDescriptor { timestamp_writes: if writes.len() == 0 { null() } else { pointer(Glue.at_writes(writes)) } }
+  g.compute = Wgpu.command_encoder_begin_compute_pass(g.encoder, descriptor) ?? WgpuComputePassEncoder { raw: 0 }
+}
+
+fn native_compute_end(mut g: Graphics) needs { Wgpu } {
+  Wgpu.compute_pass_encoder_end(g.compute)
+  Wgpu.compute_pass_encoder_release(g.compute)
+  g.compute = WgpuComputePassEncoder { raw: 0 }
+}
+
+fn native_dispatch(g: Graphics, pipeline: ComputePipeline, reads: [Texture], output: Texture, groups: [u32; 3]) needs { Wgpu, Glue } {
+  assert reads.len() == pipeline.reads
+  let entries: Vec<WgpuBindGroupEntry> = []
+  for slot in 0..reads.len() {
+    entries.push(WgpuBindGroupEntry { binding: slot.to_u32(), texture_view: WgpuTextureView { raw: reads[slot].view_ } })
+  }
+  entries.push(WgpuBindGroupEntry { binding: reads.len().to_u32(), texture_view: WgpuTextureView { raw: output.view_ } })
+  let group = group_create(g, WgpuBindGroupLayout { raw: pipeline.textures }, entries)
+  let offsets = [g.compute_at]
+  defer keep(offsets)
+  Wgpu.compute_pass_encoder_set_pipeline(g.compute, WgpuComputePipeline { raw: pipeline.handle })
+  Wgpu.compute_pass_encoder_set_bind_group(g.compute, 0, g.empty_group, size(0), .None)
+  Wgpu.compute_pass_encoder_set_bind_group(g.compute, 1, g.empty_group, size(0), .None)
+  Wgpu.compute_pass_encoder_set_bind_group(g.compute, 2, group, size(0), .None)
+  Wgpu.compute_pass_encoder_set_bind_group(g.compute, 3, g.uniform_group, size(1), Glue.at_words(offsets))
+  Wgpu.compute_pass_encoder_dispatch_workgroups(g.compute, groups[0], groups[1], groups[2])
+  Wgpu.bind_group_release(group)
 }
 
 fn commands_begin(mut g: Graphics) needs { Wgpu } {
@@ -823,11 +907,18 @@ pub layer Native(surface: Surface): Gpu needs { Wgpu, Glue, shared.Log } {
   fn pipeline_ready(pipeline: Pipeline) -> bool { pipeline.handle != 0 }
   fn pipeline_release(pipeline: Pipeline) { native_pipeline_release(pipeline) }
 
+  fn compute_pipeline_create(info: ComputeInfo) -> ComputePipeline {
+    graphics.with_mutex { mut g => native_compute_create(mut g, info) }
+  }
+  fn compute_pipeline_ready(pipeline: ComputePipeline) -> bool { pipeline.handle != 0 }
+  fn compute_pipeline_release(pipeline: ComputePipeline) { native_compute_release(pipeline) }
+
   fn begin() { graphics.with_mutex { mut g => commands_begin(mut g) } }
   fn submit() { graphics.with_mutex { mut g => commands_submit(mut g) } }
   fn time_pass(name: str) { graphics.with_mutex { mut g => g.timing_name = name.clone() } }
   fn vertex_uniforms(words: [u32]) { graphics.with_mutex { mut g => g.vertex_at = uniform_push(mut g, words) } }
   fn fragment_uniforms(words: [u32]) { graphics.with_mutex { mut g => g.fragment_at = uniform_push(mut g, words) } }
+  fn compute_uniforms(words: [u32]) { graphics.with_mutex { mut g => g.compute_at = uniform_push(mut g, words) } }
   fn pass_begin(colors: [ColorTarget], depth: Option<Texture>) {
     graphics.with_mutex { mut g => native_pass_begin(mut g, colors, depth) }
   }
@@ -864,6 +955,12 @@ pub layer Native(surface: Surface): Gpu needs { Wgpu, Glue, shared.Log } {
     graphics.with_mutex { mut g =>
       Wgpu.render_pass_encoder_draw_indexed(g.pass, indices, instances, first_index, first_vertex, first_instance)
     }
+  }
+
+  fn compute_begin() { graphics.with_mutex { mut g => native_compute_begin(mut g) } }
+  fn compute_end() { graphics.with_mutex { mut g => native_compute_end(mut g) } }
+  fn dispatch(pipeline: ComputePipeline, reads: [Texture], output: Texture, groups: [u32; 3]) {
+    graphics.with_mutex { mut g => native_dispatch(g, pipeline, reads, output, groups) }
   }
 
   fn surface_acquire(size: shared.I2) -> SurfaceResult { graphics.with_mutex { mut g => native_surface_acquire(mut g, size) } }

@@ -1,0 +1,157 @@
+namespace passes
+
+const PLAN_CELL: f32 = 0.15
+const PLAN_SIZE: shared.I2 = shared.I2 { x: 384, y: 592 }
+const PLAN_MIDDLE: shared.I2 = shared.I2 { x: 192, y: 368 }
+const PLAN_COVER_HEIGHT: f32 = 1.6
+const PLAN_CUTOUT_KIND: u8 = 9
+const PLAN_OPAQUE: f32 = 127.0
+const PLAN_COVERED: u8 = 128
+const PLAN_TILE_STEP: u64 = 8
+
+@derive(Copy)
+struct PlanSlice {
+  height: f32
+  opacity: f32
+}
+
+@derive(Copy)
+struct PlanCell {
+  color: shared.V3 = shared.V3 {}
+  weight: f32 = 0.0
+  opacity: f32 = 0.0
+  covered: bool = false
+}
+
+fn plan_slices() -> [PlanSlice; 4] {
+  [
+    PlanSlice { height: 0.35, opacity: 0.12 },
+    PlanSlice { height: 0.8, opacity: 0.3 },
+    PlanSlice { height: 1.3, opacity: 0.6 },
+    PlanSlice { height: 1.9, opacity: 1.0 },
+  ]
+}
+
+fn plan_load(models: [u8], pack: shared.Pack, tiles: image.Image) -> gpu.Texture needs { gpu.Gpu } {
+  let cells = plan_cells(models, pack, tile_colors(tiles))
+  let bytes: Vec<u8> = Vec.with_capacity(cells.len() * 4)
+  for i in 0..cells.len() {
+    let color = cells[i].color.over(shared.most(cells[i].weight, 0.000001))
+    for value in [color.x, color.y, color.z] { bytes.push((shared.limit(value, 0.0, 1.0) * 255.0 + 0.5).to_u8()) }
+    let bits = (shared.limit(cells[i].opacity, 0.0, 1.0) * PLAN_OPAQUE + 0.5).to_u8()
+    bytes.push(if cells[i].covered { bits | PLAN_COVERED } else { bits })
+  }
+  let texture = gpu.Gpu.texture_create(gpu.TextureInfo { size: PLAN_SIZE, use_: .Sampled })
+  gpu.Gpu.texture_write(texture, 0, PLAN_SIZE, bytes)
+  texture
+}
+
+fn plan_cells(models: [u8], pack: shared.Pack, colors: [shared.V3]) -> Vec<PlanCell> {
+  let cells = Vec.filled((PLAN_SIZE.x * PLAN_SIZE.y).to_u64(), PlanCell {})
+  let slices = plan_slices()
+  for i in 0..pack.nodes.len() {
+    if pack.nodes[i].mesh < 0 || !is_solid(pack.nodes[i].name) { continue }
+    let rows = pack.nodes[i].rows
+    let mesh = pack.nodes[i].mesh.to_u64()
+    let first_vertex = pack.meshes[mesh].first_vertex.to_u64()
+    let first_index = pack.meshes[mesh].first_index.to_u64()
+    for triangle in 0..pack.meshes[mesh].index_count.to_u64() / 3 {
+      let corners = [shared.V3 {}; 3]
+      let paint = shared.V3 {}
+      let kind: u8 = 0
+      for corner in 0..3 {
+        let index = std.bytes.load_u32_le(models, pack.indices_at + (first_index + triangle * 3 + corner) * 4).to_u64()
+        let at = pack.vertices_at + (first_vertex + index) * shared.PACK_VERTEX_BYTES
+        let place = shared.v3(plan_number(models, at), plan_number(models, at + 4), plan_number(models, at + 8))
+        corners[corner] = shared.v3(
+          rows[0].xyz().dot(place) + rows[0].w,
+          rows[1].xyz().dot(place) + rows[1].w,
+          rows[2].xyz().dot(place) + rows[2].w,
+        )
+        let tone = shared.v3(models[at + 24].to_f32(), models[at + 25].to_f32(), models[at + 26].to_f32()).over(255.0)
+        let layer_ = models[at + 28].to_u64()
+        if layer_ < colors.len() { tone = tone.mul(colors[layer_]) }
+        paint = paint.add(tone.over(3.0))
+        kind = models[at + 29]
+      }
+      if kind == PLAN_CUTOUT_KIND { continue }
+      for cut in slices { slice_mark(mut cells, corners, cut, paint) }
+      if shared.least(shared.least(corners[0].y, corners[1].y), corners[2].y) > PLAN_COVER_HEIGHT { cover_mark(mut cells, corners) }
+    }
+  }
+  cells
+}
+
+fn plan_number(bytes: [u8], at: u64) -> f32 { std.f32.from_bits(std.bytes.load_u32_le(bytes, at)) }
+
+fn is_solid(name: str) -> bool {
+  name.starts_with("prop") || name.starts_with("tall") || name.starts_with("wall") || name.starts_with("roof")
+}
+
+fn plan_place(at: shared.V3) -> shared.V2 { at.xz().over(PLAN_CELL).add(PLAN_MIDDLE.to_v2()) }
+
+fn cell_index(x: i64, y: i64) -> Option<u64> {
+  if x < 0 || y < 0 || x >= PLAN_SIZE.x || y >= PLAN_SIZE.y { return .None }
+  .Some((y * PLAN_SIZE.x + x).to_u64())
+}
+
+fn slice_mark(mut cells: Vec<PlanCell>, corners: [shared.V3; 3], cut: PlanSlice, paint: shared.V3) {
+  let ends = [shared.V2 {}; 2]
+  let count: u64 = 0
+  for i in 0..3 {
+    let a = corners[i]
+    let b = corners[(i + 1) % 3]
+    if (a.y > cut.height) == (b.y > cut.height) { continue }
+    ends[count] = plan_place(a.lerp(b, (cut.height - a.y) / (b.y - a.y)))
+    count += 1
+  }
+  if count < 2 { return }
+  let steps = std.f32.ceil(ends[0].distance(ends[1]) * 2.0).to_i64() + 1
+  for step in 0..steps + 1 {
+    let place = ends[0].lerp(ends[1], step.to_f32() / steps.to_f32()).floor()
+    if cell_index(place.x.to_i64(), place.y.to_i64()) is .Some(at) {
+      cells[at].opacity = shared.most(cells[at].opacity, cut.opacity)
+      cells[at].color = cells[at].color.add(paint)
+      cells[at].weight += 1.0
+    }
+  }
+}
+
+fn flat_cross(a: shared.V2, b: shared.V2) -> f32 { a.x * b.y - b.x * a.y }
+
+fn cover_mark(mut cells: Vec<PlanCell>, corners: [shared.V3; 3]) {
+  let a = plan_place(corners[0])
+  let b = plan_place(corners[1])
+  let c = plan_place(corners[2])
+  let area = flat_cross(b.sub(a), c.sub(a))
+  if area.abs() < 0.000001 { return }
+  let low = a.min(b.min(c)).floor()
+  let high = a.max(b.max(c)).floor()
+  for y in low.y.to_i64()..high.y.to_i64() + 1 {
+    for x in low.x.to_i64()..high.x.to_i64() + 1 {
+      let middle = shared.v2(x.to_f32() + 0.5, y.to_f32() + 0.5)
+      if flat_cross(b.sub(a), middle.sub(a)) / area < 0.0 { continue }
+      if flat_cross(c.sub(b), middle.sub(b)) / area < 0.0 { continue }
+      if flat_cross(a.sub(c), middle.sub(c)) / area < 0.0 { continue }
+      if cell_index(x, y) is .Some(at) { cells[at].covered = true }
+    }
+  }
+}
+
+fn tile_colors(tiles: image.Image) -> Vec<shared.V3> {
+  let size = tiles.w.to_u64()
+  let colors: Vec<shared.V3> = []
+  for layer_ in 0..tiles.h.to_u64() / shared.most_size(size, 1) {
+    let color = shared.V3 {}
+    let count: f32 = 0.0
+    for row in 0..(size + PLAN_TILE_STEP - 1) / PLAN_TILE_STEP {
+      for column in 0..(size + PLAN_TILE_STEP - 1) / PLAN_TILE_STEP {
+        let at = ((layer_ * size + row * PLAN_TILE_STEP) * size + column * PLAN_TILE_STEP) * 4
+        color = color.add(shared.v3(tiles.pixels[at].to_f32(), tiles.pixels[at + 1].to_f32(), tiles.pixels[at + 2].to_f32()).over(255.0))
+        count += 1.0
+      }
+    }
+    colors.push(color.over(shared.most(count, 1.0)))
+  }
+  colors
+}

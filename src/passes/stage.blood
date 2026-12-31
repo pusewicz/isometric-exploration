@@ -1,6 +1,6 @@
 namespace passes
 
-const SCREEN_TEXTURES: u64 = 10
+const SCREEN_TEXTURES: u64 = 11
 const SCENE_TEXTURES: u64 = 3
 const MATERIAL_SLOT: u64 = 3
 const DISTANCE_SLOT: u64 = 4
@@ -9,7 +9,9 @@ const OCCLUSION_SLOT: u64 = 6
 const MIST_SLOT: u64 = 7
 const RAIN_SLOT: u64 = 8
 const PALETTE_SLOT: u64 = 9
-const SURFACE_SLOT: u64 = 10
+const SWEPT_SLOT: u64 = 10
+const SURFACE_SLOT: u64 = 11
+const SCREEN_LINEAR: u32 = 1 << 7 | 1 << 10
 const PALETTE_TABLE_SIZE: i64 = 512
 const INSTANCE_WORDS: u64 = 21
 const OUTLINE_REACH: shared.V2 = shared.V2 { x: 2.2, y: 2.0 }
@@ -106,6 +108,7 @@ pub struct StagePass {
   targets: Targets = Targets {}
   mist: CellMap = CellMap {}
   tracks: CellMap = CellMap {}
+  sweep: SweepPass = SweepPass {}
   fire: gpu.Texture = gpu.Texture {}
   palette_table: PaletteTable = PaletteTable {}
 }
@@ -123,6 +126,7 @@ fn stage_pass_create() -> StagePass needs { gpu.Gpu, shared.Assets } {
     smooth: gpu.Gpu.sampler_create(.Linear, .Clamp)
     mist: cell_map_create(shared.i2(shared.MIST_COLUMNS.to_i64(), shared.MIST_ROWS.to_i64()))
     tracks: cell_map_create(shared.i2((shared.TRACK_COLUMNS * shared.TRACK_TEXELS).to_i64(), shared.TRACK_ROWS.to_i64()))
+    sweep: sweep_pass_create()
     empty: renderer.texture_plain(shared.i2(1, 1), .Rgba8)
     shadow: height_map_create(SHADOW_SIZE)
     rain_map: height_map_create(RAIN_MAP_SIZE)
@@ -172,7 +176,7 @@ fn stage_pipelines(pass: StagePass) -> Vec<gpu.Pipeline> {
 }
 
 fn stage_pass_ready(pass: StagePass) -> bool needs { gpu.Gpu } {
-  let ready = true
+  let ready = sweep_pass_ready(pass.sweep)
   let pipelines = stage_pipelines(pass)
   for i in 0..pipelines.len() {
     if !gpu.Gpu.pipeline_ready(pipelines[i]) { ready = false }
@@ -196,6 +200,7 @@ fn stage_pass_destroy(mut pass: StagePass) needs { gpu.Gpu } {
   gpu.Gpu.texture_release(pass.rain_map.depth)
   cell_map_destroy(pass.mist)
   cell_map_destroy(pass.tracks)
+  sweep_pass_destroy(pass.sweep)
   targets_destroy(pass.targets)
   gpu.Gpu.buffer_release(pass.instances)
 }
@@ -217,6 +222,10 @@ fn stage_pass_draw(mut pass: StagePass, output: gpu.Texture, output_size: shared
     let from_rain = frame_words(frame_data_from(frame, frame.rain_projection))
     gpu.Gpu.time_pass("Rain map")
     draw_height_map(pass, stage.scene, pass.rain_map, from_rain, pass.crowds.shelters)
+  }
+  if stage.sweep.power > 0.0 {
+    let plan = match stage.scene { .Camp => pass.camp_models.plan }
+    sweep_pass_draw(pass.sweep, plan, pass.shadow.nearest, words)
   }
   let targets = pass.targets
   let mirror = pass.empty
@@ -345,10 +354,12 @@ fn screen_textures(pass: StagePass, color: gpu.Texture) -> Vec<gpu.TextureSample
   let textures = [
     color, targets.albedo, targets.normal, targets.material, targets.distance, pass.shadow.nearest,
     targets.occlusion, pass.mist.texture, pass.rain_map.nearest, pass.palette_table.texture,
+    pass.sweep.swept,
   ]
   let bindings: Vec<gpu.TextureSampler> = Vec.with_capacity(SCREEN_TEXTURES + SCENE_TEXTURES)
   for i in 0..SCREEN_TEXTURES {
-    bindings.push(gpu.TextureSampler { texture: textures[i], sampler: if i == MIST_SLOT { pass.mist.sampler } else { pass.nearest } })
+    let sampler = if i == MIST_SLOT { pass.mist.sampler } else if i == SWEPT_SLOT { pass.smooth } else { pass.nearest }
+    bindings.push(gpu.TextureSampler { texture: textures[i], sampler })
   }
   bindings
 }
@@ -643,13 +654,13 @@ fn slot(index: u64) -> u32 { 1u32 << index.to_u32() }
 
 fn scene_pipelines(name: str) -> ScenePipelines needs { gpu.Gpu, shared.Assets } {
   let surface = gpu.Slots { arrays: slot(0), linear: slot(0) | slot(1) }
-  let opening = gpu.Slots { arrays: slot(SURFACE_SLOT), linear: slot(MIST_SLOT) | slot(SURFACE_SLOT) | slot(SURFACE_SLOT + 1) }
+  let opening = gpu.Slots { arrays: slot(SURFACE_SLOT), linear: SCREEN_LINEAR | slot(SURFACE_SLOT) | slot(SURFACE_SLOT + 1) }
   let vertex = shader("scene_$name.vert")
   ScenePipelines {
     scene: solid_pipeline(vertex, shader("scene_$name.frag"), SCENE_TEXTURES, surface, [.Rgba8, .Rgba16Float, .Rgba8, .R32Float])
     shadow: solid_pipeline(vertex, shader("shadow_$name.frag"), SCENE_TEXTURES, surface, [.R32Float])
     opening: solid_pipeline(vertex, shader("opening_$name.frag"), SCREEN_TEXTURES + SCENE_TEXTURES, opening, [.Rgba16Float])
-    hidden: solid_pipeline(vertex, shader("hidden.frag"), SCREEN_TEXTURES, gpu.Slots { linear: slot(MIST_SLOT) }, [.Rgba16Float])
+    hidden: solid_pipeline(vertex, shader("hidden.frag"), SCREEN_TEXTURES, gpu.Slots { linear: SCREEN_LINEAR }, [.Rgba16Float])
   }
 }
 
@@ -664,7 +675,7 @@ fn screen_pipeline(name: str, format: gpu.Format, once: bool, blend: BlendKind) 
     vertex: shader("screen.vert")
     fragment: shader("$name.frag")
     samplers: SCREEN_TEXTURES
-    slots: gpu.Slots { linear: slot(MIST_SLOT) }
+    slots: gpu.Slots { linear: SCREEN_LINEAR }
     colors: [gpu.ColorFormat { format, blend: blend_of(blend) }]
     depth: once
   })
@@ -676,7 +687,7 @@ fn particle_pipeline(name: str, move inputs: Vec<gpu.VertexInput>, blend: BlendK
     fragment: shader("$name.frag")
     samplers: SCREEN_TEXTURES
     slots: gpu.Slots {
-      linear: slot(MIST_SLOT)
+      linear: SCREEN_LINEAR
       vertex: slot(MATERIAL_SLOT) | slot(DISTANCE_SLOT) | slot(SHADOW_SLOT) | slot(RAIN_SLOT)
     }
     inputs: move inputs

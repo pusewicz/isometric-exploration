@@ -89,6 +89,15 @@ pub struct Water {
   pub sky: V3 = V3 {}
 }
 
+@derive(Copy)
+pub struct Sweep {
+  pub power: f32 = 0.0
+  pub lamps: f32 = 0.0
+  pub sky: f32 = 0.0
+  pub bounce: f32 = 0.0
+  pub reach: f32 = 0.0
+}
+
 @derive(Copy, Eq, Show)
 pub struct Turn {
   pub yaw: f32 = 0.0
@@ -128,6 +137,7 @@ pub struct Stage {
   pub mist: Mist = Mist {}
   pub tracks: Tracks = Tracks {}
   pub water: Water = Water {}
+  pub sweep: Sweep = Sweep {}
   pub cloths: [Cloth; 2] = [Cloth {}; 2]
   pub features: std.Flags32<Feature> = std.Flags32.empty()
   pub look: [f32; 16] = [0.0; 16]

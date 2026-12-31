@@ -15,7 +15,7 @@ pub enum SurfaceResult { Ready, Skipped, Failed }
 pub enum Format { Rgba8, Bgra8, Rgba16Float, R32Float, Rg16Float, Depth32 }
 
 @derive(Copy, Eq, Show)
-pub enum Use { Sampled, Target, Depth, Copied }
+pub enum Use { Sampled, Target, Depth, Copied, Stored }
 
 @derive(Copy, Eq, Show)
 pub enum BufferKind { Vertex, Index }
@@ -66,6 +66,21 @@ pub struct Pipeline {
   pub handle: u64 = 0
   pub layout: u64 = 0
   pub textures: u64 = 0
+}
+
+@derive(Copy, Eq, Show)
+pub struct ComputePipeline {
+  pub handle: u64 = 0
+  pub layout: u64 = 0
+  pub textures: u64 = 0
+  pub reads: u64 = 0
+}
+
+pub struct ComputeInfo {
+  pub code: str
+  pub reads: u64
+  pub output: Format
+  pub arrays: u32 = 0
 }
 
 @derive(Copy)
@@ -169,11 +184,16 @@ pub service Gpu {
   fn pipeline_ready(pipeline: Pipeline) -> bool
   fn pipeline_release(pipeline: Pipeline)
 
+  fn compute_pipeline_create(info: ComputeInfo) -> ComputePipeline
+  fn compute_pipeline_ready(pipeline: ComputePipeline) -> bool
+  fn compute_pipeline_release(pipeline: ComputePipeline)
+
   fn begin()
   fn submit()
   fn time_pass(name: str)
   fn vertex_uniforms(words: [u32])
   fn fragment_uniforms(words: [u32])
+  fn compute_uniforms(words: [u32])
   fn pass_begin(colors: [ColorTarget], depth: Option<Texture>)
   fn pass_end()
   fn bind_pipeline(pipeline: Pipeline)
@@ -184,6 +204,10 @@ pub service Gpu {
   fn viewport(area: Area)
   fn draw(vertices: u32, instances: u32)
   fn draw_indexed(indices: u32, instances: u32, first_index: u32, first_vertex: i32, first_instance: u32)
+
+  fn compute_begin()
+  fn compute_end()
+  fn dispatch(pipeline: ComputePipeline, reads: [Texture], output: Texture, groups: [u32; 3])
 
   fn surface_acquire(size: shared.I2) -> SurfaceResult
   fn surface_texture() -> Texture

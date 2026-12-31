@@ -1,0 +1,57 @@
+namespace passes
+
+fn plan_cell_of(cells: [PlanCell], at: shared.V2) -> PlanCell {
+  let x = (at.x / PLAN_CELL).to_i64() + PLAN_MIDDLE.x
+  let y = (at.y / PLAN_CELL).to_i64() + PLAN_MIDDLE.y
+  cells[(y * PLAN_SIZE.x + x).to_u64()]
+}
+
+fn way_is_open(cells: [PlanCell], from: shared.V2, to: shared.V2) -> bool {
+  for step in 0..201 {
+    if plan_cell_of(cells, from.add(to.sub(from).scale(step.to_f32()).over(200.0))).opacity >= 1.0 { return false }
+  }
+  true
+}
+
+fn place_named(pack: shared.Pack, name: str) -> Option<shared.V2> {
+  let .Some(index) = shared.pack_node(pack, name) else { return .None }
+  .Some(shared.v2(pack.nodes[index].rows[0].w, pack.nodes[index].rows[2].w))
+}
+
+test "the plan has the walls of the shop" {
+  provide { std.os.Libc, std.sys.SystemFs, shared.Log.Quiet, assets.Folder("build/assets") } {
+    let models = shared.Assets.asset("scenes/camp/models.pack")
+    let pack = shared.pack_open(models) ?? shared.Pack {}
+    let cells = plan_cells(models, pack, [])
+    let .Some(lamp) = place_named(pack, "mark_shop_lamp") else { assert false; return }
+    let .Some(fire) = place_named(pack, "mark_fire") else { assert false; return }
+    assert plan_cell_of(cells, lamp).covered
+    assert !plan_cell_of(cells, fire).covered
+    let closed: u64 = 0
+    for way in [shared.v2(8.0, 0.0), shared.v2(-8.0, 0.0), shared.v2(0.0, 8.0), shared.v2(0.0, -8.0)] {
+      if !way_is_open(cells, lamp, lamp.add(way)) { closed += 1 }
+    }
+    assert closed >= 3
+  }
+}
+
+test "the shader and the pass have the same numbers" {
+  provide { std.os.Libc, std.sys.SystemFs } {
+    let plan = std.sys.Fs.read_text("src/passes/shaders/plan.slang")?
+    for number in [" CELLS = $SWEEP_CELLS;", " SIDES = $SWEEP_SIDES;", " WAYS = $SWEEP_WAYS;"] { assert plan.contains(number) }
+    assert std.sys.Fs.read_text("src/passes/shaders/sweep.comp.slang")?.contains("numthreads($SWEEP_CELLS, 1, 1)")
+  }
+}
+
+test "the sweep starts on a whole cell" {
+  let stage = shared.Stage {}
+  shared.stage_clear(mut stage)
+  stage.sweep = shared.Sweep { power: 1.0, reach: 5.0 }
+  let corners = [shared.V2 {}; 2]
+  for index in 0..2 {
+    stage.center = shared.v2(3.0 + 0.01 * index.to_f32(), 5.0)
+    let data = frame_data(stage, shared.stage_grid(shared.i2(1280, 720), .Fine), shared.i2(1280, 720), SHADOW_SIZE.to_f32())
+    corners[index] = shared.v2(data.sweep.x, data.sweep.y)
+  }
+  assert corners[0] == corners[1]
+}

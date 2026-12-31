@@ -6,6 +6,7 @@ pub struct ModelSet {
   pub vertices: gpu.Buffer = gpu.Buffer {}
   pub indices: gpu.Buffer = gpu.Buffer {}
   pub tiles: gpu.Texture = gpu.Texture {}
+  pub plan: gpu.Texture = gpu.Texture {}
   pub meshes: Vec<MeshRange> = []
   pub order: Vec<u64> = []
 }
@@ -28,9 +29,11 @@ fn model_set_load(mut set: ModelSet, blit: gpu.Blit, assets: shared.SceneAssets)
     shared.log_error("A model file has too many meshes")
     return false
   }
-  let .Some(tiles) = tiles_load(blit, assets.textures) else { return false }
+  let .Some(strip) = renderer.image_decode(assets.textures) else { return false }
+  let .Some(tiles) = tiles_load(blit, strip) else { return false }
   model_set_destroy(mut set)
   set.tiles = tiles
+  set.plan = plan_load(assets.models, pack, strip)
   set.vertices = buffer_load(.Vertex, assets.models[pack.vertices_at..pack.indices_at])
   set.indices = buffer_load(.Index, assets.models[pack.indices_at..pack.indices_at + pack.indices * 4])
   set.meshes = mesh_ranges(pack)
@@ -42,6 +45,7 @@ fn model_set_destroy(mut set: ModelSet) needs { gpu.Gpu } {
   gpu.Gpu.buffer_release(set.vertices)
   gpu.Gpu.buffer_release(set.indices)
   gpu.Gpu.texture_release(set.tiles)
+  gpu.Gpu.texture_release(set.plan)
   set = ModelSet {}
 }
 
@@ -82,8 +86,7 @@ fn buffer_load(kind: gpu.BufferKind, bytes: [u8]) -> gpu.Buffer needs { gpu.Gpu 
   buffer
 }
 
-fn tiles_load(blit: gpu.Blit, png: [u8]) -> Option<gpu.Texture> needs { gpu.Gpu, shared.Log } {
-  let .Some(strip) = renderer.image_decode(png) else { return .None }
+fn tiles_load(blit: gpu.Blit, strip: image.Image) -> Option<gpu.Texture> needs { gpu.Gpu, shared.Log } {
   let side = strip.w.to_u64()
   if side == 0 || strip.h.to_u64() % side != 0 {
     shared.log_error("A texture strip of ${strip.w} x ${strip.h} has no square tiles")

@@ -26,24 +26,23 @@ pub fn window_end() -> bool needs { gpu.Gpu } {
   gpu.Gpu.surface_present()
 }
 
-pub fn capture_begin(size: shared.I2) -> Target needs { gpu.Gpu } {
-  let output = gpu.Gpu.texture_create(gpu.TextureInfo { size, use_: .Copied })
-  gpu.Gpu.begin()
-  Target { output: .Some(output), size }
+pub fn capture_create(size: shared.I2) -> Target needs { gpu.Gpu } {
+  Target { output: .Some(gpu.Gpu.texture_create(gpu.TextureInfo { size, use_: .Copied })), size }
 }
+
+pub fn capture_destroy(target: Target) needs { gpu.Gpu } {
+  if target.output is .Some(output) { gpu.Gpu.texture_release(output) }
+}
+
+pub fn capture_begin() needs { gpu.Gpu } { gpu.Gpu.begin() }
 
 pub fn capture_end(target: Target) -> Option<image.Image> needs { gpu.Gpu } {
   let .Some(output) = target.output else { return .None }
-  let read = gpu.Gpu.texture_read(output)
-  gpu.Gpu.texture_release(output)
-  let .Some(pixels) = move read else { return .None }
+  let .Some(pixels) = gpu.Gpu.texture_read(output) else { return .None }
   .Some(image.Image { w: target.size.x.to_u32(), h: target.size.y.to_u32(), pixels: move pixels })
 }
 
-pub fn capture_discard(target: Target) needs { gpu.Gpu } {
-  gpu.Gpu.submit()
-  if target.output is .Some(output) { gpu.Gpu.texture_release(output) }
-}
+pub fn capture_discard() needs { gpu.Gpu } { gpu.Gpu.submit() }
 
 pub fn target_show(renderer: Renderer, target: Target, picture: gpu.Texture, source: gpu.Area, output: gpu.Area, background: shared.V4) needs { gpu.Gpu } {
   gpu.picture_show(renderer.blit, picture, target.output, source, output, background)
