@@ -314,7 +314,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - SDL is the device. miniaudio has no device and no threads: the SDL callback and the recorder both call `audio_render`.
 - The audio callback holds the lock of the SDL stream. Use the `audio_*` procedures, not miniaudio, in the host.
 - Do not allocate in the callback. A test counts the allocations.
-- miniaudio also has a node graph for effects. Its repository has a reverb node in `extras/nodes/ma_reverb_node`. The template
+- miniaudio also has a node graph for effects. Its repository has a reverb node in `extras/nodes/ma_reverb_node`. The game
   does not use them. Add a node only in `src/engine/audio`.
 - `MA_NO_DEVICE_IO` and similar options change the structures. The Odin bindings then read wrong fields. The game compares them at the start.
 
