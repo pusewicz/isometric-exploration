@@ -4,7 +4,9 @@ import "core:math"
 
 import "../shared"
 
-COLUMNS :: 48
+EAST_COLUMNS :: 15
+COLUMNS :: 48 + EAST_COLUMNS
+MIDDLE_COLUMN :: 24
 NORTH_ROWS :: 16
 SOUTH_ROWS :: 24
 ROWS :: NORTH_ROWS + 64 + SOUTH_ROWS
@@ -65,7 +67,7 @@ hex_distance :: proc(a, b: Hex) -> int {
 
 hex_place :: proc(hex: Hex) -> [2]f32 {
   return {
-    f32(hex.column) + 0.5 * f32(hex.row & 1) - COLUMNS / 2,
+    f32(hex.column) + 0.5 * f32(hex.row & 1) - MIDDLE_COLUMN,
     f32(hex.row - MIDDLE_ROW) * shared.ROW_DEPTH,
   }
 }
@@ -75,7 +77,7 @@ hex_from_place :: proc(place: [2]f32) -> Hex {
   best: Hex
   nearest := max(f32)
   for row in guess - 1 ..= guess + 1 {
-    column := int(math.floor(place.x + COLUMNS / 2 - 0.5 * f32(row & 1) + 0.5))
+    column := int(math.floor(place.x + MIDDLE_COLUMN - 0.5 * f32(row & 1) + 0.5))
     offset := hex_place({i16(column), i16(row)}) - place
     distance := offset.x * offset.x + offset.y * offset.y
     if distance < nearest {

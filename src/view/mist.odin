@@ -80,6 +80,7 @@ PUFF_SALT :: 977
 
 #assert(shared.TICKS_PER_SECOND % STEPS_PER_SECOND == 0)
 #assert(shared.MIST_COLUMNS >= game.COLUMNS / shared.MIST_CELL)
+#assert(shared.MIST_WEST == game.MIDDLE_COLUMN)
 #assert(shared.MIST_NORTH >= game.MIDDLE_ROW * shared.ROW_DEPTH)
 #assert(
   shared.MIST_ROWS * shared.MIST_CELL - shared.MIST_NORTH >=
