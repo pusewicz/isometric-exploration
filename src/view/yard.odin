@@ -10,22 +10,35 @@ import "../shared"
 YARD_MARGIN :: 4
 
 @(private = "file")
-SHADOW_REACH :: [2]f32{12, 10}
+SIDE_REACH :: 12
+@(private = "file")
+NODE_REACH :: 3
+@(private = "file")
+SHADOW_LENGTH :: 2
+@(private = "file")
+SHADOW_LOWEST :: 0.6
 
 @(private)
 yard_draw :: proc(c: ^Context, rules: ^game.State) {
-  reach := game.VIEW_REACH + SHADOW_REACH
   for &node, index in c.pack.nodes {
     if node.mesh < 0 || !strings.has_prefix(shared.pack_text(&node.name), "yard") {
       continue
     }
     rows := shared.pack_rows(&node)
+    top := box_top(rows, &c.pack.meshes[node.mesh])
+    reach := game.VIEW_REACH + {SIDE_REACH, NODE_REACH + SHADOW_LENGTH * top}
     away := linalg.abs([2]f32{rows[0].w, rows[2].w} - rules.camera.value)
     if !rules.turning && (away.x > reach.x || away.y > reach.y) {
       continue
     }
-    top := box_top(rows, &c.pack.meshes[node.mesh])
-    draw_node(c, index, rows, {.Cut} if top >= FIGURE_HEIGHT else {})
+    flags: shared.Instance_Flags
+    if top >= FIGURE_HEIGHT {
+      flags += {.Cut}
+    }
+    if top < SHADOW_LOWEST {
+      flags += {.No_Shadow}
+    }
+    draw_node(c, index, rows, flags)
   }
 }
 
