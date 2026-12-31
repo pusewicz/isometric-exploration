@@ -284,6 +284,21 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The group "Swept light" of F1 changes it. "Amount" at 0 gives the old light and skips the passes.
 - `src/engine/gpu/compute.odin` has the compute passes. A shader with the name `*.comp.slang` reads textures from slot 0 on, and writes one texture in the slot after them.
 
+## Kept picture
+
+- People, grass, flags, clouds and gusts change only in each beat, 10 times a second. The fixed camera moves by whole pixels, and all patterns stay at a place in the world.
+  So the lit world is drawn once for each beat, larger than the view, and "Present" moves it with the camera. `src/passes/still.odin` decides what each frame draws. It calls no graphics, so tests can use it.
+- The work of one picture is in five steps (`Still_Step`), one in each frame at 60 frames a second. The world shows after the third, so people and lightning come 2 frames late. With fewer frames in a beat, a frame takes more steps.
+- The passes of the kept picture draw into one of two `Layers`, while the other one shows. Occlusion, the mirror and the depth buffer have one texture, because only the drawing of the next picture uses them.
+- Rain, dust, puffs, fireflies, the palette, "Finish" and "Present" run in each frame. They use the `Frame_Data` of the picture that shows, so their light and their place fit to it.
+  `frame_data_follow` copies the values that must be new in each frame. If a pass of each frame gets a new value from the time, add it there.
+- `KEEP_UNITS` is the part around the view that is drawn too. The planner starts the next picture before the camera leaves it, and gives it a lead in the direction of the camera.
+  If the camera jumps, or another scene or feature is selected, one frame draws all steps. This must not happen while the player moves the view: a test tries it with many speeds and frame rates.
+- A pass that must be new in each frame costs its full time in each frame. Put what moves in beats into the kept picture.
+- `is_changed` starts a new picture before the next beat, for example for lightning. A new value of `Stage` that can jump between two beats belongs in `still_view`.
+- The turned camera draws all steps in each frame, without the part around the view.
+- A saved picture and each frame of `rake speed:gpu` have all steps. A video keeps parts, as the game does.
+
 ## North
 
 - `tools/blender/camp/north.py` makes the monoliths, the hand and what lies around them. `HAND`, `SOCKET` and the ways to them are in `world.py`, because the ground uses them.
@@ -316,7 +331,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   Only `device_*.odin` and `surface_*.odin` differ between the systems.
 - wgpu-native uses Metal on macOS, and Vulkan on Linux and Windows. It checks all calls in all builds. A fault goes to the log, and shots, `rake gpu` and
   `-frames` then fail.
-- F2 or `-timings` shows the time of each pass, and `rake speed:gpu` prints it. Call `gpu.TimePass` before each new pass. A pass counts only the time
+- F2 or `-timings` shows the time of each pass, and `rake speed:gpu` prints it for a frame with all parts. `rake speed:frames` measures frames in a row, see "Kept picture". Call `gpu.TimePass` before each new pass. A pass counts only the time
   after the end of the previous pass, because the card starts passes early. The browser version has no timestamps.
 - If a pass samples with a linear sampler or reads a texture array, put the slot in `slots` of `renderer.Shader`.
 - Give each texture in a shader `TEXTURE_SLOT(n)`. In WGSL a texture and its sampler need two numbers.

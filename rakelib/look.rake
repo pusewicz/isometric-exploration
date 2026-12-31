@@ -143,16 +143,35 @@ task gpu: "build:debug" do
   puts "The GPU validation found no fault in #{choices.size} pictures"
 end
 
-desc "Measure the picture time on the graphics card (the variables of look)"
+def speed_measure(mood, *options)
+  text, status = Open3.capture2e(host_binary(:release), "-record:#{LOOK_DIR}/measure", "-bot", "-seed:#{pinned_seed(**look_choice, mood:)}", "-from:#{ENV.fetch("AT", "1")}",
+                                 "-width:#{ENV.fetch("WIDTH", "2560")}", "-height:#{ENV.fetch("HEIGHT", "1440")}", "-measure", *options)
+  abort text unless status.success?
+  text
+end
+
+def speed_moods
+  ENV["MOOD"] ? [ENV["MOOD"].downcase] : look_values("Mood")
+end
+
+desc "Measure the picture time on the graphics card when all parts are drawn (the variables of look)"
 task "speed:gpu": "build:release" do
-  (ENV["MOOD"] ? [ENV["MOOD"].downcase] : look_values("Mood")).each do |mood|
-    text, status = Open3.capture2e(host_binary(:release), "-record:#{LOOK_DIR}/measure", "-bot", "-seed:#{pinned_seed(**look_choice, mood:)}", "-from:#{ENV.fetch("AT", "1")}",
-                                   "-width:#{ENV.fetch("WIDTH", "2560")}", "-height:#{ENV.fetch("HEIGHT", "1440")}", "-measure")
-    abort text unless status.success?
+  speed_moods.each do |mood|
+    text = speed_measure(mood)
     time = text[/median ([\d.]+) ms/, 1].to_f
     puts format("%-7s %.2f ms", mood, time)
     text.scan(/^  Graphics, (.+): median ([\d.]+) ms/) { |name, spent| puts format("  %-13s %.2f ms", name, spent.to_f) }
     warn "WARNING: #{mood} is above #{FRAME_TIME_LIMIT_MS} ms" if time > FRAME_TIME_LIMIT_MS
+  end
+end
+
+desc "Measure frames in a row, as in the game (the variables of look, SECONDS, and MOVING: units of the view in a second)"
+task "speed:frames": "build:release" do
+  speed_moods.each do |mood|
+    text = speed_measure(mood, "-seconds:#{ENV.fetch("SECONDS", "2")}", "-moving:#{ENV.fetch("MOVING", "0")}")
+    mean, middle, slowest = text.match(/mean ([\d.]+) ms, median ([\d.]+) ms, slowest ([\d.]+) ms/).captures.map(&:to_f)
+    puts format("%-7s mean %.2f ms, median %.2f ms, slowest %.2f ms", mood, mean, middle, slowest)
+    warn "WARNING: #{mood} has a frame above #{FRAME_TIME_LIMIT_MS} ms" if slowest > FRAME_TIME_LIMIT_MS
   end
 end
 
