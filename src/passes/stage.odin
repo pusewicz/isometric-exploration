@@ -18,7 +18,7 @@ OCCLUSION_FORMAT :: sdl.GPUTextureFormat.R16G16_FLOAT
 @(private = "file")
 DEPTH_FORMAT :: sdl.GPUTextureFormat.D32_FLOAT
 @(private = "file")
-SCREEN_TEXTURES :: 10
+SCREEN_TEXTURES :: 11
 @(private = "file")
 SCENE_TEXTURES :: 3
 @(private = "file")
@@ -36,7 +36,9 @@ RAIN_SLOT :: 8
 @(private = "file")
 PALETTE_SLOT :: 9
 @(private = "file")
-SURFACE_SLOT :: 10
+SWEPT_SLOT :: 10
+@(private = "file")
+SURFACE_SLOT :: 11
 @(private = "file")
 PALETTE_TABLE_SIZE :: 512
 
@@ -100,6 +102,7 @@ Stage_Pass :: struct {
   targets:          Targets,
   mist:             Cell_Map,
   tracks:           Cell_Map,
+  sweep:            Sweep_Pass,
   fire:             ^sdl.GPUTexture,
   smooth:           ^sdl.GPUSampler,
   palette_table:    Palette_Table,
@@ -133,6 +136,7 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
   pass.repeat = sampler_create(base, .LINEAR, .REPEAT) or_return
   cell_map_init(&pass.mist, base, shared.MIST_SIZE) or_return
   cell_map_init(&pass.tracks, base, shared.TRACK_SIZE) or_return
+  sweep_pass_init(&pass.sweep, base) or_return
   pass.smooth = sampler_create(base, .LINEAR, .CLAMP_TO_EDGE) or_return
   pass.empty = renderer.texture_create(base, {1, 1}, {.SAMPLER, .COLOR_TARGET}) or_return
   height_map_create(&pass.shadow, base, SHADOW_SIZE) or_return
@@ -168,7 +172,10 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
         code = OPENING_FRAGMENT[scene],
         samplers = SCREEN_TEXTURES + SCENE_TEXTURES,
         uniform_buffers = 1,
-        slots = {arrays = {SURFACE_SLOT}, linear = {MIST_SLOT, SURFACE_SLOT, SURFACE_SLOT + 1}},
+        slots = {
+          arrays = {SURFACE_SLOT},
+          linear = {MIST_SLOT, SWEPT_SLOT, SURFACE_SLOT, SURFACE_SLOT + 1},
+        },
       },
       {LIT_FORMAT},
     ) or_return
@@ -181,7 +188,7 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
         code = HIDDEN_FRAGMENT,
         samplers = SCREEN_TEXTURES,
         uniform_buffers = 1,
-        slots = {linear = {MIST_SLOT}},
+        slots = {linear = {MIST_SLOT, SWEPT_SLOT}},
       },
       {LIT_FORMAT},
     ) or_return
@@ -289,7 +296,7 @@ stage_pass_ready :: proc(pass: ^Stage_Pass, scene: shared.Scene_Id) -> bool {
   for pipeline in pipelines {
     ready &= gpu.PipelineReady(pipeline)
   }
-  return ready
+  return ready && sweep_pass_ready(&pass.sweep)
 }
 
 stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
@@ -310,6 +317,7 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
   gpu.ReleaseTexture(base.device, pass.palette_table.texture)
   cell_map_destroy(&pass.mist, base)
   cell_map_destroy(&pass.tracks, base)
+  sweep_pass_destroy(&pass.sweep, base)
   gpu.ReleaseTexture(base.device, pass.fire)
   height_map_destroy(&pass.shadow, base)
   height_map_destroy(&pass.rain_map, base)
@@ -346,6 +354,10 @@ stage_pass_draw :: proc(
     from_rain := frame_data_from(&frame, frame.rain_projection)
     gpu.TimePass(commands, "Rain map")
     draw_height_map(pass, commands, stage, &pass.rain_map, &from_rain, &pass.shelters)
+  }
+  if stage.sweep.power > 0 {
+    plan := pass.models[stage.scene].plan
+    sweep_pass_draw(&pass.sweep, commands, plan, pass.shadow.nearest, &frame)
   }
   targets := &pass.targets
   mirror := pass.empty
@@ -574,6 +586,7 @@ screen_textures :: proc(
     pass.mist.texture,
     pass.rain_map.nearest,
     pass.palette_table.texture,
+    pass.sweep.swept,
   }
   for texture, index in textures {
     bindings[index] = {
@@ -582,6 +595,7 @@ screen_textures :: proc(
     }
   }
   bindings[MIST_SLOT].sampler = pass.mist.sampler
+  bindings[SWEPT_SLOT].sampler = pass.smooth
   return bindings
 }
 
@@ -1189,7 +1203,7 @@ screen_pipeline :: proc(
       code = fragment,
       samplers = SCREEN_TEXTURES,
       uniform_buffers = 1,
-      slots = {linear = {MIST_SLOT}},
+      slots = {linear = {MIST_SLOT, SWEPT_SLOT}},
     },
     {
       primitive_type = .TRIANGLELIST,
@@ -1246,7 +1260,7 @@ particle_pipeline :: proc(
       samplers = SCREEN_TEXTURES,
       uniform_buffers = 1,
       slots = {
-        linear = {MIST_SLOT},
+        linear = {MIST_SLOT, SWEPT_SLOT},
         vertex = {MATERIAL_SLOT, DISTANCE_SLOT, SHADOW_SLOT, RAIN_SLOT},
       },
     },

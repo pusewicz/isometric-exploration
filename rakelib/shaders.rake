@@ -12,10 +12,11 @@ SLANG_COMPILER = "#{SLANG_DIR}/bin/slangc#{EXECUTABLE}".freeze
 SHADER_SOURCE_DIR = "src/passes/shaders"
 SHADER_DIR = "#{BUILD_DIR}/shaders".freeze
 SHADER_INCLUDE = /^\s*#include\s+"([^"]+)"/
-SHADER_SOURCES = FileList["#{SHADER_SOURCE_DIR}/*.{vert,frag}.slang"]
+SHADER_SOURCES = FileList["#{SHADER_SOURCE_DIR}/*.{vert,frag,comp}.slang"]
 SHADER_STAGES = {
   ".vert" => %w[-stage vertex -entry vertex_main],
-  ".frag" => %w[-stage fragment -entry fragment_main]
+  ".frag" => %w[-stage fragment -entry fragment_main],
+  ".comp" => %w[-stage compute -entry compute_main]
 }.freeze
 SHADER_TARGET = %w[-target wgsl].freeze
 WGSL_PREFIX = "diagnostic(off, derivative_uniformity);\n"

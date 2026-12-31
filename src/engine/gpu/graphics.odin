@@ -124,10 +124,12 @@ Pipeline :: struct {
 Commands :: struct {
   encoder:        wgpu.CommandEncoder,
   pass:           wgpu.RenderPassEncoder,
+  compute:        wgpu.ComputePassEncoder,
   pipeline:       ^Pipeline,
   uniform_used:   int,
   vertex:         u32,
   fragment:       u32,
+  threads:        u32,
   timing:         ^Timing_Set,
   timing_name:    string,
   timing_skipped: bool,
@@ -211,7 +213,7 @@ shared_objects_create :: proc() {
   )
   entry := wgpu.BindGroupLayoutEntry {
     binding = 0,
-    visibility = {.Vertex, .Fragment},
+    visibility = {.Vertex, .Fragment, .Compute},
     buffer = {type = .Uniform, hasDynamicOffset = true},
   }
   graphics.uniform_layout = wgpu.DeviceCreateBindGroupLayout(
@@ -236,6 +238,9 @@ CreateTexture :: proc(device: ^sdl.GPUDevice, info: sdl.GPUTextureCreateInfo) ->
   }
   if .SAMPLER in info.usage {
     usage += {.TextureBinding}
+  }
+  if .COMPUTE_STORAGE_WRITE in info.usage {
+    usage += {.StorageBinding}
   }
   if .COLOR_TARGET in info.usage || .DEPTH_STENCIL_TARGET in info.usage {
     usage += {.RenderAttachment}
@@ -899,7 +904,7 @@ blend_factor :: proc(factor: sdl.GPUBlendFactor) -> wgpu.BlendFactor {
   panic("The blend factor has no name in WebGPU")
 }
 
-@(private = "file")
+@(private)
 texture_format :: proc(format: sdl.GPUTextureFormat) -> wgpu.TextureFormat {
   #partial switch format {
   case .R8G8B8A8_UNORM:

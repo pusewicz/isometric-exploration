@@ -209,3 +209,14 @@ pipeline_build :: proc(pipeline: ^Pipeline, descriptor: ^wgpu.RenderPipelineDesc
   handle := wgpu.DeviceCreateRenderPipeline(graphics.device, descriptor)
   pipeline_finish(pipeline, handle, handle != nil && graphics.errors == errors, "see above")
 }
+
+@(private)
+compute_pipeline_build :: proc(
+  pipeline: ^Compute_Pipeline,
+  descriptor: ^wgpu.ComputePipelineDescriptor,
+) {
+  errors := graphics.errors
+  handle := wgpu.DeviceCreateComputePipeline(graphics.device, descriptor)
+  ok := handle != nil && graphics.errors == errors
+  compute_pipeline_finish(pipeline, handle, ok, "see above")
+}

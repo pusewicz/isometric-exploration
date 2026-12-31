@@ -3,6 +3,7 @@
 
 #include "material.slang"
 #include "water.slang"
+#include "swept.slang"
 
 static const int SEARCH_TAPS = 4;
 static const int SHADE_TAPS = 6;
@@ -99,7 +100,7 @@ float occlusion_here(Pixel p) {
   return pow(sum / weight, frame.occlusion.y);
 }
 
-float3 lamp_light(Pixel p, Wet wet, float4 position_radius, float4 color_shadow, inout float3 mirrored) {
+float3 lamp_light(Pixel p, Wet wet, float4 position_radius, float4 color_shadow, float swept, inout float3 mirrored) {
   float3 offset = position_radius.xyz - p.world;
   float distance = length(offset);
   float reach = saturate(1.0 - distance / position_radius.w);
@@ -110,6 +111,9 @@ float3 lamp_light(Pixel p, Wet wet, float4 position_radius, float4 color_shadow,
   float amount = reach * reach * facing;
   if (amount > 0.004 && color_shadow.w > 0.5 && has(SHADOWS)) {
     amount *= lamp_shadow(p, position_radius.xyz, amount);
+  }
+  if (color_shadow.w < 0.5) {
+    amount *= 1.0 - swept;
   }
   if (wet.film > 0.0) {
     mirrored += color_shadow.rgb * wet_mirror(p, wet, offset / max(distance, 0.001)) * amount / max(facing, 0.05);
@@ -147,9 +151,11 @@ float4 light_with(Pixel p, float hidden) {
   float visible = facing > 0.0 ? sun_visibility(p) : 0.0;
   float cloud = cloud_light(p.world);
   float3 sun_color = frame.sun_color.rgb * cloud;
-  float3 bounce = bounce_light() * cloud;
+  Swept swept = swept_at(p);
+  float3 bounce = bounce_light() * cloud * (1.0 - swept.part);
   float3 light = lerp(frame.ambient_down.rgb + bounce, frame.ambient_up.rgb, p.normal.y * 0.5 + 0.5);
-  light *= hidden * lerp(1.0 - look(0), 1.0, visible);
+  light *= hidden * lerp(1.0 - look(0), 1.0, visible) * swept.sky;
+  light += swept.light * lerp(1.0, hidden, 0.7);
   float direct = saturate(facing) * visible * lerp(1.0, hidden, 0.45);
   light += sun_color * direct;
   if (p.kind == FIGURE) {
@@ -157,7 +163,7 @@ float4 light_with(Pixel p, float hidden) {
   }
   float3 mirrored = 0.0;
   for (int i = 0; i < int(frame.counts.y); i++) {
-    light += lamp_light(p, wet, frame.lights[i].position_radius, frame.lights[i].color_shadow, mirrored) * lerp(1.0, hidden, 0.7);
+    light += lamp_light(p, wet, frame.lights[i].position_radius, frame.lights[i].color_shadow, swept.part, mirrored) * lerp(1.0, hidden, 0.7);
   }
   float3 color = m.albedo * light;
   if (p.kind == WATER) {
