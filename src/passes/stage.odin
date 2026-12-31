@@ -113,7 +113,10 @@ Stage_Pass :: struct {
   palette_table:    Palette_Table,
 }
 
+@(private = "file")
 KEEP_MARGIN :: 24
+@(private = "file")
+KEEP_LEAD :: 4.5
 
 @(private = "file")
 Still :: struct {
@@ -123,8 +126,10 @@ Still :: struct {
   beat:      f32,
   anchor:    [2]f32,
   next:      [2]f32,
+  last:      [2]f32,
   frame:     Frame_Data,
   sun:       [3]f32,
+  color:     [3]f32,
   features:  shared.Features,
   solid:     int,
   sun_map:   matrix[4, 4]f32,
@@ -516,22 +521,26 @@ stage_pass_draw_kept :: proc(
   drift := now - shared.grid_corner(grid, still.anchor)
   away := max(abs(drift.x), abs(drift.y))
   sun := linalg.normalize(stage.sun)
-  jumped :=
-    !still.ready ||
-    away > KEEP_MARGIN ||
-    linalg.dot(sun, still.sun) < 0.9999 ||
-    still.features != stage.features
-  changed := still.beat != stage.beat || away > KEEP_MARGIN / 2 || still.solid != solid
-  if jumped {
+  jumped := !still.ready || away > KEEP_MARGIN || still.features != stage.features
+  lit := linalg.dot(sun, still.sun) < 0.9999
+  lit |= linalg.length(stage.sun_color - still.color) > 0.1
+  changed := lit || still.beat != stage.beat || away > KEEP_MARGIN / 2 || still.solid != solid
+  if jumped || lit || (still.step > 3 && away > KEEP_MARGIN / 2) {
     still.step = 0
   }
+  velocity := now - still.last if still.ready else {}
+  still.last = now
   if still.step == 0 && (jumped || changed) {
     still.step = 1
     still.beat = stage.beat
     still.sun = sun
+    still.color = stage.sun_color
     still.features = stage.features
     still.solid = solid
-    still.next = center
+    fast := linalg.length(velocity) > KEEP_MARGIN / 3
+    lead := linalg.clamp(velocity * (3 if fast else KEEP_LEAD), -KEEP_MARGIN + 2, KEEP_MARGIN - 2)
+    lead = {} if jumped || pass.keep == 1 else lead
+    still.next = center + lead * grid.unit * {1, 1 / shared.PITCH_SINE}
     stage.center = still.next
     still.frame = {}
     frame_data(&still.frame, stage, wide, output_size, SHADOW_SIZE)

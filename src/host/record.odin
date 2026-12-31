@@ -338,7 +338,7 @@ record_run :: proc(app: ^App, size: [2]int, layout: shared.Picture_Layout) -> bo
     log.infof("  mean for each frame, %s: %.3f", name, sums[at] / f64(len(totals)))
   }
   for total, index in totals {
-    if index < 24 {
+    if index < 24 || total > 3.5 && app.options.keep == 2 {
       log.infof("  frame %d: %.3f", index, total)
     }
   }
