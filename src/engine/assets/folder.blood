@@ -1,0 +1,13 @@
+namespace assets
+
+pub layer Folder(path: str): shared.Assets needs { std.sys.Fs, shared.Log } {
+  fn asset(name: str) -> Vec<u8> {
+    match try std.sys.Fs.read("$path/$name") {
+      .Ok(bytes) => bytes
+      .Err(error) => {
+        shared.log_error("Cannot read the file $name")
+        []
+      }
+    }
+  }
+}

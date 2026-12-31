@@ -1,0 +1,4 @@
+Package {
+  name: "assets"
+  deps: [Dep { name: "shared" }]
+}

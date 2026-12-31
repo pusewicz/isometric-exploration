@@ -1,4 +1,5 @@
 Package {
   name: "passes"
-  deps: [Dep { name: "shared" }, Dep { name: "gpu", allow_ffi: true }, Dep { name: "renderer", allow_ffi: true }]
+  ffi: Ffi {}
+  deps: [Dep { name: "shared" }, Dep { name: "gpu", allow_ffi: true }, Dep { name: "renderer", allow_ffi: true }, Dep { name: "assets" }, Dep { name: "image", source: .Blood }]
 }

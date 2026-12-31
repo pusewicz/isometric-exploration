@@ -11,6 +11,7 @@ BLOOD_CHECKSUMS = {
 }.freeze
 BLOOD_PACKAGES = FileList["{src,src/engine,tools}/*/package.blood"].map { |path| File.dirname(path) }
 BLOOD_BUILD_DIR = "#{HOST_BUILD_DIR}/blood".freeze
+BLOOD_ASSETS_DIR = "#{BUILD_DIR}/assets".freeze
 
 def blood_bindings
   {
@@ -105,13 +106,21 @@ namespace :blood do
     cp_r "#{wgpu_directory(HOST_PLATFORM)}/include", "src/engine/gpu/vendor", verbose: false
   end
 
+  desc "Collect the files that the Blood game reads in #{BLOOD_ASSETS_DIR}"
+  task assets: %i[shaders atlas] do
+    mkdir_p BLOOD_ASSETS_DIR, verbose: false
+    [SHADER_DIR, "#{ATLAS_DIR}/atlas.png", "assets/fire.png", "assets/scenes", "assets/sounds"].each do |source|
+      ln_sf File.expand_path(source), BLOOD_ASSETS_DIR, verbose: false unless File.exist?("#{BLOOD_ASSETS_DIR}/#{File.basename(source)}")
+    end
+  end
+
   desc "Check the types and the packages of the Blood code"
   task check: :libraries do
     blood "check", *BLOOD_PACKAGES
   end
 
   desc "Run the tests of the Blood code"
-  task test: :libraries do
+  task test: %i[libraries assets] do
     blood "test", *BLOOD_PACKAGES
   end
 

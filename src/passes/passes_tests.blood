@@ -1,0 +1,33 @@
+namespace passes
+
+test "the passes draw a scene without a fault" {
+  provide { std.os.Libc, std.sys.SystemFs, shared.Log.Quiet, assets.Folder("build/assets"), gpu.Wgpu, gpu.Glue, gpu.Native(.None) } {
+    let base = renderer.renderer_create()
+    let passes = passes_create()
+    assert passes_load(mut passes)
+    let scene = shared.SceneAssets {
+      models: shared.Assets.asset("scenes/camp/models.pack")
+      textures: shared.Assets.asset("scenes/camp/textures.png")
+    }
+    assert passes_load_scene(mut passes, base, .Camp, scene)
+    assert passes_ready(passes)
+    let picture = shared.Picture {}
+    shared.picture_clear(mut picture, shared.picture_layout(shared.i2(640, 360), .Window, 0.0))
+    let pack = shared.pack_open(scene.models) ?? shared.Pack {}
+    for i in 0..pack.nodes.len() {
+      if pack.nodes[i].mesh >= 0 {
+        picture.stage.instances.push(shared.Instance { rows: pack.nodes[i].rows, tint: shared.WHITE, mesh: pack.nodes[i].mesh.to_u32() })
+      }
+    }
+    picture.stage.features = std.Flags32.all()
+    picture.stage.look = [0.5, 1.0, 1.12, 1.0, 1.0, 0.004, 0.012, 1.0, 0.6, 0.85, 1.0, 1.0, 0.42, 1.0, 1.0, 0.0]
+    picture.stage.samples = 4
+    let target = renderer.capture_begin(shared.i2(640, 360))
+    passes_draw(mut passes, base, target, picture)
+    let drawn = renderer.capture_end(target) ?? image.Image { w: 0, h: 0, pixels: [] }
+    std.sys.Fs.write("build/fuzz/passes.png", image.png_encode(drawn)?)?
+    assert gpu.Gpu.faults() == 0
+    passes_destroy(mut passes)
+    renderer.renderer_destroy(mut base)
+  }
+}
