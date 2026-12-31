@@ -13,6 +13,7 @@ static const float CLOUD_REACH = 0.6;
 static const float CLOUD_WIDTH = 0.4;
 static const float SHADOW_LEAN = 0.006;
 static const float WEAK_LAMP = 0.05;
+static const float FAINT_LAMP = 0.02;
 
 float2 tap_place(int index, int count, float turn) {
   float angle = (float(index) + turn) * 2.399963;
@@ -112,7 +113,7 @@ float3 lamp_light(Pixel p, Wet wet, float4 position_radius, float4 color_shadow,
   }
   float facing = saturate(dot(p.normal, offset / max(distance, 0.001)) * 0.8 + 0.2);
   float amount = reach * reach * facing;
-  if (amount > 0.004 && color_shadow.w > 0.5 && has(SHADOWS)) {
+  if (amount > FAINT_LAMP && color_shadow.w > 0.5 && has(SHADOWS)) {
     amount *= lamp_shadow(p, position_radius.xyz, amount);
   }
   if (color_shadow.w < 0.5) {
