@@ -6,6 +6,9 @@
 static const int CELLS = 256;
 static const int SIDES = 8;
 static const float3 GROUND_PAINT = float3(0.62, 0.56, 0.53);
+static const int WAYS = 6;
+static const float SLOPES[WAYS] = {0.013382, 0.115529, 0.299569, 0.538972, 0.792872, 0.97359};
+static const float SHARES[WAYS] = {0.066987, 0.183013, 0.25, 0.25, 0.183013, 0.066987};
 static const int SHIFTS[SIDES] = {1, -1, -1, 1, -1, 1, 1, -1};
 
 struct Plan {

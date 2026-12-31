@@ -61,9 +61,15 @@ place_named :: proc(pack: ^shared.Pack, name: string) -> [2]f32 {
 }
 
 @(test)
-shader_and_pass_have_the_same_cells :: proc(t: ^testing.T) {
-  cells := fmt.tprintf("CELLS = %d;", SWEEP_CELLS)
-  testing.expect(t, strings.contains(PLAN_SHADER, cells))
+shader_and_pass_have_the_same_numbers :: proc(t: ^testing.T) {
+  numbers := [?]string {
+    fmt.tprintf(" CELLS = %d;", SWEEP_CELLS),
+    fmt.tprintf(" SIDES = %d;", SWEEP_SIDES),
+    fmt.tprintf(" WAYS = %d;", SWEEP_WAYS),
+  }
+  for number in numbers {
+    testing.expect(t, strings.contains(PLAN_SHADER, number), number)
+  }
   threads := fmt.tprintf("numthreads(%d, 1, 1)", SWEEP_CELLS)
   testing.expect(t, strings.contains(SWEEP_SHADER, threads))
 }
