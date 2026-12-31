@@ -163,6 +163,7 @@ app_start :: proc(user_data: rawptr, window: ^platform.Window) -> bool {
   module_init(&app.module, app.options.seed) or_return
   renderer.renderer_init(&app.renderer, window.handle) or_return
   passes.passes_init(&app.passes, &app.renderer) or_return
+  app.passes.stage.keep = app.options.keep
   gpu, driver := renderer.renderer_describe()
   add_fact("GPU", gpu)
   add_fact("Driver", driver)
