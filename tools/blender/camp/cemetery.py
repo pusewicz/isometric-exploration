@@ -6,21 +6,41 @@ from mathutils import Matrix, Vector, noise
 
 import pixel
 from parts import box, cylinder, finish, ground, group, lathe, loft, mats, soften, tube
-from world import YARD, YARD_SIZE, YARD_WAYS, block_box, block_circle, blocked, is_free, path_distance
+from world import YARD_SIZE, YARD_TURN, YARD_WAYS, block_box, block_circle, blocked, is_free, path_distance, yard_out, yard_place
 
-WEST, EAST = YARD[0] - YARD_SIZE[0] / 2, YARD[0] + YARD_SIZE[0] / 2
-NORTH, SOUTH = YARD[1] - YARD_SIZE[1] / 2, YARD[1] + YARD_SIZE[1] / 2
-GATE = (-1.9, NORTH)
+WEST, EAST = -YARD_SIZE[0] / 2, YARD_SIZE[0] / 2
+NORTH, SOUTH = -YARD_SIZE[1] / 2, YARD_SIZE[1] / 2
+GATE = (0.0, NORTH)
 GATE_ROOM = 1.5
-CRYPT = (-11.6, 20.6)
-STATUE = (-2.6, 27.5)
-TREES = ((5.6, 19.4, 5.0, 1), (-14.2, 25.6, 4.6, 2), (8.2, 30.6, 4.2, 3), (-9.0, 35.6, 3.8, 4), (-6.6, 18.4, 3.4, 5))
-TOMBS = (("aside", -7.0, 24.4, 24), ("snapped", 2.4, 23.4, -28), ("breached", -8.2, 30.4, -34), ("ajar", 3.6, 29.0, 30),
-         ("leaning", -13.0, 31.6, 20), ("tipped", 6.8, 25.4, 58), ("ajar", -1.0, 33.4, -52))
-PITS = ((7.6, 21.8, 12), (-5.6, 34.0, -16), (1.6, 19.8, 6))
-FOG = ((-9.0, 23.0, 8.5), (3.5, 23.0, 8.5), (-9.0, 32.0, 8.5), (3.5, 32.0, 8.5))
+CRYPT = (-8.6, -5.6)
+STATUE = (0.4, 0.4)
+TREES = ((7.0, -7.4, 5.0, 1), (-10.6, -1.2, 4.6, 2), (10.4, 6.0, 4.2, 3), (-9.6, 7.4, 3.8, 4), (-4.2, -7.4, 3.4, 5))
+TOMBS = (("aside", -4.4, -2.6, 4), ("snapped", 4.6, -2.6, -6), ("breached", -5.2, 3.4, 92), ("ajar", 5.8, 2.8, 86),
+         ("leaning", -9.6, 3.6, -5), ("tipped", 9.2, -2.4, 14), ("ajar", 2.6, 6.2, 95))
+PITS = ((9.4, -6.2, 3), (-6.2, 7.0, 90), (3.8, -6.6, -4))
+FOG = ((-6.0, -4.0, 8.0), (6.0, -4.0, 8.0), (-6.0, 4.5, 8.0), (6.0, 4.5, 8.0))
 TOMB = (1.45, 2.9, 1.05)
 SHELL = 0.17
+
+
+def put(name, parts, at, turn=0, lift=0, tilt=(0, 0)):
+    return group(name, parts, yard_place(*at), turn + YARD_TURN, lift, tilt)
+
+
+def stand(source, name, at, rotate, size, lift=0):
+    return pixel.place(source, name, ground(*yard_place(*at), lift), (rotate[0], rotate[1], rotate[2] + YARD_TURN), size)
+
+
+def close_box(x, z, wide, deep, turn=0.0, room=0.3, low=False):
+    block_box(*yard_place(x, z), wide, deep, turn + YARD_TURN, room, low)
+
+
+def close_circle(x, z, radius, low=False):
+    block_circle(*yard_place(x, z), radius, low)
+
+
+def way_distance(x, z):
+    return path_distance(*yard_place(x, z), YARD_WAYS)
 
 
 def worn(made, amount=0.03, scale=1.6):
@@ -174,12 +194,12 @@ def make_tombs():
             tilt = (5, -9)
             parts.append(moved(lid(seed=index), (1.55, 0.3, 0.06), (0, 4, -24)))
             parts += rubble(5, (0.9, -0.9, 0.3, 0.3))
-        group(f"yard_tomb_{index}", parts, (x, z), turn, 0, tilt)
-        block_box(x, z, wide + 0.3, deep + 0.3, turn, 0.2, low=True)
+        put(f"yard_tomb_{index}", parts, (x, z), turn, 0, tilt)
+        close_box(x, z, wide + 0.3, deep + 0.3, turn, 0.2, low=True)
         a = math.radians(turn)
         if kind in ("leaning", "snapped", "tipped"):
             side = 1.45 if kind == "tipped" else 1.0
-            block_box(x + math.cos(a) * side, z - math.sin(a) * side, 0.9, 1.6 if kind == "snapped" else deep, turn, 0.1, low=True)
+            close_box(x + math.cos(a) * side, z - math.sin(a) * side, 0.9, 1.6 if kind == "snapped" else deep, turn, 0.1, low=True)
 
 
 def headstone(kind, seed):
@@ -224,7 +244,8 @@ def mound():
 
 
 def stands_free(x, z, room):
-    ways = path_distance(x, z, YARD_WAYS) > 1.25
+    ways = way_distance(x, z) > 1.25
+    x, z = yard_place(x, z)
     others = all(not test(x + dx, z + dz) for test, _ in blocked for dx in (-room, 0, room) for dz in (-room, 0, room))
     return ways and others
 
@@ -233,20 +254,20 @@ def make_graves():
     stones = [headstone(kind, index) for index, kind in enumerate(("round", "gothic", "shoulder", "broken", "crooked"))]
     needle, heap = obelisk(), mound()
     index = 0
-    for row in range(7):
-        for column in range(11):
-            x = WEST + 1.9 + column * 2.25 + (row % 2) * 0.7 + random.gauss(0, 0.16)
-            z = NORTH + 1.7 + row * 2.7 + random.gauss(0, 0.16)
-            if x > EAST - 1.0 or z > SOUTH - 1.0 or not stands_free(x, z, 0.75) or random.random() < 0.10:
+    for row in range(9):
+        for column in range(13):
+            x = WEST + 1.3 + column * 1.8 + (row % 2) * 0.6 + random.gauss(0, 0.16)
+            z = NORTH + 1.5 + row * 1.9 + random.gauss(0, 0.16)
+            if x > EAST - 1.0 or z > SOUTH - 1.0 or not stands_free(x, z, 0.45) or random.random() < 0.10:
                 continue
             tall = random.random() < 0.10
             turn = random.gauss(0, 9)
             lean = (random.gauss(-3, 7), random.gauss(0, 6))
             source = needle if tall else random.choice(stones)
-            made = pixel.place(source, f"yard_grave_{index}", ground(x, z), (*[v * (0.4 if tall else 1) for v in lean], turn), random.uniform(0.92, 1.15))
-            block_circle(x, z, 0.22 if not tall else 0.35, low=True)
-            if not tall and random.random() < 0.6 and stands_free(x, z + 1.35, 0.2):
-                pixel.place(heap, f"yard_mound_{index}", ground(x, z), (0, 0, turn), (1, 1, random.uniform(0.6, 1.2)))
+            made = stand(source, f"yard_grave_{index}", (x, z), (*[v * (0.4 if tall else 1) for v in lean], turn), random.uniform(0.92, 1.15))
+            close_circle(x, z, 0.22 if not tall else 0.35, low=True)
+            if not tall and z < SOUTH - 2.4 and random.random() < 0.6 and stands_free(x, z + 1.35, 0.2):
+                stand(heap, f"yard_mound_{index}", (x, z), (0, 0, turn), (1, 1, random.uniform(0.6, 1.2)))
             index += 1
 
 
@@ -292,8 +313,8 @@ def make_fence():
             mx, mz = ax + (bx - ax) * (k + 0.5) / count, az + (bz - az) * (k + 0.5) / count
             by_gate = math.hypot(x - GATE[0], z - GATE[1]) < GATE_ROOM + 0.6
             if not by_gate:
-                pixel.place(posts[random.random() < 0.3], f"yard_post_{index}", ground(x, z), (random.gauss(0, 3), random.gauss(0, 3), turn), 1)
-                block_circle(x, z, 0.2, low=True)
+                stand(posts[random.random() < 0.3], f"yard_post_{index}", (x, z), (random.gauss(0, 3), random.gauss(0, 3), turn), 1)
+                close_circle(x, z, 0.2, low=True)
             index += 1
             if side == 0 and abs(mx - GATE[0]) < GATE_ROOM + length / count / 2 - 0.4:
                 continue
@@ -303,10 +324,10 @@ def make_fence():
             size = (length / count - 0.42) / 3.0
             pick = random.choice(panels)
             if fallen:
-                pixel.place(panels[1], f"yard_rail_{index}", ground(mx, mz + 0.2, 0.06), (82, random.gauss(0, 3), turn + random.gauss(0, 7)), (size, 1, 1))
+                stand(panels[1], f"yard_rail_{index}", (mx, mz + 0.2), (82, random.gauss(0, 3), turn + random.gauss(0, 7)), (size, 1, 1), 0.06)
                 continue
-            pixel.place(pick, f"yard_rail_{index}", ground(mx, mz), (random.gauss(0, 6), 0, turn), (size, 1, 1))
-            block_box(mx, mz, length / count, 0.1, turn, 0.12, low=True)
+            stand(pick, f"yard_rail_{index}", (mx, mz), (random.gauss(0, 6), 0, turn), (size, 1, 1))
+            close_box(mx, mz, length / count, 0.1, turn, 0.12, low=True)
     make_gate()
 
 
@@ -328,11 +349,11 @@ def make_gate():
             parts.append(worn(box("course", (0.70, 0.70, 0.38), ("grave", "grave_pale")[k % 2], (0, 0, 0.18 + k * 0.375), (0, 0, random.gauss(0, 1.6)), 0.04), 0.02))
         if side > 0:
             parts += [box("cap", (0.95, 0.95, 0.16), "grave_pale", (0, 0, 2.80), bevel=0.05), lathe("urn", [(0.0, 2.95), (0.20, 2.95), (0.10, 3.05), (0.30, 3.28), (0.27, 3.45), (0.33, 3.50), (0.12, 3.56), (0.0, 3.70)], "grave", 14)]
-        group(f"yard_gate_{side + 1}", parts, (at, z), 0, 0, (0, 2.5 * side))
-        block_box(at, z, 0.7, 0.7, 0, 0.1, low=False)
-    group("yard_leaf_0", gate_leaf(False), (x - GATE_ROOM + 0.42, z + 0.1), -72, 0, (0, 4))
-    group("yard_leaf_1", gate_leaf(True), (x + GATE_ROOM - 0.1, z + 0.5), -38, 0.05, (-84, 0))
-    group("yard_urn", [lathe("urn", [(0.0, 0), (0.20, 0), (0.10, 0.10), (0.30, 0.33), (0.27, 0.5), (0.33, 0.55), (0.24, 0.55), (0.0, 0.40)], "grave", 14)], (x - GATE_ROOM - 0.75, z + 0.75), 30, 0.26, (78, 0))
+        put(f"yard_gate_{side + 1}", parts, (at, z), 0, 0, (0, 2.5 * side))
+        close_box(at, z, 0.7, 0.7, 0, 0.1, low=False)
+    put("yard_leaf_0", gate_leaf(False), (x - GATE_ROOM + 0.42, z + 0.1), -72, 0, (0, 4))
+    put("yard_leaf_1", gate_leaf(True), (x + GATE_ROOM - 0.1, z + 0.5), -38, 0.05, (-84, 0))
+    put("yard_urn", [lathe("urn", [(0.0, 0), (0.20, 0), (0.10, 0.10), (0.30, 0.33), (0.27, 0.5), (0.33, 0.55), (0.24, 0.55), (0.0, 0.40)], "grave", 14)], (x - GATE_ROOM - 0.75, z + 0.75), 30, 0.26, (78, 0))
 
 
 def make_crypt():
@@ -366,9 +387,9 @@ def make_crypt():
     parts.append(moved([box("slab", (wide * 0.64, deep + 0.35, 0.2), "grave_dark", (0, 0, 0), bevel=0.05)], (-wide * 0.20, 0.12, base + high + 0.02), (0, 2, 0)))
     parts.append(moved([box("slab", (1.5, 2.2, 0.18), "grave_dark", (0, 0, 0), bevel=0.05)], (wide * 0.30, 0.2, 0.95), (6, 48, 10)))
     parts += rubble(12, (wide * 0.42, -deep * 0.35, 0.5, 0.6))
-    group("yard_crypt", parts, (x, z), 14, 0)
-    block_box(x, z, wide + 0.6, deep + 0.6, 14, 0.2)
-    group("yard_drum_0", [lathe("drum", [(0.0, 0), (0.18, 0), (0.18, 0.9), (0.0, 0.95)], "grave_pale", 12)], (x + 3.1, z + 2.3), 50, 0.18, (88, 0))
+    put("yard_crypt", parts, (x, z))
+    close_box(x, z, wide + 0.6, deep + 0.6, 0, 0.2)
+    put("yard_drum_0", [lathe("drum", [(0.0, 0), (0.18, 0), (0.18, 0.9), (0.0, 0.95)], "grave_pale", 12)], (x + 3.1, z + 2.3), 50, 0.18, (88, 0))
 
 
 def robe(sections, mat):
@@ -394,9 +415,9 @@ def make_statue():
         for k in range(4 if side < 0 else 2):
             t = k / 3
             parts.append(box("feather", (0.05, 0.03, 0.85 - 0.12 * k), "grave_dark", (side * (0.30 + 0.20 * k) * reach, 0.30 + 0.05 * k, base + 0.95 + 0.12 * t), (0, side * (6 + 5 * k), 0)))
-    group("yard_statue", parts, (x, z), 12, 0, (1, 2))
-    group("yard_wing", [loft("wing", [[(px, y, pz) for px, pz in ((0, 0), (0.5, 0.15), (0.62, 0.7), (0.3, 1.0), (0.05, 0.6))] for y in (-0.05, 0.06)], "grave")], (x + 1.3, z + 0.95), 40, 0.12, (76, 0))
-    block_box(x, z, 2.0, 2.0, 12, 0.1, low=True)
+    put("yard_statue", parts, (x, z), 0, 0, (1, 2))
+    put("yard_wing", [loft("wing", [[(px, y, pz) for px, pz in ((0, 0), (0.5, 0.15), (0.62, 0.7), (0.3, 1.0), (0.05, 0.6))] for y in (-0.05, 0.06)], "grave")], (x + 1.3, z + 0.95), 40, 0.12, (76, 0))
+    close_box(x, z, 2.0, 2.0, 0, 0.1, low=True)
 
 
 def branches(at, way, length, thick, depth, seed, made):
@@ -429,8 +450,8 @@ def make_trees():
         for k in range(5):
             a = math.tau * k / 5 + seed
             made.append(tube("root", [(math.cos(a) * 0.08, math.sin(a) * 0.08, 0.42), (math.cos(a) * 0.25, math.sin(a) * 0.25, 0.12), (math.cos(a + 0.2) * 0.65, math.sin(a + 0.2) * 0.65, -0.06)], [0.13, 0.10, 0.03], "grave_wood", 6))
-        group(f"yard_tree_{index}", made, (x, z))
-        block_circle(x, z, 0.3)
+        put(f"yard_tree_{index}", made, (x, z))
+        close_circle(x, z, 0.3)
 
 
 def make_pits():
@@ -448,10 +469,10 @@ def make_pits():
         parts.append(box("grip", (0.26, 0.05, 0.05), "grave_wood", (1.82, 0.02, 1.33)))
         if index == 1:
             parts += [skull((-0.95, -0.9, 0.12), -20), bone((-1.2, -0.3, 0.05), (-0.85, 0.2, 0.08))]
-        group(f"yard_pit_{index}", parts, (x, z), turn)
-        block_box(x, z, 1.9, 3.1, turn, 0.05, low=True)
+        put(f"yard_pit_{index}", parts, (x, z), turn)
+        close_box(x, z, 1.9, 3.1, turn, 0.05, low=True)
         a = math.radians(turn)
-        block_box(x + math.cos(a) * 1.65, z - math.sin(a) * 1.65, 0.7, 1.8, turn, 0.05, low=True)
+        close_box(x + math.cos(a) * 1.65, z - math.sin(a) * 1.65, 0.7, 1.8, turn, 0.05, low=True)
 
 
 def make_growth():
@@ -479,29 +500,29 @@ def make_growth():
             source, low, high = head, 1.0, 1.1
         for _ in range(30):
             x, z = random.uniform(WEST + 0.5, EAST - 0.5), random.uniform(NORTH + 0.5, SOUTH - 0.3)
-            if is_free(x, z, 0) and path_distance(x, z, YARD_WAYS) > 0.7:
+            if is_free(*yard_place(x, z), 0) and way_distance(x, z) > 0.7:
                 break
         else:
             continue
         size = random.uniform(low, high)
         height = (index % 12) * 0.0016 if source is pale else -0.03 * size
-        pixel.place(source, f"yard_scrap_{index}", ground(x, z, height), (0, 0, random.uniform(0, 360)), size)
+        stand(source, f"yard_scrap_{index}", (x, z), (0, 0, random.uniform(0, 360)), size, height)
 
 
 def settle_litter():
     for made in sorted((one for one in bpy.data.objects if one.name.startswith("prop_litter_")), key=lambda one: one.name):
         x, z = made.location.x, -made.location.y
-        if WEST - 1 < x < EAST + 1 and NORTH - 1 < z < SOUTH + 1:
+        if yard_out(x, z) < 1:
             for _ in range(200):
-                x, z = random.uniform(-26, 26), random.uniform(SOUTH + 1.0, SOUTH + 9)
-                if is_free(x, z, 0):
+                x, z = random.uniform(-26, 26), random.uniform(18, 56)
+                if yard_out(x, z) > 1 and is_free(x, z, 0):
                     break
             made.location.x, made.location.y = x, -z
 
 
 def make_marks():
     for index, (x, z, radius) in enumerate(FOG):
-        pixel.marker(f"yard_fog_{index}", ground(x, z)).scale = (radius, radius, radius)
+        pixel.marker(f"yard_fog_{index}", ground(*yard_place(x, z))).scale = (radius, radius, radius)
 
 
 def make():

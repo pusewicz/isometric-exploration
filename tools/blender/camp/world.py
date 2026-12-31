@@ -9,7 +9,7 @@ import pixel
 from parts import (barrel, box, bucket, circle, cloth_edge, coil, corrugated, cover, crate, crust, cylinder, dented, drum, even, finish, gear, ground, group,
                    jar, lashing, lathe, loft, material, mats, ring, rivets, round_uv, sack, soften, tube, twisted)
 
-COLUMNS, NORTH_ROWS, SOUTH_ROWS = 48, 16, 16
+COLUMNS, NORTH_ROWS, SOUTH_ROWS = 48, 16, 24
 ROWS = NORTH_ROWS + 64 + SOUTH_ROWS
 MIDDLE_ROW = NORTH_ROWS + 32
 ROW_DEPTH = 0.8660254
@@ -38,11 +38,10 @@ SOCKET = (10.2, -28.6)
 NORTH_WAY = [(4.6, -13.0), (2.2, -18.0), (3.0, -27.0)]
 DRAG_WAY = [SOCKET, (15.0, -27.4), (24.0, -29.0), (36.0, -28.0)]
 
-YARD = (-3.0, 27.0)
-YARD_SIZE = (26.0, 20.0)
-YARD_VIEW = (-3.0, 27.0)
-YARD_HAUNTS = ((-4.8, 25.8), (0.2, 25.6), (-9.8, 27.6), (5.0, 26.9), (-5.6, 31.6), (1.2, 31.2), (-10.4, 33.6), (4.4, 21.4), (-3.6, 21.6), (6.2, 32.6))
-YARD_WAYS = [[(-1.9, 16.0), (-2.4, 21.0), (-2.6, 27.5), (-3.4, 36.0)], [(-14.0, 28.4), (-2.6, 27.5), (8.0, 26.0)]]
+YARD = (-3.0, 31.0)
+YARD_SIZE = (24.0, 18.0)
+YARD_TURN = SHOP_TURN
+YARD_HAUNTS = ((-1.8, -1.6), (2.6, -1.2), (-6.4, 0.8), (7.4, 0.2), (-2.2, 4.4), (3.6, 3.8), (-7.6, 5.4), (6.8, -5.4), (-0.4, -5.6), (8.2, 5.2))
 
 ENTRIES = ((-21.0, 6.0), (21.0, -10.0), (-20.0, -14.0), (19.0, 21.0), (-21.0, 24.0))
 TALL, LOW, WATER, INDOOR, OPEN = "#x~o."
@@ -70,9 +69,27 @@ def block_box(x, z, wide, deep, turn=0.0, room=ACTOR_ROOM, low=False):
     barriers.append(((x, z), along, across, max(wide, deep) / 2, kind))
 
 
+def turned_place(at, turn, u, v):
+    a = math.radians(turn)
+    return (at[0] + u * math.cos(a) + v * math.sin(a), at[1] - u * math.sin(a) + v * math.cos(a))
+
+
 def shop_place(u, v):
-    a = math.radians(SHOP_TURN)
-    return (SHOP[0] + u * math.cos(a) + v * math.sin(a), SHOP[1] - u * math.sin(a) + v * math.cos(a))
+    return turned_place(SHOP, SHOP_TURN, u, v)
+
+
+def yard_place(u, v):
+    return turned_place(YARD, YARD_TURN, u, v)
+
+
+def yard_out(x, z):
+    u, v = turned_place((0, 0), -YARD_TURN, x - YARD[0], z - YARD[1])
+    return max(abs(u) - YARD_SIZE[0] / 2, abs(v) - YARD_SIZE[1] / 2)
+
+
+def yard_corner(side):
+    corners = [yard_place(u * YARD_SIZE[0] / 2, v * YARD_SIZE[1] / 2) for u in (-1, 1) for v in (-1, 1)]
+    return [side(corner[axis] for corner in corners) for axis in (0, 1)]
 
 
 def pond_reach(angle):
@@ -100,6 +117,7 @@ def out_of_pond(x, z):
 
 
 RADIO = shop_place(4.56, -1.99)
+YARD_WAYS = [[(-1.9, 15.5), (-5.6, 18.4), *[yard_place(*at) for at in ((0.0, -9.5), (0.4, -5.0), (0.4, 0.4), (-1.6, 3.0), (-1.8, 8.0))]], [yard_place(*at) for at in ((-10.5, 1.2), (0.4, 0.4), (9.8, 0.4))]]
 
 
 def make_materials(layers):
@@ -168,7 +186,7 @@ def path_distance(x, z, paths=PATHS):
 
 
 def yard_share(x, z):
-    out = max(abs(x - YARD[0]) - YARD_SIZE[0] / 2, abs(z - YARD[1]) - YARD_SIZE[1] / 2)
+    out = yard_out(x, z)
     ragged = noise.noise(Vector((x * 0.35, z * 0.35, 11.0))) * 1.6
     t = min(max((1.2 - out + ragged * 1.5) / 4.0, 0), 1)
     return t * t * (3 - 2 * t)
@@ -1322,11 +1340,11 @@ def write_level(root):
         lines.append(f"  .{name} = {{hex = {code(nearest(*place, lambda h: h in reached and h not in used.values()))}, facing = .{way}}},")
     entries = [nearest(x, z, lambda h: h in reached) for x, z in ENTRIES]
     behind = nearest(*shop_place(-0.5, -5.6), lambda h: h in reached and cells[h] == ".")
-    views = [(-3.5, 0.0), (8.0, -4.0), (-10.5, 4.0), (9.5, 4.0), (-9.0, -11.0), (4.0, 11.0), (1.0, 1.0), (3.0, -34.0), YARD_VIEW]
-    lines += ["}", "", f"LEVEL_HAND :: Hex{code(nearest(*HAND, lambda h: True))}", *[f"LEVEL_YARD_{name} :: Hex{code(nearest(YARD[0] + side * YARD_SIZE[0] / 2, YARD[1] + side * YARD_SIZE[1] / 2, lambda h: True))}" for name, side in (("LOW", -1), ("HIGH", 1))], f"LEVEL_BEHIND :: Hex{code(behind)}", f"LEVEL_CAT_SHELTER :: Hex{code(nearest(*shop_place(-1.7, -0.2), lambda h: h in reached and h not in used.values()))}", "", "@(rodata)", "LEVEL_VIEWS := [?]Hex {"]
+    views = [(-3.5, 0.0), (8.0, -4.0), (-10.5, 4.0), (9.5, 4.0), (-9.0, -11.0), (4.0, 11.0), (1.0, 1.0), (3.0, -34.0), YARD]
+    lines += ["}", "", f"LEVEL_HAND :: Hex{code(nearest(*HAND, lambda h: True))}", *[f"LEVEL_YARD_{name} :: Hex{code(nearest(*yard_corner(side), lambda h: True))}" for name, side in (("LOW", min), ("HIGH", max))], f"LEVEL_BEHIND :: Hex{code(behind)}", f"LEVEL_CAT_SHELTER :: Hex{code(nearest(*shop_place(-1.7, -0.2), lambda h: h in reached and h not in used.values()))}", "", "@(rodata)", "LEVEL_VIEWS := [?]Hex {"]
     lines += [f"  {code(nearest(x, z, lambda h: True))}," for x, z in views]
     lines += ["}", "", "@(rodata)", "LEVEL_HAUNTS := [?]Hex {"]
-    lines += [f"  {code(nearest(x, z, lambda h: h in reached))}," for x, z in YARD_HAUNTS]
+    lines += [f"  {code(nearest(x, z, lambda h: h in reached))}," for x, z in (yard_place(*at) for at in YARD_HAUNTS)]
     lines += ["}", "", "@(rodata)", "LEVEL_ENTRIES := [?]Hex {"]
     lines += [f"  {code(h)}," for h in entries]
     lines += ["}", ""]
