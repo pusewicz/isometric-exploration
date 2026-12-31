@@ -1,0 +1,123 @@
+namespace websocket
+
+pub const KEY_BYTES: u64 = 16
+pub const LONGEST_HEADER: u64 = 14
+pub const CONTROL_LIMIT: u64 = 125
+
+const ACCEPT_SALT: str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+@derive(Copy, Eq, Show)
+pub enum Opcode { Continuation, Text, Binary, Close, Ping, Pong }
+
+pub struct Frame {
+  pub opcode: Opcode
+  pub last: bool
+  pub masked: bool
+  pub payload: Vec<u8>
+  pub size: u64
+}
+
+pub enum FrameResult {
+  Partial
+  Broken
+  Ready(Frame)
+}
+
+priv fn opcode_number(opcode: Opcode) -> u8 {
+  match opcode {
+    .Continuation => 0
+    .Text => 1
+    .Binary => 2
+    .Close => 8
+    .Ping => 9
+    .Pong => 10
+  }
+}
+
+priv fn opcode_of(number: u8) -> Option<Opcode> {
+  match number {
+    0 => .Some(.Continuation)
+    1 => .Some(.Text)
+    2 => .Some(.Binary)
+    8 => .Some(.Close)
+    9 => .Some(.Ping)
+    10 => .Some(.Pong)
+    _ => .None
+  }
+}
+
+pub fn accept_code(key: str) -> str {
+  let text = key.clone()
+  text.push(ACCEPT_SALT)
+  std.enc.base64_str(std.crypto.sha1(std.bytes.of_str(text)), .Standard)
+}
+
+pub fn frame_write(opcode: Opcode, payload: [u8], mask: Option<[u8; 4]>) -> std.bytes.Bytes {
+  let data = std.bytes.Bytes.with_capacity(payload.len() + LONGEST_HEADER)
+  let length = payload.len()
+  let flag: u8 = if mask.is_some() { 0x80 } else { 0 }
+  data.push_byte(0x80 | opcode_number(opcode))
+  if length <= CONTROL_LIMIT {
+    data.push_byte(flag | length.to_u8())
+  } else if length <= 0xffff {
+    data.push_byte(flag | 126)
+    data.push_u16_be(length.to_u16())
+  } else {
+    data.push_byte(flag | 127)
+    data.push_u64_be(length)
+  }
+  match mask {
+    .None => data.push_bytes(payload)
+    .Some(key) => {
+      data.push_bytes(key)
+      for i in 0..length { data.push_byte(payload[i] ^ key[i & 3]) }
+    }
+  }
+  data
+}
+
+priv fn number_be(data: [u8], from: u64, count: u64) -> u64 {
+  let value: u64 = 0
+  for i in 0..count { value = value << 8 | data[from + i].to_u64() }
+  value
+}
+
+pub fn frame_read(data: [u8], limit: u64) -> FrameResult {
+  if data.len() < 2 { return .Partial }
+  let last = data[0] & 0x80 != 0
+  let masked = data[1] & 0x80 != 0
+  if data[0] & 0x70 != 0 { return .Broken }
+  let .Some(opcode) = opcode_of(data[0] & 0x0f) else { return .Broken }
+  let length = (data[1] & 0x7f).to_u64()
+  if opcode is .Close | .Ping | .Pong && (!last || length > CONTROL_LIMIT) { return .Broken }
+  let extra: u64 = if length == 126 { 2 } else if length == 127 { 8 } else { 0 }
+  let size = 2 + extra
+  if data.len() < size { return .Partial }
+  if extra > 0 { length = number_be(data, 2, extra) }
+  if length > limit { return .Broken }
+  let start = size + (if masked { 4 } else { 0 })
+  if data.len() < start + length { return .Partial }
+  let payload: Vec<u8> = Vec.with_capacity(length)
+  for i in 0..length {
+    let key: u8 = if masked { data[size + (i & 3)] } else { 0 }
+    payload.push(data[start + i] ^ key)
+  }
+  .Ready(Frame { opcode, last, masked, payload: move payload, size: start + length })
+}
+
+pub fn header_find(text: str, name: str) -> Option<str> {
+  let lines = text.lines()
+  for i in 1..lines.len() {
+    let pair = lines[i].split_once(":") catch { _ => continue }
+    if pair.before.trim().eq_ignore_ascii_case(name) { return .Some(pair.after.trim()) }
+  }
+  .None
+}
+
+pub fn header_has(text: str, name: str, wanted: str) -> bool {
+  let value = header_find(text, name) ?? ""
+  for part in value.split(",") {
+    if part.trim().eq_ignore_ascii_case(wanted) { return true }
+  }
+  false
+}

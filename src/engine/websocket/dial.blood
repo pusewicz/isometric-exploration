@@ -1,0 +1,96 @@
+namespace websocket
+
+const HANDSHAKE_LIMIT: u64 = 10000000000
+const HANDSHAKE_PAUSE_MS: i64 = 2
+const CONNECT_SECONDS: i64 = 10
+
+@derive(Eq, Show)
+pub struct Unreachable { pub reason: str }
+
+priv fn unreachable(reason: str) -> Unreachable { Unreachable { reason: reason.clone() } }
+
+pub fn dial(address: Address) -> Connection needs { std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.Dns, std.sys.TlsRoots } fails { Unreachable } {
+  let socket = connect(address)?
+  if !address.secure { return greet(move socket, .None, address.host) }
+  match move try secure_begin(socket, address.name) {
+    .Ok(session) => greet(move socket, .Some(move session), address.host)
+    .Err(error) => {
+      std.sys.Net.close_quiet(move socket)
+      fail error
+    }
+  }
+}
+
+priv fn connect(address: Address) -> std.os.Fd needs { std.sys.Net, std.sys.Dns } fails { Unreachable } {
+  let names = std.sys.Dns.resolve(address.name) catch { _ => fail unreachable("the name is unknown") }
+  let places = std.sys.SocketAddr.from_dns(names, address.port) catch { _ => fail unreachable("the name is unknown") }
+  let reason = "no address"
+  for place in places {
+    match move try std.sys.Net.connect(place, .Some(std.os.Timespec { sec: CONNECT_SECONDS, nsec: 0 })) {
+      .Ok(socket) => return socket
+      .Err(error) => { reason = error.kind.message() }
+    }
+  }
+  fail unreachable(reason)
+}
+
+priv fn seed_make() -> [u8; 32] needs { std.sys.Random } fails { Unreachable } {
+  let bytes = std.sys.Random.bytes(32) catch { _ => fail unreachable("no random numbers") }
+  let seed: [u8; 32] = [0; 32]
+  for i in 0..32 { seed[i] = bytes[i] }
+  seed
+}
+
+priv fn send_all(socket: std.os.Fd, mut data: std.bytes.Bytes) needs { std.sys.Net } fails { Unreachable } {
+  if data.len() == 0 { return }
+  std.sys.Net.send(socket, data.view_of()) catch { _ => fail unreachable("TLS: the connection broke") }
+  data.clear()
+}
+
+priv fn secure_begin(socket: std.os.Fd, name: str) -> tls.Session needs { std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.TlsRoots } fails { Unreachable } {
+  let server_name = tls.ServerName.parse(name) catch { _ => fail unreachable("TLS: the name is wrong") }
+  let roots = tls.TrustStore.system() catch { _ => fail unreachable("TLS: no certificates on this computer") }
+  let seed = seed_make()?
+  let start = std.sys.Clock.now()
+  let received = std.bytes.Bytes.new()
+  let answer = std.bytes.Bytes.new()
+  let handshake = tls.TlsHandshake.client(tls.ClientConfig { server_name, roots: move roots }, seed, std.sys.Clock.wall())
+  loop {
+    let progress = handshake.step(mut received, mut answer) catch {
+      error => {
+        let _ = try send_all(socket, mut answer)
+        fail unreachable("TLS: $error")
+      }
+    }
+    match move progress {
+      .Established { session, .. } => {
+        match try send_all(socket, mut answer) {
+          .Ok(_) => return session
+          .Err(error) => {
+            session.abort()
+            fail error
+          }
+        }
+      }
+      .NeedMore { hs } => { handshake = move hs }
+    }
+    let count = try {
+      send_all(socket, mut answer)?
+      wait_readable(socket, start)?
+      std.sys.Net.recv_upto(socket, mut received, CHUNK) catch { _ => 0 }
+    } catch { _ => 0 }
+    if count == 0 {
+      let _ = handshake.abort()
+      fail unreachable("TLS: the server does not answer")
+    }
+  }
+}
+
+priv fn wait_readable(socket: std.os.Fd, start: u64) needs { std.sys.Net, std.sys.Clock } fails { Unreachable } {
+  loop {
+    let ready = std.sys.Net.readable(socket) catch { _ => fail unreachable("TLS: the connection broke") }
+    if ready > 0 { return }
+    if std.sys.Clock.now() - start > HANDSHAKE_LIMIT { fail unreachable("TLS: the server does not answer") }
+    std.sys.Clock.sleep(std.time.millis(HANDSHAKE_PAUSE_MS))
+  }
+}

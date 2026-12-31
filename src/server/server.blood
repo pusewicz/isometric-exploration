@@ -1,0 +1,245 @@
+namespace server
+
+const MAX_CONNECTIONS: u64 = protocol.MAX_PLAYERS + 32
+const REPORT_TICKS: u64 = 10 * shared.TICKS_PER_SECOND
+const HELLO_LIMIT: u64 = 10000000000
+const MESSAGES_PER_SECOND: u64 = 20
+const TICK: u64 = 1000000000 / shared.TICKS_PER_SECOND
+const MOST_LATE: u64 = shared.TICKS_PER_SECOND / 4 * TICK
+
+@derive(cli.Command)
+pub struct Options {
+  @cli.Command(default: "8020", value_name: "PORT", help: "Listen on this port") port: u16
+  @cli.Command(default: "0", value_name: "SEED", help: "Start the camp with this seed. 0 selects a random one") seed: u64
+  @cli.Command(default: "10", value_name: "HOUR", help: "Start the camp at this hour of the day, from 0 to 23") hour: u64
+}
+
+pub struct Seat {
+  pub link: websocket.Connection
+  pub player: Option<u64> = .None
+  since: u64 = 0
+  messages: u64 = 0
+  say_at: u64 = 0
+  leaving: bool = false
+}
+
+@derive(Copy)
+struct Load {
+  ticks: u64 = 0
+  spent: u64 = 0
+  longest: u64 = 0
+  sent: u64 = 0
+}
+
+pub struct Server {
+  pub listener: std.os.Fd
+  pub rules: game.State
+  pub seats: Vec<Seat>
+  load: Load = Load {}
+}
+
+priv fn note(text: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(text) }
+
+pub fn main() -> u8 needs { std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.Stdio, std.sys.Env } {
+  let options = cli.parse<Options>(std.os.args()) catch { u => return cli.report(u) }
+  provide { Sockets } { server_start(options) }
+}
+
+priv fn server_start(options: Options) -> u8 needs { std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.Stdio, Sockets } {
+  let seed = options.seed
+  if seed == 0 {
+    let bytes = std.sys.Random.bytes(8) catch { _ => Vec.filled(8, 1) }
+    seed = 1 + std.bytes.load_u64_le(bytes, 0) % (game.PINNED_SEEDS - 1)
+  }
+  allow_connections()
+  let server = server_open(options.port, seed) catch {
+    std.sys.IoError { kind, .. } => {
+      note("Cannot listen on port ${options.port}: ${kind.message()}")
+      return 1
+    }
+  }
+  game.time_set(mut server.rules, shared.least_size(options.hour, 23).to_i64() * game.HOUR_TICKS)
+  note("The camp is open on port ${options.port}, protocol ${protocol.VERSION}")
+  server_run(move server)
+}
+
+pub fn server_open(port: u16, seed: u64) -> Server needs { std.sys.Net } fails { std.sys.IoError } {
+  let listener = std.sys.Net.listen(std.sys.SocketAddr.unspecified(port), std.sys.ListenOptions { backlog: 1000 })?
+  errdefer std.sys.Net.close_quiet(move listener)
+  std.sys.Net.set_nonblocking(listener, true)?
+  Server { listener: move listener, rules: game.server_new(seed), seats: [] }
+}
+
+pub fn server_close(move server: Server) needs { std.sys.Net, std.sys.Random } {
+  let Server { listener, seats, .. } = move server
+  std.sys.Net.close_quiet(move listener)
+  for seat in move seats {
+    let Seat { link, .. } = move seat
+    websocket.dispose(move link)
+  }
+}
+
+priv fn server_run(move server: Server) -> u8 needs { std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.Stdio, Sockets } {
+  let next = std.sys.Clock.now()
+  while true {
+    let start = std.sys.Clock.now()
+    server_tick(mut server)
+    load_add(mut server, std.sys.Clock.now() - start)
+    next += TICK
+    let now = std.sys.Clock.now()
+    if next > now {
+      std.sys.Clock.sleep(std.time.nanos(next - now))
+    } else if now - next > MOST_LATE {
+      next = now
+    }
+  }
+  server_close(move server)
+  0
+}
+
+priv fn milliseconds(nanoseconds: u64) -> str {
+  let micro = nanoseconds / 1000
+  let text = "${micro / 1000}."
+  text.push_pad_start("${micro % 1000}", 3, std.text.Char(48))
+  text
+}
+
+priv fn load_add(mut server: Server, spent: u64) needs { std.sys.Stdio } {
+  let load = server.load
+  load.ticks += 1
+  load.spent += spent
+  load.longest = shared.most_size(load.longest, spent)
+  if load.ticks < REPORT_TICKS {
+    server.load = load
+    return
+  }
+  let players: u64 = 0
+  for i in 0..server.seats.len() {
+    if server.seats[i].player.is_some() { players += 1 }
+    load.sent += server.seats[i].link.sent
+    server.seats[i].link.sent = 0
+  }
+  if players > 0 {
+    let rate = load.sent * shared.TICKS_PER_SECOND / load.ticks / 100
+    note("$players players, tick ${milliseconds(load.spent / load.ticks)} ms, longest ${milliseconds(load.longest)} ms, sent ${rate / 10}.${rate % 10} KB/s")
+  }
+  server.load = Load {}
+}
+
+pub fn server_tick(mut server: Server) needs { std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.Stdio, Sockets } {
+  take_visitors(mut server)
+  let readable = seats_ready(server)
+  for i in 0..server.seats.len() { seat_update(mut server, i, readable[i]) }
+  game.state_step(mut server.rules, shared.Input {})
+  if server.rules.tick % shared.TICKS_PER_SECOND == 0 {
+    for i in 0..server.seats.len() { server.seats[i].messages = 0 }
+  }
+  if game.is_people_step(server.rules) {
+    let snapshot = game.snapshot_take(mut server.rules)
+    send_to_players(mut server, .Snapshot(snapshot))
+  }
+}
+
+priv fn seat_free(server: Server) -> Option<u64> {
+  for i in 0..server.seats.len() {
+    if server.seats[i].link.status is .Closed && server.seats[i].player.is_none() { return .Some(i) }
+  }
+  .None
+}
+
+priv fn take_visitors(mut server: Server) needs { std.sys.Net, std.sys.Clock, std.sys.Random } {
+  for _ in 0..MAX_CONNECTIONS {
+    let socket = std.sys.Net.accept_nonblocking(server.listener) catch { _ => return }
+    let free = seat_free(server)
+    if free.is_none() && server.seats.len() == MAX_CONNECTIONS {
+      std.sys.Net.close_quiet(move socket)
+      continue
+    }
+    let seat = Seat { link: websocket.accept(move socket), since: std.sys.Clock.now() }
+    match free {
+      .Some(at) => {
+        let Seat { link, .. } = std.mem.replace(mut server.seats[at], move seat)
+        websocket.dispose(move link)
+      }
+      .None => server.seats.push(move seat)
+    }
+  }
+}
+
+priv fn seat_update(mut server: Server, at: u64, readable: bool) needs { std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.Stdio } {
+  websocket.update(mut server.seats[at].link, readable)
+  while !server.seats[at].leaving {
+    let .Some(data) = websocket.next_message(mut server.seats[at].link) else { break }
+    server.seats[at].messages += 1
+    let message = protocol.client_decode(data) catch {
+      protocol.Damaged {} => {
+        websocket.close(mut server.seats[at].link)
+        break
+      }
+    }
+    if server.seats[at].messages > MESSAGES_PER_SECOND {
+      websocket.close(mut server.seats[at].link)
+      break
+    }
+    seat_take(mut server, at, message)
+  }
+  let late = server.seats[at].player.is_none() && std.sys.Clock.now() - server.seats[at].since > HELLO_LIMIT
+  if late || server.seats[at].leaving { websocket.close(mut server.seats[at].link) }
+  if server.seats[at].player is .Some(id) {
+    if server.seats[at].link.status is .Closed {
+      game.guest_remove(mut server.rules, id)
+      server.seats[at].player = .None
+      note("Player ${id - game.FIRST_GUEST + 1} left")
+    }
+  }
+}
+
+priv fn seat_take(mut server: Server, at: u64, message: protocol.ClientMessage) needs { std.sys.Net, std.sys.Random, std.sys.Stdio } {
+  match message {
+    .Hello(hello) => seat_join(mut server, at, hello)
+    .Walk(walk) => {
+      if server.seats[at].player is .Some(id) { game.guest_order(mut server.rules, id, walk.hex, walk.runs) }
+    }
+    .Say(words) => {
+      let .Some(id) = server.seats[at].player else { return }
+      if game.guest_say(server.rules, words, mut server.seats[at].say_at) {
+        send_to_players(mut server, .Speech(protocol.Speech { id: id.to_u32(), words: words.clone() }))
+      }
+    }
+  }
+}
+
+priv fn seat_join(mut server: Server, at: u64, hello: protocol.Hello) needs { std.sys.Net, std.sys.Random, std.sys.Stdio } {
+  if server.seats[at].player.is_some() { return }
+  match game.guest_add(mut server.rules, hello) {
+    .Err(reason) => {
+      send_to(mut server.seats[at], .Refusal(protocol.Refusal { reason, version: protocol.VERSION }))
+      server.seats[at].leaving = true
+      note("A visitor was refused: $reason")
+    }
+    .Ok(id) => {
+      let news = game.roster_of(server.rules, id)
+      send_to_players(mut server, .Roster(news))
+      server.seats[at].player = .Some(id)
+      send_to(mut server.seats[at], .Welcome(protocol.Welcome { version: protocol.VERSION, you: id.to_u32() }))
+      send_to(mut server.seats[at], .Roster(game.roster_take(server.rules)))
+      send_to(mut server.seats[at], .Snapshot(game.snapshot_full(server.rules)))
+      note("Player ${id - game.FIRST_GUEST + 1} joined")
+    }
+  }
+}
+
+priv fn send_to(mut seat: Seat, message: protocol.ServerMessage) needs { std.sys.Net, std.sys.Random } {
+  let data = protocol.server_encode(message)
+  assert data.len() <= protocol.SERVER_MESSAGE_LIMIT
+  websocket.send_message(mut seat.link, data)
+}
+
+priv fn send_to_players(mut server: Server, message: protocol.ServerMessage) needs { std.sys.Net } {
+  let data = protocol.server_encode(message)
+  assert data.len() <= protocol.SERVER_MESSAGE_LIMIT
+  let frame = websocket.frame_write(.Binary, data, .None)
+  for i in 0..server.seats.len() {
+    if server.seats[i].player.is_some() { websocket.send_frame(mut server.seats[i].link, frame.view_of()) }
+  }
+}

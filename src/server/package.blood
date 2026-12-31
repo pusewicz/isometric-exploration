@@ -1,0 +1,7 @@
+Package {
+  name: "server"
+  entry: "server.main"
+  caps: [.Net, .Clock, .Random, .Fs, .Stdio, .Env]
+  ffi: Ffi { symbols: ["poll", "getrlimit", "setrlimit"] }
+  deps: [Dep { name: "shared" }, Dep { name: "protocol" }, Dep { name: "game" }, Dep { name: "websocket", caps: [.Net, .Clock, .Random, .Fs] }]
+}

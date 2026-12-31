@@ -1,0 +1,5 @@
+Package {
+  name: "websocket"
+  caps: [.Net, .Clock, .Random, .Fs]
+  deps: [Dep { name: "tls", source: .Blood, caps: [.Fs] }]
+}

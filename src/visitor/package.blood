@@ -1,0 +1,11 @@
+Package {
+  name: "visitor"
+  entry: "visitor.main"
+  caps: [.Net, .Clock, .Random, .Fs, .Stdio, .Env]
+  deps: [
+    Dep { name: "shared" },
+    Dep { name: "protocol" },
+    Dep { name: "game" },
+    Dep { name: "websocket", caps: [.Net, .Clock, .Random, .Fs] },
+  ]
+}

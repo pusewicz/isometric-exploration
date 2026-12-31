@@ -1,0 +1,181 @@
+namespace visitor
+
+const SECOND: u64 = 1000000000
+const TICK: u64 = SECOND / shared.TICKS_PER_SECOND
+const WALK_SHORTEST: u64 = shared.TICKS_PER_SECOND
+const WALK_LONGEST: u64 = 6 * shared.TICKS_PER_SECOND
+const WALK_RANGE: i64 = 12
+const RUN_SHARE: u64 = 3
+const ORDER_TRIES: u64 = 20
+const SPOT_SHARE: u64 = 10
+const CONNECT_LIMIT: u64 = 10 * SECOND
+const WORDS: [str; 5] = [
+  "Hello!",
+  "Is it going to rain?",
+  "Who took the good barrel?",
+  "Meet me at the pump.",
+  "I walk to the wreck now. Come with me, but bring a lantern and some dry matches.",
+]
+
+@derive(cli.Command)
+pub struct Options {
+  @cli.Command(value_name: "SERVER", help: "The multiplayer server (default: localhost:8020)") join: Option<str>
+  @cli.Command(default: "Bot", value_name: "NAME", help: "The name of this bot") name: str
+  @cli.Command(default: "0", value_name: "N", help: "Leave after this time. 0 stays until the process ends") seconds: u64
+  @cli.Command(default: "0", value_name: "N", help: "Leave and join again each time after this number of seconds. 0 stays") stay: u64
+  @cli.Command(default: "0", value_name: "N", help: "Say something each time after this number of seconds. 0 is silent") talk: u64
+}
+
+@derive(Copy)
+struct Report {
+  snapshots: u64 = 0
+  bytes: u64 = 0
+  orders: u64 = 0
+  joins: u64 = 0
+  moves: u64 = 0
+  says: u64 = 0
+  heard: u64 = 0
+  longest: u64 = 0
+}
+
+struct Visitor {
+  talk: u64
+  random: std.rand.Rng
+  rules: game.State
+  order_at: u64 = 0
+  say_at: u64 = 0
+  hears: u64 = 0
+  hex: game.Hex = game.Hex {}
+  heard: u64 = 0
+  report: Report = Report {}
+}
+
+@derive(Eq, Show)
+struct Trouble { text: str }
+
+pub fn main() -> u8 needs { std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.Dns, std.sys.TlsRoots, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+  let options = cli.parse<Options>(std.os.args()) catch { u => return cli.report(u) }
+  let bytes = std.sys.Random.bytes(8) catch { _ => Vec.filled(8, 1) }
+  let visitor = Visitor {
+    talk: options.talk
+    random: std.rand.seeded(std.bytes.load_u64_le(bytes, 0))
+    rules: game.state_new(1)
+  }
+  let start = std.sys.Clock.now()
+  let finish: Option<u64> = if options.seconds > 0 { .Some(start + options.seconds * SECOND) } else { .None }
+  loop {
+    let now = std.sys.Clock.now()
+    let end = finish
+    if end is .Some(at) { if now >= at { break } }
+    if options.stay > 0 {
+      let leave = now + options.stay * SECOND
+      end = .Some(shared.least_size(leave, finish ?? leave))
+    }
+    visit(mut visitor, options.join ?? shared.SERVER_DEFAULT, options.name, end) catch {
+      Trouble { text } => {
+        std.sys.Stdio.eprintln(text)
+        return 1
+      }
+    }
+    if options.stay == 0 { break }
+  }
+  let r = visitor.report
+  let tenths = r.longest / 100000
+  std.sys.Stdio.write_out("snapshots ${r.snapshots} bytes ${r.bytes} orders ${r.orders} moves ${r.moves} joins ${r.joins} says ${r.says} heard ${r.heard} longest ${tenths / 10}.${tenths % 10}\n")?
+  0
+}
+
+priv fn visit(mut visitor: Visitor, server: str, name: str, end: Option<u64>) needs { std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.Dns, std.sys.TlsRoots } fails { Trouble } {
+  let .Some(address) = websocket.address_parse(server) else { fail Trouble { text: "The address of the server is wrong" } }
+  let link = websocket.dial(address) catch {
+    websocket.Unreachable { reason } => fail Trouble { text: "Cannot reach the server: $reason" }
+  }
+  defer websocket.dispose(move link)
+  visitor.rules = game.state_new(1)
+  let character = visitor.random.below(shared.Listed.count<shared.Character>())
+  game.online_join(mut visitor.rules, name, character.to_u32())
+  visitor.order_at = 0
+  visitor.say_at = 0
+  visitor.hears = 0
+  visitor.heard = 0
+  let start = std.sys.Clock.now()
+  let next = start
+  loop {
+    let now = std.sys.Clock.now()
+    if end is .Some(at) { if now >= at { return } }
+    visitor_step(mut visitor, mut link)?
+    if !(visitor.rules.online.status.state is .Playing) && now - start > CONNECT_LIMIT {
+      fail Trouble { text: "The server does not let the bot in" }
+    }
+    next += TICK
+    let after = std.sys.Clock.now()
+    if next > after { std.sys.Clock.sleep(std.time.nanos(next - after)) } else { next = after }
+  }
+}
+
+priv fn visitor_step(mut visitor: Visitor, mut link: websocket.Connection) needs { std.sys.Net, std.sys.Clock, std.sys.Random } fails { Trouble } {
+  websocket.update(mut link, true)
+  let playing = visitor.rules.online.status.state is .Playing
+  while websocket.next_message(mut link) is .Some(data) {
+    if !game.online_receive(mut visitor.rules, data) {
+      fail Trouble { text: "The server sent a message that the bot cannot read" }
+    }
+    visitor.report.bytes += data.len()
+    if playing {
+      let now = std.sys.Clock.now()
+      if visitor.heard > 0 { visitor.report.longest = shared.most_size(visitor.report.longest, now - visitor.heard) }
+      visitor.heard = now
+      visitor.report.snapshots += 1
+    }
+  }
+  let status = visitor.rules.online.status
+  if status.state is .Refused { fail Trouble { text: "The server refused the bot: ${status.refusal}" } }
+  if !playing && status.state is .Playing { visitor.report.joins += 1 }
+  if link.status is .Closed { fail Trouble { text: "The server closed the connection" } }
+  visitor.report.heard += visitor.rules.online.hears - visitor.hears
+  visitor.hears = visitor.rules.online.hears
+  visitor_talk(mut visitor)
+  while link.status is .Open {
+    let message = game.online_send(mut visitor.rules)
+    if message.len() == 0 { break }
+    websocket.send_message(mut link, message)
+  }
+  let order = visitor_order(mut visitor)
+  game.state_step(mut visitor.rules, shared.Input { order })
+  let hex = visitor.rules.actors[game.PLAYER].hex
+  if hex != visitor.hex {
+    visitor.hex = hex
+    visitor.report.moves += 1
+  }
+}
+
+priv fn visitor_talk(mut visitor: Visitor) {
+  if visitor.talk == 0 || !visitor.rules.online.shown || visitor.rules.tick < visitor.say_at { return }
+  let pause = visitor.talk * shared.TICKS_PER_SECOND
+  if visitor.say_at > 0 {
+    let words = WORDS[visitor.random.below(WORDS.len())]
+    if game.online_say(mut visitor.rules, words) { visitor.report.says += 1 }
+  }
+  visitor.say_at = visitor.rules.tick + pause / 2 + visitor.random.below(pause) + 1
+}
+
+priv fn step_any(mut random: std.rand.Rng) -> i64 { random.below((2 * WALK_RANGE + 1).to_u64()).to_i64() - WALK_RANGE }
+
+priv fn visitor_order(mut visitor: Visitor) -> shared.Order {
+  if !visitor.rules.online.shown || visitor.rules.tick < visitor.order_at { return shared.NO_ORDER }
+  visitor.order_at = visitor.rules.tick + WALK_SHORTEST + visitor.random.below(WALK_LONGEST - WALK_SHORTEST)
+  if visitor.random.below(SPOT_SHARE) == 0 {
+    visitor.report.orders += 1
+    return game.order_of(game.LEVEL_SPOTS[visitor.random.below(game.SPOTS)].at, false)
+  }
+  let start = visitor.rules.actors[game.PLAYER].hex
+  for _ in 0..ORDER_TRIES {
+    let column = start.column + step_any(mut visitor.random)
+    let row = start.row + step_any(mut visitor.random)
+    if game.level_is_open(game.hex(column, row)) {
+      visitor.report.orders += 1
+      return game.order_of(game.hex(column, row), visitor.random.below(RUN_SHARE) == 0)
+    }
+  }
+  shared.NO_ORDER
+}

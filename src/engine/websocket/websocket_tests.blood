@@ -1,0 +1,132 @@
+namespace websocket
+
+test "the accept code is the one of the standard" {
+  assert accept_code("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
+}
+
+test "a frame comes back with each length and mask" {
+  let payload: Vec<u8> = []
+  for i in 0u64..70000 { payload.push((i * 7 & 255).to_u8()) }
+  let masks: Vec<Option<[u8; 4]>> = [.None, .Some([1, 2, 3, 250])]
+  for length in [0u64, 1, 125, 126, 65535, 65536, 70000] {
+    for mask in masks {
+      let data = frame_write(.Binary, payload[0..length], mask)
+      if length <= 126 {
+        for part in 0..data.len() { assert frame_read(data.view_range(0, part), 70000) is .Partial }
+      }
+      match frame_read(data.view_of(), 70000) {
+        .Ready(frame) => {
+          assert frame.size == data.len()
+          assert frame.last && frame.masked == mask.is_some()
+          assert frame.payload.view_of() == payload[0..length]
+        }
+        _ => { assert false }
+      }
+    }
+  }
+}
+
+test "bad frames are refused" {
+  let cases: Vec<[u8; 4]> = [[0xc2, 0, 0, 0], [0x83, 0, 0, 0], [0x09, 0, 0, 0], [0x89, 126, 0, 126], [0x82, 126, 0xff, 0xff]]
+  for bytes in cases { assert frame_read(bytes, 1000) is .Broken }
+}
+
+struct Pair {
+  server: Connection
+  client: Connection
+}
+
+priv fn pair_open() -> Pair needs { std.sys.Net, std.sys.Clock, std.sys.Random } fails { std.sys.IoError } {
+  let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
+  defer std.sys.Net.close_quiet(move listener)
+  let port = std.sys.Net.local_port(listener)?
+  let outer = std.sys.Net.connect(std.sys.SocketAddr.localhost(port), .None)?
+  let client = greet(move outer, .None, "localhost")
+  let server = match move try std.sys.Net.accept(listener) {
+    .Ok(inner) => accept(move inner)
+    .Err(error) => {
+      dispose(move client)
+      fail error
+    }
+  }
+  for _ in 0..1000 {
+    if server.status is .Open && client.status is .Open { break }
+    update(mut server, true)
+    update(mut client, true)
+    std.sys.Clock.sleep(std.time.millis(1))
+  }
+  assert server.status is .Open && client.status is .Open
+  Pair { server: move server, client: move client }
+}
+
+priv fn pair_close(move pair: Pair) needs { std.sys.Net, std.sys.Random } {
+  let Pair { server, client } = move pair
+  dispose(move server)
+  dispose(move client)
+}
+
+priv fn wait_message(mut c: Connection) -> Option<Vec<u8>> needs { std.sys.Net, std.sys.Clock, std.sys.Random } {
+  for _ in 0..1000 {
+    update(mut c, true)
+    let message = next_message(mut c)
+    if message.is_some() || c.status is .Closed { return message }
+    std.sys.Clock.sleep(std.time.millis(1))
+  }
+  .None
+}
+
+test "two ends greet and talk" {
+  provide { std.sys.Host } {
+    let pair = pair_open()?
+    send_message(mut pair.client, [1, 2, 3])
+    send_message(mut pair.client, [4])
+    assert wait_message(mut pair.server) == .Some([1, 2, 3])
+    assert wait_message(mut pair.server) == .Some([4])
+    send_message(mut pair.server, [9])
+    close(mut pair.server)
+    assert wait_message(mut pair.client) == .Some([9])
+    assert wait_message(mut pair.client).is_none()
+    assert pair.client.status is .Closed
+    pair_close(move pair)
+  }
+}
+
+test "a message in parts is joined" {
+  provide { std.sys.Host } {
+    let pair = pair_open()?
+    let key: Option<[u8; 4]> = .Some([5, 6, 7, 8])
+    let first = frame_write(.Binary, std.bytes.of_str("one "), key)
+    first.set(0, 0x02)
+    send_frame(mut pair.client, first.view_of())
+    send_frame(mut pair.client, frame_write(.Ping, std.bytes.of_str("?"), key).view_of())
+    send_frame(mut pair.client, frame_write(.Continuation, std.bytes.of_str("two"), key).view_of())
+    assert wait_message(mut pair.server) == .Some(std.bytes.of_str("one two"))
+    pair_close(move pair)
+  }
+}
+
+test "frames without a mask close the server end" {
+  provide { std.sys.Host } {
+    let pair = pair_open()?
+    send_frame(mut pair.client, frame_write(.Binary, [1], .None).view_of())
+    assert wait_message(mut pair.server).is_none()
+    assert pair.server.status is .Closed
+    pair_close(move pair)
+  }
+}
+
+priv fn expect_address(text: str, name: str, port: u16, host: str, secure: bool) {
+  assert address_parse(text) == .Some(Address { name: name.clone(), host: host.clone(), port, secure })
+}
+
+test "addresses have the forms that people paste" {
+  expect_address("localhost:8020", "localhost", 8020, "localhost:8020", false)
+  expect_address(" ws://10.0.0.2:8020/ ", "10.0.0.2", 8020, "10.0.0.2:8020", false)
+  expect_address("http://camp.example", "camp.example", 80, "camp.example", false)
+  expect_address("https://camp.example", "camp.example", 443, "camp.example", true)
+  expect_address("HTTPS://camp.example/?server=camp.example", "camp.example", 443, "camp.example", true)
+  expect_address("wss://camp.example:9000/play", "camp.example", 9000, "camp.example:9000", true)
+  expect_address("camp.example", "camp.example", 443, "camp.example", true)
+  expect_address("camp.example:80", "camp.example", 80, "camp.example:80", false)
+  for wrong in ["", "https://", "ftp://camp.example", ":8020"] { assert address_parse(wrong).is_none() }
+}

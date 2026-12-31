@@ -1,0 +1,303 @@
+namespace websocket
+
+pub const INBOX_LIMIT: u64 = 32768
+pub const OUTBOX_LIMIT: u64 = 65536
+pub const MESSAGE_LIMIT: u64 = 16384
+
+const PING_INTERVAL: u64 = 5000000000
+const SILENCE_LIMIT: u64 = 20000000000
+const HEADER_END: [u8; 4] = [13, 10, 13, 10]
+const CHUNK: u64 = 4096
+
+@derive(Copy, Eq, Show)
+pub enum Side { Server, Client }
+
+@derive(Copy, Eq, Show)
+pub enum Status { Closed, Greeting, Open }
+
+pub struct Connection {
+  priv socket: Option<std.os.Fd> = .None
+  priv secure: Option<tls.Session> = .None
+  pub side: Side = .Server
+  pub status: Status = .Closed
+  priv key: str = ""
+  priv wire: std.bytes.Bytes = std.bytes.Bytes.new()
+  priv inbox: std.bytes.Bytes = std.bytes.Bytes.new()
+  priv outbox: std.bytes.Bytes = std.bytes.Bytes.new()
+  priv parts: std.bytes.Bytes = std.bytes.Bytes.new()
+  priv joined: bool = false
+  priv ended: bool = false
+  priv heard: u64 = 0
+  priv pinged: u64 = 0
+  pub sent: u64 = 0
+}
+
+pub fn accept(move socket: std.os.Fd) -> Connection needs { std.sys.Net, std.sys.Clock } {
+  begin(move socket, .None, .Server)
+}
+
+pub fn greet(move socket: std.os.Fd, move secure: Option<tls.Session>, host: str) -> Connection needs { std.sys.Net, std.sys.Clock, std.sys.Random } {
+  let c = begin(move socket, move secure, .Client)
+  if c.status is .Closed { return c }
+  let bytes = std.sys.Random.bytes(KEY_BYTES) catch {
+    _ => {
+      drop(mut c)
+      return c
+    }
+  }
+  c.key = std.enc.base64_str(bytes, .Standard)
+  let request = "GET / HTTP/1.1\r\nHost: $host\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${c.key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+  push(mut c, std.bytes.of_str(request))
+  c
+}
+
+priv fn begin(move socket: std.os.Fd, move secure: Option<tls.Session>, side: Side) -> Connection needs { std.sys.Net, std.sys.Clock } {
+  let ready = try { std.sys.Net.set_nonblocking(socket, true)?; true } catch { _ => false }
+  let now = std.sys.Clock.now()
+  let c = Connection { socket: .Some(move socket), secure: move secure, side, status: .Greeting, heard: now, pinged: now }
+  if !ready { drop(mut c) }
+  c
+}
+
+pub fn close(mut c: Connection) needs { std.sys.Net, std.sys.Random } {
+  if c.status is .Closed { return }
+  if c.status is .Open { send(mut c, .Close, []) }
+  if !(c.status is .Closed) { drop(mut c) }
+}
+
+pub fn dispose(move c: Connection) needs { std.sys.Net, std.sys.Random } {
+  close(mut c)
+  let Connection { socket, secure, .. } = move c
+  match move socket {
+    .Some(fd) => std.sys.Net.close_quiet(move fd)
+    .None => {}
+  }
+  match move secure {
+    .Some(session) => session.abort()
+    .None => {}
+  }
+}
+
+pub fn descriptor(c: Connection) -> Option<std.os.BorrowedFd> from { c } {
+  match c.socket {
+    .Some(fd) => .Some(std.os.Fd.borrow(fd))
+    .None => .None
+  }
+}
+
+pub fn update(mut c: Connection, readable: bool) needs { std.sys.Net, std.sys.Clock, std.sys.Random } {
+  if c.status is .Closed { return }
+  let now = std.sys.Clock.now()
+  if readable { receive(mut c, now) }
+  if c.status is .Greeting { greeting_read(mut c) }
+  if c.status is .Greeting && c.ended { drop(mut c) }
+  if c.status is .Open && now - c.pinged > PING_INTERVAL {
+    c.pinged = now
+    send(mut c, .Ping, [])
+  }
+  if !(c.status is .Closed) && now - c.heard > SILENCE_LIMIT { close(mut c) }
+  flush(mut c)
+}
+
+pub fn send_message(mut c: Connection, payload: [u8]) needs { std.sys.Net, std.sys.Random } {
+  if c.status is .Open { send(mut c, .Binary, payload) }
+}
+
+pub fn send_frame(mut c: Connection, frame: [u8]) needs { std.sys.Net } {
+  if c.status is .Open { push(mut c, frame) }
+}
+
+pub fn next_message(mut c: Connection) -> Option<Vec<u8>> needs { std.sys.Net, std.sys.Random } {
+  while c.status is .Open {
+    match frame_read(c.inbox.view_of(), MESSAGE_LIMIT) {
+      .Partial => {
+        if c.ended { drop(mut c) }
+        return .None
+      }
+      .Broken => {
+        close(mut c)
+        return .None
+      }
+      .Ready(frame) => {
+        c.inbox.consume(frame.size)
+        if frame.masked != (c.side is .Server) {
+          close(mut c)
+          return .None
+        }
+        match frame.opcode {
+          .Ping => send(mut c, .Pong, frame.payload)
+          .Pong => {}
+          .Close => close(mut c)
+          .Continuation | .Text | .Binary => {
+            if (frame.opcode is .Continuation) != c.joined || c.parts.len() + frame.payload.len() > MESSAGE_LIMIT {
+              close(mut c)
+              return .None
+            }
+            c.parts.push_bytes(frame.payload)
+            c.joined = !frame.last
+            if frame.last {
+              let whole = std.mem.replace(mut c.parts, std.bytes.Bytes.new())
+              return .Some(whole.into_vec())
+            }
+          }
+        }
+      }
+    }
+  }
+  .None
+}
+
+priv fn read_some(mut c: Connection) -> bool needs { std.sys.Net } {
+  let .Some(fd) = c.socket else { return false }
+  let result = if c.secure.is_some() {
+    try std.sys.Net.recv_upto(fd, mut c.wire, CHUNK)
+  } else {
+    try std.sys.Net.recv_upto(fd, mut c.inbox, CHUNK)
+  }
+  match result {
+    .Ok(count) => {
+      if count == 0 { c.ended = true }
+      count > 0
+    }
+    .Err(error) => {
+      if !(error.kind is .WouldBlock) { c.ended = true }
+      false
+    }
+  }
+}
+
+priv fn unseal(mut c: Connection) {
+  match move c.secure {
+    .Some(taken) => {
+      let session = move taken
+      if !records_open(mut session, mut c.wire, mut c.inbox, mut c.outbox) { c.ended = true }
+      c.secure = .Some(move session)
+    }
+    .None => { c.secure = .None }
+  }
+}
+
+priv fn records_open(mut session: tls.Session, mut wire: std.bytes.Bytes, mut plain: std.bytes.Bytes, mut answer: std.bytes.Bytes) -> bool {
+  loop {
+    let opened = session.open(mut wire, mut plain, mut answer) catch { _ => return false }
+    match opened {
+      .NeedMore => return true
+      .Data | .Handled => {}
+      .PeerClosed => return false
+    }
+  }
+}
+
+priv fn receive(mut c: Connection, now: u64) needs { std.sys.Net } {
+  while !c.ended && c.inbox.len() < INBOX_LIMIT {
+    if !read_some(mut c) { return }
+    c.heard = now
+    unseal(mut c)
+  }
+}
+
+priv fn send(mut c: Connection, opcode: Opcode, payload: [u8]) needs { std.sys.Net, std.sys.Random } {
+  if payload.len() > MESSAGE_LIMIT {
+    drop(mut c)
+    return
+  }
+  let mask: Option<[u8; 4]> = .None
+  if c.side is .Client {
+    let key = std.sys.Random.bytes(4) catch {
+      _ => {
+        drop(mut c)
+        return
+      }
+    }
+    mask = .Some([key[0], key[1], key[2], key[3]])
+  }
+  let frame = frame_write(opcode, payload, mask)
+  push(mut c, frame.view_of())
+}
+
+priv fn push(mut c: Connection, data: [u8]) needs { std.sys.Net } {
+  match move c.secure {
+    .Some(taken) => {
+      let session = move taken
+      c.outbox.reserve(tls.sealed_len(data.len))
+      if session.seal(data, mut c.outbox) is .Err(_) { c.ended = true }
+      c.secure = .Some(move session)
+    }
+    .None => {
+      c.outbox.push_bytes(data)
+      c.secure = .None
+    }
+  }
+  flush(mut c)
+  if c.outbox.len() > OUTBOX_LIMIT { drop(mut c) }
+}
+
+priv fn flush(mut c: Connection) needs { std.sys.Net } {
+  if c.status is .Closed || c.ended || c.outbox.len() == 0 { return }
+  let .Some(fd) = c.socket else { return }
+  match try std.sys.Net.send_from(fd, c.outbox, 0) {
+    .Ok(count) => {
+      c.sent += count
+      c.outbox.consume(count)
+    }
+    .Err(error) => {
+      if !(error.kind is .WouldBlock) { c.ended = true }
+    }
+  }
+}
+
+priv fn drop(mut c: Connection) needs { std.sys.Net } {
+  match move std.mem.replace(mut c.secure, .None) {
+    .Some(session) => session.abort()
+    .None => {}
+  }
+  match move std.mem.replace(mut c.socket, .None) {
+    .Some(fd) => std.sys.Net.close_quiet(move fd)
+    .None => {}
+  }
+  c.status = .Closed
+}
+
+priv fn header_end(data: [u8]) -> Option<u64> {
+  for i in 0..data.len() {
+    if i + 4 > data.len() { break }
+    if data[i] == HEADER_END[0] && data[i + 1] == HEADER_END[1] && data[i + 2] == HEADER_END[2] && data[i + 3] == HEADER_END[3] {
+      return .Some(i)
+    }
+  }
+  .None
+}
+
+priv fn greeting_read(mut c: Connection) needs { std.sys.Net, std.sys.Random } {
+  let .Some(end) = header_end(c.inbox.view_of()) else {
+    if c.inbox.len() >= INBOX_LIMIT { close(mut c) }
+    return
+  }
+  let head = c.inbox.to_str_range(0, end + 2) ?? ""
+  c.inbox.consume(end + 4)
+  if c.side is .Server {
+    greeting_answer(mut c, head)
+  } else if head.starts_with("HTTP/1.1 101 ") && (header_find(head, "Sec-WebSocket-Accept") ?? "") == accept_code(c.key) {
+    c.status = .Open
+  } else {
+    close(mut c)
+  }
+}
+
+priv fn greeting_is_good(head: str, key: str) -> bool {
+  let bytes = std.enc.base64_decode_vec(std.bytes.of_str(key), .Standard) catch { _ => return false }
+  if bytes.len() != KEY_BYTES || !head.starts_with("GET ") { return false }
+  header_has(head, "Upgrade", "websocket") && header_has(head, "Connection", "Upgrade") && header_has(head, "Sec-WebSocket-Version", "13")
+}
+
+priv fn greeting_answer(mut c: Connection, head: str) needs { std.sys.Net, std.sys.Random } {
+  let key = header_find(head, "Sec-WebSocket-Key") ?? ""
+  if !greeting_is_good(head, key) {
+    push(mut c, std.bytes.of_str("HTTP/1.1 426 Upgrade Required\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"))
+    close(mut c)
+    return
+  }
+  let code = accept_code(key)
+  push(mut c, std.bytes.of_str("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: $code\r\n\r\n"))
+  if !(c.status is .Closed) { c.status = .Open }
+}

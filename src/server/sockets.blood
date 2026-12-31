@@ -1,0 +1,51 @@
+namespace server
+
+const OTHER_FILES: u64 = 32
+const POLL_READ: i16 = 1
+const NO_DESCRIPTOR: i32 = -1
+
+@derive(Copy) @repr(C)
+struct PollEntry {
+  descriptor: i32
+  wanted: i16
+  found: i16
+}
+
+@derive(Copy) @repr(C)
+struct FileLimit {
+  soft: u64
+  hard: u64
+}
+
+@target(os: "linux", os: "macos")
+pub shareable extern service Sockets {
+  priv fn poll(mut entries: [PollEntry], timeout: i32) -> i32 = "poll"
+  priv fn getrlimit(resource: i32, mut limit: FileLimit) -> i32 = "getrlimit"
+  priv fn setrlimit(resource: i32, limit: FileLimit) -> i32 = "setrlimit"
+}
+
+priv fn allow_connections() needs { Sockets, std.sys.Stdio } {
+  let resource: i32 = if std.os.target() is .MacOs { 8 } else { 7 }
+  let limit = FileLimit { soft: 0, hard: 0 }
+  if Sockets.getrlimit(resource, mut limit) != 0 { return }
+  limit.soft = shared.most_size(limit.soft, shared.least_size(limit.hard, MAX_CONNECTIONS + OTHER_FILES))
+  if Sockets.setrlimit(resource, limit) != 0 {
+    note("The system may refuse some connections: the limit of open files is low")
+  }
+}
+
+priv fn seats_ready(server: Server) -> Vec<bool> needs { Sockets } {
+  let entries: Vec<PollEntry> = []
+  let ready: Vec<bool> = []
+  for i in 0..server.seats.len() {
+    let descriptor = match websocket.descriptor(server.seats[i].link) {
+      .Some(fd) => fd.raw_fd()
+      .None => NO_DESCRIPTOR
+    }
+    entries.push(PollEntry { descriptor, wanted: POLL_READ, found: 0 })
+    ready.push(false)
+  }
+  if entries.len() == 0 || Sockets.poll(mut entries, 0) <= 0 { return ready }
+  for i in 0..entries.len() { ready[i] = entries[i].descriptor >= 0 && entries[i].found != 0 }
+  ready
+}

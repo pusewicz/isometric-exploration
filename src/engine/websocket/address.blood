@@ -1,0 +1,56 @@
+namespace websocket
+
+const SECURE_PORT: u16 = 443
+const PLAIN_PORT: u16 = 80
+const DIGIT_FIRST: u8 = 48
+const DIGIT_LAST: u8 = 57
+const ADDRESS_ENDS: [u8; 3] = [47, 63, 35]
+
+@derive(Eq, Show)
+pub struct Address {
+  pub name: str = ""
+  pub host: str = ""
+  pub port: u16 = 0
+  pub secure: bool = false
+}
+
+struct Place {
+  name: str
+  port: Option<u16>
+}
+
+priv fn name_and_port(text: str) -> Place {
+  let pair = text.rsplit_once(":") catch { _ => return Place { name: text.clone(), port: .None } }
+  if pair.after.is_empty() { return Place { name: pair.before.clone(), port: .None } }
+  let whole = Place { name: text.clone(), port: .None }
+  for letter in std.bytes.of_str(pair.after) {
+    if letter < DIGIT_FIRST || letter > DIGIT_LAST { return whole }
+  }
+  let port = std.num.parse_u64(pair.after) ?? 65536
+  if port > 65535 { return Place { name: "", port: .None } }
+  Place { name: pair.before.clone(), port: .Some(port.to_u16()) }
+}
+
+pub fn address_parse(text: str) -> Option<Address> {
+  let rest = text.trim()
+  let scheme = ""
+  match try rest.split_once("://") {
+    .Ok(pair) => {
+      scheme = pair.before.lower()
+      rest = pair.after.clone()
+    }
+    .Err(_) => {}
+  }
+  let end = std.text.skip_bytes(rest, 0, |letter| letter != ADDRESS_ENDS[0] && letter != ADDRESS_ENDS[1] && letter != ADDRESS_ENDS[2])
+  let host = rest[0..end].clone()
+  let place = name_and_port(host)
+  if place.name.is_empty() { return .None }
+  let secure = match scheme {
+    "https" | "wss" => true
+    "http" | "ws" => false
+    "" => place.port.is_none() || place.port == .Some(SECURE_PORT)
+    _ => return .None
+  }
+  let port = place.port ?? (if secure { SECURE_PORT } else { PLAIN_PORT })
+  .Some(Address { name: place.name.clone(), host, port, secure })
+}

@@ -1,0 +1,135 @@
+namespace server
+
+struct Player {
+  link: websocket.Connection
+  rules: game.State
+}
+
+priv fn player_make(server: Server, name: str, character: shared.Character) -> Player needs { std.sys.Net, std.sys.Clock, std.sys.Random } fails { std.sys.IoError } {
+  let port = std.sys.Net.local_port(server.listener)?
+  let link = websocket.greet(std.sys.Net.connect(std.sys.SocketAddr.localhost(port), .None)?, .None, "localhost")
+  let rules = game.state_new(5)
+  rules.sky.kind = if character is .Diver { .Rain } else { .Storm }
+  game.online_join(mut rules, name, character.index().to_u32())
+  Player { link: move link, rules }
+}
+
+priv fn player_step(mut player: Player) needs { std.sys.Net, std.sys.Clock, std.sys.Random } {
+  websocket.update(mut player.link, true)
+  while websocket.next_message(mut player.link) is .Some(data) {
+    assert game.online_receive(mut player.rules, data)
+  }
+  while player.link.status is .Open {
+    let message = game.online_send(mut player.rules)
+    if message.len() == 0 { break }
+    websocket.send_message(mut player.link, message)
+  }
+  game.state_step(mut player.rules, shared.Input {})
+}
+
+priv fn run(mut server: Server, mut players: Vec<Player>, ticks: u64) needs { std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.Stdio, Sockets } {
+  for _ in 0..ticks {
+    server_tick(mut server)
+    for i in 0..players.len() { player_step(mut players[i]) }
+    std.sys.Clock.sleep(std.time.nanos(500000))
+  }
+}
+
+priv fn players_leave(move players: Vec<Player>) needs { std.sys.Net, std.sys.Random } {
+  for player in move players {
+    let Player { link, .. } = move player
+    websocket.dispose(move link)
+  }
+}
+
+priv fn far_place(rules: game.State, id: u64) -> game.Hex {
+  let start = rules.actors[id].hex
+  for i in 0..game.HEXES {
+    let place = game.hex_at(i)
+    let distance = game.hex_distance(start, place)
+    if distance < 5 || distance > 7 || !game.level_is_open(place) || game.is_occupied(rules, place, id) { continue }
+    if game.path_find(rules, start, place, id).is_some() { return place }
+  }
+  start
+}
+
+const ADA: u64 = 0
+const BO: u64 = 1
+
+test "two players see each other walk" {
+  provide { std.sys.Host, Sockets } {
+    let server = server_open(0, 3)?
+    defer server_close(move server)
+    let players: Vec<Player> = []
+    defer players_leave(move players)
+    players.push(player_make(server, "Ada", .Diver)?)
+    players.push(player_make(server, "Bo", .Courier)?)
+    run(mut server, mut players, 120)
+    assert players[ADA].rules.online.status.state is .Playing
+    assert players[BO].rules.online.status.state is .Playing
+
+    game.time_set(mut server.rules, 22 * game.HOUR_TICKS)
+    server.rules.sky.kind = .Storm
+    server.rules.sky.change_at = std.u64.MAX
+    let storm = game.weather_values(.Storm)
+    server.rules.sky.clouds = storm.clouds
+    server.rules.sky.rain = storm.rain
+    server.rules.sky.wind = storm.wind
+    run(mut server, mut players, 120)
+    assert server.rules.sky.strikes == 0
+    server.rules.sky.strike_at = server.rules.tick + 1
+    run(mut server, mut players, 60)
+    for i in 0..players.len() {
+      assert players[i].rules.day_start == server.rules.day_start
+      assert players[i].rules.sky.kind is .Storm
+      assert players[i].rules.sky.rain == server.rules.sky.rain
+      assert players[i].rules.sky.strikes == 1
+      assert players[i].rules.sky.strike.away == server.rules.sky.strike.away
+      assert (players[i].rules.tick.to_i64() - server.rules.tick.to_i64()).abs() < 30
+    }
+
+    let me = players[ADA].rules.online.me
+    let start = players[BO].rules.actors[me].hex
+    assert start == players[ADA].rules.actors[game.PLAYER].hex
+    let goal = far_place(server.rules, me)
+    assert goal != start
+    players[ADA].rules.online.wanted = .Some(protocol.Walk { hex: game.hex_index(goal).to_u32(), runs: true })
+    let ran = false
+    for _ in 0..20 {
+      run(mut server, mut players, 60)
+      if players[BO].rules.actors[me].activity is .Run { ran = true }
+    }
+    assert ran
+    assert players[BO].rules.actors[me].hex == goal
+    assert players[ADA].rules.actors[game.PLAYER].hex == goal
+    assert game.guest_name(players[BO].rules, me) == "Ada"
+    assert players[BO].rules.actors[me].character is .Diver
+
+    assert game.online_say(mut players[ADA].rules, "Is anyone here?")
+    run(mut server, mut players, 60)
+    assert players[ADA].rules.online.hears == 1
+    assert players[BO].rules.online.hears == 1
+    assert players[BO].rules.online.heard[0].who == me
+    assert players[BO].rules.online.heard[0].name == "Ada"
+    assert players[BO].rules.online.heard[0].words == "Is anyone here?"
+    assert players[ADA].rules.online.heard[0].who == game.PLAYER
+
+    for _ in 0..10 { websocket.send_message(mut players[ADA].link, protocol.client_encode(.Say("Buy my rope"))) }
+    websocket.send_message(mut players[ADA].link, protocol.client_encode(.Say("a\nb")))
+    run(mut server, mut players, 60)
+    assert players[BO].rules.online.hears > 1 && players[BO].rules.online.hears <= 5
+    assert players[ADA].rules.online.status.state is .Playing
+
+    players.push(player_make(server, "Ada", .Drifter)?)
+    run(mut server, mut players, 60)
+    assert players[2].rules.online.status.refusal is .NameTaken
+
+    websocket.close(mut players[ADA].link)
+    run(mut server, mut players, 60)
+    assert players[BO].rules.actors[me].activity is .Away
+    assert players[BO].rules.online.status.state is .Playing
+    for i in 0..players.len() { websocket.close(mut players[i].link) }
+    run(mut server, mut players, 5)
+    for i in 0..server.seats.len() { assert server.seats[i].player.is_none() }
+  }
+}
