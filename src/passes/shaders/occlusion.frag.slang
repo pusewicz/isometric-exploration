@@ -7,7 +7,8 @@ float2 fragment_main(float4 position : SV_Position) : SV_Target0 {
   if (p.empty || p.kind == UNLIT || p.kind == FLAME || p.kind == EMBER) {
     return float2(1.0, p.depth);
   }
-  float angle = bayer4(native + int2(frame.grid.xy)) * 6.283;
+  int2 odd = (native + int2(frame.grid.xy)) & 1;
+  float angle = (float(odd.x * 2 ^ odd.y * 3) + 0.5) / 4.0 * 6.283;
   float3 side = normalize(cross(p.normal, abs(p.normal.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0)));
   float3 other = cross(p.normal, side);
   static const int COUNT = 16;
