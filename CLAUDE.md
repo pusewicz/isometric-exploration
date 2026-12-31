@@ -224,6 +224,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `edge_pan` in `src/host/update.odin` moves the view while the pointer is at an edge of the window, not at the left edge of the console. It fills `Input.pan`, because
   `Input.move` also turns the free camera and selects rows of the look panel. A held button, touch, a menu and a pointer outside the window stop it.
   `arrow_draw` in `src/view/cursor.odin` then draws an arrow in place of the pointer of the system, dark where the camera is at its limit. `assets/draw.rb` draws the eight arrows.
+- "Debug UI" of the menu opens and closes the sliders of F1, also on a touch screen, which has no F1. The view asks with `Frame.tweak`, and `View_Input.tweaking` tells it the state.
+  A finger gives no motion before its press, so `tweak_update` moves the pointer there first, and `tweak_aim` finds the window under it before the game gets the press.
 - `src/view/events.odin` keeps the last events for the glass. They are in the view, not in the rules or the save.
 
 ## Look

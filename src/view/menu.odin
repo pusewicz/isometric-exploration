@@ -42,6 +42,7 @@ Item :: enum {
   Settings,
   Controls,
   Together,
+  Debug,
   Quit,
   Master,
   Effects,
@@ -74,7 +75,7 @@ Item :: enum {
 #assert(int(Item.Reset_Controls) - int(Item.Up) == len(shared.Action))
 
 @(private = "file", rodata)
-START_ITEMS := [?]Item{.Alone, .Together, .Settings, .Controls, .Quit}
+START_ITEMS := [?]Item{.Alone, .Together, .Settings, .Controls, .Debug, .Quit}
 
 @(private = "file", rodata)
 PAGE_TITLES := [Page]Text {
@@ -93,6 +94,7 @@ ITEM_TEXTS := [Item]Text {
   .Together       = .Together,
   .Settings       = .Settings,
   .Controls       = .Controls,
+  .Debug          = .Debug,
   .Quit           = .Quit,
   .Master         = .Volume_Master,
   .Effects        = .Volume_Effects,
@@ -143,7 +145,7 @@ REFUSED_TEXTS := [shared.Online_Refusal]Text {
 page_items :: proc(page: Page) -> (first, last: Item) {
   switch page {
   case .Closed, .Start, .Main:
-    return .Continue, .Together when ODIN_OS == .JS else .Quit
+    return .Continue, .Debug when ODIN_OS == .JS else .Quit
   case .Settings:
     return .Master, .Language
   case .Controls:
@@ -220,7 +222,8 @@ menu_update :: proc(
     first, _ := page_items(.Controls)
     frame.capture = shared.Action(int(item_at(.Controls, menu.item)) - int(first))
   }
-  if !input.interrupted && !input.starting && (menu^ != before || settings^ != previous_settings) {
+  changed := menu^ != before || settings^ != previous_settings || frame.tweak
+  if !input.interrupted && !input.starting && changed {
     shared.frame_sound(frame, int(Sound.Click), group = .Interface, gain = 0.3)
   }
 }
@@ -375,6 +378,8 @@ use_item :: proc(
     if confirmed {
       page_open(menu, .Controls)
     }
+  case .Debug:
+    frame.tweak = true
   case .Quit:
     frame.quit = confirmed
   case .Master, .Effects, .Music, .Interface:
@@ -472,6 +477,8 @@ draw_value :: proc(
     }
   case .Full_Screen:
     draw_right(frame, texts[.On if settings.full_screen else .Off], right, color)
+  case .Debug:
+    draw_right(frame, texts[.On if input.tweaking else .Off], right, color)
   case .Language:
     draw_right(frame, texts[.Language_Name], right, color)
   case .Name, .Server:

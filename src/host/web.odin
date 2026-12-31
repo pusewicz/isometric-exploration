@@ -182,6 +182,7 @@ app_frame :: proc(seconds: f64) {
   if input.timing {
     app.tweak.timing.open = !app.tweak.timing.open
   }
+  tweak_aim(&app.tweak, input.pointer)
   drag_update(&app.drag, app.tweak.hovered, is_on_console(app, input.pointer), &input)
   upright := page.page_upright()
   if upright {

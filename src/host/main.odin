@@ -246,6 +246,7 @@ app_frame :: proc(user_data: rawptr, window: ^platform.Window) {
   if input.timing {
     app.tweak.timing.open = !app.tweak.timing.open
   }
+  tweak_aim(&app.tweak, input.pointer)
   drag_update(&app.drag, app.tweak.hovered, is_on_console(app, input.pointer), &input)
   previous := app.settings
   layout := shared.picture_layout(platform.window_size(window))

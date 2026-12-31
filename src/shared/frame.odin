@@ -37,6 +37,7 @@ Frame :: struct {
   paused:        bool,
   blocked:       bool,
   quit:          bool,
+  tweak:         bool,
   capture:       Maybe(Action),
   order:         Order,
   pressed:       Actions,
@@ -55,6 +56,7 @@ frame_clear :: proc(frame: ^Frame, layout: Picture_Layout) {
   frame.paused = false
   frame.blocked = false
   frame.quit = false
+  frame.tweak = false
   frame.capture = nil
   frame.order = NO_ORDER
   frame.pressed = {}

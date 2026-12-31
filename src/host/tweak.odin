@@ -14,12 +14,17 @@ OVERLAY_WIDTH :: 340
 OVERLAY_HEIGHT :: 560
 @(private = "file")
 OVERLAY_LINES :: 720
+@(private = "file")
+TOUCH_SCROLLBAR :: 24
+@(private = "file")
+TWEAK_TITLE :: "Look (F1)"
 
 Tweak_Panel :: struct {
   open:    bool,
   started: bool,
   hovered: bool,
   scale:   int,
+  output:  [2]int,
   ui:      microui.Context,
   tweaks:  shared.Tweaks,
   timing:  Timing_Table,
@@ -31,6 +36,7 @@ tweak_update :: proc(
   frame: ^shared.Frame,
   pointer: platform.Pointer,
   output: [2]int,
+  touch := false,
 ) {
   clear(&panel.sprites)
   if !panel.open && !panel.timing.open {
@@ -42,25 +48,74 @@ tweak_update :: proc(
     panel.ui.text_width = microui.default_atlas_text_width
     panel.ui.text_height = microui.default_atlas_text_height
     panel.started = true
+    if touch {
+      panel.ui.style.scrollbar_size = TOUCH_SCROLLBAR
+    }
   }
   panel.scale = max((output.y + OVERLAY_LINES / 2) / OVERLAY_LINES, 1)
+  if pointer.pressed {
+    resting := platform.Pointer {
+      position = pointer.position,
+    }
+    tweak_pass(panel, frame, resting, output)
+    tweak_pass(panel, frame, resting, output)
+  }
+  if pointer.pressed && pointer.released {
+    pressing := pointer
+    pressing.released = false
+    tweak_pass(panel, frame, pressing, output)
+    releasing := pointer
+    releasing.pressed = false
+    releasing.wheel = 0
+    tweak_pass(panel, frame, releasing, output)
+  } else {
+    tweak_pass(panel, frame, pointer, output)
+  }
+  panel.hovered = panel.ui.hover_root != nil || panel.ui.focus_id != 0
+  tweak_sprites(panel)
+}
+
+tweak_aim :: proc(panel: ^Tweak_Panel, pointer: platform.Pointer) {
+  if !pointer.pressed || !panel.started || !(panel.open || panel.timing.open) {
+    return
+  }
+  place := pointer_place(panel, pointer)
+  panel.hovered = false
+  roots := &panel.ui.root_list
+  for window in roots.items[:roots.idx] {
+    low := [2]i32{window.rect.x, window.rect.y}
+    high := low + {window.rect.w, window.rect.h}
+    panel.hovered |= place.x >= low.x && place.y >= low.y && place.x < high.x && place.y < high.y
+  }
+}
+
+@(private = "file")
+pointer_place :: proc(panel: ^Tweak_Panel, pointer: platform.Pointer) -> [2]i32 {
+  return [2]i32{i32(pointer.position.x), i32(pointer.position.y)} / i32(panel.scale)
+}
+
+@(private = "file")
+tweak_pass :: proc(
+  panel: ^Tweak_Panel,
+  frame: ^shared.Frame,
+  pointer: platform.Pointer,
+  output: [2]int,
+) {
   tweak_input(panel, pointer)
   microui.begin(&panel.ui)
   if panel.open {
-    tweak_window(panel, frame, output / panel.scale)
+    tweak_window(panel, frame, output)
   }
   if panel.timing.open {
     timing_window(&panel.timing, &panel.ui)
   }
   microui.end(&panel.ui)
-  panel.hovered = panel.ui.hover_root != nil || panel.ui.focus_id != 0
-  tweak_sprites(panel)
 }
 
 @(private = "file")
 tweak_input :: proc(panel: ^Tweak_Panel, pointer: platform.Pointer) {
   ui := &panel.ui
-  place := [2]i32{i32(pointer.position.x), i32(pointer.position.y)} / i32(panel.scale)
+  place := pointer_place(panel, pointer)
   microui.input_mouse_move(ui, place.x, place.y)
   if pointer.pressed {
     microui.input_mouse_down(ui, place.x, place.y, .LEFT)
@@ -74,14 +129,23 @@ tweak_input :: proc(panel: ^Tweak_Panel, pointer: platform.Pointer) {
 }
 
 @(private = "file")
-tweak_window :: proc(panel: ^Tweak_Panel, frame: ^shared.Frame, size: [2]int) {
+tweak_window :: proc(panel: ^Tweak_Panel, frame: ^shared.Frame, output: [2]int) {
   ui := &panel.ui
-  height := min(OVERLAY_HEIGHT, i32(size.y) - 20)
-  place := microui.Rect{i32(size.x) - OVERLAY_WIDTH - 10, 10, OVERLAY_WIDTH, height}
-  if !microui.begin_window(ui, "Look (F1)", place, {.NO_CLOSE}) {
+  world := frame.layout.world.x
+  right := i32((world if world > 0 else output.x) / panel.scale)
+  height := min(OVERLAY_HEIGHT, i32(output.y / panel.scale) - 20)
+  place := microui.Rect{max(right - OVERLAY_WIDTH - 10, 0), 10, OVERLAY_WIDTH, height}
+  window := microui.get_container(ui, TWEAK_TITLE)
+  if panel.output != output {
+    panel.output = output
+    window.rect = place
+  }
+  window.open = true
+  if !microui.begin_window(ui, TWEAK_TITLE, place) {
     return
   }
   defer microui.end_window(ui)
+  panel.open = bool(window.open)
   microui.layout_row(ui, {100, 100, -1})
   if .SUBMIT in microui.button(ui, "Reset") {
     clear(&panel.tweaks.entries)
