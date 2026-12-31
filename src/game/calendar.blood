@@ -1,0 +1,94 @@
+namespace game
+
+pub const START_YEAR: i64 = 1998
+pub const START_UNIX_SECONDS: i64 = 902275200
+const DATE_SLACK_SECONDS: i64 = 30
+const START_YEAR_DAY: i64 = 216
+pub const YEAR_DAYS: i64 = 365
+const MONTHS: i64 = 12
+
+const YEAR_TICKS: i64 = 31556952
+const SPRING_TICKS: i64 = (START_YEAR_DAY - 79) * DAY_TICKS
+pub const MONTH_TICKS: i64 = 2551443
+pub const NEW_MOON_TICKS: i64 = 1015134
+
+const DEGREE: f32 = shared.PI / 180.0
+const LATITUDE: f32 = 38.0 * DEGREE
+const AXIS_LEAN: f32 = 23.44 * DEGREE
+const NOON: i64 = 13 * HOUR_TICKS
+
+@derive(Copy, Eq, Show)
+pub struct Date {
+  pub year: i64
+  pub month: i64
+  pub day: i64
+}
+
+const MONTH_DAYS: [i64; 12] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+@derive(Copy, Eq, Show)
+pub struct SkyTime {
+  pub time: i64
+  pub date: i64
+}
+
+pub fn sky_time(state: State) -> SkyTime { SkyTime { time: time_of_day(state), date: date_now(state) } }
+
+pub fn sky_time_at(moment: i64) -> SkyTime { SkyTime { time: moment % DAY_TICKS, date: moment } }
+
+priv fn seconds_passed(state: State) -> i64 { (state.tick / shared.TICKS_PER_SECOND).to_i64() }
+
+pub fn date_now(state: State) -> i64 {
+  if state.online.role is .Alone { moment_now(state) } else { state.date_start + seconds_passed(state) }
+}
+
+pub fn date_follow(mut state: State, date: i64) {
+  if (date - date_now(state)).abs() > DATE_SLACK_SECONDS { state.date_start = date - seconds_passed(state) }
+}
+
+pub fn day_now(state: State) -> i64 { date_now(state) / DAY_TICKS }
+
+pub fn date_at(day: i64) -> Date {
+  let year = START_YEAR
+  let left = START_YEAR_DAY + day
+  while left >= year_days(year) {
+    left -= year_days(year)
+    year += 1
+  }
+  for index in 0..MONTH_DAYS.len() {
+    let length = MONTH_DAYS[index] + (if index == 1 && year_days(year) > YEAR_DAYS { 1 } else { 0 })
+    if left < length { return Date { year, month: index.to_i64() + 1, day: left + 1 } }
+    left -= length
+  }
+  Date { year, month: MONTHS, day: 31 }
+}
+
+priv fn year_days(year: i64) -> i64 {
+  let leaps = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+  if leaps { YEAR_DAYS + 1 } else { YEAR_DAYS }
+}
+
+pub fn moon_age(date: i64) -> f32 { ((date + NEW_MOON_TICKS) % MONTH_TICKS).to_f32() / MONTH_TICKS.to_f32() }
+
+pub fn moon_fullness(date: i64) -> f32 { (1.0 - shared.cos(moon_age(date) * shared.TAU)) / 2.0 }
+
+pub fn sun_way(at: SkyTime) -> shared.V3 { way_of(at, year_angle(at.date)) }
+
+pub fn moon_way(at: SkyTime) -> shared.V3 { way_of(at, year_angle(at.date) + moon_age(at.date) * shared.TAU) }
+
+priv fn year_angle(date: i64) -> f32 {
+  ((date + SPRING_TICKS) % YEAR_TICKS).to_f32() / YEAR_TICKS.to_f32() * shared.TAU
+}
+
+priv fn way_of(at: SkyTime, angle: f32) -> shared.V3 {
+  let hours = (at.time - NOON).to_f32() / DAY_TICKS.to_f32() * shared.TAU
+  let turn = hours + year_angle(at.date)
+  let along = shared.cos(angle)
+  let across = shared.sin(angle) * shared.cos(AXIS_LEAN)
+  let north = shared.sin(angle) * shared.sin(AXIS_LEAN)
+  let meridian = along * shared.cos(turn) + across * shared.sin(turn)
+  let west = along * shared.sin(turn) - across * shared.cos(turn)
+  let sine = shared.sin(LATITUDE)
+  let cosine = shared.cos(LATITUDE)
+  shared.v3(-west, sine * north + cosine * meridian, sine * meridian - cosine * north)
+}

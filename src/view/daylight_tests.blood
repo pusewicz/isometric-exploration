@@ -1,23 +1,39 @@
 namespace view
 
 const STEP: f32 = 0.03
+const SUN_STEP: f32 = 0.07
+const FADE_STEP: f32 = 0.06
 
 priv fn largest(v: shared.V3) -> f32 { shared.most(v.x, shared.most(v.y, v.z)) }
 
 test "the light changes slowly all day" {
   let minute = game.HOUR_TICKS / 60
-  let last = daylight_of(game.DAY_TICKS - minute)
-  for index in 0..game.DAY_MINUTES {
-    let day = daylight_of(index * minute)
-    assert largest(day.sun_color.sub(last.sun_color).abs()) < STEP
-    assert largest(day.ambient_up.sub(last.ambient_up).abs()) < STEP
-    assert (day.lit - last.lit).abs() < STEP
-    assert (day.mist - last.mist).abs() < STEP
-    assert (day.fireflies - last.fireflies).abs() < STEP
-    if day.sun.distance(last.sun) > STEP { assert largest(day.sun_color) < STEP }
-    if day.lamp_shadows != last.lamp_shadows { assert day.lit == 0.0 || largest(day.sun_color) < STEP }
-    last = day
+  for first in [0i64, 3, 10, 17, 24, 138, 320] {
+    let start = first * game.DAY_TICKS
+    let last = daylight_of(game.sky_time_at(start))
+    for index in 1..game.DAY_MINUTES {
+      let day = daylight_of(game.sky_time_at(start + index * minute))
+      assert largest(day.sun_color.sub(last.sun_color).abs()) < SUN_STEP
+      assert largest(day.ambient_up.sub(last.ambient_up).abs()) < STEP
+      assert (day.lit - last.lit).abs() < FADE_STEP
+      assert (day.mist - last.mist).abs() < FADE_STEP
+      assert (day.fireflies - last.fireflies).abs() < FADE_STEP
+      assert (day.shadow - last.shadow).abs() < STEP
+      if day.sun.distance(last.sun) > STEP { assert largest(day.sun_color) < STEP }
+      if day.lamp_shadows != last.lamp_shadows { assert day.lit == 0.0 || largest(day.sun_color) < STEP }
+      last = day
+    }
   }
+}
+
+priv fn light_on(day: i64, hour: i64) -> f32 {
+  largest(daylight_of(game.sky_time_at(day * game.DAY_TICKS + hour * game.HOUR_TICKS)).sun_color)
+}
+
+test "the moon lights the night by its phase" {
+  assert light_on(3, 23) > 0.4
+  assert light_on(17, 23) < 0.01
+  assert light_on(17, 13) > 1.0
 }
 
 test "the time slider gives one order and then follows the clock" {
@@ -35,6 +51,9 @@ test "the time slider gives one order and then follows the clock" {
   fixture_update(mut fixture)
   assert fixture.frame.order == shared.NO_ORDER
   assert fixture.frame.knobs[0].value == 22.5
+  assert shared.tweaks_set(mut fixture.context.tweaks, fixture.frame.knobs[1].key, 12.0)
+  fixture_update(mut fixture)
+  assert fixture.frame.order == game.order_of_day(12)
   fixture.rules.online.role = .Client
   assert shared.tweaks_set(mut fixture.context.tweaks, key, 3.0)
   fixture_update(mut fixture)

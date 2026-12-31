@@ -1,0 +1,104 @@
+namespace game
+
+priv fn highest(day: i64, moon: bool) -> shared.V2 {
+  let best = shared.v2(0.0, -1.0)
+  for minute in 0..DAY_MINUTES {
+    let at = sky_time_at(day * DAY_TICKS + minute * HOUR_TICKS / HOUR_MINUTES)
+    let height = if moon { moon_way(at).y } else { sun_way(at).y }
+    if height > best.y { best = shared.v2(minute.to_f32() / HOUR_MINUTES.to_f32(), height) }
+  }
+  best
+}
+
+priv fn degrees(height: f32) -> f32 { shared.asin(height) * 180.0 / shared.PI }
+
+test "the calendar knows months and leap years" {
+  assert date_at(0) == Date { year: 1998, month: 8, day: 5 }
+  assert date_at(26) == Date { year: 1998, month: 8, day: 31 }
+  assert date_at(27) == Date { year: 1998, month: 9, day: 1 }
+  assert date_at(148) == Date { year: 1998, month: 12, day: 31 }
+  assert date_at(149) == Date { year: 1999, month: 1, day: 1 }
+  assert date_at(573) == Date { year: 2000, month: 2, day: 29 }
+  assert date_at(574) == Date { year: 2000, month: 3, day: 1 }
+}
+
+test "the moon is full and new on the real days" {
+  for hour in [3i64 * 24 + 3, 32 * 24 + 12, 61 * 24 + 21] {
+    assert (moon_age(hour * HOUR_TICKS) - 0.5).abs() * MONTH_TICKS.to_f32() / HOUR_TICKS.to_f32() < 15.0
+  }
+  let new_moon = (17 * 24 + 3) * HOUR_TICKS
+  assert moon_fullness(new_moon) < 0.01
+  assert moon_age(new_moon - 2 * DAY_TICKS) > 0.9
+  assert moon_age(new_moon + 2 * DAY_TICKS) < 0.1
+}
+
+test "the sun rises in the east and is higher in summer" {
+  let morning = sun_way(sky_time_at(7 * HOUR_TICKS))
+  let evening = sun_way(sky_time_at(19 * HOUR_TICKS))
+  assert morning.x > 0.8 && morning.y > 0.0
+  assert evening.x < -0.8 && evening.y > 0.0
+  let noon = sun_way(sky_time_at(mood_hour(.Day) * HOUR_TICKS))
+  assert noon.y > 0.85 && noon.z > 0.0
+  let summer = highest(320, false)
+  let winter = highest(138, false)
+  assert (summer.x - 13.0).abs() < 0.3 && (winter.x - 13.0).abs() < 0.3
+  assert (degrees(summer.y) - 75.4).abs() < 0.5
+  assert (degrees(winter.y) - 28.6).abs() < 0.5
+  let moment: i64 = 0
+  while moment < MONTH_TICKS {
+    assert (sun_way(sky_time_at(moment)).length() - 1.0).abs() < 0.001
+    assert (moon_way(sky_time_at(moment)).length() - 1.0).abs() < 0.001
+    moment += 5 * HOUR_TICKS
+  }
+}
+
+test "the full moon is opposite the sun and each night later" {
+  let full = sky_time_at(MONTH_TICKS / 2 - NEW_MOON_TICKS)
+  assert sun_way(full).dot(moon_way(full)) < -0.99
+  let new_moon = sky_time_at(full.date + MONTH_TICKS / 2)
+  assert sun_way(new_moon).dot(moon_way(new_moon)) > 0.99
+  let later = highest(1, true).x - highest(0, true).x
+  assert later > 0.4 && later < 1.2
+}
+
+test "the date goes on at midnight and is saved" {
+  let state = state_new(1)
+  for _ in 0..(DAY_HOURS - START_HOUR).to_u64() { state_step(mut state, press(.Time)) }
+  assert day_now(state) == 1
+  let time = time_of_day(state)
+  let order = order_of_day(20)
+  assert order_time(order).is_none()
+  assert order_day(order_of_time(DAY_MINUTES - 1)).is_none()
+  state_step(mut state, click(order))
+  assert day_now(state) == 20
+  assert time_of_day(state) == time + 1
+  let loaded = state_new(2)
+  assert save_read(mut loaded, SAVE_VERSION, save_write(state))
+  assert moment_now(loaded) == moment_now(state)
+  state_step(mut state, click(order_of_day(0)))
+  assert day_now(state) == 0
+  assert time_of_day(state) == time + 2
+}
+
+test "an online date follows the real clock and not the nights" {
+  let today = 28 * 365 * DAY_TICKS + DAY_TICKS / 3
+  let state = server_new(3)
+  date_follow(mut state, today)
+  time_set(mut state, 23 * HOUR_TICKS)
+  let day = day_now(state)
+  let moon = moon_way(sky_time(state))
+  for _ in 0..2 * HOUR_TICKS {
+    state_step(mut state, shared.Input {})
+    let next = moon_way(sky_time(state))
+    assert next.distance(moon) < 0.001
+    moon = next
+  }
+  assert time_of_day(state) == HOUR_TICKS
+  assert day_now(state) == day
+  assert date_now(state) == today + 2 * HOUR_TICKS / 60
+  let start = state.date_start
+  date_follow(mut state, date_now(state) + 5)
+  assert state.date_start == start
+  date_follow(mut state, today + DAY_TICKS)
+  assert day_now(state) == day + 1
+}

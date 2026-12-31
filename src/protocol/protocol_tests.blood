@@ -38,7 +38,7 @@ test "messages have the bytes of protoc" {
       turns: [Turn { id: 258, facing: 4 }]
       camp: .Some(Camp { uses: [0, 1, 300], lamp_on: true, station: 2, flare_ticks: 90, pets: 4 })
       sky: .Some(Sky {
-        day_start: 70000
+        day_start: 1000000
         weather: 3
         next: 2
         clouds: 10000
@@ -49,6 +49,7 @@ test "messages have the bytes of protoc" {
         strike_age: 5
         strike_away: 2500
         strike_side: 10000
+        date_start: 900000000
       })
     }
     expect_server(.Snapshot(move snapshot), sample("snapshot")?)?
@@ -72,6 +73,7 @@ test "the largest message fits" {
       strike_age: most
       strike_away: most
       strike_side: most
+      date_start: most
     })
   }
   for _ in 0..MAX_ACTORS {

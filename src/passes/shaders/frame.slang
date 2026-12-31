@@ -186,17 +186,23 @@ float fbm3(float3 p) {
 
 static const float CLOUD_SCALE = 0.11;
 
-float cloud_light(float3 world) {
+float cloud_shade(float3 world) {
   float cover = frame.clouds.x;
   if (cover <= 0.0) {
+    return 0.0;
+  }
+  if (cover >= 1.0) {
     return 1.0;
   }
   float2 above = world.xz - frame.sun.xz * (world.y / max(frame.sun.y, 0.1));
   float thick = fbm2((above - frame.clouds.zw) * CLOUD_SCALE + 80.0);
   float edge = 0.5 + (0.5 - cover) * 0.6;
   float shade = smoothstep(edge - 0.09, edge + 0.09, thick) * smoothstep(0.0, 0.25, cover);
-  shade = max(shade, smoothstep(0.75, 1.0, cover));
-  return lerp(1.0, frame.clouds.y, shade);
+  return max(shade, smoothstep(0.75, 1.0, cover));
+}
+
+float cloud_light(float3 world) {
+  return lerp(1.0, frame.clouds.y, cloud_shade(world));
 }
 
 float gust_later(float2 place, float travelled) {

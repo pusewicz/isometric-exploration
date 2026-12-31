@@ -161,7 +161,7 @@ test "a client shows the people of the server" {
   assert client.actors[other].activity is .Away
 }
 
-const WRONG_CHANGES: u64 = 13
+const WRONG_CHANGES: u64 = 14
 
 priv fn snapshot_break(mut snapshot: protocol.Snapshot, change: u64) {
   let last = snapshot.actors.len()
@@ -178,12 +178,13 @@ priv fn snapshot_break(mut snapshot: protocol.Snapshot, change: u64) {
   snapshot.camp = .Some(move camp)
   let sky = snapshot.sky ?? protocol.Sky {}
   let weathers = shared.Listed.count<shared.Weather>().to_u32()
-  if change == 7 { sky.day_start = DAY_TICKS.to_u32() }
+  if change == 7 { sky.day_start = TIME_LIMIT.to_u32() }
   if change == 8 { sky.weather = weathers }
   if change == 9 { sky.next = weathers }
   if change == 10 { sky.rain = protocol.WHOLE_SHARE + 1 }
   if change == 11 { sky.strikes = std.u32.MAX }
   if change == 12 { sky.strike_age = std.u32.MAX }
+  if change == 13 { sky.date_start = TIME_LIMIT.to_u32() }
   snapshot.sky = .Some(sky)
 }
 
@@ -269,7 +270,7 @@ test "orders out of range are ignored" {
 priv fn skies_agree(server: State, client: State) -> bool {
   let a = client.sky
   let b = server.sky
-  if client.day_start != server.day_start || a.kind != b.kind || a.strikes != b.strikes { return false }
+  if client.day_start != server.day_start || day_now(client) != day_now(server) || a.kind != b.kind || a.strikes != b.strikes { return false }
   if weather_forecast(client) != weather_forecast(server) { return false }
   if (a.clouds - b.clouds).abs() >= 0.003 || (a.rain - b.rain).abs() >= 0.003 { return false }
   if (a.wind - b.wind).abs() >= 0.003 || (a.wetness - b.wetness).abs() >= 0.003 { return false }
@@ -287,13 +288,14 @@ priv fn expect_sky(server: State, client: State) {
 test "all clients have the sky of the server" {
   let stall = 20 * shared.TICKS_PER_SECOND
   let server = server_new(3)
+  date_follow(mut server, 900000000)
   let ada = client_make(mut server, "Ada", .Storm)
   let bo = state_new(9)
   let joined = false
   let kinds = std.Flags32.empty<shared.Weather>()
   let moods = std.Flags32.empty<shared.Mood>()
   for tick in 0..1800 * shared.TICKS_PER_SECOND {
-    if tick == 5 * HOUR_TICKS.to_u64() { time_set(mut server, HOUR_TICKS) }
+    if tick == 5 * HOUR_TICKS.to_u64() { moment_set(mut server, DAY_TICKS + HOUR_TICKS) }
     if tick == 600 * shared.TICKS_PER_SECOND + 1 {
       bo = client_make(mut server, "Bo", .Clear)
       joined = true

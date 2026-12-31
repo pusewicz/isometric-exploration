@@ -186,6 +186,7 @@ priv fn sky_take(state: State) -> protocol.Sky {
     wind: share_of(sky.wind)
     wetness: share_of(sky.wetness)
     strikes: sky.strikes.to_u32()
+    date_start: state.date_start.to_u32()
   }
   if sky.strikes > 0 {
     taken.strike_age = shared.least_size(state.tick - sky.strike.tick, std.u32.MAX.to_u64()).to_u32()
@@ -196,7 +197,7 @@ priv fn sky_take(state: State) -> protocol.Sky {
 }
 
 priv fn sky_is_same(a: protocol.Sky, b: protocol.Sky) -> bool {
-  a.day_start == b.day_start && a.weather == b.weather && a.next == b.next && a.strikes == b.strikes
+  a.day_start == b.day_start && a.date_start == b.date_start && a.weather == b.weather && a.next == b.next && a.strikes == b.strikes
 }
 
 priv fn flare_left(state: State) -> u32 {
@@ -284,12 +285,14 @@ priv fn known_predict(mut state: State) {
 pub fn online_join(mut state: State, name: str, character: u32) {
   let save = state.save
   let save_revision = state.save_revision
-  let time = time_of_day(state)
+  let moment = moment_now(state)
+  let date = date_now(state)
   let weather = state.sky.choice
   state = state_new(state.seed % PINNED_SEEDS)
   state.save = save
   state.save_revision = save_revision
-  time_set(mut state, time)
+  moment_set(mut state, moment)
+  state.date_start = date
   state.sky.choice = weather
   weather_settle(mut state)
   state.fight.on = false
@@ -451,7 +454,7 @@ priv fn snapshot_is_valid(snapshot: protocol.Snapshot) -> bool {
 
 priv fn sky_is_valid(sky: protocol.Sky, tick: u64) -> bool {
   let weathers = shared.Listed.count<shared.Weather>()
-  if sky.day_start.to_i64() >= DAY_TICKS { return false }
+  if sky.day_start.to_i64() >= TIME_LIMIT || sky.date_start.to_i64() >= TIME_LIMIT { return false }
   if sky.weather.to_u64() >= weathers || sky.next.to_u64() >= weathers { return false }
   for share in [sky.clouds, sky.rain, sky.wind, sky.wetness, sky.strike_away, sky.strike_side] {
     if share > protocol.WHOLE_SHARE { return false }
@@ -477,6 +480,7 @@ priv fn clock_follow(mut state: State, tick: u64) {
 
 priv fn sky_show(mut state: State, shown: protocol.Sky) {
   state.day_start = shown.day_start.to_i64()
+  state.date_start = shown.date_start.to_i64()
   state.online.next = shared.Listed.at<shared.Weather>(shown.next.to_u64())
   let kind = shared.Listed.at<shared.Weather>(shown.weather.to_u64())
   state.sky.kind = kind

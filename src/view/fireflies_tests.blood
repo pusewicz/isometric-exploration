@@ -4,8 +4,7 @@ const FASTEST: f32 = 0.03
 const SAME_LIGHT: f32 = 0.15
 
 priv fn glow(mut fixture: Fixture, hour: i64, rain: f32, wind: f32, tick: u64) -> u64 {
-  let start = hour * game.HOUR_TICKS - (tick % game.DAY_TICKS.to_u64()).to_i64()
-  fixture.rules.day_start = (start + game.DAY_TICKS) % game.DAY_TICKS
+  fixture.rules.day_start = hour * game.HOUR_TICKS + game.DAY_TICKS - tick.to_i64()
   fixture.rules.tick = tick
   weather_set(mut fixture, game.WeatherValues { rain, wind })
   fixture_update(mut fixture)

@@ -106,7 +106,8 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 | `src/view/tracks.blood` | footprints, and how fast they go |
 | `src/view/talk.blood` | who says which lines and when. The texts are in `src/view/text.blood` |
 | `src/game/clock.blood` | the time of day, and how fast it passes |
-| `src/view/daylight.blood` | light of each time of day |
+| `src/view/daylight.blood` | light of the sun and the moon at each moment |
+| `src/game/calendar.blood` | date, phase of the moon, places of the sun and the moon |
 | `src/view/look.blood` | all look values |
 | `src/game/weather.blood` | kinds of weather, and how they change |
 | `src/view/clouds.blood` | light under clouds |

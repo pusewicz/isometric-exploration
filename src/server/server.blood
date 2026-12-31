@@ -58,6 +58,7 @@ priv fn server_start(options: Options) -> u8 needs { std.sys.Net, std.sys.Clock,
       return 1
     }
   }
+  server_date(mut server)
   game.time_set(mut server.rules, shared.least_size(options.hour, 23).to_i64() * game.HOUR_TICKS)
   note("The camp is open on port ${options.port}, protocol ${protocol.VERSION}")
   server_run(move server)
@@ -83,6 +84,7 @@ priv fn server_run(move server: Server) -> u8 needs { std.sys.Net, std.sys.Clock
   let next = std.sys.Clock.now()
   while true {
     let start = std.sys.Clock.now()
+    if server.rules.tick % shared.TICKS_PER_SECOND == 0 { server_date(mut server) }
     server_tick(mut server)
     load_add(mut server, std.sys.Clock.now() - start)
     next += TICK
@@ -95,6 +97,10 @@ priv fn server_run(move server: Server) -> u8 needs { std.sys.Net, std.sys.Clock
   }
   server_close(move server)
   0
+}
+
+priv fn server_date(mut server: Server) needs { std.sys.Clock } {
+  game.date_follow(mut server.rules, std.sys.Clock.wall().ns / 1000000000 - game.START_UNIX_SECONDS)
 }
 
 priv fn milliseconds(nanoseconds: u64) -> str {

@@ -1,6 +1,6 @@
 namespace protocol
 
-pub const VERSION: u32 = 6
+pub const VERSION: u32 = 7
 pub const MAX_PLAYERS: u64 = 256
 pub const MAX_ACTORS: u64 = 264
 pub const MAX_USES: u64 = 16
@@ -99,6 +99,7 @@ pub struct Sky {
   pub strike_age: u32 = 0
   pub strike_away: u32 = 0
   pub strike_side: u32 = 0
+  pub date_start: u32 = 0
 }
 
 @derive(Eq, Show)
@@ -368,7 +369,7 @@ priv fn camp_encode(mut out: std.bytes.Bytes, camp: Camp) {
 }
 
 priv fn sky_encode(mut out: std.bytes.Bytes, sky: Sky) {
-  let values: [u32; 11] = [
+  let values: [u32; 12] = [
     sky.day_start,
     sky.weather,
     sky.next,
@@ -380,8 +381,9 @@ priv fn sky_encode(mut out: std.bytes.Bytes, sky: Sky) {
     sky.strike_age,
     sky.strike_away,
     sky.strike_side,
+    sky.date_start,
   ]
-  for i in 0..11 { put_number(mut out, i + 1, values[i].to_u64()) }
+  for i in 0..12 { put_number(mut out, i + 1, values[i].to_u64()) }
 }
 
 pub fn server_decode(data: [u8]) -> ServerMessage fails { Damaged } {
@@ -543,11 +545,11 @@ priv fn camp_decode(data: [u8]) -> Camp fails { Damaged } {
 }
 
 priv fn sky_decode(data: [u8]) -> Sky fails { Damaged } {
-  let values: [u32; 12] = [0; 12]
+  let values: [u32; 13] = [0; 13]
   let at: u64 = 0
   while at < data.len() {
     let field = take_field(data, mut at)?
-    if field.number < 12 { values[field.number] = number(field)? }
+    if field.number < 13 { values[field.number] = number(field)? }
   }
   Sky {
     day_start: values[1]
@@ -561,5 +563,6 @@ priv fn sky_decode(data: [u8]) -> Sky fails { Damaged } {
     strike_age: values[9]
     strike_away: values[10]
     strike_side: values[11]
+    date_start: values[12]
   }
 }

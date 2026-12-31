@@ -10,7 +10,7 @@ pub struct Save {
 }
 
 pub fn save_change(mut state: State) {
-  state.save.clock = time_of_day(state).to_u64()
+  state.save.clock = moment_now(state).to_u64()
   state.save_revision += 1
 }
 
@@ -25,7 +25,7 @@ pub fn save_write(state: State) -> Vec<u8> {
 pub fn save_read(mut state: State, version: u32, data: [u8]) -> bool {
   if version != SAVE_VERSION || data.len() != SAVE_BYTES { return false }
   state.save = Save { clock: std.bytes.load_u64_le(data, 0), weather: std.bytes.load_u32_le(data, 8) }
-  if !state.pinned && state.save.clock < DAY_TICKS.to_u64() { time_set(mut state, state.save.clock.to_i64()) }
+  if !state.pinned && state.save.clock < TIME_LIMIT.to_u64() { moment_set(mut state, state.save.clock.to_i64()) }
   let choice = state.save.weather.to_u64()
   if !state.pinned && choice < shared.Listed.count<shared.WeatherChoice>() {
     state.sky.choice = shared.Listed.at<shared.WeatherChoice>(choice)

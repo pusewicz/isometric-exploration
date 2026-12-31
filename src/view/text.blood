@@ -24,6 +24,18 @@ pub enum Text {
   MoodDusk
   MoodNight
   MoodMorning
+  MonthJanuary
+  MonthFebruary
+  MonthMarch
+  MonthApril
+  MonthMay
+  MonthJune
+  MonthJuly
+  MonthAugust
+  MonthSeptember
+  MonthOctober
+  MonthNovember
+  MonthDecember
   WeatherAutomatic
   WeatherClear
   WeatherOvercast
@@ -152,7 +164,7 @@ pub enum Text {
 
 pub const TEXTS: u64 = 144
 
-const ENGLISH_TEXTS: [str; 144] = [
+const ENGLISH_TEXTS: [str; 156] = [
   "@ turns the camera",
   "Drag to turn, wheel to zoom",
   "@ turns, then flies",
@@ -173,6 +185,18 @@ const ENGLISH_TEXTS: [str; 144] = [
   "Dusk",
   "Night",
   "Morning",
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
   "Automatic",
   "Clear",
   "Overcast",
@@ -299,7 +323,7 @@ const ENGLISH_TEXTS: [str; 144] = [
   "Write more slowly",
 ]
 
-const GERMAN_TEXTS: [str; 144] = [
+const GERMAN_TEXTS: [str; 156] = [
   "@ dreht die Kamera",
   "Ziehen dreht, Mausrad zoomt",
   "@ dreht, dann fliegt",
@@ -320,6 +344,18 @@ const GERMAN_TEXTS: [str; 144] = [
   "Abend",
   "Nacht",
   "Morgen",
+  "Jan",
+  "Feb",
+  "Mär",
+  "Apr",
+  "Mai",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Okt",
+  "Nov",
+  "Dez",
   "Automatisch",
   "Klar",
   "Bedeckt",
@@ -446,7 +482,7 @@ const GERMAN_TEXTS: [str; 144] = [
   "Schreib langsamer",
 ]
 
-const POLISH_TEXTS: [str; 144] = [
+const POLISH_TEXTS: [str; 156] = [
   "@ obraca kamerę",
   "Ciągnij: obrót, kółko: zoom",
   "@ obraca, potem leci",
@@ -467,6 +503,18 @@ const POLISH_TEXTS: [str; 144] = [
   "Zmierzch",
   "Noc",
   "Ranek",
+  "sty",
+  "lut",
+  "mar",
+  "kwi",
+  "maj",
+  "cze",
+  "lip",
+  "sie",
+  "wrz",
+  "paź",
+  "lis",
+  "gru",
   "Zmienna",
   "Pogodnie",
   "Pochmurno",
@@ -600,6 +648,8 @@ pub fn text_in(language: shared.Language, text: Text) -> str {
     .Polish => POLISH_TEXTS[text.index()].clone()
   }
 }
+
+pub fn month_text(month: i64) -> Text { shared.Listed.at<Text>(Text.MonthJanuary.index() + month.to_u64() - 1) }
 
 pub fn text_with(text: str, values: [i64]) -> str {
   let result = ""

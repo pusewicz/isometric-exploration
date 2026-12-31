@@ -7,6 +7,7 @@ pub const DAY_TICKS: i64 = 86400
 pub const HOUR_MINUTES: i64 = 60
 pub const DAY_MINUTES: i64 = 1440
 pub const START_HOUR: i64 = 10
+pub const TIME_LIMIT: i64 = 40000 * DAY_TICKS
 
 pub fn mood_hour(mood: shared.Mood) -> i64 {
   match mood {
@@ -17,35 +18,39 @@ pub fn mood_hour(mood: shared.Mood) -> i64 {
   }
 }
 
-priv fn time_passed(state: State) -> i64 {
-  if state.pinned { 0 } else { (state.tick % DAY_TICKS.to_u64()).to_i64() }
-}
+const DAY_HEIGHT: f32 = 0.42
+const NIGHT_HEIGHT: f32 = -0.10
 
-pub fn time_of_day(state: State) -> i64 { (state.day_start + time_passed(state)) % DAY_TICKS }
+priv fn time_passed(state: State) -> i64 { if state.pinned { 0 } else { state.tick.to_i64() } }
 
-pub fn time_mood(state: State) -> shared.Mood { mood_at(time_of_day(state)) }
+pub fn moment_now(state: State) -> i64 { state.day_start + time_passed(state) }
 
-pub fn mood_at(time: i64) -> shared.Mood {
-  let hour = time / HOUR_TICKS
-  if hour >= 21 {
-    .Night
-  } else if hour >= 17 {
-    .Dusk
-  } else if hour >= 10 {
+pub fn moment_set(mut state: State, moment: i64) { state.day_start = moment - time_passed(state) }
+
+pub fn time_of_day(state: State) -> i64 { moment_now(state) % DAY_TICKS }
+
+pub fn time_mood(state: State) -> shared.Mood { mood_at(sky_time(state)) }
+
+pub fn mood_at(at: SkyTime) -> shared.Mood {
+  let height = sun_way(at).y
+  if height > DAY_HEIGHT {
     .Day
-  } else if hour >= 5 {
+  } else if height < NIGHT_HEIGHT {
+    .Night
+  } else if at.time < mood_hour(.Day) * HOUR_TICKS {
     .Morning
   } else {
-    .Night
+    .Dusk
   }
 }
 
 pub fn time_set(mut state: State, time: i64) {
-  state.day_start = (time % DAY_TICKS + DAY_TICKS - time_passed(state)) % DAY_TICKS
+  let day = moment_now(state) / DAY_TICKS
+  moment_set(mut state, day * DAY_TICKS + time % DAY_TICKS)
 }
 
 pub fn time_skip(mut state: State) {
-  time_set(mut state, time_of_day(state) + HOUR_TICKS)
+  moment_set(mut state, moment_now(state) + HOUR_TICKS)
   save_change(mut state)
 }
 
@@ -53,6 +58,12 @@ pub fn time_choose(mut state: State, minute: i64) {
   let hour = time_of_day(state) / HOUR_TICKS
   time_set(mut state, minute * HOUR_TICKS / HOUR_MINUTES)
   if time_of_day(state) / HOUR_TICKS != hour { save_change(mut state) }
+}
+
+pub fn day_choose(mut state: State, day: i64) {
+  if day == day_now(state) { return }
+  moment_set(mut state, day * DAY_TICKS + time_of_day(state))
+  save_change(mut state)
 }
 
 pub fn time_step(mut state: State) {

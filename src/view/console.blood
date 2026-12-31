@@ -18,6 +18,11 @@ const LINE_COLOR: shared.V4 = shared.V4 { x: 0.92, y: 0.94, z: 0.96, w: 0.18 }
 const LOG_COLOR: shared.V4 = shared.V4 { x: 0.62, y: 0.72, z: 0.76, w: 1.0 }
 const CLOCK_HOUR: f32 = 2.0
 const CLOCK_EDGE: shared.V4 = shared.V4 { x: 0.36, y: 0.55, z: 0.52, w: 0.7 }
+const MOON_PLACE: shared.V2 = shared.V2 { x: 4.0, y: 3.0 }
+const MOON_SIZE: f32 = 9.0
+const MOON_LIT: shared.V4 = shared.V4 { x: 0.93, y: 0.92, z: 0.80, w: 1.0 }
+const MOON_DARK: shared.V4 = shared.V4 { x: 0.17, y: 0.21, z: 0.31, w: 1.0 }
+const MOON_WIDTHS: [f32; 9] = [3.0, 7.0, 7.0, 9.0, 9.0, 9.0, 7.0, 7.0, 3.0]
 const CLOCK_GROUND: shared.V4 = shared.V4 { x: 0.05, y: 0.07, z: 0.12, w: 1.0 }
 
 priv fn mood_color(mood: shared.Mood) -> shared.V4 {
@@ -187,7 +192,12 @@ pub fn glass_draw(
     glass_line(mut glass, mut frame)
   }
   match rules.fight.phase {
-    .Quiet => glass_write(mut glass, mut frame, text_in(language, mood_text(game.time_mood(rules))), ACCENT)
+    .Quiet => {
+      let date = game.date_at(game.day_now(rules))
+      let text = "${date.day} ${text_in(language, month_text(date.month))}"
+      draw_right(mut frame, text, glass.at.add(shared.v2(GLASS_WIDTH, 0.0)), LOG_COLOR)
+      glass_write(mut glass, mut frame, text_in(language, mood_text(game.time_mood(rules))), ACCENT)
+    }
     .Fighting => {
       if rules.fight.turn == game.PLAYER {
         let refusal = if offer is .Some(chosen) { chosen.refusal } else { game.Refusal.None }
@@ -423,19 +433,35 @@ priv fn clock_draw(mut frame: shared.Frame, box: atlas.Box, rules: game.State) {
   draw_box(mut frame, box.position, box.size, CLOCK_EDGE)
   draw_box(mut frame, box.position.add(edge), box.size.sub(edge).sub(edge), CLOCK_GROUND)
   let time = game.time_of_day(rules)
+  let date = game.date_now(rules)
   let minute = time * 60 / game.HOUR_TICKS
   let text = "${two_digits(minute / 60)}:${two_digits(minute % 60)}"
   let left = std.f32.floor((box.size.x - text_width(text)) / 2.0)
   draw_text(mut frame, text, box.position.add(shared.v2(left, 3.0)), LIGHT)
+  moon_draw(mut frame, box.position.add(MOON_PLACE), game.moon_age(date))
   let first = std.f32.floor((box.size.x - game.DAY_HOURS.to_f32() * CLOCK_HOUR) / 2.0)
   let start = box.position.add(shared.v2(first, 15.0))
   for hour in 0..game.DAY_HOURS {
-    let color = mood_color(game.mood_at(hour * game.HOUR_TICKS))
+    let color = mood_color(game.mood_at(game.SkyTime { time: hour * game.HOUR_TICKS, date }))
     draw_box(mut frame, start.add(shared.v2(hour.to_f32() * CLOCK_HOUR, 0.0)), shared.v2(CLOCK_HOUR, 3.0), color)
   }
   let mark = std.f32.floor(time.to_f32() * CLOCK_HOUR / game.HOUR_TICKS.to_f32())
   draw_box(mut frame, start.add(shared.v2(mark - 1.0, -1.0)), shared.v2(3.0, 5.0), CLOCK_GROUND)
   draw_box(mut frame, start.add(shared.v2(mark, -1.0)), shared.v2(1.0, 5.0), LIGHT)
+}
+
+priv fn moon_draw(mut frame: shared.Frame, position: shared.V2, age: f32) {
+  let edge = shared.cos(age * shared.TAU)
+  for row in 0..MOON_WIDTHS.len() {
+    let width = MOON_WIDTHS[row]
+    let half = width / 2.0
+    let start = position.add(shared.v2(MOON_SIZE / 2.0 - half, row.to_f32()))
+    draw_box(mut frame, start, shared.v2(width, 1.0), MOON_DARK)
+    let dark = std.f32.round((edge + 1.0) * half)
+    let lit = width - dark
+    if age < 0.5 { start.x += dark }
+    if lit > 0.0 { draw_box(mut frame, start, shared.v2(lit, 1.0), MOON_LIT) }
+  }
 }
 
 priv fn button_label(mut frame: shared.Frame, box: atlas.Box, text: str, name: str, works: bool, down: bool) {

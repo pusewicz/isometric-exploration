@@ -14,6 +14,7 @@ TURN_POSES = blood_number(RULES_SOURCE, "TURN_POSES")
 PINNED_FLASH = blood_number("src/game/weather.blood", "PINNED_STRIKE_SECONDS") + 0.05
 FRAME_TIME_LIMIT_MS = 6.0
 DAY_HOURS = blood_number("src/game/clock.blood", "DAY_HOURS")
+YEAR_DAYS = blood_number("src/game/calendar.blood", "YEAR_DAYS")
 
 def look_values(type, source = LOOK_SOURCE)
   blood_values(source, type)
@@ -24,19 +25,20 @@ def look_digit(values, name)
   [index, values.size]
 end
 
-def pinned_seed(mood: "day", palette: "full", rate: "rate_10", resolution: "fine", off: [], exhibit: "none", place: 0, turn: 0, weather: "clear", character: "drifter", hour: nil)
+def pinned_seed(mood: "day", palette: "full", rate: "rate_10", resolution: "fine", off: [], exhibit: "none", place: 0, turn: 0, weather: "clear", character: "drifter", hour: nil, day: 0)
   features = look_values("Feature")
   hidden = off.sum { |name| 1 << look_digit(features, name).first }
   digits = [look_digit(look_values("Mood"), mood), look_digit(look_values("PaletteChoice"), palette),
             look_digit(look_values("RateChoice"), rate), look_digit(look_values("Resolution"), resolution),
             [hidden, 1 << features.size], look_digit(look_values("Exhibit", RULES_SOURCE), exhibit), [Integer(place), CAMERA_PLACES],
             [Integer(turn), TURN_POSES], look_digit(look_values("Weather"), weather),
-            look_digit(look_values("Character", SETTINGS_SOURCE), character), [hour ? Integer(hour) + 1 : 0, DAY_HOURS + 1]]
+            look_digit(look_values("Character", SETTINGS_SOURCE), character), [hour ? Integer(hour) + 1 : 0, DAY_HOURS + 1],
+            [Integer(day), YEAR_DAYS + 1]]
   PINNED_SEEDS + digits.reverse.reduce(0) { |code, (value, count)| code * count + value }
 end
 
 def look_choice
-  choice = %w[mood palette rate resolution exhibit place turn weather character hour].select { |name| ENV[name.upcase] }.to_h { |name| [name.to_sym, ENV[name.upcase]] }
+  choice = %w[mood palette rate resolution exhibit place turn weather character hour day].select { |name| ENV[name.upcase] }.to_h { |name| [name.to_sym, ENV[name.upcase]] }
   choice[:off] = ENV["OFF"].downcase.split(",") if ENV["OFF"]
   choice
 end
@@ -54,7 +56,7 @@ def look_size
   %w[WIDTH HEIGHT AT].filter_map { |name| [name.downcase.to_sym, ENV[name]] if ENV[name] }.to_h
 end
 
-desc "Save one picture (MOOD, PALETTE, RATE, RESOLUTION, OFF, PLACE 0-8, TURN 0-18, WEATHER, CHARACTER, HOUR 0-23, AT, WIDTH, HEIGHT, OUT)"
+desc "Save one picture (MOOD, PALETTE, RATE, RESOLUTION, OFF, PLACE 0-8, TURN 0-18, WEATHER, CHARACTER, HOUR 0-23, DAY 0-365, AT, WIDTH, HEIGHT, OUT)"
 task look: "build:release" do
   mkdir_p LOOK_DIR, verbose: false
   puts look_shot(ENV.fetch("OUT", "#{LOOK_DIR}/look.png"), **look_size, **look_choice)

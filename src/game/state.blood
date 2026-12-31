@@ -8,6 +8,7 @@ pub const CAMERA_LOW: shared.V2 = shared.V2 { x: -16.0, y: -39.0 }
 pub const VIEW_REACH: shared.V2 = shared.V2 { x: 13.333333333333334, y: 17.320508 }
 pub const FLARE_TICKS: u64 = 300
 pub const PINNED_SEEDS: u64 = 1000000
+const PINNED_DAYS: u64 = YEAR_DAYS.to_u64() + 1
 pub const CAMERA_PLACES: u64 = 9
 pub const TURN_POSES: u64 = 19
 pub const TURN_SHOW: u64 = 18
@@ -81,6 +82,7 @@ pub struct State {
   pub pinned: bool = false
   pub exhibit: Exhibit = .None
   pub day_start: i64 = 0
+  pub date_start: i64 = 0
   pub palette: shared.PaletteChoice = .Full
   pub rate: shared.RateChoice = .Rate10
   pub resolution: shared.Resolution = .Fine
@@ -173,9 +175,12 @@ pub fn state_step(mut state: State, input: shared.Input) {
   if input.turn != shared.ZERO2 && !state.turning { change(mut state, .Turn, 1) }
   if !(state.online.role is .Client) { weather_step(mut state) }
   if state.online.role is .Alone {
-    match order_time(input.order) {
-      .Some(minute) => time_choose(mut state, minute)
-      .None => time_step(mut state)
+    if order_time(input.order) is .Some(minute) {
+      time_choose(mut state, minute)
+    } else if order_day(input.order) is .Some(day) {
+      day_choose(mut state, day)
+    } else {
+      time_step(mut state)
     }
   }
   step_turn(mut state, input)
@@ -448,7 +453,8 @@ priv fn pin(mut state: State, start: u64) {
   state.sky.choice = weather_held(digit_of<shared.Weather>(mut code))
   state.actors[PLAYER].character = digit_of<shared.Character>(mut code)
   let hour = digit(mut code, DAY_HOURS.to_u64() + 1).to_i64()
-  state.day_start = (if hour > 0 { hour - 1 } else { mood_hour(mood) }) * HOUR_TICKS
+  let day = digit(mut code, PINNED_DAYS).to_i64()
+  state.day_start = day * DAY_TICKS + (if hour > 0 { hour - 1 } else { mood_hour(mood) }) * HOUR_TICKS
 }
 
 pub fn state_is_valid(state: State) -> bool {

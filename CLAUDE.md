@@ -179,14 +179,25 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 ## Time of day
 
-- `src/game/clock.blood` owns the clock. One tick is one second in the game, so an hour takes one minute and a day 24 minutes. `day_start` is the time at tick 0, and
-  `time_of_day` adds the ticks. A client has the tick of the server, so the same `day_start` gives the same time.
-- A pinned seed stops the clock. `mood_hour` gives the hour that shows each `Mood` without a mixture, and `HOUR` in `rake look` selects another one.
-- `src/view/daylight.blood` mixes the light of two moods. Between night and day the sun goes to zero in the middle, and there its direction changes. A test permits only small steps.
+- `src/game/clock.blood` owns the clock. One tick is one second in the game, so an hour takes one minute and a day 24 minutes. `day_start` is the moment at tick 0:
+  the seconds since the start of 5 August 1998. `moment_now` adds the ticks, and `time_of_day` and `day_now` come from it. A client has the tick of the server, so the same `day_start` gives the same sky.
+- `src/game/calendar.blood` owns the date, the moon and the sky: `sun_way` and `moon_way` give the direction of both for a moment, at latitude 38 and with noon at 13:00.
+  The phases fit the real ones of these dates to some hours. A moon cycle takes 12 hours of play. Tests compare the full moons, the noon heights and the calendar.
+- The hour and the date are apart, see `SkyTime`. Alone, the date goes on with each game day. Online, the date is the real one (UTC) from the clock of the server:
+  the hour keeps its speed of 24 minutes for a day, but the date, the phase of the moon and the season go on with the real time, so the game midnight does not change them.
+  `date_start` is the date in seconds at tick 0. `date_follow` corrects it when the server was late or slept. Only the server program knows the real clock.
+- A pinned seed stops the clock. `mood_hour` gives the hour that shows each `Mood`, `HOUR` in `rake look` selects another one, and `DAY` the days since the start:
+  the moon is full on day 3 and new on day 17. Day 138 is the shortest and day 320 the longest.
+- `src/view/daylight.blood` mixes the light of the moods from the height of the sun, not from the hour, so it follows the seasons. `mood_at` does the same for the names.
+  There is one directional light: the sun, or the moon after the sun is gone. Each one fades to zero before the other starts, and a test permits only small steps.
+  A shadow also darkens the ambient light, so `shadow` must fade together with the light that casts it.
+- Under a cloud the edge of a shadow gets wide: `sun_part` in `light.slang` takes `cloud_shade` of the place. Where the shade is above `CLOUDED`, a whole pixel uses two patterns, not four:
+  the shadow is weak there, and four cost 0.2 ms in a storm on a GTX 1080 Ti. The clouds also dim the light, see `clouds.blood`.
 - F3 moves the time by one hour, and the slider "Hour of the day" of F1 selects any time. Both are for tests. F3 does nothing while a player is online, and the slider is not there.
   The slider sends an `Order`, see `order_of_time`, so the clock, the save and a replay follow it. `rake server HOUR=18` starts a server at another hour.
-- The save has the time, and each new hour writes it.
-- The clock of the console is in the place of a button, but takes no click.
+- "Days since the start" in F1 selects the date, for the phases of the moon and the seasons. It sends `order_of_day`.
+- The save has the moment, and each new hour writes it. A new day keeps the time.
+- The clock of the console is in the place of a button, but takes no click. It shows the moon with its phase, and the glass shows the date.
 
 ## Console
 

@@ -18,7 +18,6 @@ pub struct Daylight {
 pub fn mood_light(mood: shared.Mood) -> Daylight {
   match mood {
     .Day => Daylight {
-      sun: shared.v3(-0.72, 1.40, 0.30)
       sun_color: shared.v3(1.42, 1.30, 1.08)
       ambient_up: shared.v3(0.33, 0.37, 0.48)
       ambient_down: shared.v3(0.27, 0.23, 0.26)
@@ -27,19 +26,15 @@ pub fn mood_light(mood: shared.Mood) -> Daylight {
       haze: shared.v3(0.64, 0.66, 0.69)
     }
     .Dusk => Daylight {
-      sun: shared.v3(-0.86, 0.50, 0.34)
-      sun_color: shared.v3(1.45, 0.74, 0.36)
+      sun_color: shared.v3(2.30, 1.24, 0.62)
       ambient_up: shared.v3(0.24, 0.23, 0.33)
       ambient_down: shared.v3(0.19, 0.14, 0.15)
       lamps: 0.9
       shadow: 0.40
       haze: shared.v3(0.50, 0.33, 0.34)
       lit: 1.0
-      lamp_shadows: true
     }
     .Night => Daylight {
-      sun: shared.v3(-0.45, 1.0, 0.30)
-      sun_color: shared.v3(0.19, 0.24, 0.36)
       ambient_up: shared.v3(0.10, 0.12, 0.18)
       ambient_down: shared.v3(0.07, 0.07, 0.09)
       lamps: 1.25
@@ -47,11 +42,9 @@ pub fn mood_light(mood: shared.Mood) -> Daylight {
       haze: shared.v3(0.11, 0.13, 0.21)
       lit: 1.0
       fireflies: 1.0
-      lamp_shadows: true
     }
     .Morning => Daylight {
-      sun: shared.v3(0.92, 0.62, 0.34)
-      sun_color: shared.v3(1.30, 0.96, 0.66)
+      sun_color: shared.v3(2.05, 1.50, 1.02)
       ambient_up: shared.v3(0.31, 0.35, 0.45)
       ambient_down: shared.v3(0.23, 0.22, 0.27)
       lamps: 0.6
@@ -63,82 +56,92 @@ pub fn mood_light(mood: shared.Mood) -> Daylight {
   }
 }
 
-@derive(Copy)
-priv struct LightPoint {
-  hour: f32
-  mood: shared.Mood
-}
-
-const LIGHT_POINTS: [LightPoint; 8] = [
-  LightPoint { hour: 0.0, mood: shared.Mood.Night },
-  LightPoint { hour: 4.0, mood: shared.Mood.Night },
-  LightPoint { hour: 7.0, mood: shared.Mood.Morning },
-  LightPoint { hour: 10.0, mood: shared.Mood.Day },
-  LightPoint { hour: 16.0, mood: shared.Mood.Day },
-  LightPoint { hour: 19.0, mood: shared.Mood.Dusk },
-  LightPoint { hour: 22.0, mood: shared.Mood.Night },
-  LightPoint { hour: 24.0, mood: shared.Mood.Night },
-]
-
+const NIGHT_HEIGHT: f32 = -0.20
+const LOW_HEIGHT: f32 = 0.18
+const DAY_HEIGHT: f32 = 0.50
+const LEAST_HEIGHT: f32 = 0.05
+const SUN_EDGES: shared.V2 = shared.V2 { x: 0.01, y: 0.20 }
+const SUN_RED: shared.V3 = shared.V3 { x: 1.0, y: 0.60, z: 0.36 }
+const MOON_EDGES: shared.V2 = shared.V2 { x: 0.02, y: 0.22 }
+const MOON_DARK_EDGES: shared.V2 = shared.V2 { x: -0.20, y: -0.03 }
+const MOON_COLOR: shared.V3 = shared.V3 { x: 0.34, y: 0.44, z: 0.66 }
+const SIDE_EDGES: shared.V2 = shared.V2 { x: -0.35, y: 0.35 }
 const LANTERN_EDGES: shared.V2 = shared.V2 { x: 0.4, y: 0.8 }
 const MIST_EDGES: shared.V2 = shared.V2 { x: 0.4, y: 1.0 }
 const FIREFLY_EDGES: shared.V2 = shared.V2 { x: 0.4, y: 1.0 }
 
-pub fn daylight_at(rules: game.State) -> Daylight { daylight_of(game.time_of_day(rules)) }
+pub fn daylight_at(rules: game.State) -> Daylight { daylight_of(game.sky_time(rules)) }
 
 pub fn time_control(mut c: Context, mut frame: shared.Frame, rules: game.State) {
+  let hour = game.time_of_day(rules).to_f32() / game.HOUR_TICKS.to_f32()
+  if time_slider(mut c, mut frame, rules, "Hour of the day", hour, game.DAY_HOURS.to_f32()) is .Some(chosen) {
+    frame.order = game.order_of_time(std.f32.round(chosen * game.HOUR_MINUTES.to_f32()).to_i64())
+  }
+  let day = shared.least_int(game.day_now(rules), game.YEAR_DAYS).to_f32()
+  if time_slider(mut c, mut frame, rules, "Days since the start", day, game.YEAR_DAYS.to_f32()) is .Some(chosen) {
+    frame.order = game.order_of_day(std.f32.round(chosen).to_i64())
+  }
+}
+
+priv fn time_slider(mut c: Context, mut frame: shared.Frame, rules: game.State, name: str, value: f32, most: f32) -> Option<f32> {
   let group = "Time"
-  let name = "Hour of the day"
   let key = shared.knob_key(group, name)
   let chosen = shared.tweaks_find(c.tweaks, key)
   if chosen is .Some(_) { shared.tweaks_remove(mut c.tweaks, key) }
-  if !(rules.online.role is .Alone) { return }
-  let hour = game.time_of_day(rules).to_f32() / game.HOUR_TICKS.to_f32()
-  if chosen is .Some(value) {
-    hour = value
-    frame.order = game.order_of_time(std.f32.round(hour * game.HOUR_MINUTES.to_f32()).to_i64())
-  }
-  let _ = knob(c, mut frame, group, name, hour, 0.0, game.DAY_HOURS.to_f32())
+  if !(rules.online.role is .Alone) { return .None }
+  let _ = knob(c, mut frame, group, name, chosen ?? value, 0.0, most)
+  chosen
 }
 
-pub fn daylight_of(time: i64) -> Daylight {
-  let hour = time.to_f32() / game.HOUR_TICKS.to_f32()
-  let index: u64 = 0
-  while index < LIGHT_POINTS.len() - 2 && hour >= LIGHT_POINTS[index + 1].hour { index += 1 }
-  let first = LIGHT_POINTS[index]
-  let last = LIGHT_POINTS[index + 1]
-  let a = mood_light(first.mood)
-  let b = mood_light(last.mood)
-  let part = (hour - first.hour) / (last.hour - first.hour)
-  let day = Daylight {
+pub fn daylight_of(at: game.SkyTime) -> Daylight {
+  let sun = game.sun_way(at)
+  let moon = game.moon_way(at)
+  let morning = shared.smoothstep(SIDE_EDGES.x, SIDE_EDGES.y, sun.x)
+  let low = daylight_mix(mood_light(.Dusk), mood_light(.Morning), morning)
+  let day = low
+  if sun.y < LOW_HEIGHT {
+    let part = shared.limit((sun.y - NIGHT_HEIGHT) / (LOW_HEIGHT - NIGHT_HEIGHT), 0.0, 1.0)
+    day = daylight_mix(mood_light(.Night), low, part)
+    day.sun_color = low.sun_color
+  } else {
+    let part = shared.limit((sun.y - LOW_HEIGHT) / (DAY_HEIGHT - LOW_HEIGHT), 0.0, 1.0)
+    day = daylight_mix(low, mood_light(.Day), part)
+  }
+  day.lit = shared.smoothstep(LANTERN_EDGES.x, LANTERN_EDGES.y, day.lit)
+  day.mist = shared.smoothstep(MIST_EDGES.x, MIST_EDGES.y, day.mist)
+  day.fireflies = shared.smoothstep(FIREFLY_EDGES.x, FIREFLY_EDGES.y, day.fireflies)
+  day.lamp_shadows = sun.y < SUN_EDGES.x || (sun.x < 0.0 && sun.y < DAY_HEIGHT)
+  let power = shared.smoothstep(SUN_EDGES.x, SUN_EDGES.y, sun.y)
+  if power > 0.0 {
+    day.sun = sun
+    day.sun_color = day.sun_color.mul(SUN_RED.lerp(shared.V3.all(1.0), power).scale(power))
+  } else {
+    power = moon_power(at.date, sun.y, moon.y)
+    day.sun = moon
+    day.sun_color = MOON_COLOR.scale(power)
+  }
+  day.sun.y = shared.most(day.sun.y, LEAST_HEIGHT)
+  day.shadow *= power
+  day
+}
+
+priv fn moon_power(date: i64, sun_height: f32, moon_height: f32) -> f32 {
+  let full = game.moon_fullness(date)
+  let risen = shared.smoothstep(MOON_EDGES.x, MOON_EDGES.y, moon_height)
+  let dark = 1.0 - shared.smoothstep(MOON_DARK_EDGES.x, MOON_DARK_EDGES.y, sun_height)
+  full * full.sqrt() * risen * dark
+}
+
+priv fn daylight_mix(a: Daylight, b: Daylight, part: f32) -> Daylight {
+  Daylight {
     sun_color: a.sun_color.lerp(b.sun_color, part)
     ambient_up: a.ambient_up.lerp(b.ambient_up, part)
     ambient_down: a.ambient_down.lerp(b.ambient_down, part)
     lamps: shared.lerp(a.lamps, b.lamps, part)
     shadow: shared.lerp(a.shadow, b.shadow, part)
     haze: a.haze.lerp(b.haze, part)
-    lit: shared.smoothstep(LANTERN_EDGES.x, LANTERN_EDGES.y, shared.lerp(a.lit, b.lit, part))
-    mist: shared.smoothstep(MIST_EDGES.x, MIST_EDGES.y, shared.lerp(a.mist, b.mist, part))
-    fireflies: shared.smoothstep(FIREFLY_EDGES.x, FIREFLY_EDGES.y, shared.lerp(a.fireflies, b.fireflies, part))
-    lamp_shadows: if part < 0.5 { a.lamp_shadows } else { b.lamp_shadows }
+    lit: shared.lerp(a.lit, b.lit, part)
+    mist: shared.lerp(a.mist, b.mist, part)
+    fireflies: shared.lerp(a.fireflies, b.fireflies, part)
   }
-  if first.mood is .Day && last.mood is .Dusk { day.lamp_shadows = true }
-  if (first.mood is .Night) != (last.mood is .Night) {
-    let nearest = if part < 0.5 { a } else { b }
-    day.sun = nearest.sun
-    day.sun_color = nearest.sun_color.scale((1.0 - 2.0 * part).abs())
-    return day
-  }
-  day.sun = sun_at(hour)
-  day
-}
-
-priv fn sun_at(hour: f32) -> shared.V3 {
-  let morning = game.mood_hour(.Morning).to_f32()
-  let noon = game.mood_hour(.Day).to_f32()
-  let dusk = game.mood_hour(.Dusk).to_f32()
-  if hour < morning || hour > dusk { return mood_light(.Night).sun }
-  let day = mood_light(.Day).sun
-  if hour < noon { return mood_light(.Morning).sun.lerp(day, (hour - morning) / (noon - morning)) }
-  day.lerp(mood_light(.Dusk).sun, (hour - noon) / (dusk - noon))
 }
