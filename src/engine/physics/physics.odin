@@ -1,7 +1,7 @@
 package physics
 
-import "core:math/linalg"
 import b3 "box3d:box3d"
+import "core:math/linalg"
 
 import "../../shared"
 
@@ -128,7 +128,12 @@ cloth_create :: proc(world: ^World, cloth: int) {
         if from in world.scene.fastened[cloth] && to in world.scene.fastened[cloth] {
           continue
         }
-        thread_create(world.id, bodies[from], bodies[to], linalg.distance(places[from], places[to]))
+        thread_create(
+          world.id,
+          bodies[from],
+          bodies[to],
+          linalg.distance(places[from], places[to]),
+        )
       }
     }
   }

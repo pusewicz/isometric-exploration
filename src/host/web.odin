@@ -43,12 +43,12 @@ Link :: struct {}
 
 App :: struct {
   options:       struct {
-    mute: bool,
-    bot:  bool,
-    shot: bool,
+    mute:  bool,
+    bot:   bool,
+    shot:  bool,
     box3d: bool,
-    from: f64,
-    seed: u64,
+    from:  f64,
+    seed:  u64,
   },
   ctx:           runtime.Context,
   window:        platform.Window,

@@ -297,7 +297,11 @@ draw_lamps :: proc(c: ^Context, rules: ^game.State, lamps: f32, sway: ^Sway_Pose
       break
     }
     rows := shared.pack_rows(&c.pack.nodes[node])
-    place := hang_point({rows[0].w, rows[1].w, rows[2].w}, node_place(c, fmt.bprintf(buffer[:], "lantern_%d", index)), sway.hangers[index])
+    place := hang_point(
+      {rows[0].w, rows[1].w, rows[2].w},
+      node_place(c, fmt.bprintf(buffer[:], "lantern_%d", index)),
+      sway.hangers[index],
+    )
     shadow := index < 3 && c.day.lamp_shadows
     light(c, place, 6.5, [3]f32{1.1, 1.7, 1.4} * lamps * c.day.lit, shadow = shadow)
   }

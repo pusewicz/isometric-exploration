@@ -82,7 +82,9 @@ sway_prepare :: proc(
     moved := physics_follow(state, rules, physics, &scene)
     for hanger, index in scene.hangers {
       _ = hanger
-      poses.hangers[index] = linalg.normalize(linalg.lerp([3]f32{0, -1, 0}, moved.hangers[index], power))
+      poses.hangers[index] = linalg.normalize(
+        linalg.lerp([3]f32{0, -1, 0}, moved.hangers[index], power),
+      )
     }
     for &cloth, index in c.stage.cloths {
       for &offset, point in cloth.offsets {
@@ -111,8 +113,11 @@ sway_prepare :: proc(
 wind_push :: proc(wind: ^shared.Wind, place: [2]f32, time: f32) -> [2]f32 {
   gust := gust_at(wind, place)
   phase := linalg.dot(place, [2]f32{0.7, 0.9})
-  along := 0.12 + gust * (0.70 + 0.30 * math.sin(time * 5.1 + phase) + 0.22 * math.sin(time * 7.3 + phase * 1.7))
-  across := gust * (0.26 * math.sin(time * 6.2 + phase * 2.3) + 0.12 * math.sin(time * 3.7 + phase))
+  along :=
+    0.12 +
+    gust * (0.70 + 0.30 * math.sin(time * 5.1 + phase) + 0.22 * math.sin(time * 7.3 + phase * 1.7))
+  across :=
+    gust * (0.26 * math.sin(time * 6.2 + phase * 2.3) + 0.12 * math.sin(time * 3.7 + phase))
   side := [2]f32{-wind.way.y, wind.way.x}
   return (wind.way * along + side * across) * wind.strength
 }
