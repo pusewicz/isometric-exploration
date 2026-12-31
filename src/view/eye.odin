@@ -19,12 +19,17 @@ Eye :: struct {
   bent:   bool,
 }
 
-eye_take :: proc(rules: ^game.State, fraction: f32, layout: shared.Picture_Layout) -> Eye {
+eye_take :: proc(
+  rules: ^game.State,
+  fraction: f32,
+  layout: shared.Picture_Layout,
+  drag := [2]f32{},
+) -> Eye {
   return {
     size = {f32(layout.world.x), f32(layout.world.y)},
     grid = shared.stage_grid(layout.world, rules.resolution),
     scale = f32(layout.scale),
-    center = linalg.lerp(rules.camera.previous, rules.camera.value, fraction),
+    center = game.camera_between(rules, fraction, drag),
     turn = game.turn_between(rules, fraction),
     bent = max(rules.flight, rules.flight_previous) > 0,
   }

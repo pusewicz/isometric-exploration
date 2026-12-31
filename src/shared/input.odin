@@ -26,6 +26,7 @@ NO_ORDER :: Order(0)
 Input :: struct {
   move:    [2]f32,
   pan:     [2]f32,
+  drag:    [2]f32,
   turn:    [2]f32,
   zoom:    f32,
   held:    Actions,

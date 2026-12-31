@@ -236,6 +236,9 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `edge_pan` in `src/host/update.odin` moves the view while the pointer is at an edge of the window, not at the left edge of the console. It fills `Input.pan`, because
   `Input.move` also turns the free camera and selects rows of the look panel. A held button, touch, a menu and a pointer outside the window stop it.
   `arrow_draw` in `src/view/cursor.odin` then draws an arrow in place of the pointer of the system, dark where the camera is at its limit. `assets/draw.rb` draws the eight arrows.
+- A drag keeps the ground under the finger or the pointer. `Input.drag` is a distance in units, not a speed: `drag_update` calculates it from the positions of the pointer,
+  `step_camera` moves both `value` and `previous` by it, and `Clock.drag` holds what no tick took yet. `View_Input.drag` shows that part at once. So the number of ticks in a frame does not change the way.
+  In the browser, `on_pointer` ignores the second finger and never reads `mouse.movement`: `odin.js` stores a movement between -1 and 0 as -4294967296.
 - `src/view/events.odin` keeps the last events for the glass. They are in the view, not in the rules or the save.
 
 ## Look

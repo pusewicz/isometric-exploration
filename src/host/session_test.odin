@@ -59,6 +59,7 @@ old_save :: proc(t: ^testing.T, app: ^App) -> Loaded_Save {
 app_input :: proc(step: int) -> (input: platform.Window_Input) {
   directions := [?][2]f32{{1, 0}, {0.3, -0.7}, {}, {-1, 0}, {0, 1}}
   input.move = directions[step / 40 % len(directions)]
+  input.drag = directions[step / 25 % len(directions)] / 8
   input.pointer.position = {1, 100}
   input.pointer.inside = step / 60 % 2 == 1
   if step % 45 == 0 {

@@ -364,7 +364,8 @@ step_camera :: proc(state: ^State, input: shared.Input) {
     camera.follows = true
     camera.target = limit_camera(actor_place(&state.actors[PLAYER]))
   }
-  if move != {} {
+  drag := camera_drag(state, input.drag)
+  if move != {} || drag != {} {
     camera.follows = false
     camera.target += move * {1, 1 / shared.PITCH_SINE} * SCROLL_SPEED * shared.TICK_SECONDS
   } else if camera.follows {
@@ -373,7 +374,24 @@ step_camera :: proc(state: ^State, input: shared.Input) {
     camera.target += outside * FOLLOW_SPEED * shared.TICK_SECONDS
   }
   camera.target = limit_camera(camera.target)
+  dragged := limit_camera(camera.target + drag)
+  camera.previous += dragged - camera.target
+  camera.target = dragged
   camera.value = camera.target
+}
+
+@(private = "file")
+camera_drag :: proc(state: ^State, drag: [2]f32) -> [2]f32 {
+  if state.panel || state.turning {
+    return {}
+  }
+  return drag * {1, 1 / shared.PITCH_SINE}
+}
+
+camera_between :: proc(state: ^State, fraction: f32, drag: [2]f32) -> [2]f32 {
+  camera := &state.camera
+  place := linalg.lerp(camera.previous, camera.value, fraction)
+  return limit_camera(place + camera_drag(state, drag))
 }
 
 camera_can_pan :: proc(state: ^State, pan: [2]f32) -> bool {
