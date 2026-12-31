@@ -119,7 +119,14 @@ sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
   shared.frame_loop(frame, 5, int(Sound.Music), gain = 0.6)
   gain, pan = hear(rules, game.hex_place(game.LEVEL_HAND))
   if gain > 0 {
-    shared.frame_loop(frame, HUM_LOOP, int(Sound.Hum), group = .Effects, gain = gain * 0.7, pan = pan)
+    shared.frame_loop(
+      frame,
+      HUM_LOOP,
+      int(Sound.Hum),
+      group = .Effects,
+      gain = gain * 0.7,
+      pan = pan,
+    )
   }
   if rules.changes != state.changes || rules.orders != state.orders {
     shared.frame_sound(frame, int(Sound.Click), group = .Interface, gain = 0.25)
