@@ -65,6 +65,7 @@ Stage_Pass :: struct {
   rain:             ^sdl.GPUGraphicsPipeline,
   dust:             ^sdl.GPUGraphicsPipeline,
   puffs:            ^sdl.GPUGraphicsPipeline,
+  fireflies:        ^sdl.GPUGraphicsPipeline,
   palette:          ^sdl.GPUGraphicsPipeline,
   finish:           ^sdl.GPUGraphicsPipeline,
   present:          ^sdl.GPUGraphicsPipeline,
@@ -81,6 +82,8 @@ Stage_Pass :: struct {
   shelters:         [MAX_MESHES]u32,
   blended:          [MAX_MESHES]u32,
   blended_firsts:   [MAX_MESHES]u32,
+  glowing:          [MAX_MESHES]u32,
+  glowing_firsts:   [MAX_MESHES]u32,
   models:           [shared.Scene_Id]Model_Set,
   targets:          Targets,
   mist:             Cell_Map,
@@ -152,7 +155,20 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
   pass.light_edges = screen_pipeline(base, LIGHT_FRAGMENT, LIT_FORMAT, true) or_return
   pass.rain = particle_pipeline(base, RAIN_VERTEX, RAIN_FRAGMENT) or_return
   pass.dust = particle_pipeline(base, DUST_VERTEX, DUST_FRAGMENT) or_return
-  pass.puffs = particle_pipeline(base, PUFF_VERTEX, PUFF_FRAGMENT, surface_input(), true) or_return
+  pass.puffs = particle_pipeline(
+    base,
+    PUFF_VERTEX,
+    PUFF_FRAGMENT,
+    surface_input(),
+    .Cover,
+  ) or_return
+  pass.fireflies = particle_pipeline(
+    base,
+    FIREFLY_VERTEX,
+    FIREFLY_FRAGMENT,
+    surface_input(),
+    .Add,
+  ) or_return
   pass.palette = screen_pipeline(base, PALETTE_FRAGMENT, renderer.PICTURE_FORMAT) or_return
   table_size := [2]int{PALETTE_TABLE_SIZE, PALETTE_TABLE_SIZE}
   usage := sdl.GPUTextureUsageFlags{.SAMPLER, .COLOR_TARGET}
@@ -220,6 +236,7 @@ stage_pass_ready :: proc(pass: ^Stage_Pass, scene: shared.Scene_Id) -> bool {
     pass.rain,
     pass.dust,
     pass.puffs,
+    pass.fireflies,
     pass.palette,
     pass.finish,
     pass.present,
@@ -237,7 +254,7 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
     gpu.ReleaseGraphicsPipeline(base.device, pass.scene_pipelines[scene])
     gpu.ReleaseGraphicsPipeline(base.device, pass.shadow_pipelines[scene])
   }
-  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.occlusion, pass.light, pass.light_whole, pass.light_spread, pass.light_edges, pass.rain, pass.dust, pass.puffs, pass.palette, pass.finish, pass.present}) {
+  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.occlusion, pass.light, pass.light_whole, pass.light_spread, pass.light_edges, pass.rain, pass.dust, pass.puffs, pass.fireflies, pass.palette, pass.finish, pass.present}) {
     gpu.ReleaseGraphicsPipeline(base.device, pipeline)
   }
   for sampler in ([?]^sdl.GPUSampler{pass.nearest, pass.repeat, pass.smooth}) {
@@ -317,7 +334,7 @@ stage_pass_draw :: proc(
       textures := screen_textures(pass, pass.empty)
       gpu.TimePass(commands, "Mirror light")
       draw_screen(pass, commands, pass.light, targets.mirror, textures[:], &mirrored, area)
-      draw_puffs(pass, commands, stage, targets.mirror, textures[:], &mirrored, area)
+      draw_blended(pass, commands, stage, targets.mirror, textures[:], &mirrored, area)
       mirror = targets.mirror
     }
   }
@@ -344,7 +361,7 @@ stage_pass_draw :: proc(
   draw_screen(pass, commands, pass.light_whole, targets.whole, textures[:], &frame)
   gpu.TimePass(commands, "Light edges")
   draw_edges(pass, commands, textures[:], &frame)
-  draw_puffs(pass, commands, stage, targets.lit, textures[:], &frame)
+  draw_blended(pass, commands, stage, targets.lit, textures[:], &frame)
   if stage.dust > 0 {
     gpu.TimePass(commands, "Dust")
     count := frame.dust_counts.x + frame.dust_counts.y
@@ -576,7 +593,7 @@ draw_edges :: proc(
 }
 
 @(private = "file")
-draw_puffs :: proc(
+draw_blended :: proc(
   pass: ^Stage_Pass,
   commands: ^sdl.GPUCommandBuffer,
   stage: ^shared.Stage,
@@ -585,10 +602,51 @@ draw_puffs :: proc(
   frame: ^Frame_Data,
   area: Maybe(sdl.Rect) = nil,
 ) {
-  if pass.blended == {} {
+  draw_cards(
+    pass,
+    commands,
+    stage,
+    output,
+    textures,
+    frame,
+    area,
+    "Puffs",
+    pass.puffs,
+    &pass.blended,
+    &pass.blended_firsts,
+  )
+  draw_cards(
+    pass,
+    commands,
+    stage,
+    output,
+    textures,
+    frame,
+    area,
+    "Fireflies",
+    pass.fireflies,
+    &pass.glowing,
+    &pass.glowing_firsts,
+  )
+}
+
+@(private = "file")
+draw_cards :: proc(
+  pass: ^Stage_Pass,
+  commands: ^sdl.GPUCommandBuffer,
+  stage: ^shared.Stage,
+  output: ^sdl.GPUTexture,
+  textures: []sdl.GPUTextureSamplerBinding,
+  frame: ^Frame_Data,
+  area: Maybe(sdl.Rect),
+  name: string,
+  pipeline: ^sdl.GPUGraphicsPipeline,
+  counts, firsts: ^[MAX_MESHES]u32,
+) {
+  if counts^ == {} {
     return
   }
-  gpu.TimePass(commands, "Puffs")
+  gpu.TimePass(commands, name)
   target := sdl.GPUColorTargetInfo {
     texture  = output,
     load_op  = .LOAD,
@@ -597,12 +655,12 @@ draw_puffs :: proc(
   gpu.PushVertexUniformData(commands, 0, frame, size_of(Frame_Data))
   gpu.PushFragmentUniformData(commands, 0, frame, size_of(Frame_Data))
   render := gpu.BeginRenderPass(commands, &target, 1, nil)
-  gpu.BindGraphicsPipeline(render, pass.puffs)
+  gpu.BindGraphicsPipeline(render, pipeline)
   if area, limited := area.?; limited {
     gpu.SetScissor(render, area)
   }
   gpu.BindFragmentSamplers(render, 0, raw_data(textures), u32(len(textures)))
-  draw_meshes(pass, render, &pass.models[stage.scene], &pass.blended, &pass.blended_firsts)
+  draw_meshes(pass, render, &pass.models[stage.scene], counts, firsts)
   gpu.EndRenderPass(render)
 }
 
@@ -643,6 +701,7 @@ upload_instances :: proc(
   pass.casters = {}
   pass.shelters = {}
   pass.blended = {}
+  pass.glowing = {}
   if len(stage.instances) == 0 {
     return true
   }
@@ -654,6 +713,10 @@ upload_instances :: proc(
     }
     if .Blended in instance.flags {
       pass.blended[instance.mesh] += 1
+      continue
+    }
+    if .Glowing in instance.flags {
+      pass.glowing[instance.mesh] += 1
       continue
     }
     if .Only_Shadow in instance.flags {
@@ -680,6 +743,9 @@ upload_instances :: proc(
     pass.blended_firsts[index] = next
     places[.Blended][index] = next
     next += pass.blended[index]
+    pass.glowing_firsts[index] = next
+    places[.Glowing][index] = next
+    next += pass.glowing[index]
     pass.shelters[index] += pass.casters[index]
   }
   bytes := renderer.stream_map(base, &pass.instances) or_return
@@ -690,6 +756,8 @@ upload_instances :: proc(
       order = .Rain
     } else if .Blended in instance.flags {
       order = .Blended
+    } else if .Glowing in instance.flags {
+      order = .Glowing
     } else if .Only_Shadow in instance.flags {
       order = .Hidden
     } else if .No_Shadow in instance.flags {
@@ -720,6 +788,14 @@ Order :: enum {
   Hidden,
   Rain,
   Blended,
+  Glowing,
+}
+
+@(private = "file")
+Blend :: enum {
+  Lit,
+  Cover,
+  Add,
 }
 
 @(private = "file")
@@ -921,7 +997,7 @@ particle_pipeline :: proc(
   base: ^renderer.Renderer,
   vertex, fragment: []u8,
   input := sdl.GPUVertexInputState{},
-  covers_fire := false,
+  blend := Blend.Lit,
 ) -> (
   pipeline: ^sdl.GPUGraphicsPipeline,
   ok: bool,
@@ -930,11 +1006,11 @@ particle_pipeline :: proc(
     format = LIT_FORMAT,
     blend_state = {
       enable_blend = true,
-      src_color_blendfactor = .SRC_ALPHA,
-      dst_color_blendfactor = .ONE_MINUS_SRC_ALPHA,
+      src_color_blendfactor = .ONE if blend == .Add else .SRC_ALPHA,
+      dst_color_blendfactor = .ONE if blend == .Add else .ONE_MINUS_SRC_ALPHA,
       color_blend_op = .ADD,
-      src_alpha_blendfactor = .ONE if covers_fire else .ZERO,
-      dst_alpha_blendfactor = .ONE_MINUS_SRC_ALPHA if covers_fire else .ONE,
+      src_alpha_blendfactor = .ONE if blend == .Cover else .ZERO,
+      dst_alpha_blendfactor = .ONE_MINUS_SRC_ALPHA if blend == .Cover else .ONE,
       alpha_blend_op = .ADD,
     },
   }

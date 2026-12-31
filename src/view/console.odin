@@ -5,11 +5,11 @@ import "core:math"
 import "core:strings"
 import "core:unicode/utf8"
 
+import "../../build/atlas"
 import "../game"
 import "../protocol"
 import "../shared"
 
-FONT_SHEET :: [2]f32{160, 80}
 GLASS_LINE :: 10
 GLASS_ROOM :: 4
 GLASS_WIDTH :: CONSOLE_GLASS[1] - CONSOLE_GLASS[0] - 2 * GLASS_ROOM
@@ -55,7 +55,7 @@ MOOD_COLORS := [shared.Mood]shared.Color {
 #assert(len(CONSOLE_BUTTONS) == len(Button))
 #assert(
   shared.CANVAS_SMALLEST_TOUCH.y >=
-  int(CONSOLE_TOP.size.y + CONSOLE_BOTTOM.size.y) + GLASS_ROOM + 2 * GLASS_LINE,
+  int(atlas.CONSOLE_TOP.size.y + atlas.CONSOLE_BOTTOM.size.y) + GLASS_ROOM + 2 * GLASS_LINE,
 )
 
 Button :: enum {
@@ -102,6 +102,13 @@ Lamp :: enum {
   Lit,
   Spend,
   Dark,
+}
+
+@(private = "file", rodata)
+LAMPS := [Lamp]Box {
+  .Lit   = atlas.LAMP_LIT,
+  .Spend = atlas.LAMP_SPEND,
+  .Dark  = atlas.LAMP_DARK,
 }
 
 Console :: struct {
@@ -152,8 +159,8 @@ console_take :: proc(
 
 console_arrange :: proc(console: ^Console, rules: ^game.State, menu_open: bool) {
   console.open = console.compact && (menu_open || panel_shows(console, rules))
-  top := CONSOLE_LIP.size.y if console.open else CONSOLE_TOP.size.y
-  bottom := CONSOLE_BOTTOM.size.y
+  top := CONSOLE_LIP.size.y if console.open else atlas.CONSOLE_TOP.size.y
+  bottom := atlas.CONSOLE_BOTTOM.size.y
   if console.open {
     bottom = CONSOLE_BOTTOM_LIP.size.y + open_buttons().size.y
   }
@@ -166,7 +173,7 @@ console_arrange :: proc(console: ^Console, rules: ^game.State, menu_open: bool) 
 @(private = "file")
 open_buttons :: proc() -> Box {
   cut := CONSOLE_BUTTONS[int(OPEN_FIRST_BUTTON)].y - OPEN_BUTTON_ROOM
-  return {CONSOLE_BOTTOM.position + {0, cut}, CONSOLE_BOTTOM.size - {0, cut}}
+  return {atlas.CONSOLE_BOTTOM.position + {0, cut}, atlas.CONSOLE_BOTTOM.size - {0, cut}}
 }
 
 console_points_at :: proc(console: ^Console, box: Box) -> bool {
@@ -241,8 +248,8 @@ console_draw :: proc(
     }
     works := button_works(console, rules, button, menu_open)
     down := works && console.down && console_points_at(console, box)
-    source := CONSOLE_BUTTON_STATES[int(down)]
-    piece_draw(frame, {source, box.size}, box.position, shared.WHITE if works else OFF_COLOR)
+    piece := atlas.BUTTON_DOWN if down else atlas.BUTTON_UP
+    piece_draw(frame, piece, box.position, shared.WHITE if works else OFF_COLOR)
     buffer: [2 * shared.PROMPT_LIMIT]u8
     name := ""
     if action, ok := button_key(rules, button).?; ok && !console.touch {
@@ -416,32 +423,36 @@ events_draw :: proc(events: ^Events, texts: ^[Text]string, glass: ^Glass) {
 }
 
 @(private = "file")
+piece_part :: proc(piece, part: Box) -> Box {
+  return {piece.position + part.position, part.size}
+}
+
+@(private = "file")
 piece_draw :: proc(
   frame: ^shared.Frame,
   piece: Box,
   position: [2]f32,
   color := shared.Color{1, 1, 1, 1},
 ) {
-  source := piece.position + {0, FONT_SHEET.y}
-  shared.frame_sprite(frame, {position, piece.size, source, piece.size, color})
+  shared.frame_sprite(frame, {position, piece.size, piece.position, piece.size, color})
 }
 
 @(private = "file")
 body_draw :: proc(console: ^Console, frame: ^shared.Frame) {
   at := console.box.position
-  top := CONSOLE_LIP if console.open else CONSOLE_TOP
+  top := piece_part(atlas.CONSOLE_TOP, CONSOLE_LIP) if console.open else atlas.CONSOLE_TOP
   bottom := console.glass.position.y + console.glass.size.y + GLASS_ROOM
   piece_draw(frame, top, at)
-  for start := top.size.y; start < bottom; start += CONSOLE_SEGMENT.size.y {
-    segment := CONSOLE_SEGMENT
+  for start := top.size.y; start < bottom; start += atlas.CONSOLE_SEGMENT.size.y {
+    segment := atlas.CONSOLE_SEGMENT
     segment.size.y = min(segment.size.y, bottom - start)
     piece_draw(frame, segment, at + {0, start})
   }
   if !console.open {
-    piece_draw(frame, CONSOLE_BOTTOM, at + {0, bottom})
+    piece_draw(frame, atlas.CONSOLE_BOTTOM, at + {0, bottom})
     return
   }
-  piece_draw(frame, CONSOLE_BOTTOM_LIP, at + {0, bottom})
+  piece_draw(frame, piece_part(atlas.CONSOLE_BOTTOM, CONSOLE_BOTTOM_LIP), at + {0, bottom})
   piece_draw(frame, open_buttons(), at + {0, bottom + CONSOLE_BOTTOM_LIP.size.y})
 }
 
@@ -495,7 +506,7 @@ lamps_draw :: proc(
     if index < points {
       lamp = .Spend if index >= points - cost else .Lit
     }
-    piece_draw(frame, {CONSOLE_LAMP_STATES[lamp], CONSOLE_LAMP}, at + place)
+    piece_draw(frame, LAMPS[lamp], at + place)
   }
 }
 
@@ -509,8 +520,8 @@ shells_draw :: proc(
   at := console.box.position
   draw_text(frame, texts[.Shells], at + CONSOLE_SHELLS_LABEL, LIGHT)
   for place, index in CONSOLE_SHELLS {
-    spent := index >= rules.actors[game.PLAYER].shells
-    piece_draw(frame, {CONSOLE_SHELL_STATES[int(spent)], CONSOLE_SHELL}, at + place)
+    loaded := index < rules.actors[game.PLAYER].shells
+    piece_draw(frame, atlas.SHELL_LOADED if loaded else atlas.SHELL_EMPTY, at + place)
   }
 }
 
@@ -519,8 +530,8 @@ button_box :: proc(console: ^Console, button: Button) -> Box {
   if console.open && button < OPEN_FIRST_BUTTON {
     return {}
   }
-  top := console.box.size.y - CONSOLE_BOTTOM.size.y
-  return {console.box.position + {0, top} + CONSOLE_BUTTONS[int(button)], CONSOLE_BUTTON}
+  top := console.box.size.y - atlas.CONSOLE_BOTTOM.size.y
+  return {console.box.position + {0, top} + CONSOLE_BUTTONS[int(button)], atlas.BUTTON_UP.size}
 }
 
 @(private = "file")

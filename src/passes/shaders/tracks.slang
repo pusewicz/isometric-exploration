@@ -39,7 +39,7 @@ float paws(float2 at) {
 }
 
 float2 track_hex(float2 at, out float2 place) {
-  float2 middle = floor(frame.tracks.xy * 0.5);
+  float2 middle = frame.track_middle.xy;
   float first = floor(at.y / frame.tracks.z) + middle.y;
   float2 best = 0.0;
   float nearest = 100.0;

@@ -57,7 +57,7 @@ type_text :: proc(fixture: ^Fixture, text: string, pressed: shared.Actions = {})
 @(private = "file")
 glyphs :: proc(fixture: ^Fixture) -> (count: int) {
   for sprite in fixture.frame.sprites {
-    count += int(sprite.extent == GLYPH_EXTENT && sprite.source.y >= GLYPH_ORIGIN.y)
+    count += int(is_glyph(sprite))
   }
   return count
 }

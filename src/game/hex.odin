@@ -5,7 +5,9 @@ import "core:math"
 import "../shared"
 
 COLUMNS :: 48
-ROWS :: 64
+NORTH_ROWS :: 16
+ROWS :: 64 + NORTH_ROWS
+MIDDLE_ROW :: (ROWS + NORTH_ROWS) / 2
 
 Direction :: enum u8 {
   North_East,
@@ -63,12 +65,12 @@ hex_distance :: proc(a, b: Hex) -> int {
 hex_place :: proc(hex: Hex) -> [2]f32 {
   return {
     f32(hex.column) + 0.5 * f32(hex.row & 1) - COLUMNS / 2,
-    f32(hex.row - ROWS / 2) * shared.ROW_DEPTH,
+    f32(hex.row - MIDDLE_ROW) * shared.ROW_DEPTH,
   }
 }
 
 hex_from_place :: proc(place: [2]f32) -> Hex {
-  guess := int(math.floor(place.y / shared.ROW_DEPTH + 0.5)) + ROWS / 2
+  guess := int(math.floor(place.y / shared.ROW_DEPTH + 0.5)) + MIDDLE_ROW
   best: Hex
   nearest := max(f32)
   for row in guess - 1 ..= guess + 1 {

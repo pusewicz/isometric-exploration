@@ -38,6 +38,7 @@ Sound :: enum {
   Radio_Static,
   Radio_Voice,
   Radio_Tune,
+  Hum,
 }
 
 when ODIN_OS == .JS {
@@ -71,6 +72,7 @@ when ODIN_OS == .JS {
     .Radio_Static = #load("../../assets/sounds/radio_static.wav"),
     .Radio_Voice  = #load("../../assets/sounds/radio_voice.wav"),
     .Radio_Tune   = #load("../../assets/sounds/radio_tune.wav"),
+    .Hum          = #load("../../assets/sounds/hum.wav"),
   }
 }
 
@@ -101,6 +103,8 @@ STATION_SOUNDS := [game.Station]Maybe(Sound) {
 @(private = "file")
 RADIO_LOOP :: 6
 @(private = "file")
+HUM_LOOP :: RADIO_LOOP + len(game.Station)
+@(private = "file")
 THUNDER_NEAR :: 0.35
 @(private = "file")
 LANDING_UNITS :: game.FALL_UNITS * 5 / 8
@@ -113,6 +117,17 @@ sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
   gain, pan := hear(rules, game.hex_place(game.LEVEL_SPOTS[.Brazier].at))
   shared.frame_loop(frame, 1, int(Sound.Fire), group = .Effects, gain = gain * 0.6, pan = pan)
   shared.frame_loop(frame, 5, int(Sound.Music), gain = 0.6)
+  gain, pan = hear(rules, game.hex_place(game.LEVEL_HAND))
+  if gain > 0 {
+    shared.frame_loop(
+      frame,
+      HUM_LOOP,
+      int(Sound.Hum),
+      group = .Effects,
+      gain = gain * 0.7,
+      pan = pan,
+    )
+  }
   if rules.changes != state.changes || rules.orders != state.orders {
     shared.frame_sound(frame, int(Sound.Click), group = .Interface, gain = 0.25)
   }
