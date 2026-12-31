@@ -1,19 +1,22 @@
 namespace shared
 
 pub const MIST_COLUMNS: u64 = 96
-pub const MIST_ROWS: u64 = 140
-pub const MIST_CELLS: u64 = 13440
+pub const MIST_ROWS: u64 = 184
+pub const MIST_CELLS: u64 = 17664
 pub const MIST_CELL: f32 = 0.5
-pub const MIST_NORTH: f32 = 14.0
+pub const MIST_NORTH: f32 = 42.0
 pub const MIST_DENSEST: f32 = 2.0
 
 pub struct Mist {
   pub amount: f32 = 0.0
   pub height: f32 = 0.0
   pub drift: V2 = V2 {}
+  pub area: V4 = V4 {}
+  pub turn: V2 = V2 {}
+  pub color: f32 = 0.0
   pub cells: Vec<[u8; 4]> = []
 }
 
 pub fn mist_corner() -> V2 {
-  v2(-MIST_COLUMNS.to_f32() * MIST_CELL / 2.0, -(MIST_ROWS.to_f32() * MIST_CELL + MIST_NORTH) / 2.0)
+  v2(-MIST_COLUMNS.to_f32() * MIST_CELL / 2.0, -MIST_NORTH)
 }

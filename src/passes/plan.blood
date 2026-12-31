@@ -1,7 +1,7 @@
 namespace passes
 
 const PLAN_CELL: f32 = 0.15
-const PLAN_SIZE: shared.I2 = shared.I2 { x: 384, y: 592 }
+const PLAN_SIZE: shared.I2 = shared.I2 { x: 384, y: 704 }
 const PLAN_MIDDLE: shared.I2 = shared.I2 { x: 192, y: 368 }
 const PLAN_COVER_HEIGHT: f32 = 1.6
 const PLAN_CUTOUT_KIND: u8 = 9
@@ -85,7 +85,7 @@ fn plan_cells(models: [u8], pack: shared.Pack, colors: [shared.V3]) -> Vec<PlanC
 fn plan_number(bytes: [u8], at: u64) -> f32 { std.f32.from_bits(std.bytes.load_u32_le(bytes, at)) }
 
 fn is_solid(name: str) -> bool {
-  name.starts_with("prop") || name.starts_with("tall") || name.starts_with("wall") || name.starts_with("roof")
+  name.starts_with("prop") || name.starts_with("tall") || name.starts_with("wall") || name.starts_with("roof") || name.starts_with("yard")
 }
 
 fn plan_place(at: shared.V3) -> shared.V2 { at.xz().over(PLAN_CELL).add(PLAN_MIDDLE.to_v2()) }

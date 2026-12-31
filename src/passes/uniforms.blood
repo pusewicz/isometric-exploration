@@ -49,6 +49,8 @@ struct FrameData {
   cut_size: shared.V4 = shared.V4 {}
   mist: shared.V4 = shared.V4 {}
   mist_bounds: shared.V4 = shared.V4 {}
+  mist_area: shared.V4 = shared.V4 {}
+  mist_color: shared.V4 = shared.V4 {}
   tracks: shared.V4 = shared.V4 {}
   track_middle: shared.V4 = shared.V4 {}
   clouds: shared.V4 = shared.V4 {}
@@ -107,7 +109,7 @@ fn frame_words(frame: FrameData) -> Vec<u32> {
   let first = [
     frame.eye, frame.forward, frame.axis_x, frame.axis_y, frame.size, frame.output, frame.grid, frame.clock,
     frame.sun, frame.sun_color, frame.ambient_up, frame.ambient_down, frame.outside, frame.occlusion,
-    frame.cut, frame.cut_size, frame.mist, frame.mist_bounds, frame.tracks, frame.track_middle, frame.clouds,
+    frame.cut, frame.cut_size, frame.mist, frame.mist_bounds, frame.mist_area, frame.mist_color, frame.tracks, frame.track_middle, frame.clouds,
   ]
   for i in 0..first.len() { words_v4(mut words, first[i]) }
   words_matrix(mut words, frame.rain_projection)
@@ -199,6 +201,8 @@ fn frame_data(stage: shared.Stage, start_grid: shared.StageGrid, output: shared.
   let mist_size = shared.v2(shared.MIST_COLUMNS.to_f32(), shared.MIST_ROWS.to_f32()).scale(shared.MIST_CELL)
   let mist_start = shared.mist_corner().neg().div(mist_size)
   data.mist_bounds = shared.v4(mist_start.x, mist_start.y, 1.0 / mist_size.x, 1.0 / mist_size.y)
+  data.mist_area = stage.mist.area
+  data.mist_color = shared.v4(stage.mist.color, 0.0, stage.mist.turn.x, stage.mist.turn.y)
   data.tracks = shared.v4(shared.TRACK_COLUMNS.to_f32(), shared.TRACK_ROWS.to_f32(), shared.ROW_DEPTH, stage.tracks.power)
   data.track_middle = shared.v4(shared.TRACK_MIDDLE.x.to_f32(), shared.TRACK_MIDDLE.y.to_f32(), 0.0, 0.0)
   data.clouds = shared.v4(stage.clouds.cover, stage.clouds.light, stage.clouds.drift.x, stage.clouds.drift.y)

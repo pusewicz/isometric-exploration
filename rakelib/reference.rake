@@ -9,7 +9,7 @@ REFERENCE_SIZE = %w[--width 640 --height 360].freeze
 def reference_hash(*command)
   output, status = Open3.capture2e(*command)
   abort output unless status.success?
-  output[/hash (\h+)/i, 1] || abort("The output has no state hash:\n#{output}")
+  output[/hash 0*(\h+)/i, 1] || abort("The output has no state hash:\n#{output}")
 end
 
 def reference_scenes

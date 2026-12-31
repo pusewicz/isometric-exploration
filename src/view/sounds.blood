@@ -34,6 +34,7 @@ pub enum Sound {
   Hum
   Alarm
   Battle
+  GhostLaugh
 }
 
 pub fn sound_file(sound: Sound) -> str {
@@ -66,6 +67,7 @@ pub fn sound_file(sound: Sound) -> str {
     .Hum => "hum.wav"
     .Alarm => "alarm.wav"
     .Battle => "battle.flac"
+    .GhostLaugh => "ghost_laugh.wav"
   }
 }
 
@@ -86,7 +88,7 @@ struct Heard {
   pan: f32 = 0.0
 }
 
-@inline priv fn sound_of(sound: Sound, gain: f32, pan: f32) -> shared.SoundRequest {
+@inline fn sound_of(sound: Sound, gain: f32, pan: f32) -> shared.SoundRequest {
   shared.SoundRequest { sound: sound.index(), gain, pan }
 }
 
@@ -116,6 +118,7 @@ pub fn sounds_update(mut state: State, rules: game.State, mut frame: shared.Fram
   fight_sounds(state, rules, mut frame)
   radio_sounds(rules, mut frame, battle)
   cat_sounds(state, rules, mut frame)
+  ghost_sounds(state, rules, mut frame)
   let guest_steps: u64 = 0
   for id in 0..game.actor_count(rules) {
     let actor = rules.actors[id]
@@ -227,7 +230,7 @@ pub fn fallen(rules: game.State) -> [bool; 5] {
   ids
 }
 
-priv fn hear(rules: game.State, place: shared.V2) -> Heard {
+fn hear(rules: game.State, place: shared.V2) -> Heard {
   let offset = place.sub(rules.camera.value)
   let near = shared.limit(1.0 - offset.length() / HEARING, 0.0, 1.0)
   Heard { gain: near * near, pan: shared.limit(offset.x / HEARING_WIDTH, -0.9, 0.9) }

@@ -15,6 +15,7 @@ const SCREEN_LINEAR: u32 = 1 << 7 | 1 << 10
 const PALETTE_TABLE_SIZE: i64 = 512
 const INSTANCE_WORDS: u64 = 21
 const OUTLINE_REACH: shared.V2 = shared.V2 { x: 2.2, y: 2.0 }
+const GHOST_REACH: shared.V2 = shared.V2 { x: 2.0, y: 2.4 }
 
 @derive(Copy)
 struct Targets {
@@ -50,6 +51,7 @@ struct ScenePipelines {
   shadow: gpu.Pipeline = gpu.Pipeline {}
   opening: gpu.Pipeline = gpu.Pipeline {}
   hidden: gpu.Pipeline = gpu.Pipeline {}
+  ghost: gpu.Pipeline = gpu.Pipeline {}
 }
 
 struct Crowd {
@@ -64,6 +66,7 @@ struct Crowds {
   blended: Crowd = Crowd {}
   glowing: Crowd = Crowd {}
   outlined: Crowd = Crowd {}
+  ghostly: Crowd = Crowd {}
 }
 
 @derive(Copy)
@@ -75,14 +78,16 @@ struct Places {
   blended: u32 = 0
   glowing: u32 = 0
   outlined: u32 = 0
+  ghostly: u32 = 0
 }
 
 @derive(Copy)
-enum BlendKind { None, Lit, Cover, Add }
+enum BlendKind { None, Lit, Cover, Mark, Add }
 
 pub struct StagePass {
   camp: ScenePipelines = ScenePipelines {}
   cover: gpu.Pipeline = gpu.Pipeline {}
+  haunt: gpu.Pipeline = gpu.Pipeline {}
   outline: gpu.Pipeline = gpu.Pipeline {}
   occlusion: gpu.Pipeline = gpu.Pipeline {}
   light: gpu.Pipeline = gpu.Pipeline {}
@@ -132,6 +137,7 @@ fn stage_pass_create() -> StagePass needs { gpu.Gpu, shared.Assets } {
     rain_map: height_map_create(RAIN_MAP_SIZE)
     camp: scene_pipelines("camp")
     cover: screen_pipeline("cover", .Rgba16Float, false, .Cover)
+    haunt: screen_pipeline("cover", .Rgba16Float, false, .Mark)
     outline: screen_pipeline("outline", .Rgba16Float, false, .Cover)
     occlusion: screen_pipeline("occlusion", .Rg16Float, false, .None)
     light: screen_pipeline("light", .Rgba16Float, false, .None)
@@ -169,7 +175,8 @@ fn stage_pass_load_scene(mut pass: StagePass, blit: gpu.Blit, scene: shared.Scen
 
 fn stage_pipelines(pass: StagePass) -> Vec<gpu.Pipeline> {
   [
-    pass.camp.scene, pass.camp.shadow, pass.camp.opening, pass.camp.hidden, pass.cover, pass.outline, pass.occlusion,
+    pass.camp.scene, pass.camp.shadow, pass.camp.opening, pass.camp.hidden, pass.camp.ghost, pass.cover, pass.haunt,
+    pass.outline, pass.occlusion,
     pass.light, pass.light_whole, pass.light_spread, pass.light_edges, pass.rain, pass.dust, pass.puffs, pass.fireflies,
     pass.palette, pass.finish, pass.present,
   ]
@@ -263,6 +270,7 @@ fn stage_pass_draw(mut pass: StagePass, output: gpu.Texture, output_size: shared
   gpu.Gpu.time_pass("Light edges")
   draw_edges(pass, textures, words)
   draw_opening(pass, stage, frame, words)
+  draw_ghost(pass, stage, frame, words)
   draw_blended(pass, stage.scene, targets.lit, textures, words, .None)
   if stage.dust > 0.0 {
     gpu.Gpu.time_pass("Dust")
@@ -423,6 +431,16 @@ fn draw_outline(pass: StagePass, stage: shared.Stage, frame: FrameData, words: [
   draw_over(pass, pass.outline, words, area)
 }
 
+fn draw_ghost(pass: StagePass, stage: shared.Stage, frame: FrameData, words: [u32]) needs { gpu.Gpu } {
+  if crowd_is_empty(pass.crowds.ghostly) { return }
+  let .Some(area) = area_around(frame, stage.ghost, GHOST_REACH, pass.targets.size) else { return }
+  gpu.Gpu.time_pass("Ghost")
+  draw_layer(
+    pass, stage.scene, scene_of(pass, stage.scene).ghost, screen_textures(pass, pass.empty), words, area, pass.crowds.ghostly,
+  )
+  draw_over(pass, pass.haunt, words, area)
+}
+
 fn draw_layer(
   pass: StagePass,
   scene: shared.SceneId,
@@ -515,6 +533,7 @@ fn upload_instances(mut pass: StagePass, stage: shared.Stage) needs { gpu.Gpu } 
     blended: crowd_create()
     glowing: crowd_create()
     outlined: crowd_create()
+    ghostly: crowd_create()
   }
   let hidden = Vec.filled(MAX_MESHES, 0u32)
   for i in 0..stage.instances.len() {
@@ -528,6 +547,8 @@ fn upload_instances(mut pass: StagePass, stage: shared.Stage) needs { gpu.Gpu } 
       crowds.glowing.counts[mesh] += 1
     } else if flags.contains(.Outlined) {
       crowds.outlined.counts[mesh] += 1
+    } else if flags.contains(.Ghostly) {
+      crowds.ghostly.counts[mesh] += 1
     } else {
       if flags.contains(.OnlyShadow) { hidden[mesh] += 1 } else { crowds.shown.counts[mesh] += 1 }
       if !flags.contains(.NoShadow) { crowds.casters.counts[mesh] += 1 }
@@ -552,6 +573,9 @@ fn upload_instances(mut pass: StagePass, stage: shared.Stage) needs { gpu.Gpu } 
     crowds.outlined.firsts[i] = next
     place.outlined = next
     next += crowds.outlined.counts[i]
+    crowds.ghostly.firsts[i] = next
+    place.ghostly = next
+    next += crowds.ghostly.counts[i]
     crowds.shelters.counts[i] += crowds.casters.counts[i]
     places[i] = place
   }
@@ -564,6 +588,7 @@ fn place_take(mut places: Places, flags: std.Flags32<shared.InstanceFlag>) -> u3
   if flags.contains(.Blended) { return next_of(mut places.blended) }
   if flags.contains(.Glowing) { return next_of(mut places.glowing) }
   if flags.contains(.Outlined) { return next_of(mut places.outlined) }
+  if flags.contains(.Ghostly) { return next_of(mut places.ghostly) }
   if flags.contains(.OnlyShadow) { return next_of(mut places.hidden) }
   if flags.contains(.NoShadow) { return next_of(mut places.blocked) }
   next_of(mut places.both)
@@ -661,6 +686,7 @@ fn scene_pipelines(name: str) -> ScenePipelines needs { gpu.Gpu, shared.Assets }
     shadow: solid_pipeline(vertex, shader("shadow_$name.frag"), SCENE_TEXTURES, surface, [.R32Float])
     opening: solid_pipeline(vertex, shader("opening_$name.frag"), SCREEN_TEXTURES + SCENE_TEXTURES, opening, [.Rgba16Float])
     hidden: solid_pipeline(vertex, shader("hidden.frag"), SCREEN_TEXTURES, gpu.Slots { linear: SCREEN_LINEAR }, [.Rgba16Float])
+    ghost: solid_pipeline(vertex, shader("ghost.frag"), SCREEN_TEXTURES, gpu.Slots { linear: SCREEN_LINEAR }, [.Rgba16Float])
   }
 }
 
@@ -700,6 +726,7 @@ fn blend_of(kind: BlendKind) -> Option<gpu.Blend> {
     .None => .None
     .Lit => .Some(gpu.Blend { color_source: .SourceAlpha, color_target: .OneMinusSourceAlpha, alpha_source: .Zero, alpha_target: .One })
     .Cover => .Some(gpu.Blend { color_source: .SourceAlpha, color_target: .OneMinusSourceAlpha, alpha_source: .One, alpha_target: .OneMinusSourceAlpha })
+    .Mark => .Some(gpu.Blend { color_source: .SourceAlpha, color_target: .OneMinusSourceAlpha, alpha_source: .One, alpha_target: .One })
     .Add => .Some(gpu.Blend { color_source: .One, color_target: .One, alpha_source: .Zero, alpha_target: .One })
   }
 }

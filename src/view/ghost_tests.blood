@@ -1,0 +1,117 @@
+namespace view
+
+priv fn blues(fixture: Fixture) -> u64 {
+  let count: u64 = 0
+  for code in GHOST_COLORS {
+    for color in fixture.frame.picture.stage.palette {
+      if color == bytes_of(code) {
+        count += 1
+        break
+      }
+    }
+  }
+  count
+}
+
+priv fn drawn_at(mut fixture: Fixture, place: shared.V2) -> u64 {
+  camera_place(mut fixture, place)
+  fixture_update(mut fixture)
+  fixture.frame.picture.stage.instances.len()
+}
+
+test "the haunts and the jokes come in all orders" {
+  assert game.LEVEL_HAUNTS.len() == HAUNTS
+  assert HAUNTS % HAUNT_STEP != 0 && HAUNTS % (HAUNT_STEP + 1) != 0
+  assert JOKES % JOKE_STEP != 0 && JOKES % (JOKE_STEP + 1) == 0
+  assert Text.JokeHa1.index() == Text.Joke1Setup.index() + 2 * JOKES
+  assert Text.JokeGetIt.index() == Text.JokeHa1.index() + CRIES
+}
+
+test "the ghost stays in the cemetery and moves without a jump" {
+  let low = game.hex_place(game.LEVEL_YARD_LOW)
+  let high = game.hex_place(game.LEVEL_YARD_HIGH)
+  let last = ghost_at(0)
+  for tick in 1..VISIT_TICKS * HAUNTS * HAUNTS + 1 {
+    let ghost = ghost_at(tick)
+    let place = ghost.place.xz()
+    let inside = place.x > low.x && place.y > low.y && place.x < high.x && place.y < high.y
+    if !inside || ghost.place.distance(last.place) > 0.1 {
+      std.test.fail_msg("tick $tick: at $place")
+      return
+    }
+    last = ghost
+  }
+}
+
+test "the ghost tells all jokes and laughs after each" {
+  let told = [false; 12]
+  for visit in 0..JOKES {
+    let setup: Option<Text> = .None
+    let end: Option<Text> = .None
+    let laughs: u64 = 0
+    for tick in visit * VISIT_TICKS..(visit + 1) * VISIT_TICKS {
+      let ghost = ghost_at(tick)
+      let text = ghost_line(ghost)
+      match ghost.mood {
+        .Drift => assert text.is_none()
+        .Setup => setup = text
+        .End => end = text
+        .Laugh => laughs += 1
+        .Breath => assert text == .Some(Text.JokeGetIt)
+      }
+    }
+    let first = (setup ?? Text.JokeGetIt).index()
+    assert (end ?? Text.JokeGetIt).index() == first + 1
+    assert laughs == LAUGH_TICKS
+    told[(first - Text.Joke1Setup.index()) / 2] = true
+  }
+  for joke in told { assert joke }
+}
+
+test "the ghost laughs once for each joke" {
+  let fixture = fixture_create()
+  let count: u64 = 0
+  for _ in 0..VISIT_TICKS * 2 {
+    fixture_step(mut fixture)
+    fixture.rules.fight.phase = .Quiet
+    fixture_update(mut fixture)
+    let laughs = count_sound(fixture.frame, .GhostLaugh)
+    if laughs > 0 { assert ghost_at(fixture.rules.tick).mood is .Laugh }
+    count += laughs
+  }
+  assert count == 2
+}
+
+test "the ghost speaks, but is quiet in a fight" {
+  let fixture = fixture_create()
+  fixture.rules.tick = VISIT_TICKS / 2
+  camera_place(mut fixture, ghost_at(fixture.rules.tick).place.xz())
+  fixture_update(mut fixture)
+  let eye = eye_take(fixture.rules, 0.0, fixture.frame.picture.layout)
+  let areas: Vec<atlas.Box> = []
+  fixture.rules.fight.phase = .Fighting
+  ghost_speak(fixture.rules, eye, mut areas, .English, mut fixture.frame)
+  assert areas.len() == 0
+  fixture.rules.fight.phase = .Quiet
+  ghost_speak(fixture.rules, eye, mut areas, .English, mut fixture.frame)
+  assert areas.len() == 1
+}
+
+test "the ghost brings his colors and takes them away" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  camera_place(mut fixture, ghost_at(0).place.xz())
+  fixture_update(mut fixture)
+  assert blues(fixture) == GHOST_COLORS.len()
+  assert fixture.frame.picture.stage.palette.len() == shared.MAX_PALETTE
+  camera_place(mut fixture, shared.v2(0.0, -30.0))
+  fixture_update(mut fixture)
+  assert blues(fixture) == 0
+}
+
+test "the yard draws only what is near" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  let far = drawn_at(mut fixture, shared.v2(0.0, -30.0))
+  let camp = drawn_at(mut fixture, shared.V2 {})
+  let yard = drawn_at(mut fixture, game.hex_place(game.LEVEL_VIEWS[game.LEVEL_VIEWS.len() - 1]))
+  assert camp < yard && far + 150 < yard
+}

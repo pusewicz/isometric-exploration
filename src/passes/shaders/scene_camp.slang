@@ -16,6 +16,7 @@ static const float PRINT_DEPTH = 0.26;
 static const float PRINT_SHADE = 0.44;
 static const float RIM_HEIGHT = 0.10;
 static const float RIM_LIGHT = 0.10;
+static const float3 ASHES = float3(0.75, 0.82, 0.88);
 static const float3 DEEP_WATER = float3(0.12, 0.20, 0.20);
 
 float3 bumped(float3 normal, float3 world, float height, float amount);
@@ -46,7 +47,10 @@ void ground_surface(inout Surface s, Fragment_Input input) {
   float broad = fbm2(at * 0.16 + 9.0) - 0.5;
   float wet = smoothstep(0.0, WET_DEPTH, -input.world.y);
   s.albedo = mixed.rgb * (1.0 + broad * 0.16) * input.tint.rgb * lerp(1.0, WET_SHADE, wet);
+  float ashen = input.surface.z;
+  s.albedo = lerp(s.albedo, dot(s.albedo, float3(0.30, 0.59, 0.11)) * ASHES, ashen);
   s.normal = bumped(s.normal, input.world, mixed.a, look(7) * 0.22);
+  s.glow = 0.0;
   s.shine = 0.0;
   s.height = saturate(mixed.a);
   s.kind = GROUND;

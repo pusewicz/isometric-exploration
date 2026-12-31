@@ -20,13 +20,37 @@ priv fn area_place(fixture: Fixture, name: str) -> shared.V2 {
   rows_place(fixture.context.pack.nodes[index].rows).xz()
 }
 
-test "mist comes only in the morning" {
+priv fn mist_drawn(fixture: Fixture, prefix: str) -> f32 {
+  let most: f32 = 0.0
+  for node in fixture.context.pack.nodes {
+    if !node.name.starts_with(prefix) { continue }
+    let cell = rows_place(node.rows).xz().sub(shared.mist_corner()).over(shared.MIST_CELL)
+    let index = cell.y.to_u64() * shared.MIST_COLUMNS + cell.x.to_u64()
+    most = shared.most(most, fixture.frame.picture.stage.mist.cells[index][0].to_f32() / 255.0)
+  }
+  most * fixture.frame.picture.stage.mist.amount
+}
+
+test "the mist and the tracks cover the map" {
+  let rows = (game.ROWS - game.MIDDLE_ROW).to_f32() * shared.ROW_DEPTH
+  assert shared.MIST_COLUMNS.to_f32() * shared.MIST_CELL >= game.COLUMNS.to_f32()
+  assert shared.MIST_NORTH >= game.MIDDLE_ROW.to_f32() * shared.ROW_DEPTH
+  assert shared.MIST_ROWS.to_f32() * shared.MIST_CELL - shared.MIST_NORTH >= rows
+  assert shared.MIST_CELLS == shared.MIST_COLUMNS * shared.MIST_ROWS
+  assert PUFF_COLUMNS == shared.MIST_COLUMNS / PUFF_CELLS + 2 && PUFF_ROWS == shared.MIST_ROWS / PUFF_CELLS + 2
+  assert shared.TRACK_COLUMNS.to_i64() == game.COLUMNS && shared.TRACK_ROWS.to_i64() == game.ROWS
+  assert shared.TRACK_MIDDLE.y == game.MIDDLE_ROW && shared.TRACK_HEXES == game.HEXES
+  assert game.HEXES == (game.COLUMNS * game.ROWS).to_u64()
+}
+
+test "mist leaves the camp but not the cemetery after the morning" {
   let fixture = provide { std.sys.Host } { fixture_staged()? }
   for index in 0..shared.Listed.count<shared.Mood>() {
     let mood = shared.Listed.at<shared.Mood>(index)
     game.time_set(mut fixture.rules, game.mood_hour(mood) * game.HOUR_TICKS)
     fixture_update(mut fixture)
-    assert (fixture.frame.picture.stage.mist.amount > 0.0) == (mood is .Morning)
+    assert (mist_drawn(fixture, "zone_mist_") > 0.2) == (mood is .Morning)
+    assert mist_drawn(fixture, "yard_fog_") > 0.2
   }
 }
 

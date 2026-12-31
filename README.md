@@ -81,9 +81,11 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 9. Each step leaves a print in the ground, and the cat leaves paws. Each hexagon keeps its last four prints. Time and gusts wear them away in about four minutes, and rain in about half a minute.
 10. In a dry night, a few fireflies glow over the grass and the pond. Each one has a bloom, lights the ground near it, and shows in the reflection of the pond.
    As the games of that time did, the night then exchanges 16 pale colors of the palette for greens.
-11. The roof goes when the drifter is in the shop. Walls and other high things fade away around the drifter.
+11. South of the camp is an old cemetery. Its fog stays all day, and a ghost floats through it, tells bad jokes and laughs at them. He is drawn after the light,
+   so the graves show through him.
+12. The roof goes when the drifter is in the shop. Walls and other high things fade away around the drifter.
    Behind a lower thing, such as crates, a line shows the hidden part of the drifter.
-12. The pond shows a real reflection: the scene is drawn a second time through a camera mirrored at the water, only for the part of the picture with the pond.
+13. The pond shows a real reflection: the scene is drawn a second time through a camera mirrored at the water, only for the part of the picture with the pond.
    Ripples move the reflection by whole pixels.
 
 ## Change the world
@@ -98,7 +100,10 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 | `tools/music.rb` | the notes and the guitar of the music. `rake assets:music` makes it again |
 | `tools/battle.rb` | the drums and the guitar of the fight music, and the hit at its start |
 | `tools/strings.rb` | the guitar, the echo and the reverb of both |
-| `src/view/mist.blood` | the simulation of the morning mist. `MIST` in `world.py` has its areas |
+| `tools/blender/camp/cemetery.py` | the graves, the fence, the crypt and the areas of the fog |
+| `tools/blender/camp/ghost.py` | the ghost and his three clips |
+| `src/view/ghost.blood` | where the ghost is, and when he tells a joke. The jokes are in `src/view/text.blood` |
+| `src/view/mist.blood` | the simulation of the morning mist and the fog of the cemetery. `MIST` in `world.py` has the areas of the mist |
 | `src/view/fire.blood` | size, wind and light of the flames |
 | `src/view/wind.blood` | direction of the wind, gusts and dust |
 | `tools/fire.rb` | the frames of the flames. `rake assets:fire` makes them |

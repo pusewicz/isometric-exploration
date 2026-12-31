@@ -1,6 +1,6 @@
 namespace protocol
 
-pub const VERSION: u32 = 7
+pub const VERSION: u32 = 8
 pub const MAX_PLAYERS: u64 = 256
 pub const MAX_ACTORS: u64 = 264
 pub const MAX_USES: u64 = 16
@@ -12,7 +12,7 @@ pub const CLIENT_MESSAGE_LIMIT: u64 = 256
 pub const SERVER_MESSAGE_LIMIT: u64 = 16384
 pub const WHOLE_SHARE: u32 = 10000
 pub const NAME_EXTRA: str = "äöüÄÖÜßąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
-pub const MAX_HEXES: u64 = 4096
+pub const MAX_HEXES: u64 = 8192
 pub const MAX_FACINGS: u64 = 8
 pub const MAX_ACTIVITIES: u64 = 16
 pub const MAX_UNITS: u64 = 128
@@ -341,18 +341,18 @@ priv fn snapshot_encode(mut out: std.bytes.Bytes, snapshot: Snapshot) {
 }
 
 priv fn actor_bits(actor: Actor) -> u64 {
-  actor.id.to_u64() & 511 | (actor.hex.to_u64() & 4095) << 9 | (actor.facing.to_u64() & 7) << 21 | (actor.activity.to_u64() & 15) << 24 | (actor.units.to_u64() & 127) << 28 | (actor.stride.to_u64() & 31) << 35 | (actor.goal_plus_one.to_u64() & 4095) << 40
+  actor.id.to_u64() & 511 | (actor.hex.to_u64() & 8191) << 9 | (actor.facing.to_u64() & 7) << 22 | (actor.activity.to_u64() & 15) << 25 | (actor.units.to_u64() & 127) << 29 | (actor.stride.to_u64() & 31) << 36 | (actor.goal_plus_one.to_u64() & 8191) << 41
 }
 
 priv fn actor_from_bits(bits: u64) -> Actor {
   Actor {
     id: (bits & 511).to_u32()
-    hex: (bits >> 9 & 4095).to_u32()
-    facing: (bits >> 21 & 7).to_u32()
-    activity: (bits >> 24 & 15).to_u32()
-    units: (bits >> 28 & 127).to_u32()
-    stride: (bits >> 35 & 31).to_u32()
-    goal_plus_one: (bits >> 40 & 4095).to_u32()
+    hex: (bits >> 9 & 8191).to_u32()
+    facing: (bits >> 22 & 7).to_u32()
+    activity: (bits >> 25 & 15).to_u32()
+    units: (bits >> 29 & 127).to_u32()
+    stride: (bits >> 36 & 31).to_u32()
+    goal_plus_one: (bits >> 41 & 8191).to_u32()
   }
 }
 
@@ -479,7 +479,7 @@ priv fn snapshot_decode(data: [u8]) -> Snapshot fails { Damaged } {
       snapshot.tick = field.value
     } else if field.number == 2 {
       for value in numbers_decode(data, field)? {
-        if value >= 1 << 52 || snapshot.actors.len() == MAX_ACTORS { fail Damaged {} }
+        if value >= 1 << 54 || snapshot.actors.len() == MAX_ACTORS { fail Damaged {} }
         snapshot.actors.push(actor_from_bits(value))
       }
     } else if field.number == 3 {

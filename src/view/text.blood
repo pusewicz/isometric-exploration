@@ -123,6 +123,34 @@ pub enum Text {
   TalkWinDrifter
   TalkWinTinker
   TalkWinKeeper
+  Joke1Setup
+  Joke1End
+  Joke2Setup
+  Joke2End
+  Joke3Setup
+  Joke3End
+  Joke4Setup
+  Joke4End
+  Joke5Setup
+  Joke5End
+  Joke6Setup
+  Joke6End
+  Joke7Setup
+  Joke7End
+  Joke8Setup
+  Joke8End
+  Joke9Setup
+  Joke9End
+  Joke10Setup
+  Joke10End
+  Joke11Setup
+  Joke11End
+  Joke12Setup
+  Joke12End
+  JokeHa1
+  JokeHa2
+  JokeHa3
+  JokeGetIt
   RadioOff
   RadioStatic
   RadioVoice
@@ -164,7 +192,7 @@ pub enum Text {
 
 pub const TEXTS: u64 = 144
 
-const ENGLISH_TEXTS: [str; 156] = [
+const ENGLISH_TEXTS: [str; 184] = [
   "@ turns the camera",
   "Drag to turn, wheel to zoom",
   "@ turns, then flies",
@@ -284,6 +312,34 @@ const ENGLISH_TEXTS: [str; 156] = [
   "It is over. Come out.",
   "I was guarding this crate.",
   "The camp owes you water.",
+  "Why did the skeleton stay in?",
+  "He was dead.",
+  "What is a ghost in the fog?",
+  "No idea. I can't see him.",
+  "Knock, knock. Who's there?",
+  "Nobody. It's a cemetery.",
+  "How many graves are here?",
+  "All of them.",
+  "I used to be a tailor.",
+  "Now I'm not.",
+  "What is grey and doesn't move?",
+  "A stone. That one.",
+  "Why is this lid broken?",
+  "Somebody broke it.",
+  "My wife said I was cold.",
+  "She was right. I'm dead.",
+  "Two bats fly into a crypt.",
+  "Then they fly out.",
+  "What do two graves talk about?",
+  "Nothing. Graves can't talk.",
+  "Ask me how I died.",
+  "I don't know either.",
+  "Where does a ghost sit?",
+  "On a chair. Same as you.",
+  "HA HA HA HA!",
+  "HA HA HEE HEE HA!",
+  "HEE HEE HEE!",
+  "Get it? Get it?",
   "The radio is off.",
   "Static. Or surf.",
   "A voice reads the weather.",
@@ -323,7 +379,7 @@ const ENGLISH_TEXTS: [str; 156] = [
   "Write more slowly",
 ]
 
-const GERMAN_TEXTS: [str; 156] = [
+const GERMAN_TEXTS: [str; 184] = [
   "@ dreht die Kamera",
   "Ziehen dreht, Mausrad zoomt",
   "@ dreht, dann fliegt",
@@ -443,6 +499,34 @@ const GERMAN_TEXTS: [str; 156] = [
   "Vorbei. Kommt heraus.",
   "Ich habe die Kiste bewacht.",
   "Das Lager schuldet dir Wasser.",
+  "Was macht ein Skelett abends?",
+  "Nichts. Es ist tot.",
+  "Was ist ein Geist im Nebel?",
+  "Keine Ahnung. Ich seh nichts.",
+  "Klopf, klopf. Wer ist da?",
+  "Niemand. Das ist ein Friedhof.",
+  "Wie viele Gräber gibt es hier?",
+  "Alle.",
+  "Früher war ich Schneider.",
+  "Jetzt nicht mehr.",
+  "Was ist grau und steht still?",
+  "Ein Stein. Der da.",
+  "Warum ist der Deckel kaputt?",
+  "Jemand hat ihn kaputt gemacht.",
+  "Meine Frau fand mich kalt.",
+  "Stimmt ja auch. Ich bin tot.",
+  "Zwei Fledermäuse in der Gruft.",
+  "Dann fliegen sie wieder raus.",
+  "Was sagt ein Grab zum anderen?",
+  "Nichts. Gräber reden nicht.",
+  "Frag mich, wie ich starb.",
+  "Das weiß ich auch nicht.",
+  "Wo sitzt ein Geist?",
+  "Auf einem Stuhl. So wie du.",
+  "HA HA HA HA!",
+  "HA HA HI HI HA!",
+  "HI HI HI!",
+  "Verstehst du? Verstehst du?",
   "Das Radio ist aus.",
   "Rauschen. Oder Brandung.",
   "Der Wetterbericht.",
@@ -482,7 +566,7 @@ const GERMAN_TEXTS: [str; 156] = [
   "Schreib langsamer",
 ]
 
-const POLISH_TEXTS: [str; 156] = [
+const POLISH_TEXTS: [str; 184] = [
   "@ obraca kamerę",
   "Ciągnij: obrót, kółko: zoom",
   "@ obraca, potem leci",
@@ -602,6 +686,34 @@ const POLISH_TEXTS: [str; 156] = [
   "Po wszystkim. Wychodźcie.",
   "Ktoś musiał pilnować skrzyni.",
   "Obóz jest ci winien wodę.",
+  "Czemu szkielet został w domu?",
+  "Bo nie żył.",
+  "Jak się nazywa duch we mgle?",
+  "Nie wiem. Nie widzę go.",
+  "Puk, puk. Kto tam?",
+  "Nikt. To cmentarz.",
+  "Ile tu jest grobów?",
+  "Wszystkie.",
+  "Kiedyś byłem krawcem.",
+  "A teraz nie jestem.",
+  "Co jest szare i się nie rusza?",
+  "Kamień. O, ten.",
+  "Czemu ta płyta jest pęknięta?",
+  "Bo ktoś ją rozbił.",
+  "Żona mówiła, że jestem zimny.",
+  "Miała rację. Nie żyję.",
+  "Nietoperz wlatuje do krypty.",
+  "A potem wylatuje.",
+  "Co mówi grób do grobu?",
+  "Nic. Groby nie mówią.",
+  "Zapytaj, jak umarłem.",
+  "Też nie wiem.",
+  "Gdzie siedzi duch?",
+  "Na krześle. Tak jak ty.",
+  "HA HA HA HA!",
+  "HA HA HI HI HA!",
+  "HI HI HI!",
+  "Kapujesz? Kapujesz?",
   "Radio jest wyłączone.",
   "Szum. Albo fale.",
   "Spokojny głos czyta pogodę.",

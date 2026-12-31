@@ -74,6 +74,7 @@ pub fn V2.normalize(a: V2) -> V2 {
 @inline pub fn V3.min(a: V3, b: V3) -> V3 { V3 { x: least(a.x, b.x), y: least(a.y, b.y), z: least(a.z, b.z) } }
 @inline pub fn V3.max(a: V3, b: V3) -> V3 { V3 { x: most(a.x, b.x), y: most(a.y, b.y), z: most(a.z, b.z) } }
 @inline pub fn V3.lerp(a: V3, b: V3, t: f32) -> V3 { V3 { x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t) } }
+@inline pub fn V3.xy(a: V3) -> V2 { V2 { x: a.x, y: a.y } }
 @inline pub fn V3.xz(a: V3) -> V2 { V2 { x: a.x, y: a.z } }
 
 @inline

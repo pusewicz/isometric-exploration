@@ -50,6 +50,6 @@ pub fn look_prepare(c: Context, mut frame: shared.Frame, rules: game.State) -> f
   }
   frame.picture.stage.features = rules.features
   frame.picture.stage.resolution = rules.resolution
-  palette_fill(c, mut frame, rules.palette, fireflies_amount(day, rules.sky) > 0.0)
+  palette_fill(c, mut frame, rules.palette, fireflies_amount(day, rules.sky) > 0.0, ghost_is_near(rules))
   day.lamps * knob(c, mut frame, look, "Lamps", 1.0, 0.0, 3.0)
 }

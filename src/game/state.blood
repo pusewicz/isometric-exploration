@@ -3,13 +3,13 @@ namespace game
 pub const SCROLL_SPEED: f32 = 14.7
 pub const FOLLOW_ROOM: shared.V2 = shared.V2 { x: 4.5, y: 5.0 }
 pub const FOLLOW_SPEED: f32 = 3.2
-pub const CAMERA_LIMIT: shared.V2 = shared.V2 { x: 16.0, y: 19.0 }
+pub const CAMERA_LIMIT: shared.V2 = shared.V2 { x: 16.0, y: 32.0 }
 pub const CAMERA_LOW: shared.V2 = shared.V2 { x: -16.0, y: -39.0 }
 pub const VIEW_REACH: shared.V2 = shared.V2 { x: 13.333333333333334, y: 17.320508 }
 pub const FLARE_TICKS: u64 = 300
 pub const PINNED_SEEDS: u64 = 1000000
 const PINNED_DAYS: u64 = YEAR_DAYS.to_u64() + 1
-pub const CAMERA_PLACES: u64 = 9
+pub const CAMERA_PLACES: u64 = 10
 pub const TURN_POSES: u64 = 19
 pub const TURN_SHOW: u64 = 18
 pub const TURN_DIRECTIONS: u64 = 8

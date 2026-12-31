@@ -72,8 +72,8 @@ test "water is closed but gives no cover" {
 test "chance and damage fall with the distance" {
   let expected: [i64; 6] = [95, 95, 95, 86, 77, 68]
   for i in 0..6 { assert hit_chance(OPEN_HEX, west_of(i.to_i64() + 1)) == expected[i] }
-  assert hit_chance(hex(44, 74), hex(44 - SIGHT_RANGE, 74)) == LEAST_CHANCE
-  assert hit_chance(hex(44, 74), hex(43 - SIGHT_RANGE, 74)) == 0
+  assert hit_chance(hex(44, 92), hex(44 - SIGHT_RANGE, 92)) == LEAST_CHANCE
+  assert hit_chance(hex(44, 92), hex(43 - SIGHT_RANGE, 92)) == 0
   let last = damage_range(CLOSE_RANGE)
   assert last == Damage { least: 6, most: 10 }
   for distance in 1i64..=SIGHT_RANGE {

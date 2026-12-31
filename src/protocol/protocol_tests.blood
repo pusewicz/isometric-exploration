@@ -77,7 +77,7 @@ test "the largest message fits" {
     })
   }
   for _ in 0..MAX_ACTORS {
-    snapshot.actors.push(Actor { id: 511, hex: 4095, facing: 7, activity: 15, units: 127, stride: 31, goal_plus_one: 4095 })
+    snapshot.actors.push(Actor { id: 511, hex: 8191, facing: 7, activity: 15, units: 127, stride: 31, goal_plus_one: 8191 })
     snapshot.turns.push(Turn { id: 511, facing: 7 })
   }
   assert server_encode(.Snapshot(move snapshot)).len() <= SERVER_MESSAGE_LIMIT

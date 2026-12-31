@@ -6,6 +6,9 @@ const MIST_STEP_SECONDS: f32 = 0.1
 const MIST_WARM_STEPS: u64 = 80
 const MIST_LATE_STEPS: u64 = 10
 const MAX_MIST_AREAS: u64 = 12
+const YARD_MIST: f32 = 0.8
+const YARD_COLOR: f32 = 0.25
+const EVERYWHERE: shared.V4 = shared.V4 { x: 0.0, y: 0.0, z: 1000.0, w: 1000.0 }
 const MIST_BORDER_HEXES: i64 = 2
 const MIST_GUST_STEPS: u64 = 600
 const MIST_DRAG: f32 = 0.7
@@ -16,6 +19,8 @@ const MIST_LOSS: f32 = 0.16
 const MIST_INDOOR_LOSS: f32 = 1.6
 const MIST_FIRE_LOSS: f32 = 4.0
 const MIST_FIRE_REACH: f32 = 4.2
+const MIST_GHOST_REACH: f32 = 2.4
+const MIST_GHOST_LOSS: f32 = 2.2
 const MIST_FLARE_REACH: f32 = 6.5
 const STIR_REACH: f32 = 1.5
 const STIR_LOSS: f32 = 1.8
@@ -26,7 +31,7 @@ const BLAST_PLACES: u64 = 3
 const BLAST_SPEED: f32 = 5.0
 const PUFF_CELLS: u64 = 5
 const PUFF_COLUMNS: u64 = 21
-const PUFF_ROWS: u64 = 30
+const PUFF_ROWS: u64 = 38
 const PUFF_STEPS: u64 = 60
 const PUFF_SALT: u64 = 977
 
@@ -42,9 +47,15 @@ pub struct Mist {
   pub cells: Vec<MistCell> = []
   pub before: Vec<MistCell> = []
   pub feed: Vec<f32> = []
+  pub stays: Vec<f32> = []
   pub loss: Vec<f32> = []
   pub closed: Vec<bool> = []
   pub fire: shared.V2 = shared.V2 {}
+  pub yard: shared.V4 = shared.V4 {}
+  pub box: shared.V4 = shared.V4 {}
+  pub turn: shared.V2 = shared.V2 {}
+  pub first_row: u64 = 0
+  pub last_row: u64 = 0
   pub places: Vec<shared.V2> = []
   pub puffs: Vec<f32> = []
 }
@@ -56,17 +67,21 @@ priv struct CellBox {
 }
 
 pub fn mist_draw(c: Context, mut frame: shared.Frame, mut mist: Mist, rules: game.State) {
-  if c.day.mist <= 0.0 {
+  if c.day.mist <= 0.0 && !yard_is_near(rules) {
     mist.ready = false
     return
   }
   mist_follow(c, mut mist, rules)
-  frame.picture.stage.mist.amount = knob(c, mut frame, "Mist", "Amount", 1.0, 0.0, 3.0) * c.day.mist
+  frame.picture.stage.mist.amount = knob(c, mut frame, "Mist", "Amount", 1.0, 0.0, 3.0)
   frame.picture.stage.mist.height = knob(c, mut frame, "Mist", "Height", 1.9, 0.2, 5.0)
   frame.picture.stage.mist.drift = WIND.scale(frame.picture.stage.beat)
+  frame.picture.stage.mist.area = if c.day.mist <= 0.0 { mist.box } else { EVERYWHERE }
+  frame.picture.stage.mist.turn = mist.turn
+  frame.picture.stage.mist.color = c.day.mist + (1.0 - c.day.mist) * YARD_COLOR
   frame.picture.stage.mist.cells.clear()
   for index in 0..shared.MIST_CELLS {
     let part = shared.limit(mist.cells[index].density / shared.MIST_DENSEST, 0.0, 1.0)
+    part *= shared.most(c.day.mist, mist.stays[index] * YARD_MIST)
     frame.picture.stage.mist.cells.push([(part * 255.0 + 0.5).to_u8(), 0, 0, 255])
   }
 }
@@ -74,6 +89,7 @@ pub fn mist_draw(c: Context, mut frame: shared.Frame, mut mist: Mist, rules: gam
 pub fn mist_follow(c: Context, mut mist: Mist, rules: game.State) {
   let step = rules.tick / MIST_STEP_TICKS
   if !mist.ready || step < mist.step || step - mist.step > MIST_LATE_STEPS { mist_start(c, mut mist, rules, step) }
+  rows_choose(c, mut mist)
   while mist.step < step {
     mist.step += 1
     mist_blast(mut mist, rules)
@@ -92,37 +108,87 @@ priv fn mist_start(c: Context, mut mist: Mist, rules: game.State, step: u64) {
     cells: Vec.with_capacity(shared.MIST_CELLS)
     before: Vec.filled(shared.MIST_CELLS, MistCell {})
     feed: Vec.with_capacity(shared.MIST_CELLS)
+    stays: Vec.with_capacity(shared.MIST_CELLS)
     loss: Vec.with_capacity(shared.MIST_CELLS)
     closed: Vec.with_capacity(shared.MIST_CELLS)
     places: Vec.filled(game.ACTORS, shared.V2 {})
     puffs: Vec.filled(PUFF_COLUMNS * PUFF_ROWS, 0.0)
   }
   for id in 0..game.actor_count(rules) { mist.places[id] = game.actor_place(rules.actors[id]) }
-  let areas: Vec<shared.V3> = []
-  for index in 0..MAX_MIST_AREAS {
-    let .Some(node) = shared.pack_node(c.pack, "zone_mist_$index") else { break }
-    let rows = c.pack.nodes[node].rows
-    areas.push(shared.v3(rows[0].w, rows[2].w, rows[0].xyz().length()))
-  }
+  let areas = areas_find(c, "zone_mist_")
+  let yards = areas_find(c, "yard_fog_")
+  yard_measure(mut mist, yards)
   for index in 0..shared.MIST_CELLS {
     let place = cell_place(index)
     let hex = game.hex_from_place(place)
     let closed = mist_is_closed(hex)
-    let feed: f32 = 0.0
-    for area in areas {
-      let away = place.distance(shared.v2(area.x, area.y)) / area.z
-      feed = shared.most(feed, 1.0 - shared.smoothstep(0.35, 1.0, away))
-    }
+    let stays = areas_share(yards, place)
+    let feed = shared.most(areas_share(areas, place), stays)
     mist.closed.push(closed)
     mist.loss.push(if game.level_is_indoor(hex) { MIST_INDOOR_LOSS } else { MIST_LOSS })
+    mist.stays.push(stays)
     mist.feed.push(feed)
     mist.cells.push(MistCell { flow: WIND, density: if closed { 0.0 } else { feed } })
   }
+  rows_choose(c, mut mist)
   for warm in 0..MIST_WARM_STEPS {
     mist.step = step + warm
     mist_step(mut mist, rules)
   }
   mist.step = step
+}
+
+priv fn yard_measure(mut mist: Mist, yards: [shared.V3]) {
+  mist.turn = shared.v2(1.0, 0.0)
+  if yards.len() > 1 { mist.turn = yards[1].xy().sub(yards[0].xy()).normalize() }
+  let side = shared.v2(-mist.turn.y, mist.turn.x)
+  let first = shared.V2.all(shared.FAR)
+  let last = shared.V2.all(-shared.FAR)
+  let low = first
+  let high = last
+  for area in yards {
+    let reach = shared.V2.all(area.z)
+    first = first.min(area.xy().sub(reach))
+    last = last.max(area.xy().add(reach))
+    let at = shared.v2(area.xy().dot(mist.turn), area.xy().dot(side))
+    low = low.min(at.sub(reach))
+    high = high.max(at.add(reach))
+  }
+  mist.yard = shared.v4(first.x, first.y, last.x, last.y)
+  let middle = low.add(high).over(2.0)
+  let center = mist.turn.scale(middle.x).add(side.scale(middle.y))
+  let half = high.sub(low).over(2.0)
+  mist.box = shared.v4(center.x, center.y, half.x, half.y)
+}
+
+priv fn rows_choose(c: Context, mut mist: Mist) {
+  mist.first_row = 0
+  mist.last_row = shared.MIST_ROWS
+  if c.day.mist > 0.0 { return }
+  let corner = shared.mist_corner().y
+  mist.first_row = row_limited(std.f32.floor((mist.yard.y - corner) / shared.MIST_CELL))
+  mist.last_row = row_limited(std.f32.ceil((mist.yard.w - corner) / shared.MIST_CELL))
+}
+
+priv fn row_limited(row: f32) -> u64 { shared.limit(row, 0.0, shared.MIST_ROWS.to_f32()).to_u64() }
+
+priv fn areas_find(c: Context, prefix: str) -> Vec<shared.V3> {
+  let areas: Vec<shared.V3> = []
+  for index in 0..MAX_MIST_AREAS {
+    let .Some(node) = shared.pack_node(c.pack, "$prefix$index") else { break }
+    let rows = c.pack.nodes[node].rows
+    areas.push(shared.v3(rows[0].w, rows[2].w, rows[0].xyz().length()))
+  }
+  areas
+}
+
+priv fn areas_share(areas: [shared.V3], place: shared.V2) -> f32 {
+  let share: f32 = 0.0
+  for area in areas {
+    let away = place.distance(area.xy()) / area.z
+    share = shared.most(share, 1.0 - shared.smoothstep(0.35, 1.0, away))
+  }
+  share
 }
 
 priv fn mist_is_closed(hex: game.Hex) -> bool {
@@ -149,6 +215,7 @@ priv fn mist_step(mut mist: Mist, rules: game.State) {
   mist_move(mut mist, MIST_RAIN_LOSS * rules.sky.rain)
   let reach = if game.is_flaring(rules) { MIST_FLARE_REACH } else { MIST_FIRE_REACH }
   mist_dry(mut mist, mist.fire, reach, MIST_FIRE_LOSS)
+  mist_dry(mut mist, ghost_at(mist.step * MIST_STEP_TICKS).place.xz(), MIST_GHOST_REACH, MIST_GHOST_LOSS)
 }
 
 priv fn puffs_grow(mut mist: Mist) {
@@ -165,7 +232,7 @@ priv fn mist_push(mut mist: Mist, strong: f32) {
   let aside = shared.v2(-WIND.y, WIND.x).scale(0.5).scale(shared.sin(2.0 * turn))
   let wind = WIND.scale(gust).add(aside).scale(strong)
   let wide = shared.MIST_COLUMNS
-  for row in 0..shared.MIST_ROWS {
+  for row in mist.first_row..mist.last_row {
     for column in 0..wide {
       let index = row * wide + column
       if mist.closed[index] {
@@ -250,7 +317,7 @@ priv fn mist_dry(mut mist: Mist, place: shared.V2, reach: f32, loss: f32) {
 priv fn mist_move(mut mist: Mist, rain_loss: f32) {
   std.mem.swap(mut mist.cells, mut mist.before)
   let wide = shared.MIST_COLUMNS
-  for row in 0..shared.MIST_ROWS {
+  for row in mist.first_row..mist.last_row {
     for column in 0..wide {
       let index = row * wide + column
       let left = mist.before[if column > 0 { index - 1 } else { index }]

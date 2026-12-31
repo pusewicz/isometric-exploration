@@ -1,7 +1,7 @@
 namespace game
 
 pub struct Board {
-  pub rows: [u64; 80] = [0; 80]
+  pub rows: [u64; 104] = [0; 104]
 }
 
 @inline

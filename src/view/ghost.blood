@@ -1,0 +1,152 @@
+namespace view
+
+const HAUNTS: u64 = 10
+const HAUNT_STEP: u64 = 7
+const JOKES: u64 = 12
+const JOKE_STEP: u64 = 5
+const DRIFT_TICKS: u64 = 10 * shared.TICKS_PER_SECOND
+const SETUP_TICKS: u64 = 4 * shared.TICKS_PER_SECOND
+const END_TICKS: u64 = 3 * shared.TICKS_PER_SECOND
+const LAUGH_TICKS: u64 = 7 * shared.TICKS_PER_SECOND
+const BREATH_TICKS: u64 = 2 * shared.TICKS_PER_SECOND
+const VISIT_TICKS: u64 = DRIFT_TICKS + SETUP_TICKS + END_TICKS + LAUGH_TICKS + BREATH_TICKS
+const CRY_TICKS: u64 = 5 * shared.TICKS_PER_SECOND / 4
+const CRIES: u64 = 3
+const GHOST_TURN_PART: f32 = 0.16
+const GHOST_ASIDE: f32 = 2.2
+const GHOST_ASIDE_SALT: u64 = 5200
+const BOB_TICKS: u64 = 3 * shared.TICKS_PER_SECOND
+const BOB_HEIGHT: f32 = 0.10
+const FLOAT_HEIGHT: f32 = 0.12
+const GHOST_HEIGHT: f32 = 3.0
+const GHOST_MIDDLE: f32 = 1.5
+const GHOST_COLOR: shared.V4 = shared.V4 { x: 0.62, y: 0.86, z: 1.0, w: 1.0 }
+const GHOST_LIGHT: shared.V3 = shared.V3 { x: 0.16, y: 0.36, z: 0.85 }
+const GHOST_LIGHT_REACH: f32 = 5.0
+const GHOST_GAIN: f32 = 0.8
+
+@derive(Copy, Eq, Show)
+pub enum GhostMood { Drift, Setup, End, Laugh, Breath }
+
+@derive(Copy)
+pub struct Ghost {
+  pub visit: u64 = 0
+  pub mood: GhostMood = .Drift
+  pub age: u64 = 0
+  pub place: shared.V3 = shared.V3 {}
+  pub yaw: f32 = 0.0
+}
+
+priv fn ghost_clip(mood: GhostMood) -> str {
+  match mood {
+    .Drift | .Breath => "ghost_float"
+    .Setup | .End => "ghost_tell"
+    .Laugh => "ghost_laugh"
+  }
+}
+
+priv fn clip_ticks(mood: GhostMood) -> u64 {
+  if mood is .Laugh { 8 * shared.TICKS_PER_SECOND / 5 } else { 3 * shared.TICKS_PER_SECOND }
+}
+
+pub fn ghost_at(tick: u64) -> Ghost {
+  let ghost = Ghost { visit: tick / VISIT_TICKS }
+  mood_find(mut ghost, tick % VISIT_TICKS)
+  let start = haunt(ghost.visit + HAUNTS * HAUNTS - 1)
+  let way = haunt(ghost.visit).sub(start)
+  let side = shared.v2(-way.y, way.x).normalize()
+  side = side.scale((random(ghost.visit % TIME_WRAP, GHOST_ASIDE_SALT) * 2.0 - 1.0) * GHOST_ASIDE)
+  let part: f32 = 1.0
+  if ghost.mood is .Drift {
+    part = ghost.age.to_f32() / DRIFT_TICKS.to_f32()
+    let along = way.scale(6.0 * part * (1.0 - part)).add(side.scale(shared.PI).scale(shared.cos(shared.PI * part)))
+    let turned = shared.smoothstep(0.0, GHOST_TURN_PART, part)
+    turned *= 1.0 - shared.smoothstep(1.0 - GHOST_TURN_PART, 1.0, part)
+    ghost.yaw = shared.atan2(along.x, along.y) * turned
+  }
+  let place = start.add(way.scale(shared.smoothstep(0.0, 1.0, part))).add(side.scale(shared.sin(shared.PI * part)))
+  let bob = shared.sin(shared.TAU * (tick % BOB_TICKS).to_f32() / BOB_TICKS.to_f32())
+  ghost.place = shared.v3(place.x, FLOAT_HEIGHT + BOB_HEIGHT * bob, place.y)
+  ghost
+}
+
+priv fn mood_find(mut ghost: Ghost, age: u64) {
+  let moods = [GhostMood.Drift, GhostMood.Setup, GhostMood.End, GhostMood.Laugh, GhostMood.Breath]
+  let lengths = [DRIFT_TICKS, SETUP_TICKS, END_TICKS, LAUGH_TICKS, BREATH_TICKS]
+  ghost.age = age
+  for index in 0..moods.len() {
+    ghost.mood = moods[index]
+    if ghost.age < lengths[index] { return }
+    ghost.age -= lengths[index]
+  }
+}
+
+priv fn haunt(visit: u64) -> shared.V2 {
+  game.hex_place(game.LEVEL_HAUNTS[(visit * HAUNT_STEP + visit / HAUNTS) % HAUNTS])
+}
+
+priv fn text_after(first: Text, step: u64) -> Text { shared.Listed.at<Text>(first.index() + step) }
+
+pub fn ghost_line(ghost: Ghost) -> Option<Text> {
+  let joke = (ghost.visit * JOKE_STEP + ghost.visit / JOKES) % JOKES * 2
+  match ghost.mood {
+    .Drift => .None
+    .Setup => .Some(text_after(.Joke1Setup, joke))
+    .End => .Some(text_after(.Joke1End, joke))
+    .Laugh => .Some(text_after(.JokeHa1, (ghost.age / CRY_TICKS + ghost.visit) % CRIES))
+    .Breath => .Some(.JokeGetIt)
+  }
+}
+
+pub fn ghost_is_near(rules: game.State) -> bool {
+  let offset = ghost_at(rules.tick).place.xz().sub(rules.camera.value).abs()
+  let reach = game.VIEW_REACH.add(shared.V2.all(GHOST_HEIGHT))
+  rules.turning || (offset.x < reach.x && offset.y < reach.y)
+}
+
+pub fn ghost_draw(c: Context, mut frame: shared.Frame, rules: game.State, lamps: f32) {
+  if !ghost_is_near(rules) { return }
+  let step = shared.TICKS_PER_SECOND / shared.rate_of(rules.rate)
+  let tick = rules.tick - rules.tick % step
+  let ghost = ghost_at(tick)
+  let mood = if rules.pinned || rules.fight.phase is .Quiet { ghost.mood } else { GhostMood.Drift }
+  let mesh = mesh_index(c, ghost_clip(mood))
+  let length = clip_ticks(mood)
+  let brightness = knob(c, mut frame, "Ghost", "Brightness", 1.0, 0.0, 3.0)
+  draw(c, mut frame, mesh, Draw {
+    at: ghost.place
+    turn: shared.v3(0.0, ghost.yaw, 0.0)
+    tint: shared.V3.all(brightness)
+    frame: (tick % length).to_i64() * mesh_frames(c, mesh) / length.to_i64()
+    flags: flag(.Ghostly)
+  })
+  let middle = ghost.place.add(shared.v3(0.0, GHOST_MIDDLE, 0.0))
+  frame.picture.stage.ghost = middle
+  if c.day.lit > 0.0 { light(mut frame, middle, GHOST_LIGHT_REACH, GHOST_LIGHT.scale(lamps).scale(c.day.lit), false) }
+}
+
+pub fn ghost_speak(
+  rules: game.State,
+  eye: Eye,
+  mut areas: Vec<atlas.Box>,
+  language: shared.Language,
+  mut frame: shared.Frame,
+) {
+  if rules.pinned || !(rules.fight.phase is .Quiet) || eye.bent { return }
+  let ghost = ghost_at(rules.tick)
+  let .Some(text) = ghost_line(ghost) else { return }
+  let place = ghost.place.xz()
+  if !game.is_near_camera(rules, game.hex_from_place(place)) { return }
+  let head = eye_canvas(eye, shared.v3(place.x, GHOST_HEIGHT, place.y))
+  label_draw(mut frame, mut areas, head, text_in(language, text), GHOST_COLOR, Label { above: true })
+}
+
+pub fn ghost_sounds(state: State, rules: game.State, mut frame: shared.Frame) {
+  if rules.pinned || !(rules.fight.phase is .Quiet) || ghost_laughs(rules.tick) != state.laughs + 1 { return }
+  let heard = hear(rules, ghost_at(rules.tick).place.xz())
+  shared.frame_sound(mut frame, sound_of(.GhostLaugh, heard.gain * GHOST_GAIN, heard.pan))
+}
+
+pub fn ghost_laughs(tick: u64) -> u64 {
+  (tick + VISIT_TICKS - DRIFT_TICKS - SETUP_TICKS - END_TICKS) / VISIT_TICKS
+}

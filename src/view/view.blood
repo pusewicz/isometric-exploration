@@ -14,6 +14,7 @@ pub struct State {
   pub orders: u64 = 0
   pub uses: [u64; 6] = [0; 6]
   pub pets: i64 = 0
+  pub laughs: u64 = 0
   pub asleep: bool = false
   pub strides: Vec<i64> = []
   pub shots: i64 = 0
@@ -96,6 +97,7 @@ pub fn state_update(
     balloons_draw(rules, eye, mut areas, mut frame)
     names_draw(rules, eye, mut areas, mut frame)
     talk_draw(state.talk, rules, eye, mut areas, language, mut frame)
+    ghost_speak(rules, eye, mut areas, language, mut frame)
   }
   if console.box.size.x > 0.0 {
     if menu_open {
@@ -140,6 +142,7 @@ priv fn remember(mut state: State, rules: game.State) {
   state.orders = rules.orders
   state.uses = rules.uses
   state.pets = rules.cat.pets
+  state.laughs = ghost_laughs(rules.tick)
   state.hears = rules.online.hears
   state.asleep = rules.actors[game.CAT].activity is .Sleep
   state.shots = rules.fight.shots

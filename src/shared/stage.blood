@@ -18,7 +18,7 @@ pub struct Light {
 }
 
 @derive(Copy, Eq, Show, std.BitFlags, shared.Listed)
-pub enum InstanceFlag { Billboard, NoShadow, OnlyShadow, Cut, OnlyRain, Blended, Glowing, Outlined }
+pub enum InstanceFlag { Billboard, NoShadow, OnlyShadow, Cut, OnlyRain, Blended, Glowing, Outlined, Ghostly }
 
 @derive(Copy)
 pub struct Instance {
@@ -138,6 +138,7 @@ pub struct Stage {
   pub tracks: Tracks = Tracks {}
   pub water: Water = Water {}
   pub sweep: Sweep = Sweep {}
+  pub ghost: V3 = V3 {}
   pub cloths: [Cloth; 2] = [Cloth {}; 2]
   pub features: std.Flags32<Feature> = std.Flags32.empty()
   pub look: [f32; 16] = [0.0; 16]
@@ -153,8 +154,14 @@ pub fn stage_clear(mut stage: Stage) {
   let instances = std.mem.take(mut stage.instances)
   let cells = std.mem.take(mut stage.mist.cells)
   let prints = std.mem.take(mut stage.tracks.prints)
-  let height = stage.mist.height
-  let drift = stage.mist.drift
+  let mist = Mist {
+    height: stage.mist.height
+    drift: stage.mist.drift
+    area: stage.mist.area
+    turn: stage.mist.turn
+    color: stage.mist.color
+    cells: move cells
+  }
   palette.clear()
   lights.clear()
   instances.clear()
@@ -162,7 +169,7 @@ pub fn stage_clear(mut stage: Stage) {
     palette: move palette
     lights: move lights
     instances: move instances
-    mist: Mist { amount: 0.0, height, drift, cells: move cells }
+    mist: move mist
     tracks: Tracks { power: 0.0, prints: move prints }
   }
 }

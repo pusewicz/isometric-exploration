@@ -3,7 +3,7 @@ namespace game
 pub const PATH_LIMIT: u64 = 160
 pub const NOT_REACHED: u8 = 255
 
-const BOARD_ROWS: u64 = 80
+const BOARD_ROWS: u64 = 104
 
 priv fn wave_has(waves: [u64], wave: u64, hex: Hex) -> bool {
   hex_is_inside(hex) && waves[wave * BOARD_ROWS + hex.row.to_u64()] >> hex.column.to_u64() & 1 != 0
