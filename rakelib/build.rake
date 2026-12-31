@@ -80,7 +80,7 @@ def build_host(config, *flags, output: host_binary(config), linker: LINKER)
   mkdir_p File.dirname(output), verbose: false
   flags << "-resource:#{build_windows_resource(config)}" if HOST_OS == :windows
   flags << "-subsystem:windows" if HOST_OS == :windows && config == :release
-  symbols = HOST_OS == :windows && config == :release ? ["/MAP:#{output.ext("map")}"] : []
+  symbols = config == :release ? { windows: ["/MAP:#{output.ext("map")}"], macos: ["-Wl,-S"] }.fetch(HOST_OS, []) : []
   sh "odin", "build", HOST_PACKAGE, "-out:#{output}", *flags, *CONFIG_FLAGS.fetch(config),
      *engine_flags(HOST_PLATFORM), *VET_FLAGS, *HOST_FLAGS, *link_flags(*engine_link_arguments, *symbols, linker:)
   check_linked_libraries output if HOST_OS == :macos
