@@ -27,7 +27,7 @@ FORBIDDEN_IMPORTS = {
 def layer_flags(layer, source = "src")
   mkdir_p EMPTY_VENDOR_DIR, verbose: false
   roots = LAYERS.fetch(layer).map { |name| "#{source}/#{name}" }
-  roots << "#{File.dirname(source)}/assets" if LAYERS_WITH_ASSETS.include?(layer)
+  roots.push("#{File.dirname(source)}/assets", "#{File.dirname(source)}/#{ATLAS_DIR}") if LAYERS_WITH_ASSETS.include?(layer)
   ["-collection:vendor=#{EMPTY_VENDOR_DIR}", *roots.map { |root| "-sandbox-root:#{root}" }]
 end
 
@@ -85,7 +85,7 @@ namespace :lint do
   end
 
   desc "Fail if game, view or shared import the engine or the system, or if the renderer base imports the game"
-  task :layers do
+  task layers: :atlas do
     LAYERS.each_key do |layer|
       errors = layer_errors(layer)
       abort "src/#{layer} breaks the layers:\n#{errors}" unless errors.empty?

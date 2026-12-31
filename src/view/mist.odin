@@ -71,6 +71,7 @@ PUFF_SALT :: 977
 #assert(shared.TICKS_PER_SECOND % STEPS_PER_SECOND == 0)
 #assert(shared.MIST_COLUMNS >= game.COLUMNS / shared.MIST_CELL)
 #assert(shared.MIST_ROWS >= game.ROWS * shared.ROW_DEPTH / shared.MIST_CELL)
+#assert(shared.MIST_NORTH >= game.NORTH_ROWS * shared.ROW_DEPTH)
 
 Mist_Cell :: struct {
   flow:    [2]f32,

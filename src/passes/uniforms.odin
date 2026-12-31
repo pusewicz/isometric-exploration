@@ -49,6 +49,7 @@ Frame_Data :: struct {
   mist:            [4]f32,
   mist_bounds:     [4]f32,
   tracks:          [4]f32,
+  track_middle:    [4]f32,
   clouds:          [4]f32,
   rain_projection: matrix[4, 4]f32,
   rain:            [4]f32,
@@ -148,6 +149,7 @@ frame_data :: proc(
   data.mist_bounds.xy = -shared.mist_corner() / mist_size
   data.mist_bounds.zw = 1 / mist_size
   data.tracks = {shared.TRACK_COLUMNS, shared.TRACK_ROWS, shared.ROW_DEPTH, stage.tracks.power}
+  data.track_middle.xy = {f32(shared.TRACK_MIDDLE.x), f32(shared.TRACK_MIDDLE.y)}
   clouds := &stage.clouds
   data.clouds = {clouds.cover, clouds.light, clouds.drift.x, clouds.drift.y}
   rain_data(data, &stage.rain, center, stage.shadow_radius)

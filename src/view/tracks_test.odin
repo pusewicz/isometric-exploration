@@ -75,7 +75,7 @@ a_walk_leaves_one_print_on_each_hexagon :: proc(t: ^testing.T) {
 
 @(test)
 a_print_stays_for_about_four_minutes_and_rain_washes_it_away :: proc(t: ^testing.T) {
-  for hex in ([?]game.Hex{{4, 4}, {24, 32}, {40, 60}}) {
+  for hex in ([?]game.Hex{{4, 4}, {24, 32}, {40, 76}}) {
     calm := seconds_until_gone(0, hex)
     testing.expectf(t, calm >= 200 && calm <= 280, "%v: %d seconds in calm weather", hex, calm)
     storm := seconds_until_gone(1, hex)

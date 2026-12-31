@@ -6,6 +6,7 @@ import "core:mem"
 import "core:strings"
 import "core:testing"
 
+import "../../build/atlas"
 import "../game"
 import "../shared"
 
@@ -52,10 +53,10 @@ fixture_update :: proc(
 @(private)
 fixture_fight :: proc(fixture: ^Fixture) {
   rules := &fixture.rules
-  rules.actors[game.PLAYER].hex = {34, 8}
-  rules.actors[.Raider].hex = {29, 8}
+  rules.actors[game.PLAYER].hex = {34, 22}
+  rules.actors[.Raider].hex = {29, 22}
   rules.actors[.Raider].activity = .Stand
-  rules.camera.target = game.hex_place({32, 8})
+  rules.camera.target = game.hex_place({32, 22})
   game.state_step(rules, {})
   game.state_step(rules, {})
 }
@@ -73,10 +74,10 @@ the_whole_font_draws_inside_the_atlas :: proc(t: ^testing.T) {
   defer free(fixture)
   draw_text(&fixture.frame, " ~", {}, shared.WHITE)
   last := fixture.frame.sprites[len(fixture.frame.sprites) - 1]
-  testing.expect_value(t, last.source, [2]f32{84, 56})
+  testing.expect_value(t, last.source - atlas.FONT.position, [2]f32{84, 40})
   draw_text(&fixture.frame, "Ż", {}, shared.WHITE)
   last = fixture.frame.sprites[len(fixture.frame.sprites) - 1]
-  testing.expect_value(t, last.source, [2]f32{66, 72})
+  testing.expect_value(t, last.source - atlas.FONT.position, [2]f32{66, 56})
   testing.expect_value(t, text_width("aßc"), 18)
 }
 

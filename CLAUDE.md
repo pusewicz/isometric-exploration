@@ -27,7 +27,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `rake record SEED=7 SECONDS=10`: save a video with sound. Without ffmpeg it fails, but `sound.wav` is complete. A shot also saves `sound.wav`, and needs no ffmpeg.
 - `rake playtest SEEDS=500`: the bot must finish each seed, and `state_is_valid` must accept each state. It prints a hash of the last states.
 - `rake reference:check`: compare pictures, sound and states with `references`. Only a person decides about `reference:update`.
-  `reference:results` leaves out the pictures. GitHub runs it, because its virtual Macs draw most models wrong.
+  It builds the game in many parts at once, which is faster, and runs the scenes at the same time. `SHIPPED=1` checks the build that players get: use it before a release.
+  `reference:results` leaves out the pictures and always checks the build that players get. GitHub runs it, because its virtual Macs draw most models wrong.
 - `rake speed`: measure the rules and the building of the frame. It warns above the limits in `game.rb`.
 - On Windows, the tasks to build, run, test and pack the game work without Docker, see `rakelib/windows.rake`. The platform is `windows-x86_64-msvc`, so its files stay apart from the Docker build.
   `src/server` waits for its sockets with `poll`, and on Windows with `WSAPoll`: see `connections_*.odin`. Ruby on Windows starts at most 256 processes, so `server:load` uses 255 bots there. `rake crash` on Windows reads the names from the `.map` file of the linker next to the release binary. `reference:check` gives equal states and sounds, but different pixels, because the references come from Metal.
@@ -153,6 +154,10 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - An instance with `Blended` is not in the scene pass. The pass "Puffs" blends it over the lit picture with `puff.frag.slang`, so it fades without a pattern of dots.
   `puff_draw` sets it for the dust of the steps, and for the smoke and the dust of a shot. The flash stays in the scene pass, because it uses the fire colors.
   The light pass writes 0 in the fourth value of the lit picture for fire, and the puffs add how much they cover. `finish` then shows the smoke in front of a flame.
+- Fireflies have no state: `src/view/fireflies.odin` calculates each one from `rules.tick`, so all players see the same ones. They live at every tenth node with the mesh `grass_tuft`
+  and around the pond, but not next to a wall. `Daylight.fireflies` gives the hours, and rain and wind send them away. All their cycles fit in `TIME_WRAP`, so none jumps when the time wraps.
+  An instance with `Glowing` is only in the pass "Fireflies": `firefly.frag.slang` adds the bloom and the light on the surfaces near it. They are not in `Stage.lights`, so they cost no shadows.
+  While they glow, `palette_fill` puts `FIREFLY_COLORS` in the place of the palest gray colors, because the palette has almost no green. A test counts them, also after `look:palette`.
 - `src/view/tracks.odin` keeps the last four prints of each hexagon, and wears one row of hexagons in each tick. `tracks.slang` finds the hexagon of a place and draws the
   prints into the height of the ground, so light and water use them. Its `track_hex` and `hex_from_place` must agree. Prints are in the view: a client has only those since it joined.
 - `rake look:weathers PLACE=1` shows all weathers in all times of day. `WEATHER` works in all tasks that take `MOOD`.
@@ -172,8 +177,11 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The interface is one console on the right, 160 of 640 canvas pixels. With 16:9, the world keeps a 4:3 picture. `src/view/console.odin` draws it, and also the text
   in its glass: hints, events, the look panel and the menu. Only labels of persons stay over the world.
 - One canvas pixel is one Classic pixel. The buttons keep their size, and the glass takes the rest of the height.
-- `rake assets:console` renders `tools/blender/console/console.py`, writes all places to `src/view/console_data.odin`, and joins `assets/console.png` with the
-  font to `assets/atlas.png`. Do not edit these files.
+- `rake assets:console` renders `tools/blender/console/console.py`, writes the places of the dial, lamps and buttons to `src/view/console_data.odin`, and cuts the
+  picture into `console_*`, `button_*`, `lamp_*` and `shell_*` in `assets/sprites`. Do not edit these files.
+- Each sprite of the interface is one PNG file in `assets/sprites`. `rake assets:draw` draws the font, the cursors, the arrows and `solid` there. You can add other files by hand.
+  `tools/atlas.rb` packs them before each build into `build/atlas`: the picture, and a constant with the place and size of each file. `lamp_lit.png` is `atlas.LAMP_LIT`,
+  so a missing sprite is a compile error. Never write a place in the atlas into the code. The same files give the same bytes.
 - A pinned seed has no console, so the pictures of `rake look` show only the world.
 - A button sends its action in `Frame.pressed`, as a key does. A click on a row of the look panel is an `Order`, see `order_of_row`.
 - On a touch screen, `picture_layout` gets the density and makes one canvas pixel at least `TOUCH_PIXEL_POINTS` high, if `CANVAS_SMALLEST_TOUCH` still fits.
@@ -220,6 +228,16 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The pond is one flat surface, the node `water_pond`. `POND` in `world.py` owns its place and shape. `frame_data_mirrored` makes the mirrored camera, and
   the passes "Mirror" and "Mirror light" draw into the targets of the scene before the scene does. A second pond at another height needs its own mirror passes.
 - In the mirror passes, `is_mirror()` is true: all below the water, the water and the cursors are discarded, and flames get their palette color.
+
+## North
+
+- `tools/blender/camp/north.py` makes the monoliths, the hand and what lies around them. `HAND`, `SOCKET` and the ways to them are in `world.py`, because the ground uses them.
+  The game does not explain this place: do not add a text, a label or a task for it.
+- The map has `NORTH_ROWS` more rows in the north than in the south of the origin, so the camp keeps its places in the world. Row 0 is in the north. `MIDDLE_ROW` is the row of the origin.
+  `hex.odin`, `world.py`, `TRACK_MIDDLE` and `MIST_NORTH` must agree: `#assert` compares the numbers in Odin.
+- `tall_far_*` stand outside the map. A person sees their feet, but cannot go there.
+- Nodes with the name `whisper` are the lines that glow at night, see `draw_whispers`. The name comes after `wall`, so it does not change the sway of older things.
+- The hum plays near `LEVEL_HAND`, and only when a person can hear it.
 
 ## Hot reload
 

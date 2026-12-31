@@ -276,6 +276,15 @@ sound("radio_tune", 10, 0.4, loop: true) do
   mix(shape(speaker(song, drive: 0.8), swell(10, 4, 0.3, 0.75, 1.0)), loud(static(10, 110), 0.17))
 end
 
+sound("hum", 12, 0.5, loop: true) do
+  deep = [[55.0, 1, 0.1, 0.5], [55.25, 2, 0.6, 0.45], [82.5, 1, 0.4, 0.3], [110.25, 3, 0.2, 0.22], [164.75, 2, 0.8, 0.10], [220.5, 1, 0.7, 0.05]].map do |hertz, turns, phase, gain|
+    shape(voice(Array.new(12 * RATE, hertz), [[1, 1.0], [2, 0.2]]), swell(12, turns, phase, gain * 0.35, gain))
+  end
+  breath = circular(noise(12 * RATE)) { |twice| resonate(twice, 330.0, 9) }
+  breath = shape(breath, swell(12, 2, 0.5, 0.0, 0.5))
+  mix(*deep, breath)
+end
+
 def finish(name, samples)
   make = SOUNDS.fetch(name)
   abort "#{name} has #{samples.size.fdiv(RATE)} s, not #{make[:seconds]} s" unless samples.size == (make[:seconds] * RATE).round
