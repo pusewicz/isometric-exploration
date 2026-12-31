@@ -60,9 +60,10 @@ Texture :: struct {
   levels: int,
 }
 
-@(private = "file")
+@(private)
 Buffer :: struct {
   handle: wgpu.Buffer,
+  metal:  rawptr,
   size:   int,
 }
 

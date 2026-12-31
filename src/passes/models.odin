@@ -93,13 +93,14 @@ model_set_create :: proc(
     base,
     {.VERTEX},
     pack.vertices * size_of(shared.Pack_Vertex),
+    rays,
   ) or_return
-  set.indices = buffer_create(base, {.INDEX}, pack.indices * size_of(u32le)) or_return
+  set.indices = buffer_create(base, {.INDEX}, pack.indices * size_of(u32le), rays) or_return
   image := renderer.image_decode(assets.textures, context.temp_allocator) or_return
   set.tiles = tiles_load(base, image) or_return
   plan_create(&set.plan, base, image) or_return
   if rays {
-    ray_models_create(&set.rays, pack)
+    ray_models_create(&set.rays, pack, set.vertices, set.indices)
   }
   for part in shared.Model_Part {
     if len(assets.parts[part]) > 0 {
@@ -149,7 +150,7 @@ part_load :: proc(
     opened := shared.part_open(pack, part, assets.parts[part], vertices, indices)
     if opened {
       plan_fill(&set.plan, pack, part, vertices, indices, assets.materials)
-      ray_models_fill(&set.rays, pack, part, vertices, indices, assets.materials)
+      ray_models_fill(&set.rays, pack, part, vertices, assets.materials)
     }
     gpu.UnmapTransferBuffer(base.device, transfer)
     pass := gpu.BeginCopyPass(commands)
@@ -215,11 +216,17 @@ buffer_create :: proc(
   base: ^renderer.Renderer,
   usage: sdl.GPUBufferUsageFlags,
   size: int,
+  rays: bool,
 ) -> (
   buffer: ^sdl.GPUBuffer,
   ok: bool,
 ) {
-  buffer = gpu.CreateBuffer(base.device, {usage = usage, size = u32(max(size, 16))})
+  info := sdl.GPUBufferCreateInfo {
+    usage = usage,
+    size  = u32(max(size, 16)),
+  }
+  create := gpu.ray_buffer_create if rays else gpu.CreateBuffer
+  buffer = create(base.device, info)
   if buffer == nil {
     return nil, renderer.report("Cannot create a buffer")
   }

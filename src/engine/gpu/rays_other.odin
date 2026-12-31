@@ -11,17 +11,15 @@ rays_supported :: proc() -> bool {
   return false
 }
 
-ray_models_create :: proc(vertex_bytes, index_bytes, stride, meshes: int) -> ^Ray_Models {
-  return nil
+ray_buffer_create :: proc(
+  device: ^sdl.GPUDevice,
+  info: sdl.GPUBufferCreateInfo,
+) -> ^sdl.GPUBuffer {
+  return CreateBuffer(device, info)
 }
 
-ray_models_fill :: proc(
-  models: ^Ray_Models,
-  vertex_at: int,
-  vertices: []u8,
-  index_at: int,
-  indices: []u8,
-) {
+ray_models_create :: proc(vertices, indices: ^sdl.GPUBuffer, stride, meshes: int) -> ^Ray_Models {
+  return nil
 }
 
 ray_models_set_mesh :: proc(models: ^Ray_Models, index: int, mesh: Ray_Mesh) {
