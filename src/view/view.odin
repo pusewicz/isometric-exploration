@@ -22,6 +22,7 @@ State :: struct {
   uses:      [game.Spot_Kind]int,
   pets:      int,
   laughs:    u64,
+  cues:      int,
   asleep:    bool,
   strides:   [game.ACTORS]int,
   shots:     int,
@@ -151,6 +152,7 @@ remember :: proc(state: ^State, rules: ^game.State) {
   state.uses = rules.uses
   state.pets = rules.cat.pets
   state.laughs = ghost_laughs(rules.tick)
+  state.cues = bunker_cues(rules)
   state.hears = rules.online.hears
   state.asleep = rules.actors[.Cat].activity == .Sleep
   state.shots = rules.fight.shots

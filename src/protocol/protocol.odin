@@ -3,7 +3,7 @@ package protocol
 import "core:strings"
 import "core:unicode/utf8"
 
-VERSION :: 9
+VERSION :: 10
 MAX_PLAYERS :: 256
 MAX_ACTORS :: 8 + MAX_PLAYERS
 MAX_USES :: 16
@@ -91,6 +91,7 @@ Camp :: struct {
   station:     u32,
   flare_ticks: u32,
   pets:        u32,
+  alarm_ticks: u32,
 }
 
 Sky :: struct {
@@ -434,6 +435,7 @@ camp_encode :: proc(w: ^Writer, camp: ^Camp) {
   put_number(w, 3, u64(camp.station))
   put_number(w, 4, u64(camp.flare_ticks))
   put_number(w, 5, u64(camp.pets))
+  put_number(w, 6, u64(camp.alarm_ticks))
 }
 
 @(private = "file")
@@ -659,6 +661,8 @@ camp_decode :: proc(outer: Field) -> (camp: Camp, ok: bool) {
       camp.flare_ticks = number(field) or_return
     case 5:
       camp.pets = number(field) or_return
+    case 6:
+      camp.alarm_ticks = number(field) or_return
     }
   }
   return camp, true

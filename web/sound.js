@@ -3,7 +3,7 @@
 const SOUND_GROUPS = 3;
 const SOUND_FADE = 0.05;
 const SOUND_SMOOTH = 0.01;
-const SOUND_EARLY = ["alarm", "battle", "shot", "hit"];
+const SOUND_EARLY = ["alarm", "battle", "shot", "hit", "clank", "grind", "slam"];
 
 const sound = {
   context: null,

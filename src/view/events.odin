@@ -79,6 +79,9 @@ events_update :: proc(state: ^State, rules: ^game.State, online: shared.Online_S
   if fight.losses != state.losses {
     event_add(events, .You_Fell)
   }
+  if bunker_jams(state, rules) {
+    event_add(events, .Door_Jams)
+  }
   if rules.uses[.Radio] != state.uses[.Radio] {
     event_add(events, STATION_TEXTS[rules.station])
     if rules.station == .Voice {
