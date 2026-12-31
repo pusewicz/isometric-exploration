@@ -5,6 +5,8 @@ import "core:math/linalg"
 
 PIXELS_PER_UNIT :: 32
 VIEW_LINES :: 360
+VIEW_UNITS :: 15
+UNIT_STEP :: 4
 ROW_PIXELS :: 12
 ROW_DEPTH :: 0.8660254
 PITCH_SINE :: ROW_PIXELS / (PIXELS_PER_UNIT * ROW_DEPTH)
@@ -27,7 +29,8 @@ stage_grid :: proc(output: [2]int, resolution: Resolution) -> (grid: Stage_Grid)
     grid.step = normal * 2
   }
   grid.visible = (output + grid.step - 1) / grid.step
-  grid.unit = f32(grid.step) / f32(normal * PIXELS_PER_UNIT)
+  steps := math.round(f32(grid.visible.y) / (VIEW_UNITS * UNIT_STEP))
+  grid.unit = 1 / (max(steps, 1) * UNIT_STEP)
   return grid
 }
 

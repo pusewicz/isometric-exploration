@@ -6,7 +6,7 @@ import "../game"
 import "../shared"
 
 CURSOR_ORIGIN :: [2]f32{16, 0}
-CURSOR_EXTENT :: [2]f32{32, 16}
+CURSOR_EXTENT :: [2]f32{24, 12}
 ARROW_ORIGIN :: [2]f32{112, 16}
 ARROW_EXTENT :: [2]f32{14, 14}
 ARROW_DARK :: shared.Color{0.42, 0.42, 0.42, 1}
