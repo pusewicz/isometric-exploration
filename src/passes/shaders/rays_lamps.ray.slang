@@ -27,16 +27,13 @@ uint is_open(Pixel p, float3 lamp, float room, int index) {
 
 uint open_rays(Pixel p, float3 lamp, float room) {
   uint open = 0u;
-  for (int i = 0; i < PROBES; i++) {
-    open += is_open(p, lamp, room, i);
-  }
-  if (open == 0u) {
-    return 0u;
-  }
-  if (open == uint(PROBES)) {
-    return TRACED_STEPS;
-  }
-  for (int i = PROBES; i < int(TRACED_STEPS); i++) {
+  for (int i = 0; i < int(TRACED_STEPS); i++) {
+    if (i == PROBES && open == 0u) {
+      break;
+    }
+    if (i == PROBES && open == uint(PROBES)) {
+      return TRACED_STEPS;
+    }
     open += is_open(p, lamp, room, i);
   }
   return open;
