@@ -80,7 +80,7 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 9. Each step leaves a print in the ground, and the cat leaves paws. Each hexagon keeps its last four prints. Time and gusts wear them away in about four minutes, and rain in about half a minute.
 10. In a dry night, a few fireflies glow over the grass and the pond. Each one has a bloom, lights the ground near it, and shows in the reflection of the pond.
    As the games of that time did, the night then exchanges 16 pale colors of the palette for greens.
-11. South of the camp is an old cemetery. Its fog stays all day, and a ghost floats through it, tells bad jokes and laughs at them. He is drawn after the light,
+11. Northeast of the camp, at the end of a dirt road, is an old cemetery. Its fog stays all day, and a ghost floats through it, tells bad jokes and laughs at them. He is drawn after the light,
    so the graves show through him.
 12. East of the camp, a broken road goes to a long chain of mountains, and to the closed door of a bunker. The rock is cut into ledges, and their cliffs face the camera.
 13. The roof goes when the drifter is in the shop. Walls and other high things fade away around the drifter.
