@@ -9,8 +9,6 @@ WTexture2D<float4> swept;
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void compute_main(uint3 id : SV_DispatchThreadID) {
-  uint3 size;
-  beams.GetDimensions(size.x, size.y, size.z);
   float4 sum = 0.0;
   float4 ways = 0.0;
   for (int beam = 0; beam < SIDES * WAYS; beam++) {
@@ -22,5 +20,5 @@ void compute_main(uint3 id : SV_DispatchThreadID) {
     ways += float4(way * luma(light.rgb), way * light.a);
   }
   swept.Store(id.xy, sum);
-  swept.Store(id.xy + uint2(size.x, 0), ways);
+  swept.Store(id.xy + uint2(uint(CELLS), 0), ways);
 }

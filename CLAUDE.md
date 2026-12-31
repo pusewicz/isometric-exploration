@@ -263,10 +263,10 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `src/passes/plan.odin` cuts the models of the camp at four heights when they load, and makes this map: color, how much light a cell stops, and if a roof is over it.
   People, doors and all other things that move are not in it. A new prefix for solid nodes needs a line in `SOLID_NODES`.
 - The map around the camera has `SWEEP_CELLS` cells of `PLAN_CELL` units, and moves only by whole cells. Without this, the light flickers when the camera moves.
-- `sweep_lines.slang` has the sweep. One workgroup does one direction for all columns: `SIDES` times `WAYS` groups run at the same time, and each waits once for each column.
+- One workgroup of `sweep.comp.slang` does one direction for all columns: `SIDES` times `WAYS` groups run at the same time, and each waits once for each column.
   Do not put more directions in one group: two save no time, and six leave most of the graphics card without work. `CELLS` is also the size of a group, and WebGPU promises only 256.
 - The light goes through two sweeps: the first has the lamps and the sun, and the second also has what the ground and the walls give back.
-  The first is only for this, so `sweep_coarse.comp.slang` does it with cells of `COARSE` by `COARSE`.
+  A first sweep with cells of twice the size saves no time on a GTX 1080 Ti.
 - `swept_at` in `swept.slang` reads it. It replaces `bounce_light`, and the lamps without a shadow. The sun, and the lamps with a shadow, stay as they are.
 - The group "Swept light" of F1 changes it. "Amount" at 0 gives the old light and skips the passes.
 - `src/engine/gpu/compute.odin` has the compute passes. A shader with the name `*.comp.slang` reads textures from slot 0 on, and writes one texture in the slot after them.

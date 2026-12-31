@@ -4,7 +4,6 @@
 #include "frame.slang"
 
 static const int CELLS = 256;
-static const int COARSE = 2;
 static const int SIDES = 8;
 static const float3 GROUND_PAINT = float3(0.62, 0.56, 0.53);
 static const int WAYS = 6;

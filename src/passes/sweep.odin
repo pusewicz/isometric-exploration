@@ -8,8 +8,6 @@ import "engine:renderer"
 @(private)
 SWEEP_CELLS :: 256
 @(private)
-SWEEP_COARSE :: 2
-@(private)
 SWEEP_SIDES :: 8
 @(private)
 SWEEP_WAYS :: 6
@@ -23,13 +21,11 @@ SWEEP_FORMAT :: sdl.GPUTextureFormat.R16G16B16A16_FLOAT
 @(private)
 Sweep_Pass :: struct {
   start:   ^sdl.GPUComputePipeline,
-  coarse:  ^sdl.GPUComputePipeline,
   sweep:   ^sdl.GPUComputePipeline,
   join:    ^sdl.GPUComputePipeline,
   bounce:  ^sdl.GPUComputePipeline,
   matter:  ^sdl.GPUTexture,
   bounced: ^sdl.GPUTexture,
-  broad:   ^sdl.GPUTexture,
   beams:   ^sdl.GPUTexture,
   first:   ^sdl.GPUTexture,
   swept:   ^sdl.GPUTexture,
@@ -38,16 +34,14 @@ Sweep_Pass :: struct {
 @(private)
 sweep_pass_init :: proc(pass: ^Sweep_Pass, base: ^renderer.Renderer) -> bool {
   pass.start = pipeline(base, SWEEP_START_COMPUTE, 2) or_return
-  pass.coarse = pipeline(base, SWEEP_COARSE_COMPUTE, 1, {arrays = {1}}) or_return
   pass.sweep = pipeline(base, SWEEP_COMPUTE, 1, {arrays = {1}}) or_return
   pass.join = pipeline(base, SWEEP_JOIN_COMPUTE, 1, {arrays = {0}}) or_return
   pass.bounce = pipeline(base, SWEEP_BOUNCE_COMPUTE, 3) or_return
   cells := [2]int{SWEEP_CELLS, SWEEP_CELLS}
   pass.matter = target(base, cells) or_return
   pass.bounced = target(base, cells) or_return
-  pass.broad = target(base, cells / SWEEP_COARSE, SWEEP_BEAMS) or_return
   pass.beams = target(base, cells, SWEEP_BEAMS) or_return
-  pass.first = target(base, cells / SWEEP_COARSE * {2, 1}) or_return
+  pass.first = target(base, cells * {2, 1}) or_return
   pass.swept = target(base, cells * {2, 1}) or_return
   return true
 }
@@ -55,7 +49,7 @@ sweep_pass_init :: proc(pass: ^Sweep_Pass, base: ^renderer.Renderer) -> bool {
 @(private)
 sweep_pass_ready :: proc(pass: ^Sweep_Pass) -> bool {
   ready := true
-  for pipeline in ([?]^sdl.GPUComputePipeline{pass.start, pass.coarse, pass.sweep, pass.join, pass.bounce}) {
+  for pipeline in ([?]^sdl.GPUComputePipeline{pass.start, pass.sweep, pass.join, pass.bounce}) {
     ready &= gpu.ComputePipelineReady(pipeline)
   }
   return ready
@@ -63,10 +57,10 @@ sweep_pass_ready :: proc(pass: ^Sweep_Pass) -> bool {
 
 @(private)
 sweep_pass_destroy :: proc(pass: ^Sweep_Pass, base: ^renderer.Renderer) {
-  for pipeline in ([?]^sdl.GPUComputePipeline{pass.start, pass.coarse, pass.sweep, pass.join, pass.bounce}) {
+  for pipeline in ([?]^sdl.GPUComputePipeline{pass.start, pass.sweep, pass.join, pass.bounce}) {
     gpu.ReleaseComputePipeline(base.device, pipeline)
   }
-  for texture in ([?]^sdl.GPUTexture{pass.matter, pass.bounced, pass.broad, pass.beams, pass.first, pass.swept}) {
+  for texture in ([?]^sdl.GPUTexture{pass.matter, pass.bounced, pass.beams, pass.first, pass.swept}) {
     gpu.ReleaseTexture(base.device, texture)
   }
 }
@@ -79,14 +73,13 @@ sweep_pass_draw :: proc(
   frame: ^Frame_Data,
 ) {
   tiles := [3]u32{SWEEP_CELLS / SWEEP_GROUP, SWEEP_CELLS / SWEEP_GROUP, 1}
-  coarse := tiles / {SWEEP_COARSE, SWEEP_COARSE, 1}
   beams := [3]u32{1, 1, SWEEP_BEAMS}
   gpu.PushComputeUniformData(commands, 0, frame, size_of(Frame_Data))
   gpu.TimePass(commands, "Sweep")
   work := gpu.BeginComputePass(commands)
   gpu.DispatchCompute(work, pass.start, {plan, shadow}, pass.matter, tiles)
-  gpu.DispatchCompute(work, pass.coarse, {pass.matter}, pass.broad, beams)
-  gpu.DispatchCompute(work, pass.join, {pass.broad}, pass.first, coarse)
+  gpu.DispatchCompute(work, pass.sweep, {pass.matter}, pass.beams, beams)
+  gpu.DispatchCompute(work, pass.join, {pass.beams}, pass.first, tiles)
   gpu.DispatchCompute(work, pass.bounce, {plan, pass.matter, pass.first}, pass.bounced, tiles)
   gpu.DispatchCompute(work, pass.sweep, {pass.bounced}, pass.beams, beams)
   gpu.DispatchCompute(work, pass.join, {pass.beams}, pass.swept, tiles)
