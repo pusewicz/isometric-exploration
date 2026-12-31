@@ -521,14 +521,17 @@ stage_pass_draw_kept :: proc(
   drift := now - shared.grid_corner(grid, still.anchor)
   away := max(abs(drift.x), abs(drift.y))
   sun := linalg.normalize(stage.sun)
+  velocity := now - still.last if still.ready else {}
+  speed := max(abs(velocity.x), abs(velocity.y))
   jumped := !still.ready || away > KEEP_MARGIN || still.features != stage.features
   lit := linalg.dot(sun, still.sun) < 0.9999
   lit |= linalg.length(stage.sun_color - still.color) > 0.1
   changed := lit || still.beat != stage.beat || away > KEEP_MARGIN / 2 || still.solid != solid
-  if jumped || lit || (still.step > 3 && away > KEEP_MARGIN / 2) {
+  soon := away > KEEP_MARGIN / 2 || away + 3 * speed > KEEP_MARGIN
+  changed |= soon
+  if jumped || lit || (still.step > 3 && soon) {
     still.step = 0
   }
-  velocity := now - still.last if still.ready else {}
   still.last = now
   if still.step == 0 && (jumped || changed) {
     still.step = 1
@@ -537,9 +540,14 @@ stage_pass_draw_kept :: proc(
     still.color = stage.sun_color
     still.features = stage.features
     still.solid = solid
-    fast := linalg.length(velocity) > KEEP_MARGIN / 3
-    lead := linalg.clamp(velocity * (3 if fast else KEEP_LEAD), -KEEP_MARGIN + 2, KEEP_MARGIN - 2)
-    lead = {} if jumped || pass.keep == 1 else lead
+    frames: f32 = 3 if 3 * speed > KEEP_MARGIN / 2 else KEEP_LEAD
+    if jumped {
+      frames = 2
+    } else if pass.keep == 1 {
+      frames = 0
+    }
+    room := f32(KEEP_MARGIN - 2)
+    lead := linalg.clamp(velocity * frames, -2 * room, 2 * room) if speed < KEEP_MARGIN else {}
     still.next = center + lead * grid.unit * {1, 1 / shared.PITCH_SINE}
     stage.center = still.next
     still.frame = {}
