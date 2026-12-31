@@ -7,13 +7,12 @@ from mathutils import Euler, Matrix, Vector, noise
 
 import pixel
 from parts import (barrel, box, bucket, circle, cloth_edge, coil, corrugated, cover, crate, crust, cylinder, dented, drum, even, finish, gear, ground, group,
-                   jar, lashing, lathe, loft, material, mats, ring, rivets, round_uv, sack, soften, tube, twisted)
+                   jar, lashing, lathe, loft, mats, ring, rivets, round_uv, sack, soften, tube, twisted)
 
 COLUMNS, NORTH_ROWS, SOUTH_ROWS = 48, 16, 24
 ROWS = NORTH_ROWS + 64 + SOUTH_ROWS
 MIDDLE_ROW = NORTH_ROWS + 32
 ROW_DEPTH = 0.8660254
-GROUND_KIND, CUTOUT_KIND, FLAME_KIND, EMBER_KIND, LAMP_KIND, PAINT_KIND, METAL_KIND = 8, 9, 10, 11, 12, 13, 14
 ACTOR_ROOM = 0.30
 
 SHOP = (-5.5, -5.5)
@@ -118,57 +117,6 @@ def out_of_pond(x, z):
 
 RADIO = shop_place(4.56, -1.99)
 YARD_WAYS = [[(-1.9, 15.5), (-5.6, 18.4), *[yard_place(*at) for at in ((0.0, -9.5), (0.4, -5.0), (0.4, 0.4), (-1.6, 3.0), (-1.8, 8.0))]], [yard_place(*at) for at in ((-10.5, 1.2), (0.4, 0.4), (9.8, 0.4))]]
-
-
-def make_materials(layers):
-    material("ground", "#ffffff", 0, kind=GROUND_KIND, smooth=True)
-    material("plate", "#ffffff", layers["plate"], 4.0, kind=PAINT_KIND, shine=0.35)
-    material("plate_teal", "#8a9c8c", layers["paint"], 4.0, kind=PAINT_KIND, shine=0.35)
-    material("plate_ochre", "#c79a4e", layers["paint"], 4.0, kind=PAINT_KIND, shine=0.35)
-    material("plate_red", "#984f3a", layers["paint"], 3.0, kind=PAINT_KIND, shine=0.35)
-    material("iron", "#ffffff", layers["iron"], 4.6, kind=METAL_KIND, shine=0.55)
-    material("iron_smooth", "#ffffff", layers["iron"], 4.6, kind=METAL_KIND, shine=0.62, smooth=True)
-    material("chain", "#ffffff", layers["rust"], 1.6, kind=METAL_KIND, shine=0.45, smooth=True)
-    material("plank", "#ffffff", layers["plank"], 2.6)
-    material("plank_dark", "#a48c78", layers["plank"], 2.6)
-    material("plank_pale", "#dccdb6", layers["plank"], 2.2)
-    material("post", "#ffffff", layers["timber"], 1.8)
-    material("zinc", "#ffffff", layers["corrugated"], 3.2, kind=METAL_KIND, shine=0.50)
-    material("canvas", "#a18e68", layers["canvas"], 3.4, smooth=True)
-    material("canvas_red", "#8c4f38", layers["canvas"], 3.4, smooth=True)
-    material("canvas_teal", "#64807a", layers["canvas"], 3.0, smooth=True)
-    material("cloth", "#a89877", layers["cloth"], 2.0, smooth=True)
-    material("cloth_red", "#94452f", layers["cloth"], 2.0, smooth=True)
-    material("cloth_blue", "#56737a", layers["cloth"], 2.0, smooth=True)
-    material("cloth_ochre", "#b98d46", layers["cloth"], 2.0, smooth=True)
-    material("rope", "#a08a66", layers["rope"], 0.6, smooth=True)
-    material("stone", "#7d6c5f", layers["stone"], 2.4)
-    material("bone", "#c3b296", layers["stone"], 2.0, smooth=True)
-    material("salt", "#a89f93", layers["stone"], 1.4, smooth=True)
-    material("dark", "#241b17", None)
-    material("soot", "#4a3a32", layers["stone"], 2.0)
-    material("water", "#3a4a46", layers["leather"], 3.0, shine=0.9)
-    material("pond", "#ffffff", None, kind=pixel.WATER, shine=0.9, smooth=True)
-    material("jar", "#6f8a7c", layers["leather"], 1.2, shine=0.5, smooth=True)
-    material("glass", "#7fae9c", None, kind=LAMP_KIND, shine=0.7, smooth=True)
-    material("bulb", "#ffd694", None, kind=LAMP_KIND, shine=0.4, smooth=True)
-    material("net", "#ffffff", layers["net"], 1.7, kind=CUTOUT_KIND)
-    material("grass", "#ffffff", layers["grass"], kind=CUTOUT_KIND)
-    material("stain", "#ffffff", layers["stain"], kind=CUTOUT_KIND)
-    material("ember", "#ffffff", None, kind=EMBER_KIND)
-    material("flame", "#ffffff", None, kind=FLAME_KIND)
-    material("sheet", "#6d5a4c", None)
-    material("slab", "#4b4754", layers["stone"], 3.6, shine=0.38)
-    material("statue", "#f6ead6", layers["stone"], 3.0, smooth=True)
-    material("grave", "#97a5ae", layers["stone"], 2.6)
-    material("grave_pale", "#b9c5ca", layers["stone"], 2.2)
-    material("grave_dark", "#606b76", layers["stone"], 2.6)
-    material("grave_soil", "#50555c", layers["stone"], 1.8)
-    material("grave_iron", "#7b8690", layers["iron"], 4.6, kind=METAL_KIND, shine=0.40)
-    material("grave_bone", "#d8d8cc", layers["stone"], 2.0, smooth=True)
-    material("grave_wood", "#7c848c", layers["timber"], 1.8)
-    material("grave_grass", "#8c9fae", layers["grass"], kind=CUTOUT_KIND)
-    material("vein", "#7fb8a4", None, kind=LAMP_KIND, shine=0.5, smooth=True)
 
 
 PATHS = [[(-2.2, -2.6), (0.5, 1.5), (3.5, 5), (8.4, 4.8)], [(0.5, 1.5), (-5, 5.5), (-10.5, 6.6)], [(3.5, 5), (5.5, -2), (7.0, -4.6)],
@@ -1358,8 +1306,7 @@ def make_radio():
     pixel.marker("mark_radio", ground(x, z, 0.035), (0, 0, SHOP_TURN - 90))
 
 
-def make(layers):
-    make_materials(layers)
+def make():
     lamps = ((-1.0, 2.2), (7.9, 8.7), (-6.6, 11.4), (3.2, -3.8), (13.6, -1.6), (0.6, 14.4))
     steps = [make_ground, make_shop, make_bell, make_chain, make_brazier, make_pump, make_bench, make_ribs, (make_skiff, (-14.6, 9.6), 38),
              (make_rack, "prop_rack_0", (4.6, 11.4), 14), (make_rack, "prop_rack_1", (8.8, 12.2), -22, 2.8), *[(make_lamp, index, at) for index, at in enumerate(lamps)],

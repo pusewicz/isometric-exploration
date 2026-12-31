@@ -7,15 +7,17 @@ import cemetery
 import extras
 import ghost
 import north
+import parts
 import people
 import pixel
 import tiles
 import world
 
 pixel.reset(7)
-world.make(tiles.LAYER)
+parts.make_materials()
+world.make()
 extras.make()
-people.bake(tiles.LAYER)
+people.bake()
 north.make()
 cemetery.make()
 ghost.make()

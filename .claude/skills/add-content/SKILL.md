@@ -14,6 +14,13 @@ description: Lists the files that change together for a new sprite, sound, loop,
 3. A place to use is a value in `Spot_Kind` in `src/game/level.odin`, a line in `spots` of `write_level`, and a sound in `src/view/sounds.odin`.
 4. Look at `rake look:places`.
 
+## Material or texture
+
+1. Material: `rake materials:add NAME=moss LIKE=stone COLOR=#5a6b4c`. It adds a line to `assets/scenes/camp/materials.txt`. A wrong value is found by each build.
+2. Use its name in `tools/blender/camp`, as `"stone"` in the other props, and run `rake assets:models`.
+3. To choose the values, run `rake run`, press F1 and select it in "Materials". Then write them with `rake materials:change`, because the panel does not change the file.
+4. Texture: add its name at the end of `textures.txt` and a procedure with the same name in `tiles.py`. A missing procedure stops `rake assets:models`.
+
 ## Sprite
 
 1. Add a PNG file in `assets/sprites`, with 8 bits for each of red, green, blue and alpha. Use small letters, digits and `_` in the name. Rake packs it into the atlas.

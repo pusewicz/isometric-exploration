@@ -6,6 +6,17 @@ static const uint ONLY_RAIN = 1u << 4;
 static const float CLOTH_CUSTOM = 100.0;
 #include "cloth.slang"
 
+static const float TONE_LIMIT = 2.0;
+static const uint TONE_STEPS = 1023u;
+
+float3 tone_of(uint bits) {
+  return float3(uint3(bits, bits >> 10, bits >> 20) & TONE_STEPS) * (TONE_LIMIT / float(TONE_STEPS));
+}
+
+float4 bytes_of(uint bits) {
+  return float4(uint4(bits, bits >> 8, bits >> 16, bits >> 24) & 255u);
+}
+
 [shader("vertex")]
 Fragment_Input vertex_main(Vertex_Input input) {
   float3 world;
@@ -24,7 +35,7 @@ Fragment_Input vertex_main(Vertex_Input input) {
     float3 n = input.normal.xyz;
     normal = normalize(cross(y, z) * n.x + cross(z, x) * n.y + cross(x, y) * n.z);
   }
-  float bend = input.surface.w;
+  float bend = input.surface.z;
   if (bend > 0.0) {
     float phase = dot(world.xz, float2(0.8, 0.5)) + input.params.y * 6.283;
     float gust = gust_at(world.xz);
@@ -47,9 +58,14 @@ Fragment_Input vertex_main(Vertex_Input input) {
   output.world = world;
   output.normal = normal;
   output.uv = input.uv;
-  output.color = input.color;
+  uint number = uint(input.surface.x * 255.0 + 0.5);
+  uint4 pair = frame.materials[number / 2];
+  uint2 look = (number & 1) == 0 ? pair.xy : pair.zw;
+  float4 paint = bytes_of(look.x);
+  float4 kind = bytes_of(look.y);
+  output.color = float4(floor(min(paint.rgb * tone_of(input.tone), 255.0) + 0.5), paint.a) * (1.0 / 255.0);
   output.tint = input.tint;
-  output.surface = float4(input.surface.x * 255.0, input.surface.y * 255.0, input.surface.z, bend);
+  output.surface = float4(kind.x, kind.y, max(input.surface.y, kind.z * (1.0 / 255.0)), bend);
   float seen = (input.flags & CUT) != 0 ? 1.0 : 0.0;
   output.params = float4(input.params.x, input.params.y, input.params.z, (input.flags & ONLY_RAIN) != 0 ? -1.0 : seen);
   return output;

@@ -39,7 +39,7 @@ plan_has_the_walls_of_the_shop :: proc(t: ^testing.T) {
   testing.expect(t, opened)
   cells := make([]Plan_Cell, PLAN_SIZE.x * PLAN_SIZE.y)
   defer delete(cells)
-  plan_fill(cells, &pack, nil)
+  plan_fill(cells, &pack, nil, nil)
   lamp := place_named(&pack, "mark_shop_lamp")
   fire := place_named(&pack, "mark_fire")
   testing.expect(t, cell_of(cells, lamp).covered)

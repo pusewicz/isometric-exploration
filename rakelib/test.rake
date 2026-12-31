@@ -38,7 +38,7 @@ namespace :test do
   end
 
   desc "Prove that the layer check refuses each forbidden import"
-  task layers: :atlas do
+  task layers: %i[atlas materials:generate] do
     root = "#{BUILD_DIR}/layer_test"
     FORBIDDEN_IMPORTS.each do |layer, imports|
       imports.each do |path|
@@ -46,7 +46,7 @@ namespace :test do
         mkdir_p root, verbose: false
         cp_r %w[src assets], root, verbose: false
         mkdir_p "#{root}/#{BUILD_DIR}", verbose: false
-        cp_r ATLAS_DIR, "#{root}/#{ATLAS_DIR}", verbose: false
+        [ATLAS_DIR, MATERIALS_DIR].each { |folder| cp_r folder, "#{root}/#{folder}", verbose: false }
         File.write("#{root}/src/#{layer}/forbidden.odin", "package #{layer}\n\nimport forbidden \"#{path}\"\n\nFORBIDDEN :: forbidden\n")
         errors = layer_errors(layer, "#{root}/src")
         abort "The layer check accepts #{path} in src/#{layer}:\n#{errors}" unless errors.match?(refusal_pattern(path))

@@ -284,6 +284,20 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The group "Swept light" of F1 changes it. "Amount" at 0 gives the old light and skips the passes.
 - `src/engine/gpu/compute.odin` has the compute passes. A shader with the name `*.comp.slang` reads textures from slot 0 on, and writes one texture in the slot after them.
 
+## Materials
+
+- `assets/scenes/camp/materials.txt` has all materials, one line each. The order is free. `rake materials` shows them, `materials:add NAME=moss LIKE=stone COLOR=#5a6b4c` copies
+  one, and `materials:change NAME=moss SHINE=0.2` changes one. Each build checks the file and writes `build/materials`. `rake run` reloads it when you save it.
+- `scale` (hexagons for one texture) and `smooth` are in the shape: after a change, run `rake assets:models`. All other columns show without an export.
+- `textures.txt` has the names of the textures in the order of the layers. `tiles.py` draws one for each name. The first four are for the ground, and `scene_camp.slang` has their numbers.
+- A vertex in `models.pack` has the number of its material, and a tone: the color of the material times the tone is the color of the vertex. The pack has the names for the numbers,
+  so a new line in the file does not change it. A material that the models use must stay in the file: the game stops without it, and a test finds it.
+- `materials_prepare` in `src/view/material.odin` writes the table into the frame in each frame, and `surface_vertex.slang` reads it. In F1, "Materials" > "Number" selects a material:
+  0 is none, and 1 is the first line. The panel also keeps each one that you changed, and "Log values" writes them to the log. It does not change the file.
+- The swept light takes the colors when the models load, so it does not follow the sliders.
+- The tone is chosen so that the color comes out in whole steps of 255. `surface_vertex.slang` rounds it, and multiplies by `1.0 / 255.0`, as the card does for a normal color. Keep both, or some pixels change.
+- A value of `Material_Kind` must agree with `frame.slang`, and `KINDS` in `tools/materials.rb` with its names.
+
 ## North
 
 - `tools/blender/camp/north.py` makes the monoliths, the hand and what lies around them. `HAND`, `SOCKET` and the ways to them are in `world.py`, because the ground uses them.
