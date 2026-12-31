@@ -66,6 +66,7 @@ if HOST_OS == :macos
     rm_rf APP_BUNDLE, verbose: false
     mkdir_p ["#{contents}/MacOS", "#{contents}/Resources"], verbose: false
     cp host_binary(:release), "#{contents}/MacOS/#{GAME.fetch(:id)}", verbose: false
+    cp BOX3D_LICENSE, "#{contents}/Resources", verbose: false
     make_macos_icon "#{contents}/Resources/icon.icns"
     render_template "packaging/macos/Info.plist.erb", "#{contents}/Info.plist"
     sh "codesign", "--force", "--sign", "-", APP_BUNDLE
@@ -113,6 +114,7 @@ namespace :package do
     directory = package_directory(:linux)
     cp "#{BUILD_DIR}/#{LINUX_PLATFORM}/release/#{id}", directory, verbose: false
     cp "assets/icon.png", "#{directory}/#{id}.png", verbose: false
+    cp BOX3D_LICENSE, directory, verbose: false
     render_template "packaging/linux/game.desktop.erb", "#{directory}/#{id}.desktop"
     pack("linux.tar.gz", directory) { |archive| write_tar(archive, directory) }
   end
@@ -121,6 +123,7 @@ namespace :package do
   task windows: HOST_OS == :windows ? "build:release" : "build:windows" do
     directory = package_directory(:windows)
     cp HOST_OS == :windows ? host_binary(:release) : WINDOWS_BINARY, directory, verbose: false
+    cp BOX3D_LICENSE, directory, verbose: false
     pack("windows.zip", directory) do |archive|
       write_zip archive, File.dirname(directory), GAME.fetch(:id)
     end

@@ -10,7 +10,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - Do all work through Rake. `rake -T` lists the tasks. Add a task when a command is necessary more than once.
 - Do not write comments in code. The owner writes them by hand: do not remove or change those. If a change makes one wrong, put `// TODO-UPDATE-COMMENT: <reason>` and `// ---` above it.
 - Use two spaces in all files, never tabs. Write imperative, procedural Odin.
-- Use SDL3 and miniaudio only. Do not add SDL_mixer, SDL_ttf or SDL_image.
+- Use SDL3, miniaudio and Box3D only. Do not add SDL_mixer, SDL_ttf or SDL_image.
 - `build/` and `.tools/` are generated. Do not edit files there.
 - The world is our own. Do not copy characters, costumes, props, names, texts, interface or layouts of another game, and never use its files.
 - Change the state of an actor in one procedure, which also clears the timers of the old state.
@@ -20,7 +20,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 ## Commands
 
-- `rake setup`: install the pinned SDL, miniaudio, wgpu and `slangc`. Do this first.
+- `rake setup`: install the pinned SDL, miniaudio, wgpu, Box3D and `slangc`. Do this first.
 - `rake`: lint, test and build.
 - `rake run`: hot reload. `rake run:release`: full speed.
 - `rake shot SEED=7 AT=4`: save a picture without a window. The same seed and time give the same bytes.
@@ -65,6 +65,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `ODIN_MATH_PURE` is on in all builds. Without it, `sin` and `pow` come from the system, and the states can be different.
   Use `f32` for `sin`, `cos` and `tan` in the rules: the `f64` versions differ between ARM and x86 also with this define.
 - Only `src/engine/audio` knows miniaudio. Game and view send requests with the types of `src/shared`.
+- Only `src/engine/physics` knows Box3D. The host owns the world, and the view uses it through `View_Input.physics`, with the types of `src/shared/sway.odin`.
 
 ## Fight
 
@@ -161,6 +162,17 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `src/view/tracks.odin` keeps the last four prints of each hexagon, and wears one row of hexagons in each tick. `tracks.slang` finds the hexagon of a place and draws the
   prints into the height of the ground, so light and water use them. Its `track_hex` and `hex_from_place` must agree. Prints are in the view: a client has only those since it joined.
 - `rake look:weathers PLACE=1` shows all weathers in all times of day. `WEATHER` works in all tasks that take `MOOD`.
+
+## Lamps and cloths in the wind
+
+- Box3D moves the hanging lamps, the tent and the awning. They are only in the view: the rules, the states and the replays do not know them. Each client calculates its own.
+- `src/view/sway.odin` has the scene, and gives each body the push of `wind_at` and `gust_at`. `src/engine/physics` makes the bodies. One tick is one step, so the same seed and time give the same picture.
+- At the start, `WARM_TICKS` run before the first frame, so a shot does not begin with still lamps. After them, two starts at different times differ by less than 0.05 degrees.
+  If the tick jumps, for example when a player joins a server, the bodies continue from where they are.
+- Box3D has no cloth. A cloth is a net of 7 by 5 bodies with springs. `cloth.slang` bends the mesh between them, for the picture, the shadows and the mirror.
+  `CLOTH_SHAPES` names the nodes. The names `lantern_<n>` select the lamps, and `hang` turns the lamp and its light around the hook.
+- The mass of a lamp and its linear damping are important. Angular damping almost does not slow a small ball on a hook.
+- Box3D keeps its worlds in one global list without a lock. Do not make worlds in two tests, because tests run at the same time.
 
 ## Time of day
 
@@ -335,6 +347,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The host and `packaging/linux/Dockerfile` must have the same Odin release. Homebrew has `dev-2026-12a` but prints `dev-2026-12`. The real
   `dev-2026-12` stops with "ODIN_MATH_PURE is unused".
 - wgpu on macOS draws nothing while other windows cover the game. `-frames` therefore keeps the window on top.
+- Homebrew has Odin without the libraries of Box3D, only with its source. `rakelib/box3d.rake` then compiles it. For the browser this needs a clang with `wasm32`, from `brew install llvm`.
 - The bindings of Odin and the pinned wgpu must have the same version. `rake wgpu:install` checks it. The browser needs only the bindings.
 - `rake build:linux` uses the Steam Runtime 4 SDK, pinned by digest in `packaging/linux/Dockerfile`. On ARM computers it is emulated and slow.
 - Do not read a C variable with `foreign _`. On Windows, Odin reads it as a DLL import, and a static link leaves it empty. Use a C function.

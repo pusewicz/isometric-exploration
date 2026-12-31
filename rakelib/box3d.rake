@@ -9,6 +9,7 @@ BOX3D_LIBRARIES = {
   "windows-x86_64-msvc" => "lib/box3d.lib",
   "web" => "lib/box3d_wasm.o"
 }.freeze
+BOX3D_LICENSE = "packaging/box3d-license.txt"
 BOX3D_SMALLEST_LIBRARY = 100_000
 BOX3D_FLAGS = %w[-w -O2 -std=gnu17 -ffp-contract=off -Iinclude].freeze
 
@@ -19,6 +20,13 @@ end
 def copy_box3d_bindings(directory)
   mkdir_p directory, verbose: false
   cp FileList["#{odin_root}/vendor/box3d/*.odin"], directory, verbose: false
+end
+
+def box3d_bindings_current?(platform)
+  Dir["#{odin_root}/vendor/box3d/*.odin"].all? do |path|
+    copy = "#{box3d_directory(platform)}/box3d/#{File.basename(path)}"
+    File.exist?(copy) && FileUtils.identical?(path, copy)
+  end
 end
 
 def web_compiler
@@ -57,11 +65,26 @@ def compile_box3d(platform, library)
   platform == "web" ? sh("wasm-ld", "-r", "-o", library, *objects, verbose: false) : sh("ar", "rcs", library, *objects, verbose: false)
 end
 
+def box3d_windows_library
+  "#{box3d_directory(WINDOWS_PLATFORM)}/box3d/lib/box3d.lib"
+end
+
+def box3d_windows_build_commands
+  directory = "#{box3d_directory(WINDOWS_PLATFORM)}/box3d"
+  copy_box3d_bindings directory
+  rm_rf "#{directory}/src", verbose: false
+  cp_r "#{odin_root}/vendor/box3d/src", directory, verbose: false
+  mkdir_p "#{directory}/lib", verbose: false
+  compile = "cd #{directory}/src && x86_64-w64-mingw32-gcc #{BOX3D_FLAGS.join(" ")} -c src/*.c && x86_64-w64-mingw32-ar rcs ../lib/box3d.lib *.o && rm *.o"
+  [["sh", "-c", compile]]
+end
+
 def install_box3d(platform)
   name = BOX3D_LIBRARIES.fetch(platform) { return }
   library = File.expand_path("#{box3d_directory(platform)}/box3d/#{name}")
-  return if File.exist?(library)
+  return if File.exist?(library) && box3d_bindings_current?(platform)
 
+  rm_rf box3d_directory(platform), verbose: false
   copy_box3d_bindings "#{box3d_directory(platform)}/box3d"
   mkdir_p File.dirname(library), verbose: false
   shipped = "#{odin_root}/vendor/box3d/#{name}"
@@ -78,8 +101,8 @@ def box3d_flags(platform)
 end
 
 namespace :box3d do
-  desc "Install Box3D for this computer and the browser; without a library in Odin it compiles the source"
+  desc "Install Box3D for this computer; without a library in Odin it compiles the source"
   task :install do
-    [HOST_PLATFORM, "web"].each { |platform| install_box3d platform }
+    install_box3d HOST_PLATFORM
   end
 end
