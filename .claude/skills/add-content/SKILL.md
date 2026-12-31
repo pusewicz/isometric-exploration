@@ -22,7 +22,8 @@ description: Lists the files that change together for a new material, texture, s
 4. Texture: add its name at the end of `textures.txt` and a procedure with the same name in `tiles.py`. A missing procedure stops `rake assets:models`.
 5. Another look for a material that exists: only `rake materials:change NAME=stone COLOR=#5a6b4c`. No export, except for `SCALE` and `SMOOTH`. It changes all things that use the name: search for it in
    `tools/blender/camp` first. If only one of them must change, add a material.
-6. After a change, look at it with `rake look`. If the pictures of `rake reference:check` change, the owner decides.
+6. After a change, look at it with `rake look`. If the pictures of `rake reference:check` change as you intended, update them on a Mac with `rake reference:update`, and tell it in the pull request with a notice.
+   The owner sees the notice and decides when they merge.
 
 ## Sprite
 
