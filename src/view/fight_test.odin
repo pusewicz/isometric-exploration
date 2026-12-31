@@ -223,7 +223,7 @@ shoot_at_raider :: proc(fixture: ^Fixture) {
   }
 }
 
-@(private = "file")
+@(private)
 count_sound :: proc(frame: ^shared.Frame, wanted: Sound) -> int {
   count := 0
   for sound in frame.sounds {

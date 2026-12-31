@@ -66,9 +66,9 @@ def save(name, samples, level, fade: true)
   puts format("%-11s %.2f s", name, samples.size.fdiv(RATE))
 end
 
-def save_stereo(name, left, right, level)
+def save_stereo(name, left, right, level, step: 1)
   peak = (left + right).map(&:abs).max
-  data = left.zip(right).flatten.map { |sample| (sample / peak * level * 32_767).round }.pack("s<*")
+  data = left.zip(right).flatten.map { |sample| (sample / peak * level * 32_767 / step).round * step }.pack("s<*")
   command = %W[flac --silent --force --best --endian=little --sign=signed --channels=2 --bps=16 --sample-rate=#{RATE} -o #{FOLDER}/#{name}.flac -]
   _output, status = Open3.capture2(*command, stdin_data: data, binmode: true)
   abort "flac failed" unless status.success?

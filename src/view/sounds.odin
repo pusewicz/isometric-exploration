@@ -38,6 +38,8 @@ Sound :: enum {
   Radio_Static,
   Radio_Voice,
   Radio_Tune,
+  Alarm,
+  Battle,
 }
 
 when ODIN_OS == .JS {
@@ -71,6 +73,8 @@ when ODIN_OS == .JS {
     .Radio_Static = #load("../../assets/sounds/radio_static.wav"),
     .Radio_Voice  = #load("../../assets/sounds/radio_voice.wav"),
     .Radio_Tune   = #load("../../assets/sounds/radio_tune.wav"),
+    .Alarm        = #load("../../assets/sounds/alarm.wav"),
+    .Battle       = #load("../../assets/sounds/battle.flac"),
   }
 }
 
@@ -101,6 +105,8 @@ STATION_SOUNDS := [game.Station]Maybe(Sound) {
 @(private = "file")
 RADIO_LOOP :: 6
 @(private = "file")
+BATTLE_LOOP :: RADIO_LOOP + len(game.Station)
+@(private = "file")
 THUNDER_NEAR :: 0.35
 @(private = "file")
 LANDING_UNITS :: game.FALL_UNITS * 5 / 8
@@ -112,7 +118,7 @@ sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
   weather_sounds(state, rules, frame)
   gain, pan := hear(rules, game.hex_place(game.LEVEL_SPOTS[.Brazier].at))
   shared.frame_loop(frame, 1, int(Sound.Fire), group = .Effects, gain = gain * 0.6, pan = pan)
-  shared.frame_loop(frame, 5, int(Sound.Music), gain = 0.6)
+  battle := score_sounds(state, rules, frame)
   if rules.changes != state.changes || rules.orders != state.orders {
     shared.frame_sound(frame, int(Sound.Click), group = .Interface, gain = 0.25)
   }
@@ -123,7 +129,7 @@ sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
     }
   }
   fight_sounds(state, rules, frame)
-  radio_sounds(rules, frame)
+  radio_sounds(rules, frame, battle)
   cat_sounds(state, rules, frame)
   guest_steps := 0
   for index in 0 ..< game.actor_count(rules) {
@@ -145,14 +151,29 @@ sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
 }
 
 @(private = "file")
-radio_sounds :: proc(rules: ^game.State, frame: ^shared.Frame) {
+score_sounds :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) -> (battle: f32) {
+  score_step(&state.score, rules)
+  battle = state.score.battle
+  shared.frame_loop(frame, 5, int(Sound.Music), gain = CALM_GAIN * (1 - battle))
+  if battle > 0 {
+    shared.frame_loop(frame, BATTLE_LOOP, int(Sound.Battle), gain = BATTLE_GAIN * battle)
+  }
+  if rules.fight.phase == .Fighting && state.phase == .Quiet {
+    shared.frame_sound(frame, int(Sound.Alarm), group = .Music, gain = ALARM_GAIN)
+  }
+  return battle
+}
+
+@(private = "file")
+radio_sounds :: proc(rules: ^game.State, frame: ^shared.Frame, battle: f32) {
   sound, on := STATION_SOUNDS[rules.station].?
   if !on {
     return
   }
   gain, pan := hear(rules, game.hex_place(game.LEVEL_SPOTS[.Radio].at))
   handle := RADIO_LOOP + int(rules.station)
-  shared.frame_loop(frame, handle, int(sound), group = .Effects, gain = gain * 0.4, pan = pan)
+  gain *= 0.4 * (1 - battle)
+  shared.frame_loop(frame, handle, int(sound), group = .Effects, gain = gain, pan = pan)
 }
 
 @(private = "file")

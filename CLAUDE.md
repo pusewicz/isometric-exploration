@@ -82,6 +82,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   `order_is_possible` and `fight_offer` tell which one. `assets/draw.rb` draws them, 32 by 16 pixels: one hexagon.
 - `src/view/shot.odin` draws the flash and the smoke of a shot from the tick of the shot, without a state. They use the mesh `flame`:
   `custom` selects flash (1) or smoke (2), and its fraction is the age. The flash uses the fire colors, because it is fire.
+- `src/view/score.odin` mixes the camp music and the fight music from the phase of the fight. The fight music comes in half a second and goes in four, and the radio is silent while it plays.
+  A new fight in these four seconds continues it. The browser loads a sound at its first use, so `SOUND_EARLY` in `web/sound.js` loads the sounds that must not be late in the first fight.
 - `src/view/impact.odin` calculates from the shot where it lands, and draws the dust and the debris. A miss goes past the target, and stops at a wall or at cover.
 - `src/view/talk.odin` has who says which lines and when. It is in the view, so it does not change the states. A pinned seed has no talk.
 - `shared.BOT_LIMIT_SECONDS` is long, because the bot can lose a fight many times.
