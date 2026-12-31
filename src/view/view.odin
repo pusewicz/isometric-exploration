@@ -41,11 +41,13 @@ State :: struct {
   footsteps: Footsteps,
   tracks:    Tracks,
   sway:      Sway,
+  score:     Score,
 }
 
 state_init :: proc(state: ^State, rules: ^game.State) {
   state^ = {}
   remember(state, rules)
+  score_init(&state.score, rules)
   event_add(&state.events, .Camp_Is_Quiet)
 }
 
@@ -193,6 +195,7 @@ build_stage :: proc(
   rate := shared.RATES[rules.rate]
   stage.time = c.time
   stage.beat = f32(tick * rate / shared.TICKS_PER_SECOND) / f32(rate)
+  time_control(&c, rules)
   lamps := look_prepare(&c, rules)
   if rules.exhibit != .None {
     exhibit_draw(&c, rules.exhibit, rules.actors[game.PLAYER].character)

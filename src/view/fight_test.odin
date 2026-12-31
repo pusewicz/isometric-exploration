@@ -224,7 +224,7 @@ shoot_at_raider :: proc(fixture: ^Fixture) {
   }
 }
 
-@(private = "file")
+@(private)
 count_sound :: proc(frame: ^shared.Frame, wanted: Sound) -> int {
   count := 0
   for sound in frame.sounds {
@@ -288,7 +288,7 @@ a_reload_and_a_fall_give_one_sound_each :: proc(t: ^testing.T) {
 }
 
 @(test)
-only_the_music_uses_the_music_volume_and_each_loop_has_its_handle :: proc(t: ^testing.T) {
+only_music_uses_the_music_volume_and_each_loop_has_its_handle :: proc(t: ^testing.T) {
   fixture := fixture_create()
   defer free(fixture)
   fixture.rules.sky.rain = 1
@@ -298,14 +298,14 @@ only_the_music_uses_the_music_volume_and_each_loop_has_its_handle :: proc(t: ^te
     }
     fixture_update(fixture, staged = false)
     count := 0
-    handles: bit_set[0 ..< shared.MAX_LOOPS]
+    handles: bit_set[0 ..< 32]
     for loop in fixture.frame.loops {
       testing.expectf(t, loop.handle not_in handles, "Two loops have the handle %d", loop.handle)
       handles += {loop.handle}
-      is_music := loop.sound == int(Sound.Music)
+      is_music := Sound(loop.sound) == .Music || Sound(loop.sound) == .Battle
       testing.expect_value(t, loop.group == .Music, is_music)
       count += int(is_music)
     }
-    testing.expect_value(t, count, 1)
+    testing.expect_value(t, count, 2 if fighting else 1)
   }
 }

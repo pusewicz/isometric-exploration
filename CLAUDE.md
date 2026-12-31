@@ -84,6 +84,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   `order_is_possible` and `fight_offer` tell which one. `assets/draw.rb` draws them, 24 by 12 pixels: one hexagon.
 - `src/view/shot.odin` draws the flash and the smoke of a shot from the tick of the shot, without a state. They use the mesh `flame`:
   `custom` selects flash (1) or smoke (2), and its fraction is the age. The flash uses the fire colors, because it is fire.
+- `src/view/score.odin` mixes the camp music and the fight music from the phase of the fight. The fight music comes in half a second and goes in four, and the radio is silent while it plays.
+  A new fight in these four seconds continues it. The browser loads a sound at its first use, so `SOUND_EARLY` in `web/sound.js` loads the sounds that must not be late in the first fight.
 - `src/view/impact.odin` calculates from the shot where it lands, and draws the dust and the debris. A miss goes past the target, and stops at a wall or at cover.
 - `src/view/talk.odin` has who says which lines and when. It is in the view, so it does not change the states. A pinned seed has no talk.
 - `shared.BOT_LIMIT_SECONDS` is long, because the bot can lose a fight many times.
@@ -180,7 +182,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   `time_of_day` adds the ticks. A client has the tick of the server, so the same `day_start` gives the same time.
 - A pinned seed stops the clock. `MOOD_HOURS` gives the hour that shows each `Mood` without a mixture, and `HOUR` in `rake look` selects another one.
 - `src/view/daylight.odin` mixes the light of two moods. Between night and day the sun goes to zero in the middle, and there its direction changes. A test permits only small steps.
-- F3 moves the time by one hour. It is for tests, and does nothing while a player is online. `rake server HOUR=18` starts a server at another hour.
+- F3 moves the time by one hour, and the slider "Hour of the day" of F1 selects any time. Both are for tests. F3 does nothing while a player is online, and the slider is not there.
+  The slider sends an `Order`, see `order_of_time`, so the clock, the save and a replay follow it. `rake server HOUR=18` starts a server at another hour.
 - The save has the time, and each new hour writes it.
 - The clock of the console is in the place of a button, but takes no click.
 
@@ -239,6 +242,10 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - An actor in the way of an order leaves its place. See `ask_to_leave`.
 - The pond is one flat surface, the node `water_pond`. `POND` in `world.py` owns its place and shape. `frame_data_mirrored` makes the mirrored camera, and
   the passes "Mirror" and "Mirror light" draw into the targets of the scene before the scene does. A second pond at another height needs its own mirror passes.
+- Light is calculated once for a pixel of the picture if all its samples show one surface: `light_whole.frag.slang` decides this, and `light_spread.frag.slang` copies the
+  result to the samples. The pass "Light edges" lights each sample of all other pixels, because the depth test skips the copied ones. Fire and water are always lit for each sample.
+  A whole pixel traces a shadow with two patterns of its samples, and with all four when the two differ or the lamp is not weak. With fewer, soft shadows get grainy, and thin things near a lamp cast lines.
+  The texture of the occlusion has one value and its depth for each pixel. Its pattern repeats after two pixels, so the blur over three pixels removes it. A wider blur takes the ridges from corrugated metal. The mirror passes light each sample.
 - In the mirror passes, `is_mirror()` is true: all below the water, the water and the cursors are discarded, and flames get their palette color.
 
 ## North
@@ -319,7 +326,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - SDL is the device. miniaudio has no device and no threads: the SDL callback and the recorder both call `audio_render`.
 - The audio callback holds the lock of the SDL stream. Use the `audio_*` procedures, not miniaudio, in the host.
 - Do not allocate in the callback. A test counts the allocations.
-- miniaudio also has a node graph for effects. Its repository has a reverb node in `extras/nodes/ma_reverb_node`. The template
+- miniaudio also has a node graph for effects. Its repository has a reverb node in `extras/nodes/ma_reverb_node`. The game
   does not use them. Add a node only in `src/engine/audio`.
 - `MA_NO_DEVICE_IO` and similar options change the structures. The Odin bindings then read wrong fields. The game compares them at the start.
 

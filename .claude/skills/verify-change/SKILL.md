@@ -29,5 +29,5 @@ description: Proves that a change in this game works and breaks nothing else. Us
 
 The bot does not use the menu, a real gamepad, the window or the sound device. Say so if the change is there.
 Sound can be compared, but only a person can say that it sounds good.
-The references are for macOS with Metal. Linux and Windows are on hold and not tested. With an earlier example, picture and sound were also equal on Windows 11 with an NVIDIA GPU. Other GPUs were not tested. A pixel may differ by 2 of 255
+The references are for macOS with Metal. Linux and Windows are on hold and not tested. A pixel may differ by 2 of 255
 steps for this reason.

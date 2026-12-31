@@ -16,7 +16,7 @@ Sampler2D<float> depth_texture;
 [[vk::binding(TEXTURE_SLOT(5), 2)]]
 Sampler2D<float> shadow_texture;
 [[vk::binding(TEXTURE_SLOT(6), 2)]]
-Sampler2D<float> occlusion_texture;
+Sampler2D<float2> occlusion_texture;
 
 static const float FAR_DEPTH = 100000.0;
 
@@ -32,6 +32,7 @@ struct Pixel {
   int id;
   int kind;
   bool empty;
+  bool whole;
 }
 
 int2 limit(int2 at) {
@@ -138,6 +139,7 @@ Pixel pixel_at(int2 at) {
   p.shine = material.y;
   p.kind = int(material.z * 255.0 + 0.5);
   p.glow = material.w;
+  p.whole = false;
   return p;
 }
 
