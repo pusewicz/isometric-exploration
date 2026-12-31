@@ -24,7 +24,6 @@ Daylight :: struct {
 @(private = "file", rodata)
 MOOD_LIGHTS := [shared.Mood]Daylight {
   .Day = {
-    sun = {-0.72, 1.40, 0.30},
     sun_color = {1.42, 1.30, 1.08},
     ambient_up = {0.33, 0.37, 0.48},
     ambient_down = {0.27, 0.23, 0.26},
@@ -33,19 +32,15 @@ MOOD_LIGHTS := [shared.Mood]Daylight {
     haze = {0.64, 0.66, 0.69},
   },
   .Dusk = {
-    sun = {-0.86, 0.50, 0.34},
-    sun_color = {1.45, 0.74, 0.36},
+    sun_color = {2.30, 1.24, 0.62},
     ambient_up = {0.24, 0.23, 0.33},
     ambient_down = {0.19, 0.14, 0.15},
     lamps = 0.9,
     shadow = 0.40,
     haze = {0.50, 0.33, 0.34},
     lit = 1,
-    lamp_shadows = true,
   },
   .Night = {
-    sun = {-0.45, 1.0, 0.30},
-    sun_color = {0.19, 0.24, 0.36},
     ambient_up = {0.10, 0.12, 0.18},
     ambient_down = {0.07, 0.07, 0.09},
     lamps = 1.25,
@@ -53,11 +48,9 @@ MOOD_LIGHTS := [shared.Mood]Daylight {
     haze = {0.11, 0.13, 0.21},
     lit = 1,
     fireflies = 1,
-    lamp_shadows = true,
   },
   .Morning = {
-    sun = {0.92, 0.62, 0.34},
-    sun_color = {1.30, 0.96, 0.66},
+    sun_color = {2.05, 1.50, 1.02},
     ambient_up = {0.31, 0.35, 0.45},
     ambient_down = {0.23, 0.22, 0.27},
     lamps = 0.6,
@@ -69,23 +62,25 @@ MOOD_LIGHTS := [shared.Mood]Daylight {
 }
 
 @(private = "file")
-Light_Point :: struct {
-  hour: f32,
-  mood: shared.Mood,
-}
-
-@(private = "file", rodata)
-LIGHT_POINTS := [?]Light_Point {
-  {0, .Night},
-  {4, .Night},
-  {7, .Morning},
-  {10, .Day},
-  {16, .Day},
-  {19, .Dusk},
-  {22, .Night},
-  {24, .Night},
-}
-
+NIGHT_HEIGHT :: -0.20
+@(private = "file")
+LOW_HEIGHT :: 0.18
+@(private = "file")
+DAY_HEIGHT :: 0.50
+@(private = "file")
+LEAST_HEIGHT :: 0.05
+@(private = "file")
+SUN_EDGES :: [2]f32{0.01, 0.20}
+@(private = "file")
+SUN_RED :: [3]f32{1, 0.60, 0.36}
+@(private = "file")
+MOON_EDGES :: [2]f32{0.02, 0.22}
+@(private = "file")
+MOON_DARK_EDGES :: [2]f32{-0.20, -0.03}
+@(private = "file")
+MOON_COLOR :: [3]f32{0.34, 0.44, 0.66}
+@(private = "file")
+SIDE_EDGES :: [2]f32{-0.35, 0.35}
 @(private = "file")
 LANTERN_EDGES :: [2]f32{0.4, 0.8}
 @(private = "file")
@@ -95,81 +90,94 @@ FIREFLY_EDGES :: [2]f32{0.4, 1}
 
 @(private)
 daylight_at :: proc(rules: ^game.State) -> Daylight {
-  return daylight_of(game.time_of_day(rules))
+  return daylight_of(game.moment_now(rules))
 }
 
 @(private)
 time_control :: proc(c: ^Context, rules: ^game.State) {
-  group, name := "Time", "Hour of the day"
+  hour := f32(game.time_of_day(rules)) / game.HOUR_TICKS
+  if chosen, moved := time_slider(c, rules, "Hour of the day", hour, game.DAY_HOURS); moved {
+    c.frame.order = game.order_of_time(int(math.round(chosen * game.HOUR_MINUTES)))
+  }
+  day := f32(min(game.day_now(rules), game.YEAR_DAYS))
+  if chosen, moved := time_slider(c, rules, "Days since the start", day, game.YEAR_DAYS); moved {
+    c.frame.order = game.order_of_day(int(math.round(chosen)))
+  }
+}
+
+@(private = "file")
+time_slider :: proc(
+  c: ^Context,
+  rules: ^game.State,
+  name: string,
+  value, most: f32,
+) -> (
+  chosen: f32,
+  moved: bool,
+) {
+  group := "Time"
   key := shared.knob_key(group, name)
-  chosen, changed := shared.tweaks_find(c.tweaks, key)
-  if changed {
+  chosen, moved = shared.tweaks_find(c.tweaks, key)
+  if moved {
     shared.tweaks_remove(c.tweaks, key)
   }
   if rules.online.role != .Alone {
-    return
+    return 0, false
   }
-  hour := f32(game.time_of_day(rules)) / game.HOUR_TICKS
-  if changed {
-    hour = chosen
-    c.frame.order = game.order_of_time(int(math.round(hour * game.HOUR_MINUTES)))
-  }
-  knob(c, group, name, hour, 0, game.DAY_HOURS)
+  knob(c, group, name, chosen if moved else value, 0, most)
+  return chosen, moved
 }
 
 @(private)
-daylight_of :: proc(time: int) -> (day: Daylight) {
-  hour := f32(time) / game.HOUR_TICKS
-  index := 0
-  for index < len(LIGHT_POINTS) - 2 && hour >= LIGHT_POINTS[index + 1].hour {
-    index += 1
+daylight_of :: proc(moment: int) -> (day: Daylight) {
+  sun, moon := game.sun_way(moment), game.moon_way(moment)
+  morning := math.smoothstep(SIDE_EDGES[0], SIDE_EDGES[1], sun.x)
+  low := daylight_mix(&MOOD_LIGHTS[.Dusk], &MOOD_LIGHTS[.Morning], morning)
+  if sun.y < LOW_HEIGHT {
+    part := clamp((sun.y - NIGHT_HEIGHT) / (LOW_HEIGHT - NIGHT_HEIGHT), 0, 1)
+    day = daylight_mix(&MOOD_LIGHTS[.Night], &low, part)
+    day.sun_color = low.sun_color
+  } else {
+    part := clamp((sun.y - LOW_HEIGHT) / (DAY_HEIGHT - LOW_HEIGHT), 0, 1)
+    day = daylight_mix(&low, &MOOD_LIGHTS[.Day], part)
   }
-  first, last := LIGHT_POINTS[index], LIGHT_POINTS[index + 1]
-  a, b := &MOOD_LIGHTS[first.mood], &MOOD_LIGHTS[last.mood]
-  part := (hour - first.hour) / (last.hour - first.hour)
-  day = {
-    sun_color    = linalg.lerp(a.sun_color, b.sun_color, part),
-    ambient_up   = linalg.lerp(a.ambient_up, b.ambient_up, part),
-    ambient_down = linalg.lerp(a.ambient_down, b.ambient_down, part),
-    lamps        = math.lerp(a.lamps, b.lamps, part),
-    shadow       = math.lerp(a.shadow, b.shadow, part),
-    haze         = linalg.lerp(a.haze, b.haze, part),
-    lit          = math.smoothstep(
-      LANTERN_EDGES[0],
-      LANTERN_EDGES[1],
-      math.lerp(a.lit, b.lit, part),
-    ),
-    mist         = math.smoothstep(MIST_EDGES[0], MIST_EDGES[1], math.lerp(a.mist, b.mist, part)),
-    fireflies    = math.smoothstep(
-      FIREFLY_EDGES[0],
-      FIREFLY_EDGES[1],
-      math.lerp(a.fireflies, b.fireflies, part),
-    ),
-    lamp_shadows = a.lamp_shadows if part < 0.5 else b.lamp_shadows,
+  day.lit = math.smoothstep(LANTERN_EDGES[0], LANTERN_EDGES[1], day.lit)
+  day.mist = math.smoothstep(MIST_EDGES[0], MIST_EDGES[1], day.mist)
+  day.fireflies = math.smoothstep(FIREFLY_EDGES[0], FIREFLY_EDGES[1], day.fireflies)
+  day.lamp_shadows = sun.y < SUN_EDGES[0] || (sun.x < 0 && sun.y < DAY_HEIGHT)
+  power := math.smoothstep(SUN_EDGES[0], SUN_EDGES[1], sun.y)
+  if power > 0 {
+    day.sun = sun
+    day.sun_color *= linalg.lerp(SUN_RED, [3]f32{1, 1, 1}, power) * power
+  } else {
+    power = moon_power(moment, sun.y, moon.y)
+    day.sun = moon
+    day.sun_color = MOON_COLOR * power
   }
-  if first.mood == .Day && last.mood == .Dusk {
-    day.lamp_shadows = true
-  }
-  if (first.mood == .Night) != (last.mood == .Night) {
-    light := a if part < 0.5 else b
-    day.sun = light.sun
-    day.sun_color = light.sun_color * abs(1 - 2 * part)
-    return day
-  }
-  day.sun = sun_at(hour)
+  day.sun.y = max(day.sun.y, LEAST_HEIGHT)
+  day.shadow *= power
   return day
 }
 
 @(private = "file")
-sun_at :: proc(hour: f32) -> [3]f32 {
-  morning, noon := f32(game.MOOD_HOURS[.Morning]), f32(game.MOOD_HOURS[.Day])
-  dusk := f32(game.MOOD_HOURS[.Dusk])
-  if hour < morning || hour > dusk {
-    return MOOD_LIGHTS[.Night].sun
+moon_power :: proc(moment: int, sun_height, moon_height: f32) -> f32 {
+  full := game.moon_fullness(moment)
+  risen := math.smoothstep(MOON_EDGES[0], MOON_EDGES[1], moon_height)
+  dark := 1 - math.smoothstep(MOON_DARK_EDGES[0], MOON_DARK_EDGES[1], sun_height)
+  return full * math.sqrt(full) * risen * dark
+}
+
+@(private = "file")
+daylight_mix :: proc(a, b: ^Daylight, part: f32) -> Daylight {
+  return {
+    sun_color = linalg.lerp(a.sun_color, b.sun_color, part),
+    ambient_up = linalg.lerp(a.ambient_up, b.ambient_up, part),
+    ambient_down = linalg.lerp(a.ambient_down, b.ambient_down, part),
+    lamps = math.lerp(a.lamps, b.lamps, part),
+    shadow = math.lerp(a.shadow, b.shadow, part),
+    haze = linalg.lerp(a.haze, b.haze, part),
+    lit = math.lerp(a.lit, b.lit, part),
+    mist = math.lerp(a.mist, b.mist, part),
+    fireflies = math.lerp(a.fireflies, b.fireflies, part),
   }
-  if hour < noon {
-    part := (hour - morning) / (noon - morning)
-    return linalg.lerp(MOOD_LIGHTS[.Morning].sun, MOOD_LIGHTS[.Day].sun, part)
-  }
-  return linalg.lerp(MOOD_LIGHTS[.Day].sun, MOOD_LIGHTS[.Dusk].sun, (hour - noon) / (dusk - noon))
 }
