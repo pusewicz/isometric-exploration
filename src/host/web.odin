@@ -177,7 +177,7 @@ app_frame :: proc(seconds: f64) {
   if full_screen, ok := input.full_screen.?; ok {
     app.settings.full_screen = full_screen
   }
-  tweak_toggle(&app.tweak, input.tweak, input.timing)
+  tweak_toggle(&app.tweak, input.overlays)
   tweak_aim(&app.tweak, input.pointer)
   drag_update(app, &input)
   upright := page.page_upright()

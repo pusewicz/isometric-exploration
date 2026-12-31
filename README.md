@@ -8,7 +8,7 @@ a fixed camera, a grid of hexagons, figures with six directions and stepped fram
 ![The camp by day](web/preview.png)
 
 The game starts with a choice: play alone, or play together on a server. The console on the right shows the state, the time of day and the last events, and its buttons and menus take clicks. Click the ground to walk, or hold Shift and click to run. Move the pointer to an edge of the window to pan the view: C or the next walk brings it back to your character. After some time a raider comes, and a fight in turns starts: click the ground to walk, click the raider to shoot, E reloads and T ends the turn. The row "Raider" of the panel switches this off. Hold the middle mouse button and drag to turn the camera, and use the wheel to zoom. V also starts this mode and goes back, C makes a slow turn, and C again starts a flight through the camp. Space opens the panel with the weather, the palette, the resolution and the effects. F3 moves the time by one hour, for tests: a day takes 24 minutes. The first slider of F1 selects any time. Escape opens the menu,
-which also shows and changes all keys. F1, or "Debug" > "Sliders" in the menu, shows sliders for all values, and F2, or "Debug" > "Frame times", shows the time of each part of a frame, with graphs of the last 120 frames.
+which also shows and changes all keys. F1, or "Debug" > "Sliders" in the menu, shows sliders for all values, and F2, or "Debug" > "Frame times", shows the time of each part of a frame, with graphs of the last 120 frames. "Debug" > "FPS counter" shows only the frames per second.
 
 ## Build
 

@@ -14,8 +14,7 @@ Window_Input :: struct {
   touch_density: f32,
   screen_fixed:  bool,
   interrupted:   bool,
-  tweak:         bool,
-  timing:        bool,
+  overlays:      shared.Overlays,
   pointer:       Pointer,
   typed:         shared.Typed,
   erased:        int,
@@ -184,11 +183,11 @@ handle_key :: proc(window: ^Window, event: sdl.KeyboardEvent) {
     return
   }
   if event.scancode == TWEAK_KEY && window.capture == nil {
-    window.input.tweak |= event.down
+    window.input.overlays |= {.Sliders} if event.down else {}
     return
   }
   if event.scancode == TIMING_KEY && window.capture == nil {
-    window.input.timing |= event.down
+    window.input.overlays |= {.Times} if event.down else {}
     return
   }
   action, bound := find_key_action(&window.codes[.Keyboard], event.scancode, window.enter_says)

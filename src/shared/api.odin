@@ -34,6 +34,14 @@ View_Pointer :: struct {
   runs:     bool,
 }
 
+Overlay :: enum u8 {
+  Sliders,
+  Times,
+  Fps,
+}
+
+Overlays :: bit_set[Overlay;u8]
+
 View_Input :: struct {
   seconds:       f32,
   tick_fraction: f32,
@@ -43,8 +51,7 @@ View_Input :: struct {
   captured:      bool,
   interrupted:   bool,
   tweaks:        ^Tweaks,
-  tweaking:      bool,
-  timing:        bool,
+  overlays:      Overlays,
   physics:       Physics,
   pointer:       View_Pointer,
   pan:           [2]f32,

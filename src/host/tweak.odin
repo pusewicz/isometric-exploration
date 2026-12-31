@@ -21,6 +21,7 @@ TOUCH_SCROLLBAR :: 24
 TOUCH_LINE_POINTS :: 1.3
 @(private = "file")
 TWEAK_TITLE :: "Look (F1)"
+NO_CLIP :: microui.Rect{0, 0, 1 << 20, 1 << 20}
 
 Tweak_Panel :: struct {
   open:    bool,
@@ -32,18 +33,37 @@ Tweak_Panel :: struct {
   ui:      microui.Context,
   tweaks:  shared.Tweaks,
   timing:  Timing_Table,
+  fps:     Fps_Counter,
   sprites: [dynamic; shared.MAX_SPRITES]shared.Sprite,
 }
 
-tweak_toggle :: proc(panel: ^Tweak_Panel, sliders, timing: bool) {
-  if sliders {
+tweak_toggle :: proc(panel: ^Tweak_Panel, overlays: shared.Overlays) {
+  if .Sliders in overlays {
     panel.open = !panel.open
     panel.front = TWEAK_TITLE
   }
-  if timing {
+  if .Times in overlays {
     panel.timing.open = !panel.timing.open
     panel.front = TIMING_TITLE
   }
+  if .Fps in overlays {
+    panel.fps = {
+      open = !panel.fps.open,
+    }
+  }
+}
+
+tweak_overlays :: proc(panel: ^Tweak_Panel) -> (overlays: shared.Overlays) {
+  if panel.open {
+    overlays += {.Sliders}
+  }
+  if panel.timing.open {
+    overlays += {.Times}
+  }
+  if panel.fps.open {
+    overlays += {.Fps}
+  }
+  return
 }
 
 tweak_update :: proc(
@@ -54,6 +74,10 @@ tweak_update :: proc(
   touch_density: f32 = 0,
 ) {
   clear(&panel.sprites)
+  panel.scale = tweak_scale(frame, output, touch_density)
+  if panel.fps.open {
+    fps_draw(panel, tweak_room(panel, frame, output))
+  }
   if !panel.open && !panel.timing.open {
     panel.hovered = false
     return
@@ -67,7 +91,6 @@ tweak_update :: proc(
       panel.ui.style.scrollbar_size = TOUCH_SCROLLBAR
     }
   }
-  panel.scale = tweak_scale(frame, output, touch_density)
   if pointer.pressed {
     resting := platform.Pointer {
       position = pointer.position,
@@ -102,6 +125,12 @@ tweak_scale :: proc(frame: ^shared.Frame, output: [2]int, touch_density: f32) ->
 world_right :: proc(frame: ^shared.Frame, output: [2]int) -> int {
   world := frame.layout.world.x
   return world if world > 0 else output.x
+}
+
+@(private = "file")
+tweak_room :: proc(panel: ^Tweak_Panel, frame: ^shared.Frame, output: [2]int) -> [2]i32 {
+  size := [2]int{world_right(frame, output), output.y} / panel.scale
+  return {i32(size.x), i32(size.y)}
 }
 
 tweak_aim :: proc(panel: ^Tweak_Panel, pointer: platform.Pointer) {
@@ -142,8 +171,7 @@ tweak_pass :: proc(
     microui.bring_to_front(&panel.ui, microui.get_container(&panel.ui, panel.front))
     panel.front = ""
   }
-  size := [2]int{world_right(frame, output), output.y} / panel.scale
-  room := [2]i32{i32(size.x), i32(size.y)}
+  room := tweak_room(panel, frame, output)
   if panel.open {
     tweak_window(panel, frame, room)
   }
@@ -232,7 +260,7 @@ log_tweaks :: proc(panel: ^Tweak_Panel, frame: ^shared.Frame) {
 
 @(private = "file")
 tweak_sprites :: proc(panel: ^Tweak_Panel) {
-  clip := microui.Rect{0, 0, 1 << 20, 1 << 20}
+  clip := NO_CLIP
   command: ^microui.Command
   for variant in microui.next_command_iterator(&panel.ui, &command) {
     switch part in variant {
@@ -240,15 +268,9 @@ tweak_sprites :: proc(panel: ^Tweak_Panel) {
     case ^microui.Command_Clip:
       clip = part.rect
     case ^microui.Command_Rect:
-      white := microui.default_atlas[microui.DEFAULT_ATLAS_WHITE]
-      add_sprite(panel, part.rect, {white.x + 1, white.y + 1, 1, 1}, part.color, clip, true)
+      add_box(panel, part.rect, part.color, clip)
     case ^microui.Command_Text:
-      left := part.pos.x
-      for letter in part.str {
-        glyph := microui.default_atlas[microui.DEFAULT_ATLAS_FONT + min(int(letter), 127)]
-        add_sprite(panel, {left, part.pos.y, glyph.w, glyph.h}, glyph, part.color, clip, false)
-        left += glyph.w
-      }
+      add_text(panel, part.str, part.pos, part.color, clip)
     case ^microui.Command_Icon:
       icon := microui.default_atlas[int(part.id)]
       place := microui.Rect {
@@ -259,6 +281,31 @@ tweak_sprites :: proc(panel: ^Tweak_Panel) {
       }
       add_sprite(panel, place, icon, part.color, clip, false)
     }
+  }
+}
+
+add_box :: proc(
+  panel: ^Tweak_Panel,
+  place: microui.Rect,
+  color: microui.Color,
+  clip: microui.Rect,
+) {
+  white := microui.default_atlas[microui.DEFAULT_ATLAS_WHITE]
+  add_sprite(panel, place, {white.x + 1, white.y + 1, 1, 1}, color, clip, true)
+}
+
+add_text :: proc(
+  panel: ^Tweak_Panel,
+  text: string,
+  place: microui.Vec2,
+  color: microui.Color,
+  clip: microui.Rect,
+) {
+  left := place.x
+  for letter in text {
+    glyph := microui.default_atlas[microui.DEFAULT_ATLAS_FONT + min(int(letter), 127)]
+    add_sprite(panel, {left, place.y, glyph.w, glyph.h}, glyph, color, clip, false)
+    left += glyph.w
   }
 }
 

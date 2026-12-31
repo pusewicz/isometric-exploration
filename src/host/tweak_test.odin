@@ -107,7 +107,7 @@ the_sliders_are_large_enough_for_a_finger_and_fit_next_to_the_console :: proc(t:
     output := test.points * test.density
     layout := shared.picture_layout(output, .Window, f32(test.density))
     frame.layout = shared.layout_with_console(layout)
-    tweak_toggle(panel, true, true)
+    tweak_toggle(panel, {.Sliders, .Times, .Fps})
     timing_add(&panel.timing, .Processor, FRAME_ROW, 20)
     tweak_update(panel, frame, {}, output, f32(test.density))
     testing.expect_value(t, panel.scale, test.scale)
@@ -127,9 +127,9 @@ the_times_open_in_front_of_the_sliders_and_close_with_a_tap :: proc(t: ^testing.
   defer free(frame)
   output := [2]int{844, 390} * 3
   frame.layout = shared.layout_with_console(shared.picture_layout(output, .Window, 3))
-  tweak_toggle(panel, true, false)
+  tweak_toggle(panel, {.Sliders})
   tweak_update(panel, frame, {}, output, 3)
-  tweak_toggle(panel, false, true)
+  tweak_toggle(panel, {.Times})
   tweak_update(panel, frame, {}, output, 3)
   window := microui.Rect{}
   for root in panel.ui.root_list.items[:panel.ui.root_list.idx] {
@@ -146,4 +146,37 @@ the_times_open_in_front_of_the_sliders_and_close_with_a_tap :: proc(t: ^testing.
   tweak_update(panel, frame, tap, output, 3)
   testing.expect(t, !panel.timing.open)
   testing.expect(t, panel.open)
+}
+
+@(test)
+the_fps_counter_counts_the_frames_and_takes_no_tap :: proc(t: ^testing.T) {
+  panel := new(Tweak_Panel)
+  defer free(panel)
+  frame := new(shared.Frame)
+  defer free(frame)
+  output := [2]int{1280, 720}
+  tweak_update(panel, frame, {}, output)
+  testing.expect_value(t, len(panel.sprites), 0)
+  tweak_toggle(panel, {.Fps})
+  testing.expect_value(t, tweak_overlays(panel), shared.Overlays{.Fps})
+  for _ in 0 ..< 60 {
+    fps_add(&panel.fps, 1.0 / 60)
+  }
+  testing.expect_value(t, panel.fps.shown, 60)
+  for _ in 0 ..< 60 {
+    fps_add(&panel.fps, 1.0 / 30)
+    fps_add(&panel.fps, 0)
+  }
+  testing.expect_value(t, panel.fps.shown, 30)
+  tap := platform.Pointer {
+    position = {640, 15},
+    pressed  = true,
+  }
+  tweak_aim(panel, tap)
+  tweak_update(panel, frame, tap, output)
+  testing.expect(t, len(panel.sprites) > 1)
+  testing.expect(t, !panel.hovered)
+  tweak_toggle(panel, {.Fps})
+  tweak_update(panel, frame, {}, output)
+  testing.expect_value(t, len(panel.sprites), 0)
 }

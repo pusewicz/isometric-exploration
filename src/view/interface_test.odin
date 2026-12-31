@@ -175,15 +175,16 @@ the_debug_page_opens_and_closes_each_overlay :: proc(t: ^testing.T) {
     }
     fixture_press(fixture, .Up, .Up, .Primary)
     testing.expect_value(t, fixture.view.menu.page, Page.Debug)
-    testing.expect(t, !fixture.frame.tweak && !fixture.frame.timing)
+    testing.expect_value(t, fixture.frame.overlays, shared.Overlays{})
+    for overlay in shared.Overlay {
+      fixture_press(fixture, .Primary)
+      testing.expect_value(t, fixture.frame.overlays, shared.Overlays{overlay})
+      testing.expect_value(t, len(fixture.frame.sounds), 1)
+      fixture_update(fixture, {overlays = {overlay}})
+      testing.expect_value(t, fixture.frame.overlays, shared.Overlays{})
+      fixture_press(fixture, .Down)
+    }
     fixture_press(fixture, .Primary)
-    testing.expect(t, fixture.frame.tweak && !fixture.frame.timing)
-    testing.expect_value(t, len(fixture.frame.sounds), 1)
-    fixture_update(fixture, {tweaking = true})
-    testing.expect(t, !fixture.frame.tweak)
-    fixture_press(fixture, .Down, .Primary)
-    testing.expect(t, fixture.frame.timing && !fixture.frame.tweak)
-    fixture_press(fixture, .Down, .Primary)
     testing.expect_value(t, fixture.view.menu.page, first)
     testing.expect(t, fixture.frame.paused)
   }

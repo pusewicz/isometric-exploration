@@ -65,7 +65,8 @@ Item :: enum {
   Say,
   Reset_Controls,
   Sliders,
-  Timing,
+  Times,
+  Fps,
   Name,
   Character,
   Server,
@@ -76,6 +77,7 @@ Item :: enum {
 
 #assert(int(Item.Full_Screen) - int(Item.Master) == len(shared.Volume))
 #assert(int(Item.Reset_Controls) - int(Item.Up) == len(shared.Action))
+#assert(int(Item.Name) - int(Item.Sliders) == len(shared.Overlay))
 
 @(private = "file", rodata)
 START_ITEMS := [?]Item{.Alone, .Together, .Settings, .Controls, .Debug, .Quit}
@@ -100,7 +102,8 @@ ITEM_TEXTS := [Item]Text {
   .Controls       = .Controls,
   .Debug          = .Debug,
   .Sliders        = .Sliders,
-  .Timing         = .Timing,
+  .Times          = .Times,
+  .Fps            = .Fps,
   .Quit           = .Quit,
   .Master         = .Volume_Master,
   .Effects        = .Volume_Effects,
@@ -159,9 +162,14 @@ page_items :: proc(page: Page) -> (first, last: Item) {
   case .Together:
     return .Name, .Join
   case .Debug:
-    return .Sliders, .Timing
+    return .Sliders, .Fps
   }
   return
+}
+
+@(private = "file")
+overlay_of :: proc(item: Item) -> shared.Overlay {
+  return shared.Overlay(int(item) - int(Item.Sliders))
 }
 
 @(private = "file")
@@ -230,7 +238,7 @@ menu_update :: proc(
     first, _ := page_items(.Controls)
     frame.capture = shared.Action(int(item_at(.Controls, menu.item)) - int(first))
   }
-  changed := menu^ != before || settings^ != previous_settings || frame.tweak || frame.timing
+  changed := menu^ != before || settings^ != previous_settings || frame.overlays != {}
   if !input.interrupted && !input.starting && changed {
     shared.frame_sound(frame, int(Sound.Click), group = .Interface, gain = 0.3)
   }
@@ -392,10 +400,8 @@ use_item :: proc(
     if confirmed {
       page_open(menu, .Debug)
     }
-  case .Sliders:
-    frame.tweak = true
-  case .Timing:
-    frame.timing = true
+  case .Sliders, .Times, .Fps:
+    frame.overlays = {overlay_of(item)}
   case .Quit:
     frame.quit = confirmed
   case .Master, .Effects, .Music, .Interface:
@@ -493,10 +499,8 @@ draw_value :: proc(
     }
   case .Full_Screen:
     draw_right(frame, texts[.On if settings.full_screen else .Off], right, color)
-  case .Sliders:
-    draw_right(frame, texts[.On if input.tweaking else .Off], right, color)
-  case .Timing:
-    draw_right(frame, texts[.On if input.timing else .Off], right, color)
+  case .Sliders, .Times, .Fps:
+    draw_right(frame, texts[.On if overlay_of(item) in input.overlays else .Off], right, color)
   case .Language:
     draw_right(frame, texts[.Language_Name], right, color)
   case .Name, .Server:
