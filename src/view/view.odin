@@ -33,8 +33,10 @@ State :: struct {
   phase:     game.Fight_Phase,
   online:    shared.Online_Status,
   guests:    Guests,
+  facts:     game.Facts,
+  turns:     int,
   events:    Events,
-  fallen:    bit_set[game.Actor_Id;u8],
+  fallen:    bit_set[game.Actor_Id;u16],
   world:     World,
   mist:      Mist,
   gas:       Gas,
@@ -115,11 +117,16 @@ state_update :: proc(
   if !menu_open {
     areas: Areas
     saying_draw(&state.saying, &areas, language, frame)
+    dialog_speak(rules, &eye, &areas, language, frame)
     fight_draw(rules, &eye, offer, &areas, &input, language, frame)
     balloons_draw(rules, &eye, &areas, frame)
     names_draw(rules, &eye, &areas, frame)
-    talk_draw(&state.talk, rules, &eye, &areas, language, frame)
-    ghost_speak(rules, &eye, &areas, language, frame)
+    if !rules.dialog.open {
+      talk_draw(&state.talk, rules, &eye, &areas, language, frame)
+      ghost_speak(rules, &eye, &areas, language, frame)
+      meeting_speak(rules, &eye, &areas, language, frame)
+    }
+    stranger_name(rules, &eye, hover, &areas, language, frame)
   }
   if console.box.size.x <= 0 {
     return
@@ -134,6 +141,9 @@ state_update :: proc(
     glass_draw(&console, rules, &input, offer, &state.events, language, frame)
     if row, ok := panel_row(&console, rules); ok && console.clicked && !was_open {
       frame.order = game.order_of_row(row)
+    }
+    if row, ok := reply_row(&console, rules, language); ok && console.clicked && !was_open {
+      frame.order = game.order_of_reply(row)
     }
   }
 }
@@ -151,6 +161,8 @@ remember :: proc(state: ^State, rules: ^game.State) {
   state.orders = rules.orders
   state.uses = rules.uses
   state.pets = rules.cat.pets
+  state.facts = rules.save.facts
+  state.turns = rules.dialog.turns
   state.laughs = ghost_laughs(rules.tick)
   state.cues = bunker_cues(rules)
   state.hears = rules.online.hears

@@ -130,6 +130,18 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `assets:portraits` draws the pictures of the dialog. In `rake look`, `CHARACTER` selects the character. A new character needs a value in `Character`,
   a dress in `people.py`, its texts, and a row in `web/index.html`.
 
+## Strangers
+
+- The peddler, the beggar, the sounder and the doorman are the `STRANGERS` of `src/game/strangers.odin`. They have their own `Random`, and walk between their `POSTS`. A pinned seed has none of them.
+- The cart is an actor of its own, `Cart`, always on the hexagon that the peddler left. It never walks by itself: `cart_follow` moves it. The peddler leaves by the east road at night, but only while no player can see it.
+- They meet each other by the tick, see `meeting_at`, so all players hear the same lines without a message. A new meeting needs a value in `Meeting`, a pair in `MEETINGS` and three lines in `MEETING_TEXTS`.
+- `src/game/dialog.odin` has the talk with a player: a `Topic` is what a stranger says, and a `Reply` leads to the next topic. `Topic_Rule.gives` and `takes` change the `Facts` of the save, and `needs` and `lacks` hide a reply.
+  Each topic needs a reply without `needs` that leads to the end: a test follows all of them. `Fact` has fixed places in the save, so add new ones at the end.
+- The dialog and the facts belong to each client. The server knows only who talks with whom, from the walk to that person, and holds the stranger for at most two minutes. A client that says goodbye sends a walk to its own hexagon.
+- `src/view/dialog.odin` draws the words over the head and the replies in the glass of the console. `src/view/strangers_text.odin` has all words in all languages. A speech has at most 7 lines of 25 letters.
+- When the door opens, only the player who opened it sees the sea: `door_is_open` replaces the clip `doorman_talk` by `doorman_open`, and turns it to the camera.
+- `tools/blender/camp/strangers.py` makes the models, with `build` of `people.py`. The wheels have 4 spokes and a radius of `WHEEL`, so a step ends with the same picture as standing.
+
 ## Cat and radio
 
 - `src/game/cat.odin` owns the cat. It has its own `Random`, sleeps by the fire, and goes to the shop when it rains. A click on it sends the player to pet it, and then it follows for 45 seconds.

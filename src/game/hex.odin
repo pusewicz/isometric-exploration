@@ -171,6 +171,18 @@ order_day :: proc(order: shared.Order) -> (day: int, ok: bool) {
   return int(order - first), true
 }
 
+order_of_reply :: proc(row: int) -> shared.Order {
+  return order_of_day(YEAR_DAYS) + 1 + shared.Order(row)
+}
+
+order_reply :: proc(order: shared.Order) -> (row: int, ok: bool) {
+  first := order_of_reply(0)
+  if order < first || order >= first + MOST_REPLIES {
+    return 0, false
+  }
+  return int(order - first), true
+}
+
 order_hex :: proc(order: shared.Order) -> (hex: Hex, ok: bool) {
   index := int(order &~ RUN_ORDER) - 1
   if index < 0 || index >= COLUMNS * ROWS {

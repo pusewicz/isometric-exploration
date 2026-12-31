@@ -48,7 +48,7 @@ RESOLUTION_TEXTS := [shared.Resolution]Text {
 STATUS_ROOM :: GLASS_LINE + 5
 
 panel_shows :: proc(console: ^Console, rules: ^game.State) -> bool {
-  return rules.panel && !(console.compact && rules.fight.phase == .Fighting)
+  return rules.panel && !rules.dialog.open && !(console.compact && rules.fight.phase == .Fighting)
 }
 
 panel_row :: proc(console: ^Console, rules: ^game.State) -> (pointed: game.Row, ok: bool) {
