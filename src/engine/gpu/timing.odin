@@ -4,6 +4,7 @@ import sdl "vendor:sdl3"
 import "webgpu:wgpu"
 
 MAX_TIMINGS :: 24
+MAX_RAY_TIMINGS :: 8
 TIMING_SETS :: 4
 
 Timing :: struct {
@@ -27,7 +28,7 @@ Timer :: struct {
   fresh:     bool,
   sets:      [TIMING_SETS]Timing_Set,
   last_end:  u64,
-  results:   [dynamic; MAX_TIMINGS]Timing,
+  results:   [dynamic; MAX_TIMINGS + MAX_RAY_TIMINGS]Timing,
 }
 
 TimePass :: proc(handle: ^sdl.GPUCommandBuffer, name: string) {

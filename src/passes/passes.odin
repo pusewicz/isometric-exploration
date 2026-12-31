@@ -13,8 +13,9 @@ Passes :: struct {
   overlay:      Sprite_Pass,
 }
 
-passes_init :: proc(passes: ^Passes, base: ^renderer.Renderer) -> bool {
+passes_init :: proc(passes: ^Passes, base: ^renderer.Renderer, rays := false) -> bool {
   stage_pass_init(&passes.stage, base) or_return
+  rays_pass_init(&passes.stage.rays, rays) or_return
   sprite_pass_init(&passes.overlay, base) or_return
   return sprite_pass_init(&passes.sprites, base)
 }

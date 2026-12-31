@@ -604,6 +604,21 @@ AcquireCommandBuffer :: proc(device: ^sdl.GPUDevice) -> ^sdl.GPUCommandBuffer {
 
 SubmitCommandBuffer :: proc(handle: ^sdl.GPUCommandBuffer) -> bool {
   commands := (^Commands)(handle)
+  timing_resolve(commands)
+  encoder_submit(commands)
+  timing_read(commands.timing)
+  free(commands)
+  return true
+}
+
+@(private)
+commands_split :: proc(commands: ^Commands) {
+  encoder_submit(commands)
+  commands.encoder = wgpu.DeviceCreateCommandEncoder(graphics.device)
+}
+
+@(private = "file")
+encoder_submit :: proc(commands: ^Commands) {
   if commands.uniform_used > 0 {
     wgpu.QueueWriteBuffer(
       graphics.queue,
@@ -613,14 +628,10 @@ SubmitCommandBuffer :: proc(handle: ^sdl.GPUCommandBuffer) -> bool {
       uint(commands.uniform_used),
     )
   }
-  timing_resolve(commands)
   finished := wgpu.CommandEncoderFinish(commands.encoder)
   wgpu.QueueSubmit(graphics.queue, {finished})
   wgpu.CommandBufferRelease(finished)
   wgpu.CommandEncoderRelease(commands.encoder)
-  timing_read(commands.timing)
-  free(commands)
-  return true
 }
 
 BeginCopyPass :: proc(commands: ^sdl.GPUCommandBuffer) -> ^sdl.GPUCopyPass {

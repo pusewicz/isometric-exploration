@@ -42,6 +42,7 @@ device_open :: proc(window: ^sdl.Window) -> bool {
   }
   features := [?]wgpu.FeatureName{.TimestampQuery}
   timed := wgpu.AdapterHasFeature(graphics.adapter, .TimestampQuery)
+  rays_queue_watch()
   wgpu.AdapterRequestDevice(
     graphics.adapter,
     &{
@@ -52,6 +53,7 @@ device_open :: proc(window: ^sdl.Window) -> bool {
     },
     {callback = on_device},
   )
+  rays_queue_found()
   return graphics.state == .Ready
 }
 
@@ -70,6 +72,7 @@ device_close :: proc() {
     if graphics.surface_size != {} {
       wgpu.SurfaceUnconfigure(graphics.surface)
     }
+    rays_queue_release()
     wgpu.QueueRelease(graphics.queue)
     wgpu.DeviceRelease(graphics.device)
   }
@@ -89,6 +92,7 @@ device_close :: proc() {
 device_wait :: proc() {
   if graphics.device != nil {
     wgpu.DevicePoll(graphics.device, true)
+    rays_collect()
   }
 }
 

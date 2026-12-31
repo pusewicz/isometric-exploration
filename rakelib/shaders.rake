@@ -13,6 +13,10 @@ SHADER_SOURCE_DIR = "src/passes/shaders"
 SHADER_DIR = "#{BUILD_DIR}/shaders".freeze
 SHADER_INCLUDE = /^\s*#include\s+"([^"]+)"/
 SHADER_SOURCES = FileList["#{SHADER_SOURCE_DIR}/*.{vert,frag,comp}.slang"]
+RAY_SOURCES = FileList["#{SHADER_SOURCE_DIR}/*.ray.slang"]
+RAY_TARGET = %w[-target metal -stage compute -entry compute_main -line-directive-mode none].freeze
+RAY_FLAGS_LINE = "raytracing::intersection_params params;\n"
+RAY_FIRST_HIT = "if (flags & 0x04) params.accept_any_intersection(true);\n"
 SHADER_STAGES = {
   ".vert" => %w[-stage vertex -entry vertex_main],
   ".frag" => %w[-stage fragment -entry fragment_main],
@@ -52,7 +56,24 @@ SHADER_SOURCES.each do |source|
   multitask shaders: output
 end
 
-desc "Compile the shaders to WGSL"
+RAY_SOURCES.each do |source|
+  output = source.pathmap("#{SHADER_DIR}/%n.metal")
+  file output => [__FILE__, source, *shader_includes(source)] do
+    abort "#{SLANG_COMPILER} is missing. Run `rake slang:install`" unless File.exist?(SLANG_COMPILER)
+
+    mkdir_p SHADER_DIR, verbose: false
+    sh SLANG_COMPILER, source, *RAY_TARGET, *SHADER_FLAGS, "-o", output, verbose: false
+    text = File.read(output)
+    if text.include?("intersection_params") && !text.sub!(RAY_FLAGS_LINE, RAY_FLAGS_LINE + RAY_FIRST_HIT)
+      rm output, verbose: false
+      abort "#{source}: slangc writes the flags of a ray in another way, so a shadow ray would not stop at its first hit"
+    end
+    File.write(output, text)
+  end
+  multitask shaders: output
+end
+
+desc "Compile the shaders to WGSL, and those for rays to Metal"
 multitask :shaders
 
 namespace :slang do

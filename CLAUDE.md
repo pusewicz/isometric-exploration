@@ -322,6 +322,20 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The group "Swept light" of F1 changes it. "Amount" at 0 gives the old light and skips the passes.
 - `src/engine/gpu/compute.odin` has the compute passes. A shader with the name `*.comp.slang` reads textures from slot 0 on, and writes one texture in the slot after them.
 
+## Ray tracing
+
+- On a Mac with an M3 or newer, rays find the shadows of the fire and the lamps. All other computers and the browser search in the depth of the picture, see `lamp_visibility`.
+  Pictures and videos do not use rays, so the references are the same on each Mac. `RAYS=1` turns them on in `rake look`, `look:video`, `gpu`, `speed:gpu` and `flicker`, and `-rays:off` turns them off in the window.
+- The pass "Lamp rays" writes a texture with 4 bits for each of the first 8 lamps with a shadow: 0 is not traced, and 1 to 15 is how much of the lamp a pixel sees. `lamp_traced` in `light.slang` reads it.
+  Where it is 0, and for surfaces that are not in the picture, such as the open part of a wall, the old search is used.
+- Each pixel starts with 3 rays to fixed places on the lamp, and takes 14 where they disagree. Do not turn the places from pixel to pixel: the soft edges then show dots.
+- `room` of `light` in `src/view/stage.odin` is the distance around a lamp in which nothing stops its light. Without it, the table under the shop lamp makes the floor dark.
+- WebGPU has no rays, so `src/engine/gpu/rays_darwin.odin` calls Metal. wgpu-native 29 does not give its queue, and work on another queue has no order with it.
+  `rays_queue_watch` therefore replaces the method of the Metal device that makes a queue, only while wgpu creates its device. After an update of wgpu, check the log for "The rays are off".
+- A mesh gets its structure when it is first drawn. People, cloths and flags get a new one in each frame, from vertices that `rays_bend.ray.slang` bends. Grass stands still for the rays.
+- `slangc` writes the Metal code of `*.ray.slang`, but forgets that a shadow ray can stop at its first hit. `rakelib/shaders.rake` adds that line, and stops if it does not find the place.
+- One ray in each pixel costs about 1 ms on an M3 Max at 2560 x 1440. Rays for the sun, the occlusion and reflections were tried: they cost 2 to 5 ms and changed little.
+
 ## Kept picture
 
 - "Potato mode" of the settings turns this on, for slow devices. It is off at the start: then each frame draws the whole world once, exactly as without this section, and only the view.
@@ -343,6 +357,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `is_changed` starts a new picture before the next beat, for example for lightning. A new value of `Stage` that can jump between two beats belongs in `still_view`.
   A model file that arrives late also starts one, so it shows while the game is paused too.
 - The turned camera draws all steps in each frame, without the part around the view.
+- Rays are off in this mode, see "Ray tracing": the light comes one frame after the surfaces, and the devices that need the mode have no rays.
 - A saved picture has all steps.
 
 ## Materials

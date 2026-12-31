@@ -1,6 +1,33 @@
 #ifndef CLOTH_SLANG
 #define CLOTH_SLANG
 
+#include "frame.slang"
+
+static const float CLOTH_CUSTOM = 100.0;
+
+float2 bend_offset(float2 place, float bend, float turn) {
+  if (bend <= 0.0) {
+    return 0.0;
+  }
+  float phase = dot(place, float2(0.8, 0.5)) + turn * 6.283;
+  float gust = gust_at(place);
+  return frame.wind.xy * bend * (0.10 * sin(beat() * 3.1 + phase) * (0.5 + 0.5 * gust) + 0.34 * gust) * frame.wind.z;
+}
+
+struct Cloth_Place {
+  int index;
+  float2 size;
+  float2 place;
+}
+
+Cloth_Place cloth_place(float custom, float2 position) {
+  Cloth_Place found;
+  found.index = int(custom - CLOTH_CUSTOM + 0.5);
+  found.size = frame.cloth_boxes[found.index].zw;
+  found.place = (position - frame.cloth_boxes[found.index].xy) / found.size;
+  return found;
+}
+
 float4 spline(float t) {
   return 0.5 * float4(t * (-1.0 + t * (2.0 - t)), 2.0 + t * t * (-5.0 + 3.0 * t), t * (1.0 + t * (4.0 - 3.0 * t)), t * t * (t - 1.0));
 }

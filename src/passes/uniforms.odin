@@ -81,6 +81,7 @@ Frame_Data :: struct {
   palette:         [shared.MAX_PALETTE]u32,
   lights:          [shared.MAX_LIGHTS]Light_Data,
   materials:       [shared.MAX_MATERIALS][2]u32,
+  rays:            [4]f32,
 }
 
 #assert(size_of(Frame_Data) <= gpu.UNIFORM_WINDOW)
@@ -180,6 +181,8 @@ frame_data :: proc(
     }
   }
   sweep_data(data, &stage.sweep, center)
+  rays := &stage.rays
+  data.rays = {rays.softness, 0, 0, 0}
   data.counts = {
     transmute(u32)stage.features,
     u32(len(stage.lights)),

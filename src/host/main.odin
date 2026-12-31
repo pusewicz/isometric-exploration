@@ -28,6 +28,7 @@ Options :: struct {
   record:  string `usage:"Play without a window and write a picture or a video to this folder."`,
   from:    f64 `usage:"Start -record at this second of the game."`,
   seconds: f64 `usage:"The length of the video. 0 saves one picture."`,
+  rays:    Ray_Choice `usage:"Ray tracing on a Mac with the hardware for it: on, off, or usual, which is on in a window and off for -record."`,
   measure: bool `usage:"Print the milliseconds that the graphics card needs for the picture of -record."`,
   potato:  bool `usage:"Turn on Potato mode of the settings, for example to measure it."`,
   moving:  f32 `usage:"With -measure and -seconds, move the view by this many units in each second."`,
@@ -45,6 +46,12 @@ Options :: struct {
   data:    string `usage:"Keep settings, save and logs in this folder."`,
   crash:   diagnostics.Test_Crash `usage:"Crash after the start, write the report and exit with code 86."`,
   system:  bool `args:"name=crash-to-system" usage:"Let -crash go on to the system after the report, as a real crash does."`,
+}
+
+Ray_Choice :: enum {
+  usual,
+  on,
+  off,
 }
 
 App :: struct {
@@ -160,7 +167,7 @@ app_start :: proc(user_data: rawptr, window: ^platform.Window) -> bool {
   app.last_frame = app.started
   module_init(&app.module, app.options.seed) or_return
   renderer.renderer_init(&app.renderer, window.handle) or_return
-  passes.passes_init(&app.passes, &app.renderer) or_return
+  passes.passes_init(&app.passes, &app.renderer, app.options.rays != .off) or_return
   gpu, driver := renderer.renderer_describe()
   add_fact("GPU", gpu)
   add_fact("Driver", driver)
