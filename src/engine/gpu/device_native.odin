@@ -99,6 +99,7 @@ device_close :: proc() {
 device_wait :: proc() {
   if graphics.device != nil {
     wgpu.DevicePoll(graphics.device, true)
+    rays_collect()
   }
 }
 

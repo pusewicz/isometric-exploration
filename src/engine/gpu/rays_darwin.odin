@@ -88,6 +88,8 @@ Ray_Pipeline :: struct {
 Ray_Work :: struct {
   name:   string,
   buffer: ^MTL.CommandBuffer,
+  set:    ^Timing_Set,
+  place:  int,
 }
 
 @(private = "file")
@@ -694,33 +696,49 @@ metal_texture :: proc(texture: ^sdl.GPUTexture) -> ^MTL.Texture {
 work_commit :: proc(commands: ^Commands, work: ^MTL.CommandBuffer) {
   name := commands.timing_name if graphics.timer.on else ""
   commands.timing_name = ""
-  if !graphics.timer.on {
-    works_collect(&graphics.timer)
-  }
+  rays_collect()
   if len(rays.works) < MAX_WORKS {
-    append(&rays.works, Ray_Work{name, work->retain()})
+    set := timing_set(commands) if name != "" else nil
+    place := len(set.names) if set != nil else 0
+    append(&rays.works, Ray_Work{name, work->retain(), set, place})
   }
   work->commit()
 }
 
 @(private)
-rays_timings :: proc(timer: ^Timer) {
-  works_collect(timer)
+rays_timings :: proc(timer: ^Timer, set: ^Timing_Set, place: int, scale: f64) {
+  for work in rays.works {
+    if work.set != set || work.place != place || work.buffer->status() != .Completed {
+      continue
+    }
+    if len(timer.results) == cap(timer.results) {
+      return
+    }
+    start := u64(f64(work.buffer->GPUStartTime()) * 1000 / scale)
+    end := u64(f64(work.buffer->GPUEndTime()) * 1000 / scale)
+    timing_add(timer, work.name, start, end, scale)
+  }
 }
 
-@(private = "file")
-works_collect :: proc(timer: ^Timer) {
+@(private)
+rays_timings_end :: proc(set: ^Timing_Set) {
+  for &work in rays.works {
+    if work.set == set {
+      work.set = nil
+    }
+  }
+}
+
+@(private)
+rays_collect :: proc() {
   for index := 0; index < len(rays.works); {
     work := rays.works[index]
-    if work.buffer->status() < .Completed {
+    if work.set != nil || work.buffer->status() < .Completed {
       index += 1
       continue
     }
     if work.buffer->status() == .Error {
       log_fault("Metal stopped the work for the rays", work.buffer->error())
-    } else if work.name != "" {
-      spent := f64(work.buffer->GPUEndTime() - work.buffer->GPUStartTime()) * 1000
-      append(&timer.results, Timing{work.name, spent})
     }
     work.buffer->release()
     ordered_remove(&rays.works, index)

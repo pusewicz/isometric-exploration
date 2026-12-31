@@ -63,7 +63,15 @@ ray_dispatch :: proc(
 }
 
 @(private)
-rays_timings :: proc(timer: ^Timer) {
+rays_timings :: proc(timer: ^Timer, set: ^Timing_Set, place: int, scale: f64) {
+}
+
+@(private)
+rays_timings_end :: proc(set: ^Timing_Set) {
+}
+
+@(private)
+rays_collect :: proc() {
 }
 
 @(private)

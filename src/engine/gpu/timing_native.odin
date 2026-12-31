@@ -52,22 +52,8 @@ timing_begin :: proc(
   if !timer.on || name == "" || commands.timing_skipped {
     return nil
   }
-  if commands.timing == nil {
-    for &set in timer.sets {
-      if !set.busy {
-        set.busy = true
-        clear(&set.names)
-        commands.timing = &set
-        break
-      }
-    }
-    if commands.timing == nil {
-      commands.timing_skipped = true
-      return nil
-    }
-  }
-  set := commands.timing
-  if len(set.names) == MAX_TIMINGS {
+  set := timing_set(commands)
+  if set == nil || len(set.names) == MAX_TIMINGS {
     return nil
   }
   first := u32(len(set.names) * 2)
@@ -78,6 +64,30 @@ timing_begin :: proc(
     endOfPassWriteIndex       = first + 1,
   }
   return writes
+}
+
+@(private)
+timing_set :: proc(commands: ^Commands) -> ^Timing_Set {
+  if commands.timing != nil || commands.timing_skipped {
+    return commands.timing
+  }
+  for &set in graphics.timer.sets {
+    if !set.busy {
+      set.busy = true
+      clear(&set.names)
+      commands.timing = &set
+      return &set
+    }
+  }
+  commands.timing_skipped = true
+  return nil
+}
+
+@(private)
+timing_add :: proc(timer: ^Timer, name: string, start, end: u64, scale: f64) {
+  first := max(start, timer.last_end)
+  append(&timer.results, Timing{name, f64(end - min(first, end)) * scale})
+  timer.last_end = max(timer.last_end, end)
 }
 
 @(private)
@@ -107,7 +117,10 @@ timing_read :: proc(set: ^Timing_Set) {
 on_timings :: proc "c" (status: wgpu.MapAsyncStatus, message: string, user_data, _: rawptr) {
   context = graphics.ctx
   set := (^Timing_Set)(user_data)
-  defer set.busy = false
+  defer {
+    rays_timings_end(set)
+    set.busy = false
+  }
   if status != .Success {
     return
   }
@@ -116,11 +129,10 @@ on_timings :: proc "c" (status: wgpu.MapAsyncStatus, message: string, user_data,
   scale := f64(wgpu.QueueGetTimestampPeriod(graphics.queue)) / 1e6
   clear(&timer.results)
   for name, index in set.names {
-    start, end := max(ticks[index * 2], timer.last_end), ticks[index * 2 + 1]
-    append(&timer.results, Timing{name, f64(end - min(start, end)) * scale})
-    timer.last_end = max(timer.last_end, end)
+    rays_timings(timer, set, index, scale)
+    timing_add(timer, name, ticks[index * 2], ticks[index * 2 + 1], scale)
   }
-  rays_timings(timer)
+  rays_timings(timer, set, len(set.names), scale)
   timer.fresh = true
   wgpu.BufferUnmap(set.mapped)
 }
