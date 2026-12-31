@@ -2,6 +2,7 @@ package physics
 
 import b3 "box3d:box3d"
 import "core:math/linalg"
+import "core:sync"
 
 import "../../shared"
 
@@ -26,6 +27,9 @@ CLOTH_STRETCH :: 1.03
 @(private = "file")
 WIND_LIMIT :: 20
 
+@(private = "file")
+worlds_lock: sync.Mutex
+
 World :: struct {
   id:      b3.WorldId,
   scene:   shared.Physics_Scene,
@@ -41,6 +45,7 @@ physics_of :: proc(world: ^World) -> shared.Physics {
 
 physics_destroy :: proc(world: ^World) {
   if world.id != {} {
+    sync.guard(&worlds_lock)
     b3.DestroyWorld(world.id)
   }
   world^ = {}
@@ -55,7 +60,7 @@ physics_start :: proc(data: rawptr, scene: ^shared.Physics_Scene) {
   desc.gravity = {0, -scene.gravity, 0}
   desc.enableSleep = false
   desc.enableContinuous = false
-  world.id = b3.CreateWorld(desc)
+  world.id = world_create(desc)
   for hanger, index in scene.hangers {
     world.lamps[index], world.shapes[index] = lamp_create(world.id, hanger)
   }
@@ -71,6 +76,12 @@ physics_start :: proc(data: rawptr, scene: ^shared.Physics_Scene) {
       b3.Body_SetLinearDamping(body, CLOTH_DAMPING)
     }
   }
+}
+
+@(private = "file")
+world_create :: proc(desc: b3.WorldDef) -> b3.WorldId {
+  sync.guard(&worlds_lock)
+  return b3.CreateWorld(desc)
 }
 
 @(private = "file")

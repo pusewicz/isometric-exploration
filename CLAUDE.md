@@ -172,7 +172,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - Box3D has no cloth. A cloth is a net of 7 by 5 bodies with springs. `cloth.slang` bends the mesh between them, for the picture, the shadows and the mirror.
   `CLOTH_SHAPES` names the nodes. The names `lantern_<n>` select the lamps, and `hang` turns the lamp and its light around the hook.
 - The mass of a lamp and its linear damping are important. Angular damping almost does not slow a small ball on a hook.
-- Box3D keeps its worlds in one global list without a lock. Do not make worlds in two tests, because tests run at the same time.
+- Box3D keeps its worlds in one global list without a lock, and tests run at the same time. `worlds_lock` guards the two calls that change this list.
 
 ## Time of day
 
