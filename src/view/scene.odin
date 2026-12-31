@@ -95,7 +95,7 @@ when ODIN_OS == .JS {
 }
 
 @(private)
-scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
+scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32, sway: ^Sway_Poses) {
   draw_nodes(c, "ground", {.No_Shadow}, id = GROUND_ID)
   draw_water(c)
   draw_nodes(c, "prop")
@@ -141,7 +141,7 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
   draw_fire(c, rules, lamps)
   shot_draw(c, rules)
   impact_draw(c, rules)
-  draw_lamps(c, rules, lamps)
+  draw_lamps(c, rules, lamps, sway)
   radio_turn := [3]f32{0, node_yaw(c, "mark_radio"), 0}
   draw(c, "radio", {at = node_place(c, "mark_radio"), turn = radio_turn, id = RADIO_ID})
 }
@@ -273,13 +273,20 @@ draw_fire :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
 }
 
 @(private = "file")
-draw_lamps :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
+draw_lamps :: proc(c: ^Context, rules: ^game.State, lamps: f32, sway: ^Sway_Poses) {
   shop := node_place(c, "mark_shop_lamp")
   if rules.lamp_on {
     light(c, shop, 7.5, [3]f32{2.5, 1.65, 0.85} * max(lamps, 0.8), shadow = true)
   }
   draw_nodes(c, "shoplamp", {.No_Shadow}, glow = 0.9 if rules.lamp_on else 0)
-  draw_nodes(c, "lantern", {.No_Shadow}, glow = 0.85 * c.day.lit)
+  hangers := 0
+  for &node, index in c.pack.nodes {
+    if node.mesh >= 0 && strings.has_prefix(shared.pack_text(&node.name), "lantern") {
+      rows := hang(shared.pack_rows(&node), sway.hangers[hangers])
+      draw_node(c, index, rows, {.No_Shadow}, glow = 0.85 * c.day.lit)
+      hangers += 1
+    }
+  }
   if c.day.lit <= 0 {
     return
   }
@@ -290,7 +297,7 @@ draw_lamps :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
       break
     }
     rows := shared.pack_rows(&c.pack.nodes[node])
-    place := [3]f32{rows[0].w, rows[1].w, rows[2].w}
+    place := hang_point({rows[0].w, rows[1].w, rows[2].w}, node_place(c, fmt.bprintf(buffer[:], "lantern_%d", index)), sway.hangers[index])
     shadow := index < 3 && c.day.lamp_shadows
     light(c, place, 6.5, [3]f32{1.1, 1.7, 1.4} * lamps * c.day.lit, shadow = shadow)
   }

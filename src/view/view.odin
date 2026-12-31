@@ -40,6 +40,7 @@ State :: struct {
   saying:    Saying,
   footsteps: Footsteps,
   tracks:    Tracks,
+  sway:      Sway,
 }
 
 state_init :: proc(state: ^State, rules: ^game.State) {
@@ -203,7 +204,8 @@ build_stage :: proc(
   stage.focus = {stage.center.x, 0, stage.center.y}
   flight_draw(&c, rules, input.tick_fraction)
   dust_prepare(&c, rules)
-  scene_draw(&c, rules, lamps)
+  sway := sway_prepare(&c, &state.sway, rules, &input.physics)
+  scene_draw(&c, rules, lamps, &sway)
   footsteps_draw(&c, &state.footsteps, rules)
   tracks_draw(&c, &state.tracks)
   mist_draw(&c, &state.mist, rules)

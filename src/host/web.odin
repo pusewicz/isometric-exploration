@@ -16,6 +16,7 @@ import "../shared"
 import "engine:audio"
 import "engine:gpu"
 import "engine:page"
+import "engine:physics"
 import "engine:platform"
 import "engine:renderer"
 
@@ -45,6 +46,7 @@ App :: struct {
     mute: bool,
     bot:  bool,
     shot: bool,
+    box3d: bool,
     from: f64,
     seed: u64,
   },
@@ -53,6 +55,7 @@ App :: struct {
   renderer:      renderer.Renderer,
   passes:        passes.Passes,
   audio:         audio.Audio,
+  physics:       physics.World,
   module:        Module,
   clock:         Clock,
   frame:         shared.Frame,
@@ -82,6 +85,7 @@ main :: proc() {
   app.options.from = page.page_option("from", 0)
   app.options.bot = page.page_option("bot", 0) != 0
   app.options.shot = page.page_option("shot", 0) != 0
+  app.options.box3d = page.page_option("box3d", 0) != 0
   app.options.mute = page.page_option("mute", 0) != 0
   app.tweak.open = page.page_option("tweaks", 0) != 0
   gpu.device_request("#" + CANVAS)

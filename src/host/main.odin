@@ -12,6 +12,7 @@ import "../passes"
 import "../shared"
 import "engine:audio"
 import "engine:diagnostics"
+import "engine:physics"
 import "engine:platform"
 import "engine:renderer"
 
@@ -35,6 +36,7 @@ Options :: struct {
   timings: bool `usage:"Start with the open timing window. F2 opens and closes it."`,
   replay:  string `usage:"Play this replay file. It replaces -seed, -bot and the save."`,
   display: bool `usage:"Write the sizes and scales of the window and the displays to the log, and exit."`,
+  box3d:   bool `usage:"Move the lamps and the tent with Box3D."`,
   alone:   bool `usage:"Start the game of one player, without the start page."`,
   join:    string `usage:"Join this multiplayer server at the start, for example localhost:8020."`,
   name:    string `usage:"The name for -join."`,
@@ -50,6 +52,7 @@ App :: struct {
   renderer:         renderer.Renderer,
   passes:           passes.Passes,
   audio:            audio.Audio,
+  physics:          physics.World,
   module:           Module,
   clock:            Clock,
   display:          Display_Log,

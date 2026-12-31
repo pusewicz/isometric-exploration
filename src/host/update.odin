@@ -5,6 +5,7 @@ import "core:time"
 
 import "../shared"
 import "engine:audio"
+import "engine:physics"
 import "engine:platform"
 
 DRAG_SPEED :: 0.35
@@ -134,6 +135,7 @@ app_update :: proc(
     screen_fixed  = input.screen_fixed,
     scenes        = &m.api.assets.picture.scenes,
     tweaks        = &app.tweak.tweaks,
+    physics       = physics.physics_of(&app.physics, app.options.box3d),
     pointer       = view_pointer(app, input.pointer, layout),
     pan           = input.pan,
   }

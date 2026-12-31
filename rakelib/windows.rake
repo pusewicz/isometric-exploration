@@ -6,7 +6,7 @@ WINDOWS_ODINFMT_URL = "https://github.com/DanielGavin/ols/releases/download/dev-
 WINDOWS_ODINFMT_CHECKSUM = "2a675dffce68ed9c644046b5d7f3c18fd5cf379ae8e695e51ea02fd56dc08909"
 WINDOWS_NATIVE_WORK_DIR = "#{BUILD_DIR}/work/windows-native".freeze
 WINDOWS_VENDOR_DIR = "#{TOOLS_DIR}/vendor-#{WINDOWS_NATIVE_PLATFORM}".freeze
-WINDOWS_VENDOR_PACKAGES = %w[sdl3 vulkan x11/xlib microui].freeze
+WINDOWS_VENDOR_PACKAGES = %w[sdl3 vulkan x11/xlib microui box3d].freeze
 WINDOWS_TAR = "#{ENV.fetch("SystemRoot", "C:/Windows").tr("\\", "/")}/System32/tar.exe".freeze
 VSWHERE = "#{ENV.fetch("ProgramFiles(x86)", "C:/Program Files (x86)").tr("\\", "/")}/Microsoft Visual Studio/Installer/vswhere.exe".freeze
 VISUAL_CPP = "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"
@@ -36,6 +36,8 @@ def copy_windows_vendor(library)
     cp FileList["#{odin_root}/vendor/#{name}/*.odin"], "#{WINDOWS_VENDOR_DIR}/#{name}", verbose: false
   end
   cp library, "#{WINDOWS_VENDOR_DIR}/sdl3/SDL3.lib", verbose: false
+  mkdir_p "#{WINDOWS_VENDOR_DIR}/box3d/lib", verbose: false
+  cp "#{odin_root}/vendor/box3d/lib/box3d.lib", "#{WINDOWS_VENDOR_DIR}/box3d/lib", verbose: false
 end
 
 def build_windows_resource(config)
