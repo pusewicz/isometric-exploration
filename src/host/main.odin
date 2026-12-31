@@ -114,6 +114,7 @@ main :: proc() {
     size    = shared.CANVAS_SMALLEST * 2,
     minimum = shared.CANVAS_SMALLEST,
     on_top  = app.options.frames > 0,
+    icon    = #load("../../assets/icon.png"),
   }
   callbacks := platform.Callbacks {
     user_data = app,

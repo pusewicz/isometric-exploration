@@ -13,6 +13,7 @@ Window_Desc :: struct {
   size:    [2]int,
   minimum: [2]int,
   on_top:  bool,
+  icon:    []u8,
 }
 
 window_run :: proc(window: ^Window, desc: Window_Desc, callbacks: Callbacks) -> bool {
@@ -129,7 +130,19 @@ window_create :: proc(window: ^Window, desc: Window_Desc) -> bool {
     log.errorf("Cannot create the window: %s", sdl.GetError())
     return false
   }
+  when ODIN_OS != .Windows {
+    window_set_icon(window, desc.icon)
+  }
   return display_start(window, desc.size, desc.minimum)
+}
+
+@(private = "file")
+window_set_icon :: proc(window: ^Window, png: []u8) {
+  picture := sdl.LoadPNG_IO(sdl.IOFromConstMem(raw_data(png), len(png)), true)
+  defer sdl.DestroySurface(picture)
+  if picture == nil || !sdl.SetWindowIcon(window.handle, picture) {
+    log.warnf("Cannot set the icon of the window: %s", sdl.GetError())
+  }
 }
 
 @(private = "file")
