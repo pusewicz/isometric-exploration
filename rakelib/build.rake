@@ -134,10 +134,18 @@ task :game_info do
   end
 end
 
+def asset_files
+  files = FileList["#{SHADER_DIR}/*.wgsl"].to_h { |path| ["shaders/#{File.basename(path)}", path] }
+  ["#{ATLAS_DIR}/atlas.png", "assets/fire.png", "assets/icon.png"].each { |path| files[File.basename(path)] = path }
+  FileList["assets/{scenes,sounds}/**/*"].each { |path| files[path.delete_prefix("assets/")] = path if File.file?(path) }
+  files
+end
+
 task assets_folder: %i[shaders atlas] do
-  FileList["#{SHADER_DIR}/*.wgsl"].each { |path| update_file path, "#{ASSETS_DIR}/shaders/#{File.basename(path)}" }
-  ["#{ATLAS_DIR}/atlas.png", "assets/fire.png", "assets/icon.png"].each { |path| update_file path, "#{ASSETS_DIR}/#{File.basename(path)}" }
-  %w[scenes sounds].each { |name| update_folder "assets/#{name}", "#{ASSETS_DIR}/#{name}" }
+  files = asset_files
+  old = Dir["#{ASSETS_DIR}/**/*"].select { |path| File.symlink?(path) || (File.file?(path) && !files.key?(path.delete_prefix("#{ASSETS_DIR}/"))) }
+  rm_f old, verbose: false
+  files.each { |name, path| update_file path, "#{ASSETS_DIR}/#{name}" }
 end
 
 task sources: %i[game_info atlas]
