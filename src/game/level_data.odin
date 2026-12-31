@@ -116,6 +116,7 @@ LEVEL_SPOTS := [Spot_Kind]Spot {
   .Lamp = {hex = {20, 41}, facing = .North_East, at = {21, 40}, reach = 1},
   .Bell = {hex = {31, 43}, facing = .North_East, at = {32, 42}, reach = 2},
   .Radio = {hex = {20, 37}, facing = .East, at = {21, 37}, reach = 1},
+  .Door = {hex = {60, 46}, facing = .East, at = {61, 45}, reach = 2},
 }
 
 @(rodata)
@@ -147,6 +148,8 @@ LEVEL_VIEWS := [?]Hex {
   {21, 84},
   {56, 33},
 }
+
+LEVEL_DOOR :: Door{{31.530, -12.278}, {36.470, -3.722}, 6.110}
 
 @(rodata)
 LEVEL_HAUNTS := [?]Hex {

@@ -2,6 +2,7 @@ package game
 
 import "../shared"
 
+WANDERERS :: bit_set[Actor_Id;u16]{.Cat, .Peddler, .Cart, .Beggar, .Sounder, .Doorman}
 FIDGET_JITTER_SECONDS :: 3
 FIDGET_SHARE_SECONDS :: 20
 FIDGET_LONGEST_SECONDS :: 7
@@ -22,7 +23,7 @@ fidget_step :: proc(state: ^State) {
   for index in 0 ..< actor_count(state) {
     id := Actor_Id(index)
     actor := actor_at(state, id)
-    if id != .Cat && actor.activity == .Stand && is_seen(state, actor.hex) {
+    if id not_in WANDERERS && actor.activity == .Stand && is_seen(state, actor.hex) {
       append(&standing, id)
     }
   }

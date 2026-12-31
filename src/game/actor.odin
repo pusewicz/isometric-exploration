@@ -23,6 +23,11 @@ Actor_Id :: enum u16 {
   Keeper,
   Raider,
   Cat,
+  Peddler,
+  Cart,
+  Beggar,
+  Sounder,
+  Doorman,
 }
 
 Character :: shared.Character
@@ -49,6 +54,8 @@ Activity :: enum u8 {
   Play,
   Love,
   Run,
+  Work,
+  Talk,
 }
 
 MOVING :: bit_set[Activity;u16]{.Walk, .Run}
@@ -65,6 +72,7 @@ Actor :: struct {
   steps:     u8,
   spot:      Maybe(Spot_Kind),
   pets:      bool,
+  talks:     Maybe(Actor_Id),
   character: Character,
   wait:      int,
   health:    int,
@@ -146,6 +154,7 @@ actor_send :: proc(
   spot: Maybe(Spot_Kind),
   pets := false,
   runs := false,
+  talks: Maybe(Actor_Id) = nil,
 ) -> bool {
   actor := actor_at(state, id)
   others := board_others(state, id)
@@ -154,6 +163,7 @@ actor_send :: proc(
   actor.goal = goal
   actor.spot = spot
   actor.pets = pets
+  actor.talks = talks
   was_moving := actor.activity in MOVING
   set_activity(actor, .Run if runs else .Walk)
   if was_moving {
@@ -180,8 +190,20 @@ people_walk :: proc(state: ^State, units: int) {
   for index in 0 ..< actor_count(state) {
     id := Actor_Id(index)
     actor := actor_at(state, id)
+    if id == .Cart {
+      continue
+    }
+    left := actor.hex
     board_remove_actor(&board, actor)
+    if id == .Peddler {
+      board_add_actor(&board, &state.actors[.Cart])
+    }
     actor_step(state, id, units, &board)
+    if id == .Peddler {
+      board_remove_actor(&board, &state.actors[.Cart])
+      cart_follow(state, left)
+      board_add_actor(&board, &state.actors[.Cart])
+    }
     board_add_actor(&board, actor)
   }
 }
@@ -191,9 +213,9 @@ actor_step :: proc(state: ^State, id: Actor_Id, units: int, others: ^Board) {
   actor := actor_at(state, id)
   switch actor.activity {
   case .Stand, .Down, .Away:
-  case .Sleep, .Play, .Love:
+  case .Sleep, .Play, .Love, .Talk:
     actor.units = (actor.units + i16(units)) % FIDGET_UNITS
-  case .Fidget:
+  case .Fidget, .Work:
     activity_step(actor, units, FIDGET_UNITS, .Stand)
   case .Hurt:
     activity_step(actor, units, HURT_UNITS, .Stand)
@@ -253,6 +275,7 @@ actor_stop :: proc(actor: ^Actor) {
     actor.goal = actor_next(actor)
     actor.spot = nil
     actor.pets = false
+    actor.talks = nil
     actor.at = 0
     actor.steps = 0
   }
@@ -263,6 +286,7 @@ actor_halt :: proc(actor: ^Actor, activity: Activity) {
   actor.goal = nil
   actor.spot = nil
   actor.pets = false
+  actor.talks = nil
   actor.at = 0
   actor.steps = 0
   set_activity(actor, activity)
@@ -310,7 +334,14 @@ walk_on :: proc(state: ^State, id: Actor_Id, others: ^Board) -> bool {
 walk_end :: proc(state: ^State, id: Actor_Id) {
   actor := actor_at(state, id)
   actor.goal = nil
-  if spot, ok := actor.spot.?; ok {
+  if friend, talks := actor.talks.?; talks {
+    if stranger_is_in_reach(state, actor, friend) {
+      actor.facing = direction_towards(actor.hex, state.actors[friend].hex)
+    } else {
+      actor.talks = nil
+    }
+    set_activity(actor, .Stand)
+  } else if spot, ok := actor.spot.?; ok {
     actor.facing = LEVEL_SPOTS[spot].facing
     set_activity(actor, .Use)
   } else if cat := state.actors[.Cat].hex;
@@ -331,7 +362,7 @@ pose_index :: proc(actor: ^Actor) -> int {
     return FALL_UNITS / POSE_UNITS - 1
   case .Walk, .Run:
     return int(actor.stride)
-  case .Fidget, .Use, .Shoot, .Reload, .Hurt, .Fall, .Sleep, .Play, .Love:
+  case .Fidget, .Use, .Shoot, .Reload, .Hurt, .Fall, .Sleep, .Play, .Love, .Work, .Talk:
     return int(actor.units) / POSE_UNITS
   }
   return 0

@@ -42,6 +42,13 @@ Sound :: enum {
   Alarm,
   Battle,
   Ghost_Laugh,
+  Siren,
+  Motor,
+  Clank,
+  Grind,
+  Slam,
+  Knock,
+  Door_Sea,
 }
 
 when ODIN_OS == .JS {
@@ -79,6 +86,13 @@ when ODIN_OS == .JS {
     .Alarm        = #load("../../assets/sounds/alarm.wav"),
     .Battle       = #load("../../assets/sounds/battle.flac"),
     .Ghost_Laugh  = #load("../../assets/sounds/ghost_laugh.wav"),
+    .Siren        = #load("../../assets/sounds/siren.wav"),
+    .Motor        = #load("../../assets/sounds/motor.wav"),
+    .Clank        = #load("../../assets/sounds/clank.wav"),
+    .Grind        = #load("../../assets/sounds/grind.wav"),
+    .Slam         = #load("../../assets/sounds/slam.wav"),
+    .Knock        = #load("../../assets/sounds/knock.wav"),
+    .Door_Sea     = #load("../../assets/sounds/door_sea.wav"),
   }
 }
 
@@ -90,6 +104,7 @@ SPOT_SOUNDS := [game.Spot_Kind]Sound {
   .Lamp    = .Switch,
   .Bell    = .Bell,
   .Radio   = .Switch,
+  .Door    = .Switch,
 }
 
 @(private = "file")
@@ -112,6 +127,8 @@ RADIO_LOOP :: 6
 HUM_LOOP :: RADIO_LOOP + len(game.Station)
 @(private = "file")
 BATTLE_LOOP :: HUM_LOOP + 1
+@(private = "file")
+BUNKER_LOOP :: BATTLE_LOOP + 1
 @(private = "file")
 THUNDER_NEAR :: 0.35
 @(private = "file")
@@ -149,6 +166,8 @@ sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
   radio_sounds(rules, frame, battle)
   cat_sounds(state, rules, frame)
   ghost_sounds(state, rules, frame)
+  bunker_sounds(state, rules, frame, BUNKER_LOOP)
+  dialog_sounds(state, rules, frame)
   guest_steps := 0
   for index in 0 ..< game.actor_count(rules) {
     id := game.Actor_Id(index)
@@ -253,7 +272,7 @@ fight_sounds :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
 }
 
 @(private)
-fallen :: proc(rules: ^game.State) -> (ids: bit_set[game.Actor_Id;u8]) {
+fallen :: proc(rules: ^game.State) -> (ids: bit_set[game.Actor_Id;u16]) {
   for &actor, id in rules.actors {
     if actor.activity == .Down || (actor.activity == .Fall && actor.units >= LANDING_UNITS) {
       ids += {id}

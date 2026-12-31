@@ -164,6 +164,33 @@ the_menu_asks_for_a_new_key :: proc(t: ^testing.T) {
 }
 
 @(test)
+the_debug_page_opens_and_closes_each_overlay :: proc(t: ^testing.T) {
+  for first in ([?]Page{.Main, .Start}) {
+    fixture := fixture_create()
+    defer free(fixture)
+    if first == .Start {
+      fixture_update(fixture, {starting = true})
+    } else {
+      fixture_press(fixture, .Menu)
+    }
+    fixture_press(fixture, .Up, .Up, .Primary)
+    testing.expect_value(t, fixture.view.menu.page, Page.Debug)
+    testing.expect_value(t, fixture.frame.overlays, shared.Overlays{})
+    for overlay in shared.Overlay {
+      fixture_press(fixture, .Primary)
+      testing.expect_value(t, fixture.frame.overlays, shared.Overlays{overlay})
+      testing.expect_value(t, len(fixture.frame.sounds), 1)
+      fixture_update(fixture, {overlays = {overlay}})
+      testing.expect_value(t, fixture.frame.overlays, shared.Overlays{})
+      fixture_press(fixture, .Down)
+    }
+    fixture_press(fixture, .Primary)
+    testing.expect_value(t, fixture.view.menu.page, first)
+    testing.expect(t, fixture.frame.paused)
+  }
+}
+
+@(test)
 an_interruption_opens_the_menu :: proc(t: ^testing.T) {
   fixture := fixture_create()
   defer free(fixture)

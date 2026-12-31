@@ -424,3 +424,37 @@ the_player_can_follow_the_road_to_the_bunker :: proc(t: ^testing.T) {
   testing.expect(t, level_is_tall(behind), "The door must be closed")
   testing.expect(t, hex_place(LEVEL_BUNKER).x < CAMERA_LIMIT.x + VIEW_REACH.x)
 }
+
+@(test)
+the_door_starts_an_alarm_that_ends_and_can_start_again :: proc(t: ^testing.T) {
+  state := new(State)
+  defer free(state)
+  state_init(state, 1)
+  state.fight.on = false
+  for round in 1 ..= 2 {
+    state_step(state, {order = order_of(LEVEL_SPOTS[.Door].at, runs = true)})
+    for _ in 0 ..< 90 * shared.TICKS_PER_SECOND {
+      if state.uses[.Door] == round {
+        break
+      }
+      state_step(state, {})
+    }
+    testing.expect_value(t, state.uses[.Door], round)
+    until := state.alarm_until
+    spot_use(state, .Door)
+    testing.expect_value(t, state.alarm_until, until)
+    state.uses[.Door] = round
+    last := -1
+    for {
+      age, on := alarm_age(state)
+      if !on {
+        break
+      }
+      testing.expect_value(t, age, last + 1)
+      last = age
+      state_step(state, {})
+    }
+    testing.expect_value(t, last, ALARM_TICKS - 1)
+    testing.expect(t, state_is_valid(state))
+  }
+}

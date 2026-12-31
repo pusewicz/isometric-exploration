@@ -60,6 +60,9 @@ tour_input :: proc(state: ^State) -> shared.Input {
   if state.fight.phase != .Quiet {
     return fight_input(state)
   }
+  if state.dialog.open {
+    return {order = order_of_reply(len(dialog_replies(state)) - 1)}
+  }
   waited := state.idle_ticks - TOUR_WAIT
   if bot_finished(state) || waited < 0 || waited % RETRY_TICKS != 0 {
     return {}
@@ -70,6 +73,9 @@ tour_input :: proc(state: ^State) -> shared.Input {
     }
     if misses_cat(state) {
       return {order = order_of(state.actors[.Cat].hex)}
+    }
+    if misses_talk(state) {
+      return {order = order_of(state.actors[.Beggar].hex)}
     }
     return {pressed = {.Time}} if state.save_revision == 0 else {}
   }
@@ -92,6 +98,11 @@ missed_spot :: proc(state: ^State) -> Maybe(Spot_Kind) {
 @(private = "file")
 misses_cat :: proc(state: ^State) -> bool {
   return !state.pinned && state.cat.pets == 0
+}
+
+@(private = "file")
+misses_talk :: proc(state: ^State) -> bool {
+  return !state.pinned && state.dialog.turns == 0
 }
 
 @(private = "file")
@@ -125,6 +136,8 @@ bot_finished :: proc(state: ^State) -> bool {
     fought &&
     missed_spot(state) == nil &&
     !misses_cat(state) &&
+    !misses_talk(state) &&
+    !state.dialog.open &&
     state.save_revision > 0 \
   )
 }

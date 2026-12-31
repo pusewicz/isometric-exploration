@@ -46,9 +46,9 @@ FULL_HEALTH := #partial [Actor_Id]int {
   .Raider = 24,
 }
 
-FIGHTERS :: bit_set[Actor_Id;u8]{PLAYER, .Raider}
+FIGHTERS :: bit_set[Actor_Id;u16]{PLAYER, .Raider}
 OUT_OF_PLAY :: bit_set[Activity;u16]{.Away, .Down}
-RESTING :: bit_set[Activity;u16]{.Stand, .Fidget, .Away, .Down, .Sleep, .Play, .Love}
+RESTING :: bit_set[Activity;u16]{.Stand, .Fidget, .Away, .Down, .Sleep, .Play, .Love, .Work, .Talk}
 
 Fight_Phase :: enum u8 {
   Quiet,
@@ -75,7 +75,7 @@ Fight :: struct {
   think:    int,
   lost_at:  u64,
   starts:   [Actor_Id]Start,
-  hidden:   bit_set[Actor_Id;u8],
+  hidden:   bit_set[Actor_Id;u16],
   shots:    int,
   shot:     Shot,
   reloads:  int,
@@ -553,7 +553,7 @@ reload :: proc(state: ^State, id: Actor_Id) {
 @(private = "file")
 others_hide :: proc(state: ^State) {
   for &actor, id in state.actors {
-    if id in FIGHTERS || id in state.fight.hidden || actor.activity not_in RESTING {
+    if id in FIGHTERS || id == .Cart || id in state.fight.hidden || actor.activity not_in RESTING {
       continue
     }
     state.fight.hidden += {id}
