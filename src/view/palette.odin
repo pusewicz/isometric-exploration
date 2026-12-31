@@ -59,20 +59,20 @@ FIREFLY_COLORS := [?]u32 {
 @(private, rodata)
 GHOST_COLORS := [?]u32 {
   0x10307a,
-  0x1a4390,
-  0x1e4da0,
-  0x2356ae,
+  0x8799bb,
   0x2960bb,
-  0x2f6bc8,
   0x3d80dc,
   0x5094ea,
   0x66a8f4,
-  0x7fbcfa,
   0x9acdfd,
-  0xb6defe,
+  0x2b3954,
+  0x34487a,
+  0x3f506f,
+  0x4a5f88,
   0x4a6cb0,
+  0xa2aec4,
   0x5a7cba,
-  0x6e90c8,
+  0x6e86b4,
   0x86a4d4,
 }
 
@@ -121,11 +121,15 @@ palette_fill :: proc(c: ^Context, choice: shared.Palette_Choice, fireflies, ghos
         color = bytes_of(FIREFLY_COLORS[greens])
         greens += 1
       } else if ghost && blues < len(GHOST_COLORS) && color_is_warmest(color) {
-        color = bytes_of(GHOST_COLORS[blues])
         blues += 1
+        continue
       }
       append(&c.stage.palette, color)
     }
+    for code in GHOST_COLORS[:blues] {
+      append(&c.stage.palette, bytes_of(code))
+    }
+    c.stage.palette_ghost = blues
   case .Small:
     for code in PALETTE_SMALL {
       append(&c.stage.palette, bytes_of(code))

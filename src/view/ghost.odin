@@ -39,13 +39,17 @@ ASIDE_SALT :: 5200
 @(private = "file")
 BOB_TICKS :: 3 * shared.TICKS_PER_SECOND
 @(private = "file")
-BOB_HEIGHT :: 0.10
+BOB_HEIGHT :: 0.05
 @(private = "file")
-FLOAT_HEIGHT :: 0.12
+FLOAT_HEIGHT :: 0.06
 @(private)
-GHOST_HEIGHT :: 3.0
+GHOST_HEIGHT :: 2.4
 @(private = "file")
-GHOST_MIDDLE :: 1.5
+GHOST_MIDDLE :: 1.15
+@(private = "file")
+TRAIL_REACH :: 6
+@(private = "file")
+GHOST_REACH :: 0.9
 @(private = "file")
 GHOST_COLOR :: shared.Color{0.62, 0.86, 1, 1}
 @(private = "file")
@@ -165,7 +169,7 @@ ghost_is_calm :: proc(rules: ^game.State) -> bool {
 @(private)
 ghost_is_near :: proc(rules: ^game.State) -> bool {
   offset := linalg.abs(ghost_at(rules.tick).place.xz - rules.camera.value)
-  reach := game.VIEW_REACH + shared.KEEP_REACH + GHOST_HEIGHT
+  reach := game.VIEW_REACH + shared.KEEP_REACH + TRAIL_REACH
   return rules.turning || (offset.x < reach.x && offset.y < reach.y)
 }
 
@@ -192,9 +196,13 @@ ghost_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
       flags = {.Ghostly},
     },
   )
-  c.stage.ghost = ghost.place + {0, GHOST_MIDDLE, 0}
+  middle := ghost.place + {0, GHOST_MIDDLE, 0}
+  c.stage.ghost = {
+    low  = ghost.place - {GHOST_REACH, 0, GHOST_REACH},
+    high = ghost.place + {GHOST_REACH, GHOST_HEIGHT, GHOST_REACH},
+  }
   if c.day.lit > 0 {
-    light(c, c.stage.ghost, 5, GHOST_LIGHT * lamps * c.day.lit)
+    light(c, middle, 5, GHOST_LIGHT * lamps * c.day.lit)
   }
 }
 
