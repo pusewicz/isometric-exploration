@@ -1,0 +1,62 @@
+namespace game
+
+pub const FIDGET_JITTER_SECONDS: i64 = 3
+pub const FIDGET_SHARE_SECONDS: i64 = 20
+pub const FIDGET_LONGEST_SECONDS: i64 = 7
+pub const REST_SECONDS: i64 = 9
+pub const REST_JITTER_SECONDS: i64 = 14
+
+
+const TINKER_ERRANDS: [SpotKind; 3] = [SpotKind.Brazier, SpotKind.Bench, SpotKind.Lamp]
+const KEEPER_ERRANDS: [SpotKind; 3] = [SpotKind.Brazier, SpotKind.Pump, SpotKind.Bell]
+
+pub fn fidget_step(mut state: State) {
+  if state.tick < state.fidget_at { return }
+  let standing: Vec<u64> = []
+  for id in 0..actor_count(state) {
+    let actor = state.actors[id]
+    if id != CAT && actor.activity is .Stand && is_seen(state, actor.hex) { standing.push(id) }
+  }
+  let seconds = FIDGET_LONGEST_SECONDS
+  let count = standing.len().to_i64()
+  if count > 0 {
+    let chosen = standing[random_below(mut state.random, count).to_u64()]
+    set_activity(mut state.actors[chosen], .Fidget)
+    seconds = shared.limit_int(FIDGET_SHARE_SECONDS / count, 1, FIDGET_LONGEST_SECONDS)
+  }
+  let jitter = random_below(mut state.random, FIDGET_JITTER_SECONDS * TICKS + 1)
+  state.fidget_at = state.tick + (seconds * TICKS + jitter).to_u64()
+}
+
+pub fn errand_step(mut state: State, id: u64) {
+  if id != TINKER && id != KEEPER || !(state.actors[id].activity is .Stand) { return }
+  if state.actors[id].wait > 0 {
+    state.actors[id].wait -= 1
+    return
+  }
+  state.actors[id].wait = REST_SECONDS * TICKS + random_below(mut state.random, REST_JITTER_SECONDS * TICKS)
+  let errands: Vec<SpotKind> = []
+  for spot in if id == TINKER { TINKER_ERRANDS } else { KEEPER_ERRANDS } {
+    if LEVEL_SPOTS[spot.index()].hex != state.actors[id].hex { errands.push(spot) }
+  }
+  let spot = errands[random_below(mut state.random, errands.len().to_i64()).to_u64()]
+  let _ = actor_send(mut state, id, LEVEL_SPOTS[spot.index()].hex, Errand { spot: .Some(spot) })
+}
+
+priv fn is_seen(state: State, hex: Hex) -> bool {
+  state.online.role is .Server || is_near_camera(state, hex)
+}
+
+pub fn is_near_camera(state: State, hex: Hex) -> bool {
+  let offset = hex_place(hex).sub(state.camera.value)
+  offset.x.abs() < VIEW_REACH.x && offset.y.abs() < VIEW_REACH.y
+}
+
+pub fn ask_to_leave(mut state: State, hex: Hex, asker: u64) {
+  for id in 0..actor_count(state) {
+    if id != asker && state.actors[id].hex == hex {
+      if id == CAT { cat_wake(mut state) }
+      state.actors[id].wait = 0
+    }
+  }
+}

@@ -1,0 +1,109 @@
+namespace game
+
+pub const COLUMNS: i64 = 48
+pub const NORTH_ROWS: i64 = 16
+pub const ROWS: i64 = 80
+pub const MIDDLE_ROW: i64 = 48
+pub const HEXES: u64 = 3840
+pub const DIRECTIONS: [Direction; 6] = [
+  Direction.NorthEast,
+  Direction.East,
+  Direction.SouthEast,
+  Direction.SouthWest,
+  Direction.West,
+  Direction.NorthWest,
+]
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Direction { NorthEast, East, SouthEast, SouthWest, West, NorthWest }
+
+@derive(Copy, Eq, Show)
+pub struct Hex {
+  pub column: i64 = 0
+  pub row: i64 = 0
+}
+
+@inline pub fn hex(column: i64, row: i64) -> Hex { Hex { column, row } }
+
+@inline
+pub fn hex_is_inside(hex: Hex) -> bool {
+  hex.column >= 0 && hex.column < COLUMNS && hex.row >= 0 && hex.row < ROWS
+}
+
+pub fn hex_index(hex: Hex) -> u64 {
+  (hex.row * COLUMNS + hex.column).to_u64()
+}
+
+pub fn hex_at(index: u64) -> Hex {
+  let at = index.to_i64()
+  Hex { column: at % COLUMNS, row: at / COLUMNS }
+}
+
+pub fn hex_next(hex: Hex, direction: Direction) -> Hex {
+  let odd = hex.row & 1
+  match direction {
+    .NorthEast => Hex { column: hex.column + odd, row: hex.row - 1 }
+    .East => Hex { column: hex.column + 1, row: hex.row }
+    .SouthEast => Hex { column: hex.column + odd, row: hex.row + 1 }
+    .SouthWest => Hex { column: hex.column + odd - 1, row: hex.row + 1 }
+    .West => Hex { column: hex.column - 1, row: hex.row }
+    .NorthWest => Hex { column: hex.column + odd - 1, row: hex.row - 1 }
+  }
+}
+
+pub fn hex_distance(a: Hex, b: Hex) -> i64 {
+  let first = a.column - (a.row - (a.row & 1)) / 2
+  let second = b.column - (b.row - (b.row & 1)) / 2
+  let across = first - second
+  let down = a.row - b.row
+  (across.abs() + down.abs() + (across + down).abs()) / 2
+}
+
+pub fn hex_place(hex: Hex) -> shared.V2 {
+  shared.v2(
+    hex.column.to_f32() + 0.5 * (hex.row & 1).to_f32() - 24.0,
+    (hex.row - MIDDLE_ROW).to_f32() * shared.ROW_DEPTH,
+  )
+}
+
+pub fn hex_from_place(place: shared.V2) -> Hex {
+  let guess = std.f32.floor(place.y / shared.ROW_DEPTH + 0.5).to_i64() + MIDDLE_ROW
+  let best = Hex {}
+  let nearest = shared.FAR
+  for row in guess - 1..=guess + 1 {
+    let column = std.f32.floor(place.x + 24.0 - 0.5 * (row & 1).to_f32() + 0.5).to_i64()
+    let offset = hex_place(hex(column, row)).sub(place)
+    let distance = offset.x * offset.x + offset.y * offset.y
+    if distance < nearest {
+      nearest = distance
+      best = hex(column, row)
+    }
+  }
+  best
+}
+
+pub fn direction_towards(from: Hex, to: Hex) -> Direction {
+  let offset = hex_place(to).sub(hex_place(from))
+  let best = Direction.East
+  let largest = -shared.FAR
+  for direction in DIRECTIONS {
+    let step = direction_step(direction)
+    let along = step.x * offset.x + step.y * offset.y
+    if along > largest {
+      largest = along
+      best = direction
+    }
+  }
+  best
+}
+
+pub fn direction_step(direction: Direction) -> shared.V2 {
+  match direction {
+    .NorthEast => shared.v2(0.5, -shared.ROW_DEPTH)
+    .East => shared.v2(1.0, 0.0)
+    .SouthEast => shared.v2(0.5, shared.ROW_DEPTH)
+    .SouthWest => shared.v2(-0.5, shared.ROW_DEPTH)
+    .West => shared.v2(-1.0, 0.0)
+    .NorthWest => shared.v2(-0.5, -shared.ROW_DEPTH)
+  }
+}

@@ -1,0 +1,463 @@
+namespace game
+
+pub const ACTION_POINTS: i64 = 8
+pub const WALK_COST: i64 = 1
+pub const SHOT_COST: i64 = 4
+pub const RELOAD_COST: i64 = 3
+pub const FULL_SHELLS: i64 = 2
+pub const SIGHT_RANGE: i64 = 14
+pub const CLOSE_RANGE: i64 = 3
+pub const CLOSE_CHANCE: i64 = 95
+pub const FAR_CHANCE_LOSS: i64 = 9
+pub const COVER_CHANCE_LOSS: i64 = 30
+pub const LEAST_CHANCE: i64 = 5
+pub const LEAST_CLOSE_DAMAGE: i64 = 6
+pub const MOST_CLOSE_DAMAGE: i64 = 10
+pub const HEXES_PER_DAMAGE_LOSS: i64 = 2
+pub const LEAST_DAMAGE: i64 = 2
+pub const RAIDER_FIRST_SECONDS: i64 = 20
+pub const RAIDER_JITTER_SECONDS: i64 = 20
+pub const RAIDER_AGAIN_SECONDS: u64 = 5
+pub const RAIDER_THINK_TICKS: i64 = 30
+pub const LOST_TICKS: u64 = 180
+pub const FIGHTERS: [u64; 2] = [0, 3]
+
+const FIGHT_SALT: u64 = 0x5a17f1a7
+const STEP_VALUE: i64 = 2
+const COVER_VALUE: i64 = 15
+const NO_SIGHT_VALUE: i64 = -1000
+const GOOD_CHANCE: i64 = 40
+const HIDE_RANGE: i64 = 12
+const HIDE_ROOM: i64 = 4
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum FightPhase { Quiet, Fighting, Lost }
+
+@derive(Copy)
+pub struct Shot {
+  pub shooter: u64 = 0
+  pub from: Hex = Hex {}
+  pub target: Hex = Hex {}
+  pub hit: bool = false
+  pub damage: i64 = 0
+  pub tick: u64 = 0
+}
+
+@derive(Copy)
+pub struct Fight {
+  pub on: bool = false
+  pub phase: FightPhase = .Quiet
+  pub random: Random = Random {}
+  pub comes_at: u64 = 0
+  pub turn: u64 = 0
+  pub points: i64 = 0
+  pub think: i64 = 0
+  pub lost_at: u64 = 0
+  pub starts: [Start; 5] = [Start {}; 5]
+  pub hidden: u64 = 0
+  pub shots: i64 = 0
+  pub shot: Shot = Shot {}
+  pub reloads: i64 = 0
+  pub wins: i64 = 0
+  pub losses: i64 = 0
+}
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Refusal { None, Busy, Here, NoWay, NoSight, NoShells, NoPoints }
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum DecisionKind { EndTurn, Walk, Shoot, Reload }
+
+@derive(Copy, Eq, Show)
+pub struct Offer {
+  pub kind: DecisionKind
+  pub cost: i64 = 0
+  pub chance: i64 = 0
+  pub refusal: Refusal = .None
+}
+
+@derive(Copy, Eq, Show)
+pub struct Decision {
+  pub kind: DecisionKind
+  pub hex: Hex = Hex {}
+}
+
+@derive(Copy, Eq, Show)
+pub struct Damage {
+  pub least: i64
+  pub most: i64
+}
+
+@inline pub fn is_fighter(id: u64) -> bool { id == PLAYER || id == RAIDER }
+
+pub fn full_health(id: u64) -> i64 { if id == PLAYER { 30 } else if id == RAIDER { 24 } else { 0 } }
+
+pub fn fight_init(mut state: State) {
+  state.fight.on = !state.pinned
+  state.fight.random.state = state.seed ^ FIGHT_SALT
+  let jitter = random_below(mut state.fight.random, RAIDER_JITTER_SECONDS * TICKS)
+  state.fight.comes_at = (RAIDER_FIRST_SECONDS * TICKS + jitter).to_u64()
+  set_activity(mut state.actors[RAIDER], .Away)
+  for id in FIGHTERS { fighter_refresh(mut state, id) }
+}
+
+pub fn fight_switch(mut state: State) {
+  state.fight.on = !state.fight.on
+  state.fight.comes_at = state.tick + RAIDER_AGAIN_SECONDS * shared.TICKS_PER_SECOND
+  if state.fight.on { return }
+  actor_halt(mut state.actors[RAIDER], .Away)
+  if !(state.fight.phase is .Quiet) {
+    actor_halt(mut state.actors[PLAYER], .Stand)
+    fight_end(mut state)
+  }
+}
+
+pub fn fight_enemy(id: u64) -> u64 { if id == PLAYER { RAIDER } else { PLAYER } }
+
+pub fn fight_is_busy(state: State) -> bool {
+  !is_resting(state.actors[PLAYER].activity) || !is_resting(state.actors[RAIDER].activity)
+}
+
+pub fn fight_may_act(state: State, id: u64) -> bool {
+  state.fight.phase is .Fighting && state.fight.turn == id && !fight_is_busy(state)
+}
+
+pub fn hit_chance(from: Hex, target: Hex) -> i64 {
+  let distance = hex_distance(from, target)
+  let sight = sight_between(from, target)
+  if !sight.clear || distance > SIGHT_RANGE { return 0 }
+  let chance = CLOSE_CHANCE - FAR_CHANCE_LOSS * shared.most_int(distance - CLOSE_RANGE, 0)
+  if sight.cover { chance -= COVER_CHANCE_LOSS }
+  shared.most_int(chance, LEAST_CHANCE)
+}
+
+pub fn damage_range(distance: i64) -> Damage {
+  let loss = shared.most_int(distance - CLOSE_RANGE, 0) / HEXES_PER_DAMAGE_LOSS
+  Damage {
+    least: shared.most_int(LEAST_CLOSE_DAMAGE - loss, LEAST_DAMAGE)
+    most: shared.most_int(MOST_CLOSE_DAMAGE - loss, LEAST_DAMAGE)
+  }
+}
+
+pub fn fight_can_shoot(state: State, id: u64) -> bool { shot_offer(state, id).refusal is .None }
+
+pub fn shot_offer(state: State, id: u64) -> Offer {
+  let shooter = state.actors[id]
+  let target = state.actors[fight_enemy(id)]
+  let offer = Offer { kind: .Shoot, cost: SHOT_COST, chance: hit_chance(shooter.hex, target.hex) }
+  if !fight_may_act(state, id) || is_out(target.activity) {
+    offer.refusal = .Busy
+  } else if offer.chance == 0 {
+    offer.refusal = .NoSight
+  } else if shooter.shells == 0 {
+    offer.refusal = .NoShells
+  } else if state.fight.points < SHOT_COST {
+    offer.refusal = .NoPoints
+  }
+  offer
+}
+
+pub fn fight_offer(state: State, hex: Hex) -> Offer {
+  if hex == state.actors[RAIDER].hex { return shot_offer(state, PLAYER) }
+  let offer = Offer { kind: .Walk }
+  if !fight_may_act(state, PLAYER) {
+    offer.refusal = .Busy
+    return offer
+  }
+  if hex == state.actors[PLAYER].hex {
+    offer.refusal = .Here
+    return offer
+  }
+  match fight_walk_cost(state, PLAYER, hex) {
+    .Some(cost) => {
+      offer.cost = cost
+      if cost > state.fight.points { offer.refusal = .NoPoints }
+    }
+    .None => { offer.refusal = .NoWay }
+  }
+  offer
+}
+
+pub fn fight_can_reload(state: State, id: u64) -> bool {
+  fight_may_act(state, id) && state.fight.points >= RELOAD_COST && state.actors[id].shells < FULL_SHELLS
+}
+
+pub fn fight_walk_cost(state: State, id: u64, hex: Hex) -> Option<i64> {
+  let from = state.actors[id].hex
+  if !fight_may_act(state, id) || hex == from || !level_is_open(hex) { return .None }
+  let path = path_find(state, from, hex, id)?
+  .Some(path.len().to_i64() * WALK_COST)
+}
+
+pub fn fight_order(mut state: State, hex: Hex, runs: bool) {
+  let offer = fight_offer(state, hex)
+  if !(offer.refusal is .None) { return }
+  if offer.kind is .Shoot {
+    shoot(mut state, PLAYER)
+    accept(mut state)
+  } else if actor_send(mut state, PLAYER, hex, Errand { runs }) {
+    accept(mut state)
+  }
+}
+
+pub fn fight_press(mut state: State, pressed: std.Flags32<shared.Action>) {
+  if pressed.contains(.Reload) && fight_can_reload(state, PLAYER) {
+    reload(mut state, PLAYER)
+    accept(mut state)
+  } else if pressed.contains(.EndTurn) && fight_may_act(state, PLAYER) {
+    turn_start(mut state, RAIDER)
+    accept(mut state)
+  }
+}
+
+pub fn fight_step(mut state: State) {
+  match state.fight.phase {
+    .Quiet => quiet_step(mut state)
+    .Fighting => fighting_step(mut state)
+    .Lost => {
+      if state.tick - state.fight.lost_at >= LOST_TICKS { fight_again(mut state) }
+    }
+  }
+}
+
+pub fn fight_pay_step(mut state: State, id: u64) -> bool {
+  if !(state.fight.phase is .Fighting) || !is_fighter(id) { return true }
+  if state.fight.points < WALK_COST { return false }
+  state.fight.points -= WALK_COST
+  true
+}
+
+pub fn shot_land(mut state: State, id: u64) {
+  let enemy = fight_enemy(id)
+  let from = state.actors[id].hex
+  let target = state.actors[enemy].hex
+  let hit = random_below(mut state.fight.random, 100) < hit_chance(from, target)
+  state.fight.shot = Shot { shooter: id, from, target, hit, tick: state.tick }
+  state.fight.shots += 1
+  if !hit { return }
+  let range = damage_range(hex_distance(from, target))
+  let damage = range.least + random_below(mut state.fight.random, range.most - range.least + 1)
+  state.fight.shot.damage = damage
+  let health = shared.most_int(state.actors[enemy].health - damage, 0)
+  state.actors[enemy].health = health
+  set_activity(mut state.actors[enemy], if health > 0 { .Hurt } else { .Fall })
+}
+
+pub fn reload_end(mut state: State, id: u64) { state.actors[id].shells = FULL_SHELLS }
+
+pub fn fight_decide(state: State, id: u64) -> Decision {
+  let actor = state.actors[id]
+  let target = state.actors[fight_enemy(id)]
+  let points = state.fight.points
+  if actor.shells == 0 || points < SHOT_COST { return reload_or_end(state, id) }
+  let best = actor.hex
+  let value = place_value(actor.hex, target.hex)
+  let reach = reach_find(state, id, (points - SHOT_COST) / WALK_COST)
+  for i in 0..HEXES {
+    let steps = reach[i]
+    if steps == 0 || steps == NOT_REACHED { continue }
+    let hex = hex_at(i)
+    let other = place_value(hex, target.hex) - steps.to_i64() * STEP_VALUE
+    if other > value {
+      best = hex
+      value = other
+    }
+  }
+  if hit_chance(best, target.hex) < GOOD_CHANCE {
+    if id == PLAYER && state.fight.losses % 2 == 0 { return reload_or_end(state, id) }
+    if nearer_place(state, id) is .Some(hex) { return Decision { kind: .Walk, hex } }
+  }
+  if best != actor.hex { return Decision { kind: .Walk, hex: best } }
+  if hit_chance(actor.hex, target.hex) > 0 { return Decision { kind: .Shoot, hex: target.hex } }
+  Decision { kind: .EndTurn }
+}
+
+priv fn accept(mut state: State) {
+  state.changes += 1
+  state.idle_ticks = 0
+  state.camera.follows = true
+}
+
+priv fn fighter_refresh(mut state: State, id: u64) {
+  state.actors[id].health = full_health(id)
+  state.actors[id].shells = FULL_SHELLS
+}
+
+priv fn place_value(hex: Hex, target: Hex) -> i64 {
+  let chance = hit_chance(hex, target)
+  if chance == 0 { return NO_SIGHT_VALUE }
+  chance + (if sight_between(target, hex).cover { COVER_VALUE } else { 0 })
+}
+
+priv fn reload_or_end(state: State, id: u64) -> Decision {
+  Decision { kind: if fight_can_reload(state, id) { .Reload } else { .EndTurn } }
+}
+
+priv fn nearer_place(state: State, id: u64) -> Option<Hex> {
+  let from = state.actors[id].hex
+  let others = board_others(state, id)
+  let goal = path_goal(state.open, others, from, state.actors[fight_enemy(id)].hex)?
+  let path = path_search(state.open, others, from, goal)?
+  let steps = shared.least_size(path.len(), (state.fight.points / WALK_COST).to_u64())
+  let hex = from
+  for i in 0..steps { hex = hex_next(hex, path[i]) }
+  if hex == from { .None } else { .Some(hex) }
+}
+
+priv fn quiet_step(mut state: State) {
+  let raider = state.actors[RAIDER]
+  let player = state.actors[PLAYER].hex
+  if raider.activity is .Away {
+    if state.fight.on && state.tick >= state.fight.comes_at { raider_enter(mut state) }
+    return
+  }
+  if raider.activity is .Down { return }
+  if hit_chance(raider.hex, player) > 0 {
+    fight_start(mut state)
+    return
+  }
+  if !(raider.activity is .Stand) { return }
+  if raider.wait > 0 {
+    state.actors[RAIDER].wait -= 1
+    return
+  }
+  state.actors[RAIDER].wait = RAIDER_THINK_TICKS
+  let _ = actor_send(mut state, RAIDER, player, Errand {})
+}
+
+priv fn raider_enter(mut state: State) {
+  let player = state.actors[PLAYER].hex
+  let count = LEVEL_ENTRIES.len()
+  let first = random_below(mut state.fight.random, count.to_i64()).to_u64()
+  for offset in 0..count {
+    let hex = LEVEL_ENTRIES[(first + offset) % count]
+    if is_occupied(state, hex, RAIDER) || hit_chance(hex, player) > 0 { continue }
+    state.actors[RAIDER].hex = hex
+    state.actors[RAIDER].facing = direction_towards(hex, player)
+    state.actors[RAIDER].wait = 0
+    fighter_refresh(mut state, RAIDER)
+    actor_halt(mut state.actors[RAIDER], .Stand)
+    return
+  }
+}
+
+priv fn fight_start(mut state: State) {
+  for id in 0..PEOPLE {
+    let actor = state.actors[id]
+    state.fight.starts[id] = Start { hex: actor_next(actor), facing: actor.facing }
+    actor_stop(mut state.actors[id])
+  }
+  for id in FIGHTERS { fighter_refresh(mut state, id) }
+  fight_begin(mut state)
+}
+
+priv fn fight_again(mut state: State) {
+  for id in 0..PEOPLE {
+    let start = state.fight.starts[id]
+    state.actors[id].hex = start.hex
+    state.actors[id].facing = start.facing
+    actor_halt(mut state.actors[id], .Stand)
+  }
+  for id in FIGHTERS { fighter_refresh(mut state, id) }
+  fight_begin(mut state)
+}
+
+priv fn fight_begin(mut state: State) {
+  state.fight.phase = .Fighting
+  state.fight.hidden = 0
+  state.camera.follows = true
+  turn_start(mut state, PLAYER)
+}
+
+priv fn fight_end(mut state: State) {
+  state.fight.phase = .Quiet
+  state.fight.points = 0
+  fighter_refresh(mut state, PLAYER)
+}
+
+priv fn turn_start(mut state: State, id: u64) {
+  state.fight.turn = id
+  state.fight.points = ACTION_POINTS
+  state.fight.think = RAIDER_THINK_TICKS
+}
+
+priv fn fighting_step(mut state: State) {
+  others_hide(mut state)
+  if fight_is_busy(state) { return }
+  if state.actors[RAIDER].activity is .Down {
+    state.fight.wins += 1
+    fight_end(mut state)
+    return
+  }
+  if state.actors[PLAYER].activity is .Down {
+    state.fight.losses += 1
+    state.fight.phase = .Lost
+    state.fight.lost_at = state.tick
+    return
+  }
+  if state.fight.points == 0 {
+    turn_start(mut state, fight_enemy(state.fight.turn))
+    return
+  }
+  if state.fight.turn == PLAYER { return }
+  if state.fight.think > 0 {
+    state.fight.think -= 1
+    return
+  }
+  state.fight.think = RAIDER_THINK_TICKS
+  let decision = fight_decide(state, RAIDER)
+  match decision.kind {
+    .Walk => {
+      if !actor_send(mut state, RAIDER, decision.hex, Errand {}) { turn_start(mut state, PLAYER) }
+    }
+    .Shoot => shoot(mut state, RAIDER)
+    .Reload => reload(mut state, RAIDER)
+    .EndTurn => turn_start(mut state, PLAYER)
+  }
+}
+
+priv fn shoot(mut state: State, id: u64) {
+  state.fight.points -= SHOT_COST
+  let actor = state.actors[id]
+  actor.shells -= 1
+  actor.facing = direction_towards(actor.hex, state.actors[fight_enemy(id)].hex)
+  set_activity(mut actor, .Shoot)
+  state.actors[id] = actor
+}
+
+priv fn reload(mut state: State, id: u64) {
+  state.fight.points -= RELOAD_COST
+  state.fight.reloads += 1
+  set_activity(mut state.actors[id], .Reload)
+}
+
+priv fn others_hide(mut state: State) {
+  for id in 0..PEOPLE {
+    let bit: u64 = 1 << id
+    if is_fighter(id) || state.fight.hidden & bit != 0 || !is_resting(state.actors[id].activity) { continue }
+    state.fight.hidden |= bit
+    if hiding_place(state, id) is .Some(hex) { let _ = actor_send(mut state, id, hex, Errand {}) }
+  }
+}
+
+priv fn is_watched(state: State, hex: Hex) -> bool {
+  for watcher in FIGHTERS {
+    if sight_between(state.actors[watcher].hex, hex).clear { return true }
+  }
+  false
+}
+
+priv fn hiding_place(state: State, id: u64) -> Option<Hex> {
+  let reach = reach_find(state, id, HIDE_RANGE)
+  let nearest = std.i64.MAX
+  let best: Option<Hex> = .None
+  for i in 0..HEXES {
+    let steps = reach[i]
+    if steps == NOT_REACHED || steps.to_i64() >= nearest { continue }
+    let hex = hex_at(i)
+    if level_room(hex) < HIDE_ROOM || is_watched(state, hex) { continue }
+    best = .Some(hex)
+    nearest = steps.to_i64()
+  }
+  best
+}

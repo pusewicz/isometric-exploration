@@ -1,0 +1,5 @@
+Package {
+  name: "game"
+  caps: []
+  deps: [Dep { name: "shared" }, Dep { name: "protocol" }]
+}

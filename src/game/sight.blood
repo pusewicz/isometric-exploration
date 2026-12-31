@@ -1,0 +1,26 @@
+namespace game
+
+@derive(Copy, Eq, Show)
+pub struct Sight {
+  pub clear: bool = false
+  pub cover: bool = false
+}
+
+pub fn sight_between(from: Hex, target: Hex) -> Sight {
+  let first = from
+  let last = target
+  if hex_index(first) > hex_index(last) {
+    first = target
+    last = from
+  }
+  let sight = Sight { clear: true }
+  let start = hex_place(first)
+  let line = hex_place(last).sub(start)
+  let steps = hex_distance(first, last)
+  for step in 1..steps {
+    let hex = hex_from_place(start.add(line.scale(step.to_f32() / steps.to_f32())))
+    if level_is_tall(hex) { return Sight {} }
+    if level_is_low(hex) && hex_distance(hex, target) == 1 { sight.cover = true }
+  }
+  sight
+}

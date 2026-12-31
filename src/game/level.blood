@@ -1,0 +1,65 @@
+namespace game
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum SpotKind { Brazier, Pump, Bench, Lamp, Bell, Radio }
+
+pub const SPOTS: u64 = 6
+
+@derive(Copy)
+pub struct Spot {
+  pub hex: Hex
+  pub facing: Direction
+  pub at: Hex
+  pub reach: i64
+}
+
+@derive(Copy)
+pub struct Start {
+  pub hex: Hex = Hex {}
+  pub facing: Direction = .NorthEast
+}
+
+pub const TALL: u8 = '#'
+pub const LOW: u8 = 'x'
+pub const WATER: u8 = '~'
+pub const INDOOR: u8 = 'o'
+
+priv fn level_cell(hex: Hex) -> u8 {
+  LEVEL_CELLS[hex.row.to_u64()].byte(hex.column.to_u64())
+}
+
+pub fn level_is_open(hex: Hex) -> bool {
+  if !hex_is_inside(hex) { return false }
+  let cell = level_cell(hex)
+  cell != TALL && cell != LOW && cell != WATER
+}
+
+pub fn level_is_tall(hex: Hex) -> bool { !hex_is_inside(hex) || level_cell(hex) == TALL }
+
+pub fn level_is_low(hex: Hex) -> bool { hex_is_inside(hex) && level_cell(hex) == LOW }
+
+pub fn level_is_water(hex: Hex) -> bool { hex_is_inside(hex) && level_cell(hex) == WATER }
+
+pub fn level_is_indoor(hex: Hex) -> bool { hex_is_inside(hex) && level_cell(hex) == INDOOR }
+
+pub fn level_room(hex: Hex) -> i64 {
+  let room: i64 = 0
+  for direction in DIRECTIONS {
+    if level_is_open(hex_next(hex, direction)) { room += 1 }
+  }
+  room
+}
+
+pub fn level_spot(hex: Hex) -> Option<SpotKind> {
+  let best = std.i64.MAX
+  let kind: Option<SpotKind> = .None
+  for i in 0..SPOTS {
+    let spot = LEVEL_SPOTS[i]
+    let distance = hex_distance(hex, spot.at)
+    if distance <= spot.reach && distance < best {
+      best = distance
+      kind = .Some(shared.Listed.at<SpotKind>(i))
+    }
+  }
+  kind
+}

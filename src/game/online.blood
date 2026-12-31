@@ -1,0 +1,540 @@
+namespace game
+
+const MOMENT_LIMIT: u64 = 8
+const MOMENTS_LATE: u64 = 3
+const CLOCK_SLACK_TICKS: u64 = 15
+pub const SPEECH_LIMIT: u64 = 32
+const SPEECH_TICKS: u64 = 120
+const SPEECH_BURST: u64 = 3
+const SPEECH_BURST_SERVER: u64 = 4
+const KNOWN_UNITS: u32 = 3
+const KNOWN_TICKS: u64 = 6
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Role { Alone, Server, Client }
+
+pub struct Speech {
+  pub who: u64 = 0
+  pub name: str = ""
+  pub words: str = ""
+  pub tick: u64 = 0
+}
+
+pub struct Online {
+  pub role: Role = .Alone
+  pub status: shared.OnlineStatus = shared.OnlineStatus {}
+  pub hello: Option<protocol.Hello> = .None
+  pub wanted: Option<protocol.Walk> = .None
+  pub me: u64 = 0
+  pub known: Vec<protocol.Actor> = []
+  pub camp: protocol.Camp = protocol.Camp {}
+  pub flare: u64 = 0
+  pub sky: protocol.Sky = protocol.Sky {}
+  pub next: shared.Weather = .Clear
+  pub tick: u64 = 0
+  pub newest: u64 = 0
+  pub moments: Vec<protocol.Snapshot> = []
+  pub wait: u64 = 0
+  pub shown: bool = false
+  pub said: Option<str> = .None
+  pub say_at: u64 = 0
+  pub heard: Vec<Speech> = []
+  pub hears: u64 = 0
+}
+
+pub fn server_new(seed: u64) -> State {
+  let state = state_new(seed % PINNED_SEEDS)
+  state.online.role = .Server
+  state.fight.on = false
+  set_activity(mut state.actors[PLAYER], .Away)
+  known_clear(mut state)
+  state
+}
+
+priv fn away_number() -> u32 { Activity.Away.index().to_u32() }
+
+priv fn known_clear(mut state: State) {
+  let known: Vec<protocol.Actor> = []
+  for id in 0..ACTORS { known.push(protocol.Actor { id: id.to_u32(), activity: away_number() }) }
+  state.online.known = move known
+}
+
+priv fn activity_of(number: u32) -> Activity { shared.Listed.at<Activity>(number.to_u64()) }
+
+pub fn guest_add(mut state: State, hello: protocol.Hello) -> Result<u64, protocol.Reason> {
+  if hello.version != protocol.VERSION { return .Err(.Version) }
+  if !protocol.name_is_valid(hello.name) { return .Err(.Name) }
+  if hello.character.to_u64() >= shared.Listed.count<shared.Character>() { return .Err(.Character) }
+  let free = protocol.MAX_PLAYERS
+  for slot in 0..protocol.MAX_PLAYERS {
+    if state.actors[FIRST_GUEST + slot].activity is .Away {
+      if free == protocol.MAX_PLAYERS { free = slot }
+    } else if state.names[slot] == hello.name {
+      return .Err(.NameTaken)
+    }
+  }
+  if free == protocol.MAX_PLAYERS { return .Err(.Full) }
+  let .Some(hex) = free_place(state, LEVEL_STARTS[PLAYER].hex) else { return .Err(.Full) }
+  state.actors[FIRST_GUEST + free] = Actor {
+    hex
+    facing: LEVEL_STARTS[PLAYER].facing
+    character: shared.Listed.at<shared.Character>(hello.character.to_u64())
+  }
+  state.names[free] = hello.name.clone()
+  state.guest_slots = shared.most_size(state.guest_slots, free + 1)
+  .Ok(FIRST_GUEST + free)
+}
+
+pub fn guest_remove(mut state: State, id: u64) {
+  actor_halt(mut state.actors[id], .Away)
+  if state.cat.friend == id {
+    state.cat.friend = PLAYER
+    state.cat.follow_until = 0
+  }
+}
+
+pub fn guest_order(mut state: State, id: u64, index: u32, runs: bool) {
+  if index.to_u64() < HEXES { let _ = order_send(mut state, id, hex_at(index.to_u64()), runs) }
+}
+
+pub fn guest_say(state: State, words: str, mut say_at: u64) -> bool {
+  protocol.words_are_valid(words) && speech_take(mut say_at, state.tick, SPEECH_BURST_SERVER)
+}
+
+priv fn speech_is_ready(say_at: u64, tick: u64, burst: u64) -> bool {
+  say_at <= tick + (burst - 1) * SPEECH_TICKS
+}
+
+priv fn speech_take(mut say_at: u64, tick: u64, burst: u64) -> bool {
+  if !speech_is_ready(say_at, tick, burst) { return false }
+  say_at = shared.most_size(say_at, tick) + SPEECH_TICKS
+  true
+}
+
+priv fn free_place(state: State, start: Hex) -> Option<Hex> {
+  let taken = board_people(state)
+  let seen = Board {}
+  let queue: Vec<Hex> = [start]
+  let place: Option<Hex> = .None
+  board_add(mut seen, start)
+  let at: u64 = 0
+  while at < queue.len() {
+    let hex = queue[at]
+    if !board_has(taken, hex) {
+      if has_room(taken, hex) { return .Some(hex) }
+      if place.is_none() { place = .Some(hex) }
+    }
+    for direction in DIRECTIONS {
+      let next = hex_next(hex, direction)
+      if level_is_open(next) && !board_has(seen, next) {
+        board_add(mut seen, next)
+        queue.push(next)
+      }
+    }
+    at += 1
+  }
+  place
+}
+
+priv fn has_room(taken: Board, hex: Hex) -> bool {
+  for direction in DIRECTIONS {
+    if board_has(taken, hex_next(hex, direction)) { return false }
+  }
+  true
+}
+
+priv fn player_of(state: State, id: u64) -> protocol.Player {
+  protocol.Player {
+    id: id.to_u32()
+    name: guest_name(state, id)
+    character: state.actors[id].character.index().to_u32()
+  }
+}
+
+pub fn roster_take(state: State) -> Vec<protocol.Player> {
+  let players: Vec<protocol.Player> = []
+  for id in PEOPLE..actor_count(state) {
+    if !(state.actors[id].activity is .Away) { players.push(player_of(state, id)) }
+  }
+  players
+}
+
+pub fn roster_of(state: State, id: u64) -> Vec<protocol.Player> { [player_of(state, id)] }
+
+priv fn camp_take(state: State) -> protocol.Camp {
+  let uses: Vec<u32> = []
+  for count in state.uses { uses.push(count.to_u32()) }
+  protocol.Camp {
+    uses: move uses
+    lamp_on: state.lamp_on
+    station: state.station.index().to_u32()
+    pets: state.cat.pets.to_u32()
+  }
+}
+
+priv fn share_of(value: f32) -> u32 { (value * protocol.WHOLE_SHARE.to_f32() + 0.5).to_u32() }
+priv fn value_of(share: u32) -> f32 { share.to_f32() / protocol.WHOLE_SHARE.to_f32() }
+
+priv fn sky_take(state: State) -> protocol.Sky {
+  let sky = state.sky
+  let taken = protocol.Sky {
+    day_start: state.day_start.to_u32()
+    weather: sky.kind.index().to_u32()
+    next: weather_forecast(state).index().to_u32()
+    clouds: share_of(sky.clouds)
+    rain: share_of(sky.rain)
+    wind: share_of(sky.wind)
+    wetness: share_of(sky.wetness)
+    strikes: sky.strikes.to_u32()
+  }
+  if sky.strikes > 0 {
+    taken.strike_age = shared.least_size(state.tick - sky.strike.tick, std.u32.MAX.to_u64()).to_u32()
+    taken.strike_away = share_of(sky.strike.away)
+    taken.strike_side = share_of((sky.strike.side + 1.0) / 2.0)
+  }
+  taken
+}
+
+priv fn sky_is_same(a: protocol.Sky, b: protocol.Sky) -> bool {
+  a.day_start == b.day_start && a.weather == b.weather && a.next == b.next && a.strikes == b.strikes
+}
+
+priv fn flare_left(state: State) -> u32 {
+  if is_flaring(state) { (state.flare_until - state.tick).to_u32() } else { 0 }
+}
+
+priv fn actor_take(state: State, id: u64) -> protocol.Actor {
+  let actor = state.actors[id]
+  if actor.activity is .Away { return protocol.Actor { id: id.to_u32(), activity: away_number() } }
+  protocol.Actor {
+    id: id.to_u32()
+    hex: hex_index(actor.hex).to_u32()
+    facing: actor.facing.index().to_u32()
+    activity: actor.activity.index().to_u32()
+    units: actor.units.to_u32()
+    stride: actor.stride.to_u32()
+    goal_plus_one: if actor.goal is .Some(goal) { hex_index(goal).to_u32() + 1 } else { 0 }
+  }
+}
+
+pub fn snapshot_full(state: State) -> protocol.Snapshot {
+  let camp = camp_take(state)
+  camp.flare_ticks = flare_left(state)
+  let snapshot = protocol.Snapshot { tick: state.tick, camp: .Some(move camp), sky: .Some(sky_take(state)) }
+  for known in state.online.known {
+    if known.activity != away_number() { snapshot.actors.push(known) }
+  }
+  snapshot
+}
+
+pub fn snapshot_take(mut state: State) -> protocol.Snapshot {
+  let snapshot = protocol.Snapshot { tick: state.tick }
+  let camp = camp_take(state)
+  if camp != state.online.camp || state.online.flare != state.flare_until {
+    state.online.camp = camp.clone()
+    state.online.flare = state.flare_until
+    camp.flare_ticks = flare_left(state)
+    snapshot.camp = .Some(move camp)
+  }
+  let sky = sky_take(state)
+  if !sky_is_same(sky, state.online.sky) {
+    state.online.sky = sky
+    snapshot.sky = .Some(sky)
+  }
+  known_predict(mut state)
+  for id in 0..actor_count(state) {
+    let known = state.online.known[id]
+    let moment = actor_take(state, id)
+    if moment == known { continue }
+    known.facing = moment.facing
+    if moment == known {
+      snapshot.turns.push(protocol.Turn { id: moment.id, facing: moment.facing })
+    } else {
+      snapshot.actors.push(moment)
+    }
+    state.online.known[id] = moment
+  }
+  snapshot
+}
+
+priv fn known_step(mut known: protocol.Actor) {
+  let activity = activity_of(known.activity)
+  match activity {
+    .Stand | .Down | .Away => {}
+    .Sleep | .Play | .Love => { known.units = (known.units + KNOWN_UNITS) % FIDGET_UNITS.to_u32() }
+    .Fidget | .Use | .Shoot | .Reload | .Hurt | .Fall => {
+      known.units = std.num.min(known.units + KNOWN_UNITS, FIDGET_UNITS.to_u32())
+    }
+    .Walk | .Run => {
+      known.units += KNOWN_UNITS * activity_pace(activity).to_u32()
+      known.stride = (known.stride + KNOWN_UNITS) % WALK_UNITS.to_u32()
+      if known.units >= UNITS_PER_HEX.to_u32() {
+        known.units -= UNITS_PER_HEX.to_u32()
+        let next = hex_next(hex_at(known.hex.to_u64()), shared.Listed.at<Direction>(known.facing.to_u64()))
+        if hex_is_inside(next) { known.hex = hex_index(next).to_u32() }
+      }
+    }
+  }
+}
+
+priv fn known_predict(mut state: State) {
+  for id in 0..state.online.known.len() { known_step(mut state.online.known[id]) }
+}
+
+pub fn online_join(mut state: State, name: str, character: u32) {
+  let save = state.save
+  let save_revision = state.save_revision
+  let time = time_of_day(state)
+  let weather = state.sky.choice
+  state = state_new(state.seed % PINNED_SEEDS)
+  state.save = save
+  state.save_revision = save_revision
+  time_set(mut state, time)
+  state.sky.choice = weather
+  weather_settle(mut state)
+  state.fight.on = false
+  for id in 0..PEOPLE { set_activity(mut state.actors[id], .Away) }
+  known_clear(mut state)
+  state.online.role = .Client
+  state.online.status = shared.OnlineStatus { state: .Joining }
+  if !protocol.name_is_valid(name) {
+    online_refuse(mut state, .Name, 0)
+    return
+  }
+  state.online.hello = .Some(protocol.Hello { version: protocol.VERSION, name: name.clone(), character })
+}
+
+pub fn online_can_say(state: State) -> bool {
+  state.online.status.state is .Playing && state.online.said.is_none() && speech_is_ready(state.online.say_at, state.tick, SPEECH_BURST)
+}
+
+pub fn online_say(mut state: State, text: str) -> bool {
+  if !(state.online.status.state is .Playing) || state.online.said.is_some() { return false }
+  let .Some(words) = protocol.words_make(text) else { return false }
+  if !speech_take(mut state.online.say_at, state.tick, SPEECH_BURST) { return false }
+  state.online.said = .Some(words.clone())
+  true
+}
+
+pub fn online_send(mut state: State) -> Vec<u8> {
+  match move std.mem.replace(mut state.online.hello, .None) {
+    .Some(hello) => return protocol.client_encode(.Hello(hello))
+    .None => {}
+  }
+  if state.online.wanted is .Some(walk) {
+    state.online.wanted = .None
+    return protocol.client_encode(.Walk(walk))
+  }
+  match move std.mem.replace(mut state.online.said, .None) {
+    .Some(words) => protocol.client_encode(.Say(words))
+    .None => []
+  }
+}
+
+pub fn online_receive(mut state: State, data: [u8]) -> bool {
+  if !(state.online.role is .Client) { return false }
+  let message = protocol.server_decode(data) catch { protocol.Damaged {} => return false }
+  let playing = state.online.status.state is .Playing
+  match move message {
+    .Welcome(body) => {
+      if body.version != protocol.VERSION {
+        online_refuse(mut state, .Version, body.version)
+        return true
+      }
+      let me = body.you.to_u64()
+      if me >= ACTORS || !is_guest(me) { return false }
+      state.online.me = me
+      state.online.status.state = .Playing
+      true
+    }
+    .Refusal(body) => {
+      online_refuse(mut state, body.reason, body.version)
+      true
+    }
+    .Roster(players) => roster_apply(mut state, players)
+    .Snapshot(body) => {
+      if !playing { return true }
+      if !snapshot_is_valid(body) || body.tick < state.online.newest { return false }
+      state.online.newest = body.tick
+      if state.online.moments.len() == MOMENT_LIMIT { moment_apply(mut state) }
+      state.online.moments.push(move body)
+      true
+    }
+    .Speech(body) => !playing || speech_hear(mut state, body)
+  }
+}
+
+priv fn speech_hear(mut state: State, speech: protocol.Speech) -> bool {
+  let id = speech.id.to_u64()
+  if id >= ACTORS || !is_guest(id) || !protocol.words_are_valid(speech.words) { return false }
+  let who = actor_of(state, id)
+  let name = if is_guest(who) { guest_name(state, who) } else { "" }
+  let heard = Speech { who, name, words: speech.words.clone(), tick: state.tick }
+  let slot = state.online.hears % SPEECH_LIMIT
+  if slot < state.online.heard.len() { state.online.heard[slot] = move heard } else { state.online.heard.push(move heard) }
+  state.online.hears += 1
+  true
+}
+
+priv fn refusal_of(reason: protocol.Reason) -> shared.OnlineRefusal {
+  match reason {
+    .None => .None
+    .Version => .Version
+    .Name => .Name
+    .NameTaken => .NameTaken
+    .Character => .Character
+    .Full => .Full
+  }
+}
+
+priv fn online_refuse(mut state: State, reason: protocol.Reason, server_version: u32) {
+  let old = reason is .Version && server_version < protocol.VERSION
+  state.online.status = shared.OnlineStatus { state: .Refused, refusal: if old { .ServerOld } else { refusal_of(reason) } }
+}
+
+priv fn moment_apply(mut state: State) {
+  match move try state.online.moments.remove(0) {
+    .Ok(moment) => snapshot_apply(mut state, moment)
+    .Err(_) => {}
+  }
+}
+
+pub fn online_step(mut state: State) {
+  if state.online.wait > 0 { state.online.wait -= 1 }
+  if state.online.wait > 0 || state.online.moments.len() == 0 { return }
+  while state.online.moments.len() > MOMENTS_LATE { moment_apply(mut state) }
+  moment_apply(mut state)
+  state.online.wait = KNOWN_TICKS
+}
+
+priv fn actor_of(state: State, id: u64) -> u64 { if id == state.online.me { PLAYER } else { id } }
+
+priv fn roster_apply(mut state: State, players: Vec<protocol.Player>) -> bool {
+  for player in players {
+    let id = player.id.to_u64()
+    if id >= ACTORS || !is_guest(id) { return false }
+    if player.character.to_u64() >= shared.Listed.count<shared.Character>() { return false }
+  }
+  for player in players {
+    let id = actor_of(state, player.id.to_u64())
+    state.actors[id].character = shared.Listed.at<shared.Character>(player.character.to_u64())
+    if is_guest(id) {
+      state.names[id - FIRST_GUEST] = player.name.clone()
+      guest_seen(mut state, id)
+    }
+  }
+  true
+}
+
+priv fn guest_seen(mut state: State, id: u64) {
+  state.guest_slots = shared.most_size(state.guest_slots, id - PEOPLE + 1)
+}
+
+priv fn snapshot_is_valid(snapshot: protocol.Snapshot) -> bool {
+  for actor in snapshot.actors {
+    if actor.id.to_u64() >= ACTORS || actor.hex.to_u64() >= HEXES { return false }
+    if actor.facing.to_u64() >= shared.Listed.count<Direction>() { return false }
+    if actor.activity.to_u64() >= shared.Listed.count<Activity>() { return false }
+    if actor.units.to_i64() > FIDGET_UNITS || actor.stride.to_i64() >= WALK_UNITS { return false }
+    if actor.goal_plus_one.to_u64() > HEXES { return false }
+  }
+  for turn in snapshot.turns {
+    if turn.id.to_u64() >= ACTORS || turn.facing.to_u64() >= shared.Listed.count<Direction>() { return false }
+  }
+  if snapshot.sky is .Some(sky) {
+    if !sky_is_valid(sky, snapshot.tick) { return false }
+  }
+  let .Some(camp) = snapshot.camp else { return true }
+  if camp.uses.len() != SPOTS || camp.station.to_u64() >= shared.Listed.count<Station>() { return false }
+  camp.flare_ticks.to_u64() <= FLARE_TICKS
+}
+
+priv fn sky_is_valid(sky: protocol.Sky, tick: u64) -> bool {
+  let weathers = shared.Listed.count<shared.Weather>()
+  if sky.day_start.to_i64() >= DAY_TICKS { return false }
+  if sky.weather.to_u64() >= weathers || sky.next.to_u64() >= weathers { return false }
+  for share in [sky.clouds, sky.rain, sky.wind, sky.wetness, sky.strike_away, sky.strike_side] {
+    if share > protocol.WHOLE_SHARE { return false }
+  }
+  sky.strikes.to_u64() <= 0x7fffffff && sky.strike_age.to_u64() <= tick
+}
+
+priv fn clock_follow(mut state: State, tick: u64) {
+  let old = state.tick
+  let gap = shared.most_size(tick, old) - shared.least_size(tick, old)
+  if state.online.shown && gap <= CLOCK_SLACK_TICKS { return }
+  let flare = if is_flaring(state) { state.flare_until - old } else { 0 }
+  let age = shared.least_size(old - state.sky.strike.tick, tick)
+  for i in 0..state.online.heard.len() {
+    let since = old - state.online.heard[i].tick
+    state.online.heard[i].tick = tick - shared.least_size(since, tick)
+  }
+  state.online.say_at = tick + shared.most_size(state.online.say_at, old) - old
+  state.tick = tick
+  state.flare_until = if flare > 0 { tick + flare } else { 0 }
+  state.sky.strike.tick = tick - age
+}
+
+priv fn sky_show(mut state: State, shown: protocol.Sky) {
+  state.day_start = shown.day_start.to_i64()
+  state.online.next = shared.Listed.at<shared.Weather>(shown.next.to_u64())
+  let kind = shared.Listed.at<shared.Weather>(shown.weather.to_u64())
+  state.sky.kind = kind
+  state.sky.choice = weather_held(kind)
+  state.sky.clouds = value_of(shown.clouds)
+  state.sky.rain = value_of(shown.rain)
+  state.sky.wind = value_of(shown.wind)
+  state.sky.wetness = value_of(shown.wetness)
+  state.sky.strikes = shown.strikes.to_i64()
+  state.sky.strike = Strike {
+    tick: state.tick - shared.least_size(shown.strike_age.to_u64(), state.tick)
+    away: value_of(shown.strike_away)
+    side: value_of(shown.strike_side) * 2.0 - 1.0
+  }
+}
+
+priv fn snapshot_apply(mut state: State, snapshot: protocol.Snapshot) {
+  clock_follow(mut state, snapshot.tick)
+  if snapshot.sky is .Some(sky) {
+    sky_show(mut state, sky)
+  } else {
+    let passed = shared.least_size(snapshot.tick - state.online.tick, shared.TICKS_PER_SECOND)
+    for _ in 0..passed { weather_change(mut state.sky) }
+  }
+  state.online.tick = snapshot.tick
+  known_predict(mut state)
+  for moment in snapshot.actors { state.online.known[moment.id.to_u64()] = moment }
+  for turn in snapshot.turns { state.online.known[turn.id.to_u64()].facing = turn.facing }
+  for i in 0..state.online.known.len() {
+    let known = state.online.known[i]
+    actor_show(mut state, known)
+  }
+  state.online.shown = true
+  if snapshot.camp is .Some(camp) {
+    for i in 0..SPOTS { state.uses[i] = camp.uses[i].to_u64() }
+    state.lamp_on = camp.lamp_on
+    state.station = shared.Listed.at<Station>(camp.station.to_u64())
+    state.flare_until = if camp.flare_ticks > 0 { state.tick + camp.flare_ticks.to_u64() } else { 0 }
+    state.cat.pets = camp.pets.to_i64()
+  }
+}
+
+priv fn actor_show(mut state: State, moment: protocol.Actor) {
+  let id = actor_of(state, moment.id.to_u64())
+  let activity = activity_of(moment.activity)
+  if activity is .Away {
+    if !(state.actors[id].activity is .Away) && moment.id.to_u64() != PLAYER { actor_halt(mut state.actors[id], .Away) }
+    return
+  }
+  let actor = state.actors[id]
+  let arrives = id == PLAYER && actor.activity is .Away
+  set_activity(mut actor, activity)
+  actor.hex = hex_at(moment.hex.to_u64())
+  actor.facing = shared.Listed.at<Direction>(moment.facing.to_u64())
+  actor.units = moment.units.to_i64()
+  actor.stride = moment.stride.to_i64()
+  actor.goal = if moment.goal_plus_one > 0 { .Some(hex_at(moment.goal_plus_one.to_u64() - 1)) } else { .None }
+  state.actors[id] = actor
+  if is_guest(id) { guest_seen(mut state, id) }
+  if arrives { camera_show(mut state, actor_place(actor)) }
+}

@@ -1,0 +1,90 @@
+namespace game
+
+const TOUR_WAIT: i64 = 120
+const RETRY_TICKS: i64 = 30
+const TOUR: [Option<SpotKind>; 6] = [
+  Option.Some(SpotKind.Pump),
+  Option.Some(SpotKind.Lamp),
+  Option.None,
+  Option.Some(SpotKind.Brazier),
+  Option.Some(SpotKind.Bench),
+  Option.Some(SpotKind.Radio),
+]
+const SHOW_START: u64 = 300
+const SHOW_TICKS: u64 = 660
+const SHOW_SKIP_TICKS: u64 = 20
+const SHOW_LANDING: u64 = 3120
+const SHOW_WHOLE: f32 = 0.47599888690754443
+
+priv fn pressing(action: shared.Action) -> shared.Input {
+  shared.Input { pressed: std.Flags32.empty<shared.Action>().with(action) }
+}
+
+pub fn bot_input(state: State) -> shared.Input {
+  let input = tour_input(state)
+  if state.showing { show_camera(state, mut input) }
+  input
+}
+
+priv fn skips(tick: u64, start: u64, count: u64) -> bool {
+  tick >= start && (tick - start) % SHOW_SKIP_TICKS == 0 && (tick - start) / SHOW_SKIP_TICKS < count
+}
+
+priv fn show_camera(state: State, mut input: shared.Input) {
+  let tick = state.tick
+  let end = SHOW_START + SHOW_TICKS
+  if tick == SHOW_START || tick == SHOW_LANDING { input.pressed.insert(.Turn) }
+  if tick == end || tick == end + 1 { input.pressed.insert(.Center) }
+  if skips(tick, 2040, 6) || skips(tick, 3360, 4) { input.pressed.insert(.Time) }
+  if tick <= SHOW_START || tick >= end { return }
+  let part = (tick - SHOW_START).to_f32() / SHOW_TICKS.to_f32()
+  input.turn.x = SHOW_WHOLE * (1.0 - shared.cos(part * shared.TAU))
+  input.turn.y = 0.55 * shared.sin(part * 2.0 * shared.TAU)
+  input.zoom = 0.028 * shared.sin(part * 2.0 * shared.TAU)
+}
+
+priv fn order_at(hex: Hex) -> shared.Input { shared.Input { order: order_of(hex, false) } }
+
+priv fn tour_input(state: State) -> shared.Input {
+  if !(state.fight.phase is .Quiet) { return fight_input(state) }
+  let waited = state.idle_ticks - TOUR_WAIT
+  if bot_finished(state) || waited < 0 || waited % RETRY_TICKS != 0 { return shared.Input {} }
+  if state.orders >= TOUR.len() {
+    if missed_spot(state) is .Some(spot) { return order_at(LEVEL_SPOTS[spot.index()].at) }
+    if misses_cat(state) { return order_at(state.actors[CAT].hex) }
+    return if state.save_revision == 0 { pressing(.Time) } else { shared.Input {} }
+  }
+  match TOUR[state.orders] {
+    .Some(spot) => order_at(LEVEL_SPOTS[spot.index()].at)
+    .None => order_at(LEVEL_BEHIND)
+  }
+}
+
+priv fn missed_spot(state: State) -> Option<SpotKind> {
+  for stop in TOUR {
+    if stop is .Some(spot) {
+      if state.uses[spot.index()] == 0 { return .Some(spot) }
+    }
+  }
+  .None
+}
+
+priv fn misses_cat(state: State) -> bool { !state.pinned && state.cat.pets == 0 }
+
+priv fn fight_input(state: State) -> shared.Input {
+  if !fight_may_act(state, PLAYER) { return shared.Input {} }
+  let decision = fight_decide(state, PLAYER)
+  match decision.kind {
+    .Walk | .Shoot => order_at(decision.hex)
+    .Reload => pressing(.Reload)
+    .EndTurn => pressing(.EndTurn)
+  }
+}
+
+pub fn bot_finished(state: State) -> bool {
+  if !(state.exhibit is .None) { return true }
+  let toured = state.orders >= TOUR.len() && player_is_idle(state)
+  if state.pinned { return toured }
+  let fought = !state.fight.on || state.fight.wins > 0 && state.fight.phase is .Quiet
+  toured && fought && missed_spot(state).is_none() && !misses_cat(state) && state.save_revision > 0
+}

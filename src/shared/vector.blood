@@ -27,6 +27,9 @@ pub struct I2 {
   pub y: i64 = 0
 }
 
+pub const ZERO2: V2 = V2 { x: 0.0, y: 0.0 }
+pub const ZERO3: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 }
+
 @inline pub fn v2(x: f32, y: f32) -> V2 { V2 { x, y } }
 @inline pub fn v3(x: f32, y: f32, z: f32) -> V3 { V3 { x, y, z } }
 @inline pub fn v4(x: f32, y: f32, z: f32, w: f32) -> V4 { V4 { x, y, z, w } }

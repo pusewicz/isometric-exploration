@@ -1,0 +1,130 @@
+namespace game
+
+pub const PATH_LIMIT: u64 = 160
+pub const NOT_REACHED: u8 = 255
+
+const BOARD_ROWS: u64 = 80
+
+priv fn wave_has(waves: [u64], wave: u64, hex: Hex) -> bool {
+  hex_is_inside(hex) && waves[wave * BOARD_ROWS + hex.row.to_u64()] >> hex.column.to_u64() & 1 != 0
+}
+
+pub fn path_find(state: State, from: Hex, goal: Hex, walker: u64) -> Option<Vec<Direction>> {
+  path_search(state.open, board_others(state, walker), from, goal)
+}
+
+@overflow(wrap)
+priv fn wave_spread(last: [u64], mut next: [u64], mut free: [u64], low: u64, high: u64) -> u64 {
+  let found: u64 = 0
+  for row in low..high {
+    let same = last[row]
+    let above: u64 = if row > 0 { last[row - 1] } else { 0 }
+    let below: u64 = if row + 1 < BOARD_ROWS { last[row + 1] } else { 0 }
+    let beside = above | below
+    let leaning = if row & 1 == 0 { beside << 1 } else { beside >> 1 }
+    let cells = (same << 1 | same >> 1 | beside | leaning) & free[row]
+    next[row] = cells
+    free[row] &= ~cells
+    found |= cells
+  }
+  found
+}
+
+pub fn path_search(open: Board, others: Board, from: Hex, goal: Hex) -> Option<Vec<Direction>> {
+  let path: Vec<Direction> = []
+  if from == goal { return .Some(path) }
+  if !board_has(open, goal) || board_has(others, goal) || !board_has(open, from) { return .None }
+  let free = Board {}
+  for row in 0..BOARD_ROWS { free.rows[row] = open.rows[row] & ~others.rows[row] }
+  board_add(mut free, from)
+  board_remove(mut free, goal)
+  let waves: Vec<u64> = Vec.filled(BOARD_ROWS, 0)
+  let goal_row = goal.row.to_u64()
+  waves[goal_row] = 1 << goal.column.to_u64()
+  let last = Board {}
+  last.rows[goal_row] = waves[goal_row]
+  let low = goal_row
+  let high = goal_row + 1
+  let length: u64 = 0
+  while true {
+    if length == PATH_LIMIT { return .None }
+    length += 1
+    if low > 0 { low -= 1 }
+    if high < BOARD_ROWS { high += 1 }
+    let next = Board {}
+    if wave_spread(last.rows, mut next.rows, mut free.rows, low, high) == 0 { return .None }
+    for cells in next.rows { waves.push(cells) }
+    last = move next
+    if board_has(last, from) { break }
+  }
+  let start = hex_place(from)
+  let line = hex_place(goal).sub(start)
+  let hex = from
+  let left = length
+  while left > 0 {
+    left -= 1
+    let best = Direction.East
+    let smallest = shared.FAR
+    for direction in DIRECTIONS {
+      let next = hex_next(hex, direction)
+      if !wave_has(waves, left, next) { continue }
+      let offset = hex_place(next).sub(start)
+      let away = (offset.x * line.y - offset.y * line.x).abs()
+      if away < smallest {
+        smallest = away
+        best = direction
+      }
+    }
+    path.push(best)
+    hex = hex_next(hex, best)
+  }
+  .Some(path)
+}
+
+pub fn is_occupied(state: State, hex: Hex, except: u64) -> bool {
+  for id in 0..actor_count(state) {
+    let actor = state.actors[id]
+    if id != except && !is_out(actor.activity) && (actor.hex == hex || actor_next(actor) == hex) { return true }
+  }
+  false
+}
+
+pub fn path_goal(open: Board, others: Board, from: Hex, wanted: Hex) -> Option<Hex> {
+  if !board_has(open, wanted) { return .None }
+  if !board_has(others, wanted) { return .Some(wanted) }
+  let best = std.i64.MAX
+  let goal: Option<Hex> = .None
+  for direction in DIRECTIONS {
+    let next = hex_next(wanted, direction)
+    let distance = hex_distance(from, next)
+    if board_has(open, next) && !board_has(others, next) && distance < best {
+      best = distance
+      goal = .Some(next)
+    }
+  }
+  goal
+}
+
+pub fn reach_find(state: State, id: u64, limit: i64) -> Vec<u8> {
+  let reach: Vec<u8> = Vec.filled(HEXES, NOT_REACHED)
+  let others = board_others(state, id)
+  let start = hex_index(state.actors[id].hex)
+  let queue: Vec<u64> = [start]
+  reach[start] = 0
+  let at: u64 = 0
+  while at < queue.len() {
+    let place = queue[at]
+    let steps = reach[place]
+    if steps.to_i64() >= limit { return reach }
+    for direction in DIRECTIONS {
+      let next = hex_next(hex_at(place), direction)
+      if !board_has(state.open, next) || board_has(others, next) { continue }
+      let index = hex_index(next)
+      if reach[index] != NOT_REACHED { continue }
+      reach[index] = steps + 1
+      queue.push(index)
+    }
+    at += 1
+  }
+  reach
+}

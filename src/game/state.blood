@@ -1,0 +1,473 @@
+namespace game
+
+pub const SCROLL_SPEED: f32 = 14.7
+pub const FOLLOW_ROOM: shared.V2 = shared.V2 { x: 4.5, y: 5.0 }
+pub const FOLLOW_SPEED: f32 = 3.2
+pub const CAMERA_LIMIT: shared.V2 = shared.V2 { x: 16.0, y: 19.0 }
+pub const CAMERA_LOW: shared.V2 = shared.V2 { x: -16.0, y: -39.0 }
+pub const VIEW_REACH: shared.V2 = shared.V2 { x: 13.333333333333334, y: 17.320508 }
+pub const FLARE_TICKS: u64 = 300
+pub const PINNED_SEEDS: u64 = 1000000
+pub const CAMERA_PLACES: u64 = 9
+pub const TURN_POSES: u64 = 19
+pub const TURN_SHOW: u64 = 18
+pub const TURN_DIRECTIONS: u64 = 8
+pub const TURN_SPEED: f32 = 0.02
+pub const TURN_SECONDS: f32 = 20.0
+pub const TILT_LOW: f32 = -0.20
+pub const TILT_HIGH: f32 = 0.94
+pub const ZOOM_LOW: f32 = -0.6
+pub const ZOOM_HIGH: f32 = 2.0
+pub const ZOOM_STEP: f32 = 0.12
+pub const RETURN_END: f32 = 0.004
+pub const FLIGHT_BLEND_TICKS: f32 = 180.0
+pub const FLIGHT_POINT_TICKS: f32 = 180.0
+
+const RETURN_KEEP: f32 = 0.91
+const PITCH_STRETCH: f32 = 2.3094010666666667
+const SPIN_STEP: f32 = 0.005235987755982989
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Row {
+  Weather
+  Palette
+  Dither
+  Rate
+  Resolution
+  Shadows
+  Occlusion
+  SeeThrough
+  Turn
+  Raider
+}
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Exhibit {
+  None
+  DrifterWalk
+  TinkerWalk
+  KeeperWalk
+  DrifterUse
+  TinkerUse
+  KeeperUse
+  DrifterFidget
+  TinkerFidget
+  KeeperFidget
+  DrifterStalk
+  DrifterShoot
+  DrifterReload
+  DrifterHurt
+  DrifterFall
+  RaiderFidget
+  RaiderStalk
+  RaiderShoot
+  RaiderReload
+  RaiderHurt
+  RaiderFall
+}
+
+@derive(Copy)
+pub struct Camera {
+  pub target: shared.V2 = shared.V2 {}
+  pub value: shared.V2 = shared.V2 {}
+  pub previous: shared.V2 = shared.V2 {}
+  pub follows: bool = false
+}
+
+pub struct State {
+  pub seed: u64 = 0
+  pub tick: u64 = 0
+  pub random: Random = Random {}
+  pub pinned: bool = false
+  pub exhibit: Exhibit = .None
+  pub day_start: i64 = 0
+  pub palette: shared.PaletteChoice = .Full
+  pub rate: shared.RateChoice = .Rate10
+  pub resolution: shared.Resolution = .Fine
+  pub features: std.Flags32<shared.Feature> = std.Flags32.all()
+  pub panel: bool = false
+  pub row: Row = .Weather
+  pub changes: i64 = 0
+  pub camera: Camera = Camera {}
+  pub turning: bool = false
+  pub showing: bool = false
+  pub flying: bool = false
+  pub flight: f32 = 0.0
+  pub flight_previous: f32 = 0.0
+  pub flight_ticks: i64 = 0
+  pub spinning: bool = false
+  pub turn: shared.Turn = shared.Turn {}
+  pub turn_previous: shared.Turn = shared.Turn {}
+  pub actors: Vec<Actor> = []
+  pub names: Vec<str> = []
+  pub guest_slots: u64 = 0
+  pub ways: Vec<Vec<Direction>> = []
+  pub open: Board = Board {}
+  pub ordered: Option<Hex> = .None
+  pub orders: u64 = 0
+  pub fidget_at: u64 = 180
+  pub flare_until: u64 = 0
+  pub lamp_on: bool = true
+  pub uses: [u64; 6] = [0; 6]
+  pub cat: Cat = Cat {}
+  pub station: Station = .Off
+  pub idle_ticks: i64 = 0
+  pub fight: Fight = Fight {}
+  pub sky: Sky = Sky {}
+  pub save: Save = Save {}
+  pub save_revision: u64 = 0
+  pub online: Online = Online {}
+}
+
+pub fn state_new(seed: u64) -> State {
+  let state = State {
+    seed
+    open: board_open()
+    random: Random { state: seed }
+    day_start: START_HOUR * HOUR_TICKS
+    actors: Vec.filled(ACTORS, Actor { activity: .Away })
+    names: Vec.filled(protocol.MAX_PLAYERS, "")
+    ways: Vec.filled(ACTORS, [])
+  }
+  for id in 0..PEOPLE {
+    let start = LEVEL_STARTS[id]
+    state.actors[id] = Actor { hex: start.hex, facing: start.facing, wait: (4 + 5 * id.to_i64()) * TICKS }
+  }
+  camera_show(mut state, hex_place(state.actors[PLAYER].hex))
+  if seed >= PINNED_SEEDS { pin(mut state, seed - PINNED_SEEDS) }
+  fight_init(mut state)
+  weather_init(mut state)
+  cat_init(mut state)
+  state
+}
+
+@inline priv fn side_of(pressed: std.Flags32<shared.Action>, plus: shared.Action, minus: shared.Action) -> i64 {
+  shared.bit_number(pressed.contains(plus)) - shared.bit_number(pressed.contains(minus))
+}
+
+pub fn state_step(mut state: State, input: shared.Input) {
+  state.tick += 1
+  if input.pressed.contains(.Primary) {
+    state.panel = !state.panel
+    state.changes += 1
+  }
+  if input.pressed.contains(.Time) && state.online.role is .Alone {
+    time_skip(mut state)
+    state.changes += 1
+  }
+  if state.panel {
+    state.row = wrap(state.row, side_of(input.pressed, .Down, .Up))
+    let side = side_of(input.pressed, .Right, .Left)
+    if side != 0 { change(mut state, state.row, side) }
+  }
+  if order_hex(input.order) is .Some(hex) {
+    order(mut state, hex, order_runs(input.order))
+  } else if state.panel {
+    if order_row(input.order) is .Some(row) {
+      state.row = row
+      change(mut state, row, 1)
+    }
+  }
+  fight_press(mut state, input.pressed)
+  if input.pressed.contains(.Turn) { change(mut state, .Turn, 1) }
+  if input.turn != shared.ZERO2 && !state.turning { change(mut state, .Turn, 1) }
+  if !(state.online.role is .Client) { weather_step(mut state) }
+  if state.online.role is .Alone {
+    match order_time(input.order) {
+      .Some(minute) => time_choose(mut state, minute)
+      .None => time_step(mut state)
+    }
+  }
+  step_turn(mut state, input)
+  step_camera(mut state, input)
+  if state.online.role is .Client { online_step(mut state) } else { people_step(mut state) }
+  if player_is_idle(state) { state.idle_ticks += 1 } else { state.idle_ticks = 0 }
+}
+
+pub fn is_people_step(state: State) -> bool {
+  state.tick % (shared.TICKS_PER_SECOND / shared.rate_of(state.rate)) == 0
+}
+
+priv fn people_step(mut state: State) {
+  if is_people_step(state) { people_walk(mut state, UNITS_PER_SECOND / shared.rate_of(state.rate).to_i64()) }
+  if state.fight.phase is .Quiet {
+    for id in 0..PEOPLE { errand_step(mut state, id) }
+    fidget_step(mut state)
+    cat_step(mut state)
+  }
+  fight_step(mut state)
+}
+
+pub fn player_is_idle(state: State) -> bool { state.actors[PLAYER].activity is .Stand | .Fidget }
+
+@derive(Copy)
+pub struct Target {
+  pub hex: Hex
+  pub spot: Option<SpotKind> = .None
+}
+
+pub fn order_target(hex: Hex) -> Option<Target> {
+  if !hex_is_inside(hex) { return .None }
+  if level_is_open(hex) { return .Some(Target { hex }) }
+  let kind = level_spot(hex)?
+  .Some(Target { hex: LEVEL_SPOTS[kind.index()].hex, spot: .Some(kind) })
+}
+
+pub fn order_is_possible(state: State, hex: Hex) -> bool {
+  if cat_is_at(state, hex) { return actor_way(state, PLAYER, state.actors[CAT].hex, .None).is_some() }
+  let .Some(target) = order_target(hex) else { return false }
+  if actor_way(state, PLAYER, target.hex, target.spot).is_some() { return true }
+  target.spot.is_some() && actor_way(state, PLAYER, target.hex, .None).is_some()
+}
+
+priv fn order(mut state: State, hex: Hex, runs: bool) {
+  if state.online.role is .Client {
+    if order_is_possible(state, hex) {
+      state.online.wanted = .Some(protocol.Walk { hex: hex_index(hex).to_u32(), runs })
+      order_accept(mut state, hex)
+    }
+    return
+  }
+  if !(state.fight.phase is .Quiet) {
+    fight_order(mut state, hex, runs)
+    return
+  }
+  match order_send(mut state, PLAYER, hex, runs) {
+    .Refused => {}
+    .Near => { state.changes += 1 }
+    .Sent => order_accept(mut state, hex)
+  }
+}
+
+@derive(Copy, Eq, Show)
+pub enum OrderResult { Refused, Near, Sent }
+
+pub fn order_send(mut state: State, id: u64, hex: Hex, runs: bool) -> OrderResult {
+  if cat_is_at(state, hex) {
+    let cat = state.actors[CAT].hex
+    return if actor_send(mut state, id, cat, Errand { pets: true, runs }) { .Sent } else { .Refused }
+  }
+  let .Some(target) = order_target(hex) else { return .Refused }
+  if actor_send(mut state, id, target.hex, Errand { spot: target.spot, runs }) { return .Sent }
+  if target.spot.is_some() && actor_send(mut state, id, target.hex, Errand { runs }) {
+    ask_to_leave(mut state, target.hex, id)
+    return .Near
+  }
+  .Refused
+}
+
+priv fn order_accept(mut state: State, hex: Hex) {
+  state.ordered = .Some(hex)
+  state.orders += 1
+  state.idle_ticks = 0
+  state.camera.follows = true
+}
+
+pub fn roof_is_open(state: State) -> bool { level_is_indoor(state.actors[PLAYER].hex) }
+
+pub fn is_flaring(state: State) -> bool { state.tick < state.flare_until }
+
+pub fn spot_use(mut state: State, spot: SpotKind) {
+  state.uses[spot.index()] += 1
+  match spot {
+    .Brazier => { state.flare_until = state.tick + FLARE_TICKS }
+    .Lamp => { state.lamp_on = !state.lamp_on }
+    .Radio => { state.station = wrap(state.station, 1) }
+    .Pump | .Bench | .Bell => {}
+  }
+}
+
+priv fn step_camera(mut state: State, input: shared.Input) {
+  let player = actor_place(state.actors[PLAYER])
+  let camera = state.camera
+  camera.previous = camera.value
+  let push = if state.panel || state.turning { shared.V2 {} } else { input.move_by }
+  if input.pan != shared.ZERO2 && !state.turning {
+    push = push.add(input.pan).clamp(shared.V2.all(-1.0), shared.V2.all(1.0))
+  }
+  if input.pressed.contains(.Center) && !state.turning {
+    camera.follows = true
+    camera.target = limit_camera(player)
+  }
+  if push != shared.ZERO2 {
+    camera.follows = false
+    camera.target = camera.target.add(push.mul(shared.v2(1.0, PITCH_STRETCH)).scale(SCROLL_SPEED).scale(shared.TICK_SECONDS))
+  } else if camera.follows {
+    let offset = player.sub(camera.target)
+    let side = shared.v2(shared.sign(offset.x), shared.sign(offset.y))
+    let outside = offset.abs().sub(FOLLOW_ROOM).max(shared.V2 {}).mul(side)
+    camera.target = camera.target.add(outside.scale(FOLLOW_SPEED).scale(shared.TICK_SECONDS))
+  }
+  camera.target = limit_camera(camera.target)
+  camera.value = camera.target
+  state.camera = camera
+}
+
+pub fn camera_can_pan(state: State, pan: shared.V2) -> bool {
+  limit_camera(state.camera.target.add(pan)) != state.camera.target
+}
+
+pub fn camera_show(mut state: State, place: shared.V2) {
+  let center = limit_camera(place)
+  state.camera = Camera { target: center, value: center, previous: center, follows: true }
+}
+
+priv fn step_turn(mut state: State, input: shared.Input) {
+  state.turn_previous = state.turn
+  step_flight(mut state)
+  let turn = state.turn
+  if !state.turning {
+    turn.yaw *= RETURN_KEEP
+    turn.tilt *= RETURN_KEEP
+    turn.zoom *= RETURN_KEEP
+    let largest = shared.most(shared.most(turn.yaw.abs(), turn.tilt.abs()), turn.zoom.abs())
+    state.turn = if largest < RETURN_END { shared.Turn {} } else { turn }
+    return
+  }
+  if input.pressed.contains(.Center) {
+    state.flying = state.spinning
+    state.spinning = !state.spinning && state.flight == 0.0
+  }
+  let push = if state.panel { input.turn } else { input.turn.add(input.move_by) }
+  if push != shared.ZERO2 {
+    state.spinning = false
+    state.flying = false
+    turn.yaw += push.x * TURN_SPEED
+    turn.tilt = shared.limit(turn.tilt - push.y * TURN_SPEED, TILT_LOW, TILT_HIGH)
+  }
+  if state.spinning { turn.yaw += SPIN_STEP }
+  turn.zoom = shared.limit(turn.zoom + input.zoom * ZOOM_STEP, ZOOM_LOW, ZOOM_HIGH)
+  if turn.yaw.abs() > shared.PI {
+    let whole = shared.sign(turn.yaw) * shared.TAU
+    turn.yaw -= whole
+    state.turn_previous.yaw -= whole
+  }
+  state.turn = turn
+}
+
+priv fn step_flight(mut state: State) {
+  state.flight_previous = state.flight
+  if state.flying && state.flight == 0.0 { state.flight_ticks = 0 }
+  let step = 1.0 / FLIGHT_BLEND_TICKS
+  state.flight = shared.limit(state.flight + (if state.flying { step } else { -step }), 0.0, 1.0)
+  if state.flight > 0.0 { state.flight_ticks += 1 }
+}
+
+pub fn turn_between(state: State, fraction: f32) -> shared.Turn {
+  let from = state.turn_previous
+  let to = state.turn
+  shared.Turn {
+    yaw: shared.lerp(from.yaw, to.yaw, fraction)
+    tilt: shared.lerp(from.tilt, to.tilt, fraction)
+    zoom: shared.lerp(from.zoom, to.zoom, fraction)
+  }
+}
+
+priv fn limit_camera(place: shared.V2) -> shared.V2 { place.clamp(CAMERA_LOW, CAMERA_LIMIT) }
+
+priv fn change(mut state: State, row: Row, step: i64) {
+  if !row_works(state, row) { return }
+  match row {
+    .Weather => {
+      weather_choose(mut state, wrap(state.sky.choice, step))
+      state.save.weather = state.sky.choice.index().to_u32()
+      save_change(mut state)
+    }
+    .Palette => { state.palette = wrap(state.palette, step) }
+    .Rate => { state.rate = wrap(state.rate, step) }
+    .Resolution => { state.resolution = wrap(state.resolution, step) }
+    .Dither | .Shadows | .Occlusion | .SeeThrough => state.features.toggle(row_feature(row))
+    .Turn => {
+      state.turning = !state.turning
+      state.spinning = false
+      state.flying = false
+      state.panel = false
+    }
+    .Raider => fight_switch(mut state)
+  }
+  state.changes += 1
+}
+
+pub fn row_works(state: State, row: Row) -> bool {
+  !(row is .Weather | .Raider) || state.online.role is .Alone
+}
+
+pub fn row_feature(row: Row) -> shared.Feature {
+  match row {
+    .Dither => .Dither
+    .Shadows => .Shadows
+    .Occlusion => .Occlusion
+    _ => .SeeThrough
+  }
+}
+
+priv fn wrap<T: shared.Listed>(value: T, step: i64) -> T {
+  let count = shared.Listed.count<T>().to_i64()
+  shared.Listed.at<T>(((value.index().to_i64() + step + count) % count).to_u64())
+}
+
+priv fn digit(mut code: u64, count: u64) -> u64 {
+  let value = code % count
+  code /= count
+  value
+}
+
+priv fn digit_of<T: shared.Listed>(mut code: u64) -> T {
+  shared.Listed.at<T>(digit(mut code, shared.Listed.count<T>()))
+}
+
+priv fn pin(mut state: State, start: u64) {
+  let code = start
+  state.pinned = true
+  let mood = digit_of<shared.Mood>(mut code)
+  state.palette = digit_of<shared.PaletteChoice>(mut code)
+  state.rate = digit_of<shared.RateChoice>(mut code)
+  state.resolution = digit_of<shared.Resolution>(mut code)
+  let off = std.Flags32.from_bits_truncate<shared.Feature>(digit(mut code, 16).to_u32())
+  state.features = state.features.difference(off)
+  state.exhibit = digit_of<Exhibit>(mut code)
+  let place = digit(mut code, CAMERA_PLACES)
+  if place > 0 && place <= LEVEL_VIEWS.len() {
+    camera_show(mut state, hex_place(LEVEL_VIEWS[place - 1]))
+    state.camera.follows = false
+  }
+  let pose = digit(mut code, TURN_POSES)
+  if pose == 1 {
+    state.turning = true
+    state.spinning = true
+  } else if pose == TURN_SHOW {
+    state.showing = true
+  } else if pose > 1 {
+    let at = pose - 2
+    state.turning = true
+    state.turn.yaw = (at % TURN_DIRECTIONS).to_f32() * shared.TAU / TURN_DIRECTIONS.to_f32()
+    if state.turn.yaw > shared.PI { state.turn.yaw -= shared.TAU }
+    state.turn.tilt = if at < TURN_DIRECTIONS { TILT_LOW } else { 0.35 }
+    state.turn_previous = state.turn
+  }
+  state.sky.choice = weather_held(digit_of<shared.Weather>(mut code))
+  state.actors[PLAYER].character = digit_of<shared.Character>(mut code)
+  let hour = digit(mut code, DAY_HOURS.to_u64() + 1).to_i64()
+  state.day_start = (if hour > 0 { hour - 1 } else { mood_hour(mood) }) * HOUR_TICKS
+}
+
+pub fn state_is_valid(state: State) -> bool {
+  for id in 0..actor_count(state) {
+    let actor = state.actors[id]
+    if is_out(actor.activity) { continue }
+    if !level_is_open(actor.hex) || !level_is_open(actor_next(actor)) { return false }
+    if is_occupied(state, actor.hex, id) || actor.units < 0 || actor.units > FIDGET_UNITS { return false }
+  }
+  for id in FIGHTERS {
+    let actor = state.actors[id]
+    if actor.health < 0 || actor.health > full_health(id) { return false }
+    if actor.shells < 0 || actor.shells > FULL_SHELLS { return false }
+  }
+  if state.fight.points < 0 || state.fight.points > ACTION_POINTS { return false }
+  let sky = state.sky
+  if sky.strikes < 0 || sky.strike.tick > state.tick || !(sky.strike.side.abs() <= 1.0) { return false }
+  for value in [sky.clouds, sky.rain, sky.wind, sky.wetness, sky.strike.away] {
+    if !(value >= 0.0 && value <= 1.0) { return false }
+  }
+  limit_camera(state.camera.value) == state.camera.value
+}

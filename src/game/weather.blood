@@ -1,0 +1,164 @@
+namespace game
+
+const WEATHER_SALT: u64 = 0x3c6ef372
+const CLOUD_SECONDS: f32 = 12.0
+const RAIN_SECONDS: f32 = 8.0
+const WIND_SECONDS: f32 = 6.0
+const SOAK_SECONDS: f32 = 25.0
+const DRY_SECONDS: f32 = 90.0
+const RAIN_CLOUDS: f32 = 0.9
+const STRIKE_RAIN: f32 = 0.7
+const FIRST_SECONDS: shared.I2 = shared.I2 { x: 30, y: 60 }
+const STAY_SECONDS: shared.I2 = shared.I2 { x: 50, y: 120 }
+const STRIKE_SECONDS: shared.I2 = shared.I2 { x: 6, y: 18 }
+pub const STRIKE_LEAST_SECONDS: i64 = 6
+pub const PINNED_STRIKE_SECONDS: u64 = 2
+
+@derive(Copy)
+pub struct WeatherValues {
+  pub clouds: f32 = 0.0
+  pub rain: f32 = 0.0
+  pub wind: f32 = 0.0
+}
+
+@derive(Copy)
+pub struct Strike {
+  pub tick: u64 = 0
+  pub away: f32 = 0.0
+  pub side: f32 = 0.0
+}
+
+@derive(Copy)
+pub struct Sky {
+  pub choice: shared.WeatherChoice = .Automatic
+  pub kind: shared.Weather = .Clear
+  pub random: Random = Random {}
+  pub change_at: u64 = 0
+  pub clouds: f32 = 0.0
+  pub rain: f32 = 0.0
+  pub wind: f32 = 0.0
+  pub wetness: f32 = 0.0
+  pub strike_at: u64 = 0
+  pub strikes: i64 = 0
+  pub strike: Strike = Strike {}
+}
+
+pub fn weather_values(kind: shared.Weather) -> WeatherValues {
+  match kind {
+    .Clear => WeatherValues {}
+    .Overcast => WeatherValues { clouds: 0.75, rain: 0.0, wind: 0.35 }
+    .Rain => WeatherValues { clouds: 1.0, rain: 0.5, wind: 0.55 }
+    .Storm => WeatherValues { clouds: 1.0, rain: 1.0, wind: 1.0 }
+  }
+}
+
+pub fn weather_of_choice(choice: shared.WeatherChoice) -> Option<shared.Weather> {
+  match choice {
+    .Automatic => .None
+    .Clear => .Some(.Clear)
+    .Overcast => .Some(.Overcast)
+    .Rain => .Some(.Rain)
+    .Storm => .Some(.Storm)
+  }
+}
+
+pub fn weather_held(kind: shared.Weather) -> shared.WeatherChoice {
+  match kind {
+    .Clear => .Clear
+    .Overcast => .Overcast
+    .Rain => .Rain
+    .Storm => .Storm
+  }
+}
+
+pub fn weather_init(mut state: State) {
+  state.sky.random.state = state.seed ^ WEATHER_SALT
+  state.sky.change_at = state.tick + stay_ticks(mut state.sky, FIRST_SECONDS)
+  weather_settle(mut state)
+  if state.pinned && state.sky.rain >= STRIKE_RAIN {
+    state.sky.strike_at = state.tick + PINNED_STRIKE_SECONDS * shared.TICKS_PER_SECOND
+  }
+}
+
+pub fn weather_settle(mut state: State) {
+  if weather_of_choice(state.sky.choice) is .Some(held) { state.sky.kind = held }
+  let values = weather_values(state.sky.kind)
+  state.sky.clouds = values.clouds
+  state.sky.rain = values.rain
+  state.sky.wind = values.wind
+  state.sky.wetness = if values.rain > 0.0 { 1.0 } else { 0.0 }
+}
+
+pub fn weather_choose(mut state: State, choice: shared.WeatherChoice) {
+  state.sky.choice = choice
+  if weather_of_choice(choice) is .Some(held) {
+    state.sky.kind = held
+  } else {
+    state.sky.change_at = state.tick + stay_ticks(mut state.sky, STAY_SECONDS)
+  }
+}
+
+pub fn weather_forecast(state: State) -> shared.Weather {
+  if state.online.role is .Client { return state.online.next }
+  let sky = state.sky
+  weather_next(mut sky)
+}
+
+pub fn weather_step(mut state: State) {
+  if state.sky.choice is .Automatic && state.tick >= state.sky.change_at {
+    state.sky.kind = weather_next(mut state.sky)
+    state.sky.change_at = state.tick + stay_ticks(mut state.sky, STAY_SECONDS)
+  }
+  weather_change(mut state.sky)
+  strikes_step(mut state)
+}
+
+pub fn weather_change(mut sky: Sky) {
+  let wanted = weather_values(sky.kind)
+  if sky.clouds < RAIN_CLOUDS { wanted.rain = 0.0 }
+  if sky.rain > 0.0 { wanted.clouds = shared.most(wanted.clouds, RAIN_CLOUDS) }
+  sky.clouds = approach(sky.clouds, wanted.clouds, CLOUD_SECONDS)
+  sky.rain = approach(sky.rain, wanted.rain, RAIN_SECONDS)
+  sky.wind = approach(sky.wind, wanted.wind, WIND_SECONDS)
+  sky.wetness = if sky.rain > 0.0 {
+    shared.least(sky.wetness + sky.rain * shared.TICK_SECONDS / SOAK_SECONDS, 1.0)
+  } else {
+    approach(sky.wetness, 0.0, DRY_SECONDS)
+  }
+}
+
+priv fn strikes_step(mut state: State) {
+  let tick = state.tick
+  if state.sky.rain < STRIKE_RAIN {
+    state.sky.strike_at = 0
+    return
+  }
+  if state.sky.strike_at == 0 { state.sky.strike_at = tick + stay_ticks(mut state.sky, STRIKE_SECONDS) }
+  if tick >= state.sky.strike_at {
+    state.sky.strikes += 1
+    state.sky.strike.tick = tick
+    state.sky.strike.away = random_below(mut state.sky.random, 101).to_f32() / 100.0
+    state.sky.strike.side = random_below(mut state.sky.random, 201).to_f32() / 100.0 - 1.0
+    state.sky.strike_at = tick + stay_ticks(mut state.sky, STRIKE_SECONDS)
+  }
+}
+
+priv fn weather_next(mut sky: Sky) -> shared.Weather {
+  let chance = random_below(mut sky.random, 100)
+  match sky.kind {
+    .Clear => .Overcast
+    .Overcast => if chance < 35 { .Clear } else { .Rain }
+    .Rain => if chance < 45 { .Overcast } else { .Storm }
+    .Storm => .Rain
+  }
+}
+
+priv fn stay_ticks(mut sky: Sky, seconds: shared.I2) -> u64 {
+  let ticks = shared.TICKS_PER_SECOND.to_i64()
+  (seconds.x * ticks + random_below(mut sky.random, (seconds.y - seconds.x) * ticks)).to_u64()
+}
+
+priv fn approach(value: f32, wanted: f32, seconds: f32) -> f32 {
+  let step = shared.TICK_SECONDS / seconds
+  value + shared.limit(wanted - value, -step, step)
+}

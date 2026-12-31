@@ -1,0 +1,39 @@
+namespace game
+
+const RUN_ORDER: u32 = 0x80000000
+
+priv fn order_number(value: u64) -> shared.Order { shared.Order { raw: value.to_u32() } }
+
+pub fn order_of(hex: Hex, runs: bool) -> shared.Order {
+  if !hex_is_inside(hex) { return shared.NO_ORDER }
+  let order = order_number(hex_index(hex) + 1)
+  if runs { shared.Order { raw: order.raw | RUN_ORDER } } else { order }
+}
+
+pub fn order_runs(order: shared.Order) -> bool { order.raw & RUN_ORDER != 0 }
+
+pub fn order_of_row(row: Row) -> shared.Order { order_number(HEXES + 1 + row.index()) }
+
+pub fn order_row(order: shared.Order) -> Option<Row> {
+  let at = order.raw.to_u64()
+  if at <= HEXES || at > HEXES + shared.Listed.count<Row>() { return .None }
+  .Some(shared.Listed.at<Row>(at - HEXES - 1))
+}
+
+pub fn order_of_time(minute: i64) -> shared.Order {
+  let last = DAY_MINUTES - 1
+  order_number(HEXES + 1 + shared.Listed.count<Row>() + shared.limit_int(minute, 0, last).to_u64())
+}
+
+pub fn order_time(order: shared.Order) -> Option<i64> {
+  let first = order_of_time(0).raw.to_i64()
+  let at = order.raw.to_i64()
+  if at < first || at >= first + DAY_MINUTES { return .None }
+  .Some(at - first)
+}
+
+pub fn order_hex(order: shared.Order) -> Option<Hex> {
+  let at = (order.raw & ~RUN_ORDER).to_u64()
+  if at == 0 || at > HEXES { return .None }
+  .Some(hex_at(at - 1))
+}

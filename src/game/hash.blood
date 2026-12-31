@@ -1,0 +1,99 @@
+namespace game
+
+const HASH_SEED: u64 = 0xcbf29ce484222325
+const HASH_PRIME: u64 = 0x100000001b3
+
+@overflow(wrap)
+priv fn add(mut hash: u64, value: u64) { hash = (hash ^ value) * HASH_PRIME }
+
+priv fn add_int(mut hash: u64, value: i64) { add(mut hash, value.to_u64()) }
+priv fn add_bool(mut hash: u64, value: bool) { add(mut hash, if value { 1 } else { 0 }) }
+priv fn add_float(mut hash: u64, value: f32) { add(mut hash, value.to_bits().to_u64()) }
+
+pub fn state_hash(state: State) -> u64 {
+  let hash = HASH_SEED
+  add(mut hash, state.tick)
+  add(mut hash, state.random.state)
+  add(mut hash, state.exhibit.index())
+  add_int(mut hash, state.day_start)
+  add(mut hash, state.palette.index())
+  add(mut hash, state.rate.index())
+  add(mut hash, state.resolution.index())
+  add(mut hash, state.features.bits().to_u64())
+  add_bool(mut hash, state.panel)
+  add(mut hash, state.row.index())
+  add_int(mut hash, state.changes)
+  add(mut hash, state.orders)
+  add_int(mut hash, state.idle_ticks)
+  add(mut hash, state.fidget_at)
+  add(mut hash, state.flare_until)
+  add_bool(mut hash, state.lamp_on)
+  add_bool(mut hash, state.camera.follows)
+  add_float(mut hash, state.camera.target.x)
+  add_float(mut hash, state.camera.target.y)
+  for count in state.uses { add(mut hash, count) }
+  for id in 0..PEOPLE { add_actor(mut hash, state.actors[id]) }
+  add_fight(mut hash, state.fight)
+  add_sky(mut hash, state.sky)
+  add(mut hash, state.save.clock)
+  add(mut hash, state.save.weather.to_u64())
+  add(mut hash, state.cat.random.state)
+  add(mut hash, state.cat.follow_until)
+  add_int(mut hash, state.cat.pets)
+  add(mut hash, state.station.index())
+  hash
+}
+
+priv fn add_sky(mut hash: u64, sky: Sky) {
+  add(mut hash, sky.choice.index())
+  add(mut hash, sky.kind.index())
+  add(mut hash, sky.random.state)
+  add(mut hash, sky.change_at)
+  add(mut hash, sky.strike_at)
+  add_int(mut hash, sky.strikes)
+  add(mut hash, sky.strike.tick)
+  for value in [sky.clouds, sky.rain, sky.wind, sky.wetness, sky.strike.away, sky.strike.side] {
+    add_float(mut hash, value)
+  }
+}
+
+priv fn add_fight(mut hash: u64, fight: Fight) {
+  add_bool(mut hash, fight.on)
+  add(mut hash, fight.phase.index())
+  add(mut hash, fight.random.state)
+  add(mut hash, fight.comes_at)
+  add(mut hash, fight.turn)
+  add_int(mut hash, fight.points)
+  add_int(mut hash, fight.think)
+  add(mut hash, fight.lost_at)
+  add(mut hash, fight.hidden)
+  add_int(mut hash, fight.shots)
+  add_int(mut hash, fight.reloads)
+  add_int(mut hash, fight.wins)
+  add_int(mut hash, fight.losses)
+  for start in fight.starts {
+    add(mut hash, hex_index(start.hex))
+    add(mut hash, start.facing.index())
+  }
+  add(mut hash, fight.shot.shooter)
+  add(mut hash, hex_index(fight.shot.from))
+  add(mut hash, hex_index(fight.shot.target))
+  add_bool(mut hash, fight.shot.hit)
+  add_int(mut hash, fight.shot.damage)
+  add(mut hash, fight.shot.tick)
+}
+
+priv fn add_actor(mut hash: u64, actor: Actor) {
+  add(mut hash, hex_index(actor.hex))
+  add(mut hash, actor.facing.index())
+  add(mut hash, actor.activity.index())
+  add_int(mut hash, actor.units)
+  add_int(mut hash, actor.stride)
+  add_int(mut hash, actor.wait)
+  add_bool(mut hash, actor.pets)
+  add_int(mut hash, actor.health)
+  add_int(mut hash, actor.shells)
+  add(mut hash, actor.steps - actor.at)
+  if actor.goal is .Some(goal) { add(mut hash, hex_index(goal) + 1) }
+  if actor.spot is .Some(spot) { add(mut hash, spot.index() + 1) }
+}

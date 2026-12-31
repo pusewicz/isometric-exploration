@@ -1,4 +1,4 @@
 Workspace {
-  members: ["src/shared", "src/protocol"]
+  members: ["src/shared", "src/protocol", "src/game", "tools/playtest"]
   toolchain: "0.0.28"
 }

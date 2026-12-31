@@ -1,0 +1,60 @@
+namespace game
+
+pub const TICKS: i64 = 60
+pub const HOUR_TICKS: i64 = 3600
+pub const DAY_HOURS: i64 = 24
+pub const DAY_TICKS: i64 = 86400
+pub const HOUR_MINUTES: i64 = 60
+pub const DAY_MINUTES: i64 = 1440
+pub const START_HOUR: i64 = 10
+
+pub fn mood_hour(mood: shared.Mood) -> i64 {
+  match mood {
+    .Day => 13
+    .Dusk => 19
+    .Night => 23
+    .Morning => 7
+  }
+}
+
+priv fn time_passed(state: State) -> i64 {
+  if state.pinned { 0 } else { (state.tick % DAY_TICKS.to_u64()).to_i64() }
+}
+
+pub fn time_of_day(state: State) -> i64 { (state.day_start + time_passed(state)) % DAY_TICKS }
+
+pub fn time_mood(state: State) -> shared.Mood { mood_at(time_of_day(state)) }
+
+pub fn mood_at(time: i64) -> shared.Mood {
+  let hour = time / HOUR_TICKS
+  if hour >= 21 {
+    .Night
+  } else if hour >= 17 {
+    .Dusk
+  } else if hour >= 10 {
+    .Day
+  } else if hour >= 5 {
+    .Morning
+  } else {
+    .Night
+  }
+}
+
+pub fn time_set(mut state: State, time: i64) {
+  state.day_start = (time % DAY_TICKS + DAY_TICKS - time_passed(state)) % DAY_TICKS
+}
+
+pub fn time_skip(mut state: State) {
+  time_set(mut state, time_of_day(state) + HOUR_TICKS)
+  save_change(mut state)
+}
+
+pub fn time_choose(mut state: State, minute: i64) {
+  let hour = time_of_day(state) / HOUR_TICKS
+  time_set(mut state, minute * HOUR_TICKS / HOUR_MINUTES)
+  if time_of_day(state) / HOUR_TICKS != hour { save_change(mut state) }
+}
+
+pub fn time_step(mut state: State) {
+  if !state.pinned && time_of_day(state) % HOUR_TICKS == 0 { save_change(mut state) }
+}

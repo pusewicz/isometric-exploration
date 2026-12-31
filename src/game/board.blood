@@ -1,0 +1,55 @@
+namespace game
+
+pub struct Board {
+  pub rows: [u64; 80] = [0; 80]
+}
+
+@inline
+pub fn board_has(board: Board, hex: Hex) -> bool {
+  hex_is_inside(hex) && board.rows[hex.row.to_u64()] >> hex.column.to_u64() & 1 != 0
+}
+
+pub fn board_add(mut board: Board, hex: Hex) {
+  if hex_is_inside(hex) { board.rows[hex.row.to_u64()] |= 1 << hex.column.to_u64() }
+}
+
+pub fn board_remove(mut board: Board, hex: Hex) {
+  if hex_is_inside(hex) { board.rows[hex.row.to_u64()] &= ~(1 << hex.column.to_u64()) }
+}
+
+pub fn board_open() -> Board {
+  let board = Board {}
+  for i in 0..HEXES {
+    let hex = hex_at(i)
+    if level_is_open(hex) { board_add(mut board, hex) }
+  }
+  board
+}
+
+pub fn board_add_actor(mut board: Board, actor: Actor) {
+  if !is_out(actor.activity) {
+    board_add(mut board, actor.hex)
+    board_add(mut board, actor_next(actor))
+  }
+}
+
+pub fn board_remove_actor(mut board: Board, actor: Actor) {
+  if !is_out(actor.activity) {
+    board_remove(mut board, actor.hex)
+    board_remove(mut board, actor_next(actor))
+  }
+}
+
+pub fn board_people(state: State) -> Board {
+  let board = Board {}
+  for i in 0..actor_count(state) { board_add_actor(mut board, state.actors[i]) }
+  board
+}
+
+pub fn board_others(state: State, except: u64) -> Board {
+  let board = Board {}
+  for i in 0..actor_count(state) {
+    if i != except { board_add_actor(mut board, state.actors[i]) }
+  }
+  board
+}

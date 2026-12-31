@@ -1,0 +1,4 @@
+namespace game
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Station { Off, Static, Voice, Tune }

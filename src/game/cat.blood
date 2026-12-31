@@ -1,0 +1,121 @@
+namespace game
+
+const CAT_SALT: u64 = 0x1b873593
+pub const CAT_LOVE_TICKS: i64 = 180
+pub const CAT_REACH: i64 = 2
+const CAT_FOLLOW_TICKS: u64 = 2700
+const CAT_NEAR: i64 = 2
+const CAT_FAR: i64 = 5
+const CAT_ROAM: i64 = 7
+const CAT_TRIES: u64 = 12
+const CAT_PLAYS: i64 = 15
+
+@derive(Copy)
+pub struct Cat {
+  pub random: Random = Random {}
+  pub follow_until: u64 = 0
+  pub pets: i64 = 0
+  pub friend: u64 = 0
+}
+
+pub fn cat_init(mut state: State) {
+  state.cat.random.state = state.seed ^ CAT_SALT
+  if state.pinned {
+    set_activity(mut state.actors[CAT], .Away)
+    return
+  }
+  set_activity(mut state.actors[CAT], .Sleep)
+  state.actors[CAT].wait = 6 * TICKS
+}
+
+pub fn cat_pet(mut state: State, friend: u64) {
+  if state.actors[CAT].activity is .Walk { return }
+  state.cat.pets += 1
+  state.cat.friend = friend
+  state.cat.follow_until = state.tick + CAT_FOLLOW_TICKS
+  state.actors[CAT].facing = direction_towards(state.actors[CAT].hex, state.actors[friend].hex)
+  actor_halt(mut state.actors[CAT], .Love)
+  state.actors[CAT].wait = CAT_LOVE_TICKS
+}
+
+pub fn cat_wake(mut state: State) {
+  if !(state.actors[CAT].activity is .Walk) { actor_halt(mut state.actors[CAT], .Stand) }
+  state.cat.follow_until = 0
+}
+
+pub fn cat_is_at(state: State, hex: Hex) -> bool {
+  let cat = state.actors[CAT]
+  !(cat.activity is .Away) && (cat.hex == hex || actor_next(cat) == hex)
+}
+
+pub fn cat_step(mut state: State) {
+  for id in 0..actor_count(state) {
+    if state.actors[id].pets {
+      actor_stop(mut state.actors[CAT])
+      state.actors[CAT].wait = shared.most_int(state.actors[CAT].wait, TICKS)
+    }
+  }
+  let cat = state.actors[CAT]
+  if cat.activity is .Away | .Walk { return }
+  if cat.wait > 0 {
+    state.actors[CAT].wait -= 1
+    return
+  }
+  if cat.activity is .Stand && random_below(mut state.cat.random, 100) < CAT_PLAYS {
+    actor_halt(mut state.actors[CAT], .Play)
+    state.actors[CAT].wait = random_seconds(mut state, 2, 5)
+    return
+  }
+  if state.tick < state.cat.follow_until {
+    let friend = state.actors[state.cat.friend].hex
+    if hex_distance(cat.hex, friend) > CAT_FAR && actor_send(mut state, CAT, friend, Errand {}) {
+      state.actors[CAT].wait = TICKS
+      return
+    }
+    sit(mut state, 1, 3)
+    return
+  }
+  if !(cat.activity is .Sleep) && random_below(mut state.cat.random, 100) < 55 {
+    let warm = warm_place(state)
+    if hex_distance(cat.hex, warm) <= CAT_NEAR {
+      actor_halt(mut state.actors[CAT], .Sleep)
+      state.actors[CAT].wait = random_seconds(mut state, 14, 30)
+      return
+    }
+    if actor_send(mut state, CAT, warm, Errand {}) {
+      state.actors[CAT].wait = 1
+      return
+    }
+  }
+  if roam_place(mut state) is .Some(hex) {
+    if actor_send(mut state, CAT, hex, Errand {}) {
+      state.actors[CAT].wait = random_seconds(mut state, 1, 4)
+      return
+    }
+  }
+  sit(mut state, 2, 6)
+}
+
+priv fn sit(mut state: State, least: i64, most: i64) {
+  if !(state.actors[CAT].activity is .Stand) { actor_halt(mut state.actors[CAT], .Stand) }
+  state.actors[CAT].wait = random_seconds(mut state, least, most)
+}
+
+priv fn warm_place(state: State) -> Hex {
+  if state.sky.rain > 0.0 { LEVEL_CAT_SHELTER } else { LEVEL_STARTS[CAT].hex }
+}
+
+priv fn roam_place(mut state: State) -> Option<Hex> {
+  let from = state.actors[CAT].hex
+  for _ in 0..CAT_TRIES {
+    let column = from.column + random_below(mut state.cat.random, 2 * CAT_ROAM + 1) - CAT_ROAM
+    let row = from.row + random_below(mut state.cat.random, 2 * CAT_ROAM + 1) - CAT_ROAM
+    let place = hex(column, row)
+    if place != from && level_is_open(place) && !is_occupied(state, place, CAT) { return .Some(place) }
+  }
+  .None
+}
+
+priv fn random_seconds(mut state: State, least: i64, most: i64) -> i64 {
+  least * TICKS + random_below(mut state.cat.random, (most - least) * TICKS + 1)
+}

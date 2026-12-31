@@ -1,0 +1,57 @@
+namespace playtest
+
+const HASH_PRIME: u64 = 0x100000001b3
+
+@derive(Copy)
+struct Result {
+  hash: u64
+  tick: u64
+  valid: bool
+  finished: bool
+}
+
+@overflow(wrap)
+priv fn mix(hash: u64, value: u64) -> u64 { (hash ^ value) * HASH_PRIME }
+
+priv fn play(seed: u64, limit: u64) -> Result {
+  let state = game.state_new(seed)
+  let valid = game.state_is_valid(state)
+  while valid && !game.bot_finished(state) && state.tick < limit {
+    let input = game.bot_input(state)
+    game.state_step(mut state, input)
+    valid = game.state_is_valid(state)
+  }
+  Result { hash: game.state_hash(state), tick: state.tick, valid, finished: game.bot_finished(state) }
+}
+
+priv fn number_at(arguments: Vec<str>, at: u64, fallback: u64) -> u64 {
+  if at >= arguments.len() { return fallback }
+  std.num.parse_u64(arguments[at]) ?? fallback
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+  let arguments = std.os.args()
+  let seeds = number_at(arguments, 0, 100)
+  let limit = number_at(arguments, 1, shared.BOT_LIMIT_SECONDS) * shared.TICKS_PER_SECOND
+  let finished: u64 = 0
+  let hash: u64 = 0
+  let slowest: u64 = 0
+  for seed in 1..=seeds {
+    let result = play(seed, limit)
+    hash = mix(hash, result.hash)
+    if !result.valid {
+      std.sys.Stdio.write_out("Seed $seed has a wrong state at tick ${result.tick}\n")?
+    } else if !result.finished {
+      std.sys.Stdio.write_out("Seed $seed: the bot did not finish\n")?
+    } else {
+      finished += 1
+      slowest = shared.most_size(slowest, result.tick)
+    }
+  }
+  let digits = std.bytes.Bytes.new()
+  digits.push_hex(hash, 16, .Lower)
+  let text = digits.to_str() ?? ""
+  let tenths = slowest * 10 / shared.TICKS_PER_SECOND
+  std.sys.Stdio.write_out("The bot finished $finished of $seeds games. The longest game took ${tenths / 10}.${tenths % 10} s. State hash $text\n")?
+  if finished < seeds { 1 } else { 0 }
+}
