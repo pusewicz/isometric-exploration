@@ -45,6 +45,30 @@ fireflies_glow_only_in_a_dry_night :: proc(t: ^testing.T) {
 }
 
 @(test)
+few_fireflies_are_lit_on_a_screen :: proc(t: ^testing.T) {
+  MOMENTS :: 60
+  LIT :: 0.15
+  reach := [2]f32{shared.VIEW_UNITS * 8.0 / 9, shared.VIEW_UNITS / (2 * shared.PITCH_SINE)}
+  fixture := fixture_create()
+  defer free(fixture)
+  lit := 0
+  for moment in 0 ..< MOMENTS {
+    glowing(fixture, 0, {}, u64(moment * 211))
+    for view in game.LEVEL_VIEWS {
+      center := game.hex_place(view)
+      for instance in fixture.frame.stage.instances {
+        if .Glowing in instance.flags && instance.custom > LIT {
+          away := linalg.abs([2]f32{instance.rows[0].w, instance.rows[2].w} - center)
+          lit += int(away.x < reach.x && away.y < reach.y)
+        }
+      }
+    }
+  }
+  mean := f32(lit) / f32(MOMENTS * len(game.LEVEL_VIEWS))
+  testing.expectf(t, mean > 2 && mean < 4, "%.2f on a screen", mean)
+}
+
+@(test)
 fireflies_stay_out_of_walls_and_rooms :: proc(t: ^testing.T) {
   fixture := fixture_create()
   defer free(fixture)
