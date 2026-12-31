@@ -655,11 +655,11 @@ draw_opening :: proc(
   stage: ^shared.Stage,
   frame: ^Frame_Data,
 ) {
-  if frame.cut.w <= 0 || pass.cuts == {} {
+  if frame.cut.w <= 0 {
     return
   }
   area, visible := area_around(frame, stage.cut.at, stage.cut.radius, pass.targets.size)
-  if !visible {
+  if !visible || !find_cuts(pass, stage, frame) {
     return
   }
   screen := screen_textures(pass, pass.empty)
@@ -671,6 +671,23 @@ draw_opening :: proc(
   pipeline := pass.opening[stage.scene]
   draw_layer(pass, commands, stage, pipeline, textures[:], frame, area, &pass.cuts, &pass.firsts)
   draw_over(pass, commands, pass.cover, frame, area)
+}
+
+@(private = "file")
+find_cuts :: proc(pass: ^Stage_Pass, stage: ^shared.Stage, frame: ^Frame_Data) -> (found: bool) {
+  pass.cuts = {}
+  models := &pass.models[stage.scene]
+  for &instance in stage.instances {
+    if .Cut not_in instance.flags || pass.cuts[instance.mesh] > 0 {
+      continue
+    }
+    mesh := &models.meshes[instance.mesh]
+    if box_is_near_cut(frame, &instance.rows, mesh.low, mesh.high) {
+      pass.cuts[instance.mesh] = pass.counts[instance.mesh]
+      found = true
+    }
+  }
+  return found
 }
 
 @(private = "file")
@@ -873,7 +890,6 @@ upload_instances :: proc(
   pass.blended = {}
   pass.glowing = {}
   pass.outlined = {}
-  pass.cuts = {}
   if len(stage.instances) == 0 {
     return true
   }
@@ -894,9 +910,6 @@ upload_instances :: proc(
     if .Outlined in instance.flags {
       pass.outlined[instance.mesh] += 1
       continue
-    }
-    if .Cut in instance.flags {
-      pass.cuts[instance.mesh] = 1
     }
     if .Only_Shadow in instance.flags {
       hidden[instance.mesh] += 1
@@ -928,7 +941,6 @@ upload_instances :: proc(
     pass.outlined_firsts[index] = next
     places[.Outlined][index] = next
     next += pass.outlined[index]
-    pass.cuts[index] *= pass.counts[index]
     pass.shelters[index] += pass.casters[index]
   }
   bytes := renderer.stream_map(base, &pass.instances) or_return
