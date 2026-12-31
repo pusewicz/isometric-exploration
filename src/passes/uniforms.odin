@@ -11,6 +11,8 @@ FAR_DEPTH :: 100000.0
 @(private)
 SHADOW_SIZE :: 4096
 @(private)
+POTATO_SHADOW_SIZE :: 2048
+@(private)
 RAIN_MAP_SIZE :: 2048
 @(private = "file")
 MAP_DEPTH :: 4

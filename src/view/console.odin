@@ -128,6 +128,7 @@ Console :: struct {
   open:         bool,
   touch:        bool,
   screen_fixed: bool,
+  potato:       bool,
   pointer:      Maybe([2]f32),
   down:         bool,
   clicked:      bool,

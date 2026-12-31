@@ -83,7 +83,7 @@ panel_draw :: proc(
     }
     buffer: [32]u8
     draw_text(glass.frame, texts[ROW_TEXTS[row]], box.position + {1, top}, color)
-    value := row_value(rules, row, language, buffer[:])
+    value := row_value(rules, row, console.potato, language, buffer[:])
     draw_right(glass.frame, value, box.position + {box.size.x - 1, top}, color)
   }
   glass.at.y += f32(len(game.Row)) * row_box(console, {}).size.y
@@ -104,6 +104,7 @@ row_box :: proc(console: ^Console, row: game.Row) -> Box {
 row_value :: proc(
   rules: ^game.State,
   row: game.Row,
+  potato: bool,
   language: shared.Language,
   buffer: []u8,
 ) -> string {
@@ -119,7 +120,7 @@ row_value :: proc(
   case .Rate:
     return fmt.bprintf(buffer, "%d", shared.RATES[rules.rate])
   case .Resolution:
-    return texts[RESOLUTION_TEXTS[rules.resolution]]
+    return texts[RESOLUTION_TEXTS[resolution_seen(rules, potato)]]
   case .Dither, .Shadows, .Occlusion, .See_Through:
     return texts[.On if game.row_feature(row) in rules.features else .Off]
   case .Turn:

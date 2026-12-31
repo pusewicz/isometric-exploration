@@ -146,6 +146,7 @@ Palette_Table :: struct {
 
 @(private = "file")
 Height_Map :: struct {
+  size:    int,
   nearest: ^sdl.GPUTexture,
   depth:   ^sdl.GPUTexture,
 }
@@ -272,6 +273,11 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
 
 @(private = "file")
 height_map_create :: proc(target: ^Height_Map, base: ^renderer.Renderer, size: int) -> bool {
+  if target.size == size {
+    return true
+  }
+  height_map_destroy(target, base)
+  target.size = size
   extent := [2]int{size, size}
   usage := sdl.GPUTextureUsageFlags{.SAMPLER, .COLOR_TARGET}
   target.nearest = renderer.texture_create(base, extent, usage, DISTANCE_FORMAT) or_return
@@ -405,13 +411,15 @@ stage_pass_draw :: proc(
   seen := grid.visible
   corner := shared.grid_corner(grid, stage.center)
   margin := still_margin(grid)
-  kept := stage.kept && !stage.turned
+  kept := stage.potato && !stage.turned
   if kept {
     grid.visible += 2 * margin
   }
-  if targets_resize(&pass.targets, base, grid.visible, stage.samples, stage.kept) or_return {
+  if targets_resize(&pass.targets, base, grid.visible, stage.samples, stage.potato) or_return {
     stage_pass_forget(pass)
   }
+  shadow_size := POTATO_SHADOW_SIZE if stage.potato else SHADOW_SIZE
+  height_map_create(&pass.shadow, base, shadow_size) or_return
   upload_instances(pass, base, commands, stage) or_return
   if stage.mist.amount > 0 {
     cell_map_upload(&pass.mist, base, commands, stage.mist.cells[:]) or_return
@@ -426,14 +434,14 @@ stage_pass_draw :: proc(
   view := still_view(stage, corner, margin, pass.models[stage.scene].parts)
   plan := still_plan(&pass.still, &view, !kept)
   if plan.starts {
-    frame_data(&pass.drawn, stage, grid, output_size, SHADOW_SIZE, plan.lead)
+    frame_data(&pass.drawn, stage, grid, output_size, f32(shadow_size), plan.lead)
   }
   if plan.steps != {} {
     draw_still(pass, commands, stage, plan)
   }
   frame := pass.shown
   now: Frame_Data
-  frame_data(&now, stage, grid, output_size, SHADOW_SIZE, pass.still.anchor - corner)
+  frame_data(&now, stage, grid, output_size, f32(shadow_size), pass.still.anchor - corner)
   frame_data_follow(&frame, &now)
   maps_use(&pass.maps, &frame)
   targets := &pass.targets
@@ -505,7 +513,7 @@ draw_still :: proc(
     draw_edges(pass, commands, textures[:], &frame)
     draw_opening(pass, commands, stage, &frame)
     draw_ghost(pass, commands, stage, &frame)
-    if stage.kept && !stage.turned {
+    if stage.potato && !stage.turned {
       draw_outline(pass, commands, stage, &frame)
     }
     pass.shown = pass.drawn
