@@ -472,9 +472,8 @@ def beacon():
         a = math.tau * (k + 0.5) / 4
         parts.append(tube("guard", [(math.cos(a) * reach, math.sin(a) * reach, z) for reach, z in ((0.27, 0.10), (0.27, 0.42), (0.20, 0.58), (0.06, 0.67))], 0.014, "chain", 5))
     parts.append(cylinder("knob", 0.07, 0.04, "chain", (0, 0, 0.65), sides=8))
-    parts += [box("plate", (0.54, 0.05, 0.50), "iron", (0, 0.38, -0.34), bevel=0.015), box("shelf", (0.58, 0.68, 0.06), "iron", (0, 0.06, -0.06), bevel=0.015)]
-    parts += [tube("brace", [(side * 0.18, 0.36, -0.30), (side * 0.18, -0.16, -0.05)], 0.028, "chain", 6) for side in (-1, 1)]
-    parts.append(rivets("bolts", [(Vector((x, 0.35, z)), (0, -1, 0)) for x in (-0.20, 0.20) for z in (-0.26, -0.13)], 0.025))
+    parts.append(cylinder("flange", 0.38, 0.035, "iron", sides=20, top=0.37))
+    parts.append(rivets("bolts", [(Vector((math.cos(a) * 0.345, math.sin(a) * 0.345, 0.034)), (0, 0, 1)) for a in (math.tau * k / 6 for k in range(6))], 0.024, "chain"))
     return parts
 
 
@@ -522,7 +521,7 @@ def make_bunker():
     put("yonder_lamp_arm", lamp, (0, 0.16), 0, top + 0.56)
     put("yonder_lamp", [pixel.ball("bulb", 0.09, mats["bulb"][0], 2, (0, -0.62, -0.05))], (0, 0.16), 0, top + 0.56)
     for index, side in enumerate((-1, 1)):
-        put(f"yonder_beacon_{index}", beacon(), (3.98 if side > 0 else -3.58, 0.40), 0, high - 0.94)
+        put(f"yonder_beacon_{index}", beacon(), (side * 3.70, 0), 0, high - 0.67, (90, 0))
     x, z = bunker_place(0, 0.92)
     pixel.marker("yonder_light", ground(x, z, (top + 0.25) * BUNKER_SCALE))
     close_box(0, -0.4, (wide + 0.4) * BUNKER_SCALE, 1.6 * BUNKER_SCALE, 0, 0.35)
