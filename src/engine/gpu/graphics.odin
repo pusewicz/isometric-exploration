@@ -7,9 +7,9 @@ import "core:strings"
 import sdl "vendor:sdl3"
 import "webgpu:wgpu"
 
-UNIFORM_WINDOW :: 4096
+UNIFORM_WINDOW :: 8192
 UNIFORM_STEP :: 256
-UNIFORM_CAPACITY :: 256 * 1024
+UNIFORM_CAPACITY :: 512 * 1024
 GROUP_COUNT :: 4
 MAX_ATTRIBUTES :: 16
 MAX_BUFFERS :: 4

@@ -974,45 +974,6 @@ def dress_courier(b, look, p):
         b.limb([(tube + along * end, 0.047, 0.047), (tube + along * (end + 0.025), 0.047, 0.047)], "copper", sides=9, side=chest[:, 1], tile=0.4)
 
 
-MATERIALS = {
-    "skin": ("#d09a76", "leather", 0.05),
-    "coat": ("#5e5058", "cloth", 0.0),
-    "trousers": ("#5d5663", "cloth", 0.0),
-    "boots": ("#4a3226", "leather", 0.15),
-    "belt": ("#5b3a26", "leather", 0.15),
-    "canvas": ("#a9a48f", "canvas", 0.0),
-    "blanket": ("#4f6660", "cloth", 0.0),
-    "rope": ("#a58c62", "rope", 0.0),
-    "hat": ("#b08d5c", "leather", 0.0),
-    "scarf": ("#b04a34", "cloth", 0.0),
-    "shirt": ("#8d8069", "cloth", 0.0),
-    "shirt_dark": ("#54564f", "cloth", 0.0),
-    "apron": ("#8e4f38", "leather", 0.08),
-    "hair": ("#33241c", "leather", 0.0),
-    "metal": ("#8b8279", "stone", 0.5),
-    "wood": ("#9a7a55", "leather", 0.0),
-    "poncho": ("#d2c08e", "cloth", 0.0),
-    "poncho_edge": ("#2f6f6c", "cloth", 0.0),
-    "cap": ("#5c6b52", "cloth", 0.0),
-    "tank": ("#8a9a90", "paint", 0.2),
-    "stock": ("#8a5a38", "leather", 0.10),
-    "gun": ("#5a5d62", "stone", 0.55),
-    "gun_plate": ("#a88a52", "stone", 0.45),
-    "hood": ("#454358", "cloth", 0.0),
-    "hide": ("#6e5138", "leather", 0.05),
-    "plate": ("#a5543c", "paint", 0.2),
-    "wraps": ("#a39276", "cloth", 0.0),
-    "shell": ("#c04a34", "leather", 0.2),
-    "suit": ("#8f7f5c", "canvas", 0.0),
-    "copper": ("#a8653f", "stone", 0.6),
-    "copper_edge": ("#5f8f80", "stone", 0.35),
-    "glass": ("#2b3140", "paint", 0.6),
-    "oilskin": ("#b98f3e", "leather", 0.25),
-    "oilskin_edge": ("#7d5f2f", "leather", 0.15),
-    "jacket": ("#2f6f6c", "cloth", 0.0),
-    "sash": ("#b5523c", "cloth", 0.0),
-}
-
 ARMED = ("ready", 1, ready_pose), ("stalk", WALK, stalk_pose), ("shoot", SHOOT, shoot_pose), ("reload", RELOAD, reload_pose), ("hurt", HURT, hurt_pose), ("fall", FALL, fall_pose)
 CLIPS = {
     "drifter": (("walk", WALK, walk_pose), ("fidget", FIDGET, fidget_pose), ("use", USE, use_pose), *ARMED,
@@ -1051,10 +1012,8 @@ PEOPLE = {
 }
 
 
-def bake(layers):
-    table = {}
-    for name, (tone, layer, shine) in MATERIALS.items():
-        table[name] = pixel.material(f"person_{name}", tone, kind=pixel.ACTOR, layer=layers[layer], shine=shine, smooth=True)
+def bake():
+    table = {name.removeprefix("person_"): pixel.material(name) for name in pixel.LOOKS if name.startswith("person_")}
     for name, body in PEOPLE.items():
         for clip, count, make in CLIPS[name]:
             made = bpy.data.objects.new(f"{name}_{clip}", bpy.data.meshes.new("empty"))

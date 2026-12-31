@@ -190,7 +190,7 @@ def pose(clip, t):
 
 
 def make():
-    GHOST[:] = [pixel.material("ghost", "#b4b4b4", smooth=True)]
+    GHOST[:] = [pixel.material("ghost")]
     for clip in CLIPS:
         made = bpy.data.objects.new(f"ghost_{clip}", bpy.data.meshes.new("empty"))
         bpy.context.scene.collection.objects.link(made)

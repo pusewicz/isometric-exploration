@@ -40,8 +40,9 @@ Picture :: struct {
 }
 
 Scene_Assets :: struct {
-  models:   []u8,
-  textures: []u8,
+  models:    []u8,
+  textures:  []u8,
+  materials: []Material,
 }
 
 Picture_Assets :: struct {
