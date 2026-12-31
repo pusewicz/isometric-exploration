@@ -167,15 +167,15 @@ ghost_is_calm :: proc(rules: ^game.State) -> bool {
 }
 
 @(private)
-ghost_is_near :: proc(rules: ^game.State) -> bool {
+ghost_is_near :: proc(stage: ^shared.Stage, rules: ^game.State) -> bool {
   offset := linalg.abs(ghost_at(rules.tick).place.xz - rules.camera.value)
-  reach := game.VIEW_REACH + TRAIL_REACH
+  reach := game.VIEW_REACH + keep_reach(stage) + TRAIL_REACH
   return rules.turning || (offset.x < reach.x && offset.y < reach.y)
 }
 
 @(private)
 ghost_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
-  if !ghost_is_near(rules) {
+  if !ghost_is_near(c.stage, rules) {
     return
   }
   step := u64(shared.TICKS_PER_SECOND / shared.RATES[rules.rate])

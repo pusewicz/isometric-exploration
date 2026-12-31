@@ -101,7 +101,8 @@ state_update :: proc(
   frame.enter_says = input.online.state == .Playing && !menu_open
   defer arrow_draw(rules, &input, frame)
   console_arrange(&console, rules, menu_open)
-  eye := eye_take(rules, input.tick_fraction, frame.layout, input.drag)
+  console.potato = settings.potato
+  eye := eye_take(rules, input.tick_fraction, frame.layout, input.drag, settings.potato)
   hover: Maybe(game.Hex)
   offer: Maybe(game.Offer)
   if !menu_open {
@@ -110,6 +111,7 @@ state_update :: proc(
   if hex, ok := hover.?; ok && game.fight_may_act(rules, game.PLAYER) {
     offer = game.fight_offer(rules, hex)
   }
+  frame.stage.potato = settings.potato
   build_stage(state, rules, &input, &eye, hover, frame)
   cursor_draw(rules, &eye, hover, &input, frame)
   if !menu_open {

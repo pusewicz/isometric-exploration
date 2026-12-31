@@ -47,6 +47,7 @@ record :: proc(app: ^App) -> bool {
   }
   app.settings = user_data_load_settings(&app.user_data)
   user_data_close(&app.user_data)
+  app.settings.potato |= options.potato
   app_apply_settings(app, &app.window)
   load_assets(app) or_return
   whole := replay_is_loaded(&app.replay) && options.from == 0 && options.seconds == 0
@@ -62,6 +63,9 @@ record :: proc(app: ^App) -> bool {
   if options.seconds > 0 {
     for _ in 0 ..< first {
       record_step(app, layout, nil) or_return
+    }
+    if options.measure {
+      return measure_moving(app, size, layout)
     }
     saved = record_video(app, size, int(options.seconds * RECORD_RATE + 0.5))
   } else {
@@ -151,6 +155,48 @@ measure_draws :: proc(app: ^App, target: ^renderer.Target) -> bool {
     renderer.capture_discard(target) or_return
   }
   renderer.renderer_wait()
+  return true
+}
+
+@(private = "file")
+measure_moving :: proc(app: ^App, size: [2]int, layout: shared.Picture_Layout) -> bool {
+  target := renderer.capture_create(&app.renderer, size) or_return
+  defer renderer.capture_destroy(&app.renderer, &target)
+  table := new(Timing_Table)
+  defer free(table)
+  table.open = true
+  timing_take_graphics(table)
+  clear(&table.rows)
+  totals: [dynamic]f64
+  defer delete(totals)
+  for step in 0 ..< int(app.options.seconds * RECORD_RATE + 0.5) {
+    record_step(app, layout, nil) or_return
+    picture := &app.frame.picture
+    picture.stage.center.x += app.options.moving * f32(step) / RECORD_RATE
+    gpu.timings_enable(true)
+    renderer.capture_begin(&app.renderer, &target)
+    passes.passes_draw(&app.passes, &app.renderer, &target, picture) or_return
+    renderer.capture_discard(&target) or_return
+    renderer.renderer_wait()
+    total: f64
+    for pass in gpu.timings_take() {
+      timing_add(table, .Graphics, pass.name, pass.milliseconds)
+      total += pass.milliseconds
+    }
+    if step >= MEASURE_DRAWS {
+      append(&totals, total)
+    }
+  }
+  gpu.timings_enable(false)
+  slice.sort(totals[:])
+  log.infof(
+    "Different frames: mean %.3f ms, median %.3f ms, slowest %.3f ms",
+    slice.reduce(totals[:], f64(0), proc(sum, spent: f64) -> f64 {return sum + spent}) /
+    f64(len(totals)),
+    totals[len(totals) / 2],
+    totals[len(totals) - 1],
+  )
+  timing_log(table)
   return true
 }
 

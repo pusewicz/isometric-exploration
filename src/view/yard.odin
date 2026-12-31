@@ -26,7 +26,7 @@ yard_draw :: proc(c: ^Context, rules: ^game.State) {
     }
     rows := shared.pack_rows(&node)
     top := box_top(rows, &c.pack.meshes[node.mesh])
-    reach := game.VIEW_REACH + {SIDE_REACH, NODE_REACH + SHADOW_LENGTH * top}
+    reach := game.VIEW_REACH + keep_reach(c.stage) + {SIDE_REACH, NODE_REACH + SHADOW_LENGTH * top}
     away := linalg.abs([2]f32{rows[0].w, rows[2].w} - rules.camera.value)
     if !rules.turning && (away.x > reach.x || away.y > reach.y) {
       continue
@@ -43,9 +43,9 @@ yard_draw :: proc(c: ^Context, rules: ^game.State) {
 }
 
 @(private)
-yard_is_near :: proc(rules: ^game.State) -> bool {
+yard_is_near :: proc(stage: ^shared.Stage, rules: ^game.State) -> bool {
   low, high := game.hex_place(game.LEVEL_YARD_LOW), game.hex_place(game.LEVEL_YARD_HIGH)
   away := linalg.max(low - rules.camera.value, rules.camera.value - high)
-  reach := game.VIEW_REACH + YARD_MARGIN
+  reach := game.VIEW_REACH + keep_reach(stage) + YARD_MARGIN
   return rules.turning || (away.x < reach.x && away.y < reach.y)
 }

@@ -82,7 +82,7 @@ Gas :: struct {
 
 @(private)
 gas_draw :: proc(c: ^Context, gas: ^Gas, rules: ^game.State) {
-  if !ghost_is_near(rules) {
+  if !ghost_is_near(c.stage, rules) {
     gas.ready = false
     return
   }

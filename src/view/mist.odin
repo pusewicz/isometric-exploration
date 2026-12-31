@@ -112,7 +112,7 @@ Mist :: struct {
 
 @(private)
 mist_draw :: proc(c: ^Context, mist: ^Mist, rules: ^game.State) {
-  if c.day.mist <= 0 && !yard_is_near(rules) {
+  if c.day.mist <= 0 && !yard_is_near(c.stage, rules) {
     mist.ready = false
     return
   }

@@ -36,6 +36,7 @@ Text_Setting :: struct {
 Settings :: struct {
   volumes:     [Volume]int,
   full_screen: bool,
+  potato:      bool,
   language:    Language,
   keys:        [Action]int,
   buttons:     [Action]int,

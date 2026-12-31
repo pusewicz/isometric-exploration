@@ -30,6 +30,8 @@ Options :: struct {
   seconds: f64 `usage:"The length of the video. 0 saves one picture."`,
   rays:    Ray_Choice `usage:"Ray tracing on a Mac with the hardware for it: on, off, or usual, which is on in a window and off for -record."`,
   measure: bool `usage:"Print the milliseconds that the graphics card needs for the picture of -record."`,
+  potato:  bool `usage:"Turn on Potato mode of the settings, for example to measure it."`,
+  moving:  f32 `usage:"With -measure and -seconds, move the view by this many units in each second."`,
   width:   int `usage:"The width of the picture. The default is 1280."`,
   height:  int `usage:"The height of the picture. The default is 720."`,
   paused:  bool `usage:"Start with the open menu."`,
@@ -176,6 +178,7 @@ app_start :: proc(user_data: rawptr, window: ^platform.Window) -> bool {
   load_assets(app) or_return
   app.settings = user_data_load_settings(&app.user_data, platform.preferred_language())
   start_game(app) or_return
+  app.settings.potato |= app.options.potato
   app_apply_settings(app, window)
   if app.settings.full_screen {
     platform.window_set_full_screen(window, true)
@@ -383,6 +386,9 @@ check_frame_limit :: proc(app: ^App, window: ^platform.Window) {
   }
   if app.presented_frames >= app.options.frames {
     log.infof("Presented %d frames", app.presented_frames)
+    if app.tweak.timing.open {
+      timing_log(&app.tweak.timing)
+    }
     platform.window_quit(window, failed = renderer.renderer_faults() > 0)
   } else if time.tick_since(app.started) > FRAME_LIMIT_TIMEOUT {
     log.errorf(

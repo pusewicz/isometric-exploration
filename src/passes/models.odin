@@ -21,6 +21,7 @@ Model_Set :: struct {
   rays:     Ray_Models,
   meshes:   [dynamic; MAX_MESHES]Mesh_Range,
   order:    [dynamic; MAX_MESHES]int,
+  parts:    shared.Model_Parts,
 }
 
 @(private)
@@ -188,6 +189,7 @@ part_load :: proc(
       set.meshes[index].index_count = u32(mesh.index_count)
     }
   }
+  set.parts += {part}
   return true
 }
 

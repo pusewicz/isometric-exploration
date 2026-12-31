@@ -85,6 +85,7 @@ settings_come_back_from_their_text :: proc(t: ^testing.T) {
   settings := shared.settings_default()
   settings.volumes[.Music] = 3
   settings.full_screen = true
+  settings.potato = true
   settings.language = .German
   settings.keys[.Primary] = 44
   settings.keys[.Left] = 10

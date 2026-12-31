@@ -131,6 +131,24 @@ each_language_has_all_texts_and_the_font_has_their_letters :: proc(t: ^testing.T
 }
 
 @(test)
+potato_mode_lowers_the_picture_and_the_eye_follows :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  fixture_press(fixture, .Menu)
+  fixture_press(fixture, .Down, .Primary, .Up, .Up, .Up, .Primary)
+  testing.expect(t, fixture.settings.potato)
+  fixture_press(fixture, .Menu, .Menu)
+  fixture_update(fixture)
+  stage := &fixture.frame.stage
+  testing.expect(t, stage.potato)
+  testing.expect_value(t, stage.resolution, shared.Resolution.Normal)
+  testing.expect_value(t, fixture.rules.resolution, shared.Resolution.Fine)
+  world := fixture.frame.layout.world
+  eye := eye_take(&fixture.rules, 0, fixture.frame.layout, potato = true)
+  testing.expect_value(t, eye.grid, shared.stage_grid(world, stage.resolution))
+}
+
+@(test)
 the_menu_pauses_and_changes_the_settings :: proc(t: ^testing.T) {
   fixture := fixture_create()
   defer free(fixture)

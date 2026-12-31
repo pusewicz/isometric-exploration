@@ -26,10 +26,11 @@ eye_take :: proc(
   fraction: f32,
   layout: shared.Picture_Layout,
   drag := [2]f32{},
+  potato := false,
 ) -> Eye {
   return {
     size = {f32(layout.world.x), f32(layout.world.y)},
-    grid = shared.stage_grid(layout.world, rules.resolution),
+    grid = shared.stage_grid(layout.world, resolution_seen(rules, potato)),
     scale = f32(layout.scale),
     center = game.camera_between(rules, fraction, drag) + bunker_quake(rules),
     turn = game.turn_between(rules, fraction),
