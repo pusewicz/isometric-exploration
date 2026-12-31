@@ -4,7 +4,7 @@ namespace passes
 test "the passes draw a scene without a fault" {
   provide { std.os.Libc, std.sys.SystemFs, shared.Log.Quiet, assets.Folder("build/assets"), gpu.Wgpu, gpu.Glue, gpu.Native(.None) } {
     let base = renderer.renderer_create()
-    let passes = passes_create()
+    let passes = passes_create(false)
     assert passes_load(mut passes)
     let scene = shared.SceneAssets {
       models: shared.Assets.asset("scenes/camp/models/index.pack")

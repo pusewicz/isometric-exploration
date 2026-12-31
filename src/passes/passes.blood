@@ -6,8 +6,8 @@ pub struct Passes {
   pub sprites: SpritePass = SpritePass {}
 }
 
-pub fn passes_create() -> Passes needs { gpu.Gpu, shared.Assets } {
-  Passes { stage: stage_pass_create(), sprites: sprite_pass_create() }
+pub fn passes_create(rays: bool) -> Passes needs { gpu.Gpu, shared.Assets } {
+  Passes { stage: stage_pass_create(rays), sprites: sprite_pass_create() }
 }
 
 pub fn passes_load(mut passes: Passes) -> bool needs { gpu.Gpu, shared.Assets, shared.Log } {

@@ -1,7 +1,8 @@
 namespace host
 
 const TIMING_FRAMES: u64 = 120
-const MAX_TIMING_ROWS: u64 = 24
+const PROCESSOR_ROWS: u64 = 16
+const MAX_TIMING_ROWS: u64 = PROCESSOR_ROWS + gpu.MAX_TIMINGS + gpu.MAX_RAY_TIMINGS + 1
 pub const FRAME_ROW: str = "Between frames"
 
 @derive(Copy, Eq, Show, shared.Listed)

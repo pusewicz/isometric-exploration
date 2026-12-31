@@ -52,6 +52,21 @@ test "the menu pauses and changes the settings" {
   assert fixture.frame.quit
 }
 
+test "potato mode lowers the picture and the eye follows" {
+  let fixture = fixture_create()
+  press_all(mut fixture, [.Menu, .Down, .Primary, .Up, .Up, .Up, .Primary])
+  assert fixture.settings.potato
+  press_all(mut fixture, [.Menu, .Menu])
+  fixture_update(mut fixture)
+  assert fixture.frame.picture.stage.potato
+  assert fixture.frame.picture.stage.resolution is .Normal
+  assert fixture.rules.resolution is .Fine
+  let layout = fixture.frame.picture.layout
+  let eye = eye_take(fixture.rules, 0.0, layout, shared.V2 {}, true)
+  let grid = shared.stage_grid(layout.world, .Normal)
+  assert eye.grid.step == grid.step && eye.grid.visible == grid.visible && eye.grid.unit == grid.unit
+}
+
 test "the menu asks for a new key" {
   let fixture = fixture_create()
   press_all(mut fixture, [.Menu, .Down, .Down, .Primary, .Down, .Primary])

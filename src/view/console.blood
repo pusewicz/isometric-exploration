@@ -48,6 +48,7 @@ pub struct Console {
   pub open: bool = false
   pub touch: bool = false
   pub screen_fixed: bool = false
+  pub potato: bool = false
   pub pointer: Option<shared.V2> = .None
   pub down: bool = false
   pub clicked: bool = false

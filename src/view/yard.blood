@@ -12,7 +12,7 @@ pub fn yard_draw(c: Context, mut frame: shared.Frame, rules: game.State) {
     if mesh < 0 || !c.pack.nodes[index].name.starts_with("yard") { continue }
     let rows = c.pack.nodes[index].rows
     let top = box_top(rows, c.pack.meshes[mesh.to_u64()])
-    let reach = game.VIEW_REACH.add(shared.v2(YARD_SIDE_REACH, YARD_NODE_REACH + YARD_SHADOW_LENGTH * top))
+    let reach = game.VIEW_REACH.add(keep_reach(frame.picture.stage)).add(shared.v2(YARD_SIDE_REACH, YARD_NODE_REACH + YARD_SHADOW_LENGTH * top))
     let away = shared.v2(rows[0].w, rows[2].w).sub(rules.camera.value).abs()
     if !rules.turning && (away.x > reach.x || away.y > reach.y) { continue }
     let flags = no_flags()
@@ -22,10 +22,10 @@ pub fn yard_draw(c: Context, mut frame: shared.Frame, rules: game.State) {
   }
 }
 
-pub fn yard_is_near(rules: game.State) -> bool {
+pub fn yard_is_near(stage: shared.Stage, rules: game.State) -> bool {
   let low = game.hex_place(game.LEVEL_YARD_LOW).sub(rules.camera.value)
   let high = rules.camera.value.sub(game.hex_place(game.LEVEL_YARD_HIGH))
   let away = low.max(high)
-  let reach = game.VIEW_REACH.add(shared.V2.all(YARD_MARGIN))
+  let reach = game.VIEW_REACH.add(keep_reach(stage)).add(shared.V2.all(YARD_MARGIN))
   rules.turning || (away.x < reach.x && away.y < reach.y)
 }

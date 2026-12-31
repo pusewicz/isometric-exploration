@@ -5,6 +5,8 @@
 #include "webgpu/webgpu.h"
 #include "webgpu/wgpu.h"
 
+#include "rays.h"
+
 #define MESSAGE_LIMIT 2048
 #define MAP_SLOTS 5
 
@@ -37,6 +39,14 @@ static void message_keep(WGPUStringView text) {
   memcpy(message + message_length, text.data, length);
   message_length += length;
   message[message_length++] = '\n';
+}
+
+void gpu_fault_add(const char *text, const char *detail) {
+  faults += 1;
+  message_keep((WGPUStringView){.data = text, .length = WGPU_STRLEN});
+  if (detail[0] != 0) {
+    message_keep((WGPUStringView){.data = detail, .length = WGPU_STRLEN});
+  }
 }
 
 static void on_error(WGPUDevice const *device, WGPUErrorType type, WGPUStringView text, void *a, void *b) {
@@ -140,7 +150,9 @@ WGPUDevice gpu_device_request(WGPUAdapter adapter, bool timed) {
   faults = 0;
   lost = false;
   message_length = 0;
+  gpu_rays_watch();
   wgpuAdapterRequestDevice(adapter, &descriptor, info);
+  gpu_rays_found();
   return device_found;
 }
 

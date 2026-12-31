@@ -1,6 +1,6 @@
 namespace view
 
-fn areas() -> std.Flags32<shared.ModelPart> { std.Flags32.of(shared.ModelPart.North).with(.East).with(.Cemetery) }
+fn areas() -> std.Flags32<shared.ModelPart> { std.Flags32.of(shared.ModelPart.North).with(.East).with(.South).with(.Cemetery) }
 
 fn part_missing(mut fixture: Fixture, part: shared.ModelPart) -> bool {
   fixture.context.loaded = fixture.context.loaded.without(part)
@@ -17,7 +17,7 @@ fn staged_with(pack: shared.Pack) -> Fixture {
 
 test "each part has the name and the order of the list" {
   let pack = provide { std.sys.Host } { camp_pack()? }
-  let names = ["camp", "tinker", "keeper", "fight", "cat", "north", "east", "cemetery", "ghost", "drifter", "diver", "lamplighter", "courier", "peddler", "beggar", "sounder", "doorman"]
+  let names = ["camp", "tinker", "keeper", "fight", "cat", "north", "east", "south", "cemetery", "ghost", "drifter", "diver", "lamplighter", "courier", "peddler", "beggar", "sounder", "doorman"]
   assert pack.parts.len() == names.len()
   for i in 0..names.len() {
     assert pack.parts[i] == names[i]
@@ -51,11 +51,12 @@ test "another character waits for its own part" {
 test "the game waits for an area only when the camera is there" {
   let pack = provide { std.sys.Host } { camp_pack()? }
   let yard = game.hex_place(game.LEVEL_YARD_LOW).add(game.hex_place(game.LEVEL_YARD_HIGH)).over(2.0)
-  for part in [shared.ModelPart.North, shared.ModelPart.East, shared.ModelPart.Cemetery] {
+  for part in [shared.ModelPart.North, shared.ModelPart.East, shared.ModelPart.South, shared.ModelPart.Cemetery] {
     let fixture = staged_with(pack)
     let place = match part {
       .North => node_place(fixture.context, "mark_hand").xz().sub(shared.v2(8.0, 0.0))
       .East => game.hex_place(game.LEVEL_BUNKER)
+      .South => game.hex_place(game.LEVEL_HIGHWAY)
       _ => yard
     }
     fixture.context.loaded = fixture.context.loaded.difference(areas())

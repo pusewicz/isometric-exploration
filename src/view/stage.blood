@@ -13,6 +13,7 @@ pub const GUEST_IDS: u64 = 5
 pub const FIRST_PROP_ID: u64 = 20
 pub const PROP_IDS: u64 = 230
 pub const RADIO_ID: u64 = 250
+const LAMP_ROOM: f32 = 0.35
 
 pub struct Context {
   pub tweaks: shared.Tweaks = shared.Tweaks {}
@@ -140,7 +141,12 @@ pub fn node_yaw(c: Context, name: str) -> f32 {
 }
 
 pub fn light(mut frame: shared.Frame, position: shared.V3, radius: f32, color: shared.V3, shadow: bool) {
-  frame.picture.stage.lights.push(shared.Light { position, radius, color, shadow: if shadow { 1.0 } else { 0.0 } })
+  light_with_room(mut frame, position, radius, color, if shadow { .Some(LAMP_ROOM) } else { .None })
+}
+
+fn light_with_room(mut frame: shared.Frame, position: shared.V3, radius: f32, color: shared.V3, room: Option<f32>) {
+  let shadow = if room is .Some(clear) { 1.0 + clear } else { 0.0 }
+  frame.picture.stage.lights.push(shared.Light { position, radius, color, shadow })
 }
 
 @overflow(wrap)

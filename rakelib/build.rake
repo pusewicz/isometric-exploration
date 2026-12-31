@@ -145,7 +145,8 @@ task :game_info do
 end
 
 def asset_files
-  files = FileList["#{SHADER_DIR}/*.wgsl"].to_h { |path| ["shaders/#{File.basename(path)}", path] }
+  shaders = HOST_OS == :macos ? "#{SHADER_DIR}/*.{wgsl,metal}" : "#{SHADER_DIR}/*.wgsl"
+  files = FileList[shaders].to_h { |path| ["shaders/#{File.basename(path)}", path] }
   ["#{ATLAS_DIR}/atlas.png", "assets/fire.png", "assets/icon.png"].each { |path| files[File.basename(path)] = path }
   FileList["assets/{scenes,sounds}/**/*"].each { |path| files[path.delete_prefix("assets/")] = path if File.file?(path) }
   files

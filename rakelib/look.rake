@@ -43,20 +43,28 @@ def look_choice
   choice
 end
 
+def potato_option
+  { potato: ENV["POTATO"] == "1" }
+end
+
 def look_shot(output, at: 1, width: 1280, height: 720, bot: true, **choice)
   directory = output.delete_suffix(".png")
-  text, status = Open3.capture2e(host_binary(:release), *game_options(record: directory, seed: pinned_seed(**choice), from: at, width:, height:, bot:))
+  text, status = Open3.capture2e(host_binary(:release), *game_options(record: directory, seed: pinned_seed(**choice), from: at, width:, height:, bot:, **potato_option, **ray_option))
   abort text unless status.success?
   mv "#{directory}/picture.png", output, verbose: false
   rm_rf directory, verbose: false
   output
 end
 
+def ray_option
+  { rays: ("on" if ENV["RAYS"] == "1") }
+end
+
 def look_size
   %w[WIDTH HEIGHT AT].filter_map { |name| [name.downcase.to_sym, ENV[name]] if ENV[name] }.to_h
 end
 
-desc "Save one picture (MOOD, PALETTE, RATE, RESOLUTION, OFF, PLACE 0-10, TURN 0-18, WEATHER, CHARACTER, HOUR 0-23, DAY 0-365, AT, WIDTH, HEIGHT, OUT)"
+desc "Save one picture (MOOD, PALETTE, RATE, RESOLUTION, OFF, PLACE 0-11, TURN 0-18, WEATHER, CHARACTER, HOUR 0-23, DAY 0-365, AT, WIDTH, HEIGHT, OUT, POTATO=1)"
 task look: "build:release" do
   mkdir_p LOOK_DIR, verbose: false
   puts look_shot(ENV.fetch("OUT", "#{LOOK_DIR}/look.png"), **look_size, **look_choice)
@@ -105,7 +113,7 @@ namespace :look do
   task video: "build:release" do
     directory = ENV.fetch("OUT", "#{LOOK_DIR}/video")
     sh host_binary(:release), *game_options(record: directory, bot: true, seed: pinned_seed(**look_choice), from: ENV.fetch("AT", "0"),
-                                            seconds: ENV.fetch("SECONDS", "20"), **game_size), verbose: false
+                                            seconds: ENV.fetch("SECONDS", "20"), **game_size, **ray_option), verbose: false
     join_video directory
   end
 
@@ -132,23 +140,42 @@ task gpu: "build:debug" do
   choices += [{ off: look_values("Feature") }, { palette: "small" }, { exhibit: "keeper_walk" }]
   choices.each do |choice|
     output, status = Open3.capture2e(GPU_VALIDATION, host_binary(:debug),
-                                     *game_options(record: "#{LOOK_DIR}/validation", bot: true, seed: pinned_seed(**choice), from: 0.1))
+                                     *game_options(record: "#{LOOK_DIR}/validation", bot: true, seed: pinned_seed(**choice), from: 0.1, **ray_option))
     unexpected = output.lines.grep_v(/Validation Enabled|INFO/).grep(/validation|assert|error/i)
     abort "#{choice}:\n#{output}" if !status.success? || unexpected.any?
   end
   puts "The GPU validation found no fault in #{choices.size} pictures"
 end
 
+def speed_measure(mood, **options)
+  text, status = Open3.capture2e(host_binary(:release), *game_options(record: "#{LOOK_DIR}/measure", bot: true, seed: pinned_seed(**look_choice, mood:), from: ENV.fetch("AT", "1"),
+                                                                      width: ENV.fetch("WIDTH", "2560"), height: ENV.fetch("HEIGHT", "1440"), measure: true, **ray_option, **options))
+  abort text unless status.success?
+  text
+end
+
+def speed_moods
+  ENV["MOOD"] ? [ENV["MOOD"].downcase] : look_values("Mood")
+end
+
 desc "Measure the picture time on the graphics card (the variables of look)"
 task "speed:gpu": "build:release" do
-  (ENV["MOOD"] ? [ENV["MOOD"].downcase] : look_values("Mood")).each do |mood|
-    text, status = Open3.capture2e(host_binary(:release), *game_options(record: "#{LOOK_DIR}/measure", bot: true, seed: pinned_seed(**look_choice, mood:), from: ENV.fetch("AT", "1"),
-                                                                            width: ENV.fetch("WIDTH", "2560"), height: ENV.fetch("HEIGHT", "1440"), measure: true))
-    abort text unless status.success?
+  speed_moods.each do |mood|
+    text = speed_measure(mood)
     time = text[/median ([\d.]+) ms/, 1].to_f
     puts format("%-7s %.2f ms", mood, time)
     text.scan(/^  Graphics, (.+): median ([\d.]+) ms/) { |name, spent| puts format("  %-13s %.2f ms", name, spent.to_f) }
     warn "WARNING: #{mood} is above #{FRAME_TIME_LIMIT_MS} ms" if time > FRAME_TIME_LIMIT_MS
+  end
+end
+
+desc "Measure frames in a row, as in the game (the variables of look, SECONDS, MOVING: units of the view in a second, POTATO=1: with Potato mode)"
+task "speed:frames": "build:release" do
+  speed_moods.each do |mood|
+    text = speed_measure(mood, seconds: ENV.fetch("SECONDS", "2"), moving: ENV.fetch("MOVING", "0"), **potato_option)
+    mean, middle, slowest = text.match(/mean ([\d.]+) ms, median ([\d.]+) ms, slowest ([\d.]+) ms/).captures.map(&:to_f)
+    puts format("%-7s mean %.2f ms, median %.2f ms, slowest %.2f ms", mood, mean, middle, slowest)
+    warn "WARNING: #{mood} has a frame above #{FRAME_TIME_LIMIT_MS} ms" if slowest > FRAME_TIME_LIMIT_MS
   end
 end
 

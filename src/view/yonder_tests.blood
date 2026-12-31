@@ -13,6 +13,19 @@ test "mountains are drawn only when they are near" {
   assert west + 60 < east
 }
 
+test "the highway is drawn only when it is near" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  let places = [shared.v2(0.0, -30.0), game.hex_place(game.LEVEL_HIGHWAY)]
+  for index in 0..places.len() {
+    let _ = yonder_count(mut fixture, places[index])
+    let count: u64 = 0
+    for instance in fixture.frame.picture.stage.instances {
+      if fixture.context.pack.meshes[instance.mesh.to_u64()].part == shared.ModelPart.South.index().to_u32() { count += 1 }
+    }
+    assert (count > 0) == (index == 1)
+  }
+}
+
 test "mountains keep the morning sun on the camp" {
   let fixture = provide { std.sys.Host } { fixture_staged()? }
   let casters: u64 = 0

@@ -12,6 +12,9 @@ pub struct Options {
   @cli.Command(default: "0", value_name: "SECONDS", help: "Start --record at this second of the game") pub from: f64
   @cli.Command(default: "0", value_name: "SECONDS", help: "The length of the video. 0 saves one picture") pub seconds: f64
   @cli.Command(help: "Print the milliseconds that the graphics card needs for the picture of --record") pub measure: bool
+  @cli.Command(default: "Usual", value_name: "WHEN", help: "Ray tracing on a Mac with the hardware for it: On, Off, or Usual, which is on in a window and off for --record") pub rays: str
+  @cli.Command(help: "Turn on Potato mode of the settings, for example to measure it") pub potato: bool
+  @cli.Command(default: "0", value_name: "UNITS", help: "With --measure and --seconds, move the view by this many units in each second") pub moving: f64
   @cli.Command(default: "0", value_name: "PIXELS", help: "The width of the picture. 0 is 1280") pub width: i64
   @cli.Command(default: "0", value_name: "PIXELS", help: "The height of the picture. 0 is 720") pub height: i64
   @cli.Command(help: "Start with the open menu") pub paused: bool

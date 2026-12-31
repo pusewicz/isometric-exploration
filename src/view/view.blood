@@ -87,12 +87,14 @@ pub fn state_update(
   frame.typing = frame.typing || state.saying.open
   frame.enter_says = input.online.state is .Playing && !menu_open
   console_arrange(mut console, rules, menu_open)
-  let eye = eye_take(rules, input.tick_fraction, frame.picture.layout, input.drag)
+  console.potato = settings.potato
+  let eye = eye_take(rules, input.tick_fraction, frame.picture.layout, input.drag, settings.potato)
   let hover: Option<game.Hex> = if menu_open { .None } else { eye_hover(eye, rules, input.pointer) }
   let offer: Option<game.Offer> = .None
   if hover is .Some(hex) {
     if game.fight_may_act(rules, game.PLAYER) { offer = .Some(game.fight_offer(rules, hex)) }
   }
+  frame.picture.stage.potato = settings.potato
   build_stage(mut state, mut c, rules, input, eye, hover, mut frame)
   cursor_draw(rules, eye, hover, input, mut frame)
   if !menu_open {

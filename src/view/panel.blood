@@ -65,7 +65,7 @@ pub fn panel_draw(console: Console, rules: game.State, language: shared.Language
     let top = std.f32.floor((box.size.y - GLYPH_HEIGHT) / 2.0)
     let color = if !game.row_works(rules, row) { OFF_TEXT_COLOR } else if selected { ACCENT } else { LIGHT }
     draw_text(mut frame, text_in(language, row_text(row)), box.position.add(shared.v2(1.0, top)), color)
-    draw_right(mut frame, row_value(rules, row, language), box.position.add(shared.v2(box.size.x - 1.0, top)), color)
+    draw_right(mut frame, row_value(rules, row, console.potato, language), box.position.add(shared.v2(box.size.x - 1.0, top)), color)
   }
   glass.at.y += shared.Listed.count<game.Row>().to_f32() * row_box(console, 0).size.y
 }
@@ -82,12 +82,12 @@ priv fn row_box(console: Console, index: u64) -> atlas.Box {
   )
 }
 
-priv fn row_value(rules: game.State, row: game.Row, language: shared.Language) -> str {
+priv fn row_value(rules: game.State, row: game.Row, potato: bool, language: shared.Language) -> str {
   let on = match row {
     .Weather => return text_in(language, weather_text(rules.sky.choice))
     .Palette => return if rules.palette is .Off { text_in(language, .PaletteOff) } else { "${palette_size(rules.palette)}" }
     .Rate => return "${shared.rate_of(rules.rate)}"
-    .Resolution => return text_in(language, resolution_text(rules.resolution))
+    .Resolution => return text_in(language, resolution_text(resolution_seen(rules, potato)))
     .Dither | .Shadows | .Occlusion | .SeeThrough => rules.features.contains(game.row_feature(row))
     .Turn => rules.turning
     .Raider => rules.fight.on

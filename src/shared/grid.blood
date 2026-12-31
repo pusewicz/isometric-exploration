@@ -8,6 +8,8 @@ pub const ROW_PIXELS: i64 = 12
 pub const ROW_DEPTH: f32 = 0.8660254
 pub const PITCH_SINE: f32 = 0.43301270369
 pub const PITCH_COSINE: f32 = 0.9013878
+pub const KEEP_UNITS: f32 = 0.6
+pub const KEEP_REACH: V2 = V2 { x: 2.0 * KEEP_UNITS, y: 2.0 * KEEP_UNITS / PITCH_SINE }
 
 @derive(Copy)
 pub struct StageGrid {

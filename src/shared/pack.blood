@@ -22,7 +22,7 @@ const TONE_STEPS: u32 = 1023
 const POSE_STEPS: f32 = 16383.0
 
 @derive(Copy, Eq, Show, std.BitFlags, shared.Listed)
-pub enum ModelPart { Camp, Tinker, Keeper, Fight, Cat, North, East, Cemetery, Ghost, Drifter, Diver, Lamplighter, Courier, Peddler, Beggar, Sounder, Doorman }
+pub enum ModelPart { Camp, Tinker, Keeper, Fight, Cat, North, East, South, Cemetery, Ghost, Drifter, Diver, Lamplighter, Courier, Peddler, Beggar, Sounder, Doorman }
 
 pub struct PackMesh {
   pub name: str

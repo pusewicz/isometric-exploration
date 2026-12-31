@@ -53,7 +53,7 @@ pub struct Gas {
 }
 
 fn gas_draw(c: Context, mut frame: shared.Frame, mut gas: Gas, rules: game.State) {
-  if !ghost_is_near(rules) {
+  if !ghost_is_near(frame.picture.stage, rules) {
     gas.ready = false
     return
   }

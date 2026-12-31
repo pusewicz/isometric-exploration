@@ -14,7 +14,7 @@ struct BoxSides {
 }
 
 fn yonder_draw(c: Context, mut frame: shared.Frame, rules: game.State, lamps: f32) {
-  let reach = game.VIEW_REACH.add(shared.V2.all(YONDER_MARGIN))
+  let reach = game.VIEW_REACH.add(keep_reach(frame.picture.stage)).add(shared.V2.all(YONDER_MARGIN))
   let low = rules.camera.value.sub(reach)
   let high = rules.camera.value.add(reach)
   let sun = frame.picture.stage.sun

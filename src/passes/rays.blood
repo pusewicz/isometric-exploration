@@ -1,0 +1,161 @@
+namespace passes
+
+const RAY_TEXTURES: u64 = 12
+const RAY_THING_WORDS: u64 = 20
+
+struct RayShapes {
+  models: gpu.RayModels = gpu.RayModels {}
+  meshes: Vec<gpu.RayMesh> = []
+  vertices: Vec<u64> = []
+  bends: Vec<bool> = []
+}
+
+@derive(Copy)
+struct RaysPass {
+  on: bool = false
+  bend: gpu.RayPipeline = gpu.RayPipeline {}
+  lamps: gpu.RayPipeline = gpu.RayPipeline {}
+}
+
+fn ray_names() -> Vec<gpu.RayName> {
+  [
+    gpu.RayName { name: "color_texture", filter: .Nearest },
+    gpu.RayName { name: "albedo_texture", filter: .Nearest },
+    gpu.RayName { name: "normal_texture", filter: .Nearest },
+    gpu.RayName { name: "material_texture", filter: .Nearest },
+    gpu.RayName { name: "depth_texture", filter: .Nearest },
+    gpu.RayName { name: "shadow_texture", filter: .Nearest },
+    gpu.RayName { name: "occlusion_texture", filter: .Nearest },
+    gpu.RayName { name: "mist_texture", filter: .Smooth },
+    gpu.RayName { name: "rain_texture", filter: .Nearest },
+    gpu.RayName { name: "palette_texture", filter: .Nearest },
+    gpu.RayName { name: "swept_texture", filter: .Smooth },
+    gpu.RayName { name: "tiles", filter: .Repeat },
+  ]
+}
+
+fn rays_pass_create(wanted: bool) -> RaysPass needs { gpu.Gpu, shared.Assets } {
+  if !wanted || !gpu.Gpu.rays_supported() { return RaysPass {} }
+  let names = ray_names()
+  let pass = RaysPass {
+    on: true
+    bend: gpu.Gpu.ray_pipeline_create(shared.Assets.asset("shaders/rays_bend.ray.metal"), names)
+    lamps: gpu.Gpu.ray_pipeline_create(shared.Assets.asset("shaders/rays_lamps.ray.metal"), names)
+  }
+  if pass.bend.handle != 0 && pass.lamps.handle != 0 { return pass }
+  rays_pass_destroy(pass)
+  RaysPass {}
+}
+
+fn rays_pass_destroy(pass: RaysPass) needs { gpu.Gpu } {
+  if !pass.on { return }
+  gpu.Gpu.ray_scene_release()
+  gpu.Gpu.ray_pipeline_release(pass.bend)
+  gpu.Gpu.ray_pipeline_release(pass.lamps)
+}
+
+fn ray_shapes_create(pack: shared.Pack) -> RayShapes needs { gpu.Gpu } {
+  RayShapes {
+    models: gpu.Gpu.ray_models_create(pack.vertices * shared.PACK_VERTEX_BYTES, pack.indices * 4, shared.PACK_VERTEX_BYTES, pack.meshes.len())
+    meshes: Vec.filled(pack.meshes.len(), gpu.RayMesh {})
+    vertices: Vec.filled(pack.meshes.len(), 0u64)
+    bends: Vec.filled(pack.meshes.len(), false)
+  }
+}
+
+fn ray_shapes_fill(mut shapes: RayShapes, pack: shared.Pack, part: shared.ModelPart, open: shared.OpenPart, materials: [shared.Material]) needs { gpu.Gpu } {
+  if shapes.models.handle == 0 { return }
+  let range = shared.pack_range(pack, part)
+  gpu.Gpu.ray_models_fill(shapes.models, range.first_vertex * shared.PACK_VERTEX_BYTES, open.vertices, range.first_index * 4, open.indices)
+  let kinds: Vec<shared.MaterialKind> = []
+  for i in 0..pack.materials.len() {
+    let found = shared.material_named(materials, pack.materials[i], i)
+    kinds.push(if found is .Some(place) { materials[place].kind } else { shared.Listed.at<shared.MaterialKind>(0) })
+  }
+  for index in 0..pack.meshes.len() {
+    if pack.meshes[index].part.to_u64() != part.index() { continue }
+    let first = pack.meshes[index].first_vertex.to_u64() - range.first_vertex
+    let solid = true
+    let bends = false
+    let leaves = true
+    for vertex in first..first + pack.meshes[index].vertex_count.to_u64() {
+      let look = open.vertices[vertex * shared.VERTEX_WORDS + shared.LOOK_WORD]
+      let kind = kinds[(look & 0xff).to_u64()]
+      if kind is .Cutout | .Flame { solid = false }
+      if !(kind is .Cutout) { leaves = false }
+      if look >> 16 & 0xff > 0 { bends = true }
+    }
+    shapes.meshes[index] = gpu.RayMesh {
+      first_index: pack.meshes[index].first_index
+      index_count: pack.meshes[index].index_count
+      first_vertex: pack.meshes[index].first_vertex
+      solid
+    }
+    shapes.vertices[index] = pack.meshes[index].vertex_count.to_u64()
+    shapes.bends[index] = bends && !leaves
+    gpu.Gpu.ray_models_set_mesh(shapes.models, index, shapes.meshes[index])
+  }
+}
+
+fn ray_shapes_destroy(shapes: RayShapes) needs { gpu.Gpu } {
+  if shapes.models.handle != 0 { gpu.Gpu.ray_models_release(shapes.models) }
+}
+
+fn rays_build(pass: RaysPass, shapes: RayShapes, stage: shared.Stage, frame: FrameData) -> bool needs { gpu.Gpu } {
+  if !pass.on || stage.rays.power < 0.5 || shapes.models.handle == 0 { return false }
+  let lit = false
+  for light in stage.lights {
+    if light.shadow > 0.5 { lit = true }
+  }
+  if !lit { return false }
+  gpu.Gpu.time_pass("Rays build")
+  gpu.Gpu.ray_scene_build(shapes.models, rays_scene(shapes, stage), pass.bend, frame_words(frame))
+}
+
+fn rays_scene(shapes: RayShapes, stage: shared.Stage) -> gpu.RayScene {
+  let scene = gpu.RayScene {}
+  for bending in [true, false] {
+    for i in 0..stage.instances.len() {
+      let instance = stage.instances[i]
+      let index = instance.mesh.to_u64()
+      let mesh = shapes.meshes[index]
+      if ray_is_bent(shapes, instance) != bending || mesh.index_count == 0 || !ray_is_stopped(instance) { continue }
+      let count: u64 = if bending { shapes.vertices[index] } else { 0 }
+      for row in instance.rows { words_v4(mut scene.things, row) }
+      words_v4(mut scene.things, shared.v4(instance.id, instance.phase, instance.custom, 0.0))
+      let place = if bending { scene.vertices } else { 0 }
+      words_counts(mut scene.things, Counts { x: mesh.first_index, y: mesh.first_vertex, z: place.to_u32(), w: count.to_u32() })
+      scene.meshes.push(instance.mesh)
+      if bending {
+        scene.vertices += count
+        scene.bent += 1
+      }
+    }
+  }
+  assert scene.things.len() == scene.meshes.len() * RAY_THING_WORDS
+  scene
+}
+
+fn ray_is_bent(shapes: RayShapes, instance: shared.Instance) -> bool {
+  shapes.bends[instance.mesh.to_u64()] || instance.custom >= shared.CLOTH_CUSTOM.to_f32()
+}
+
+fn ray_is_stopped(instance: shared.Instance) -> bool {
+  let open = std.Flags32.of(shared.InstanceFlag.NoShadow).with(.Billboard).with(.OnlyRain).with(.Blended).with(.Glowing).with(.Outlined).with(.Ghostly)
+  instance.flags.intersection(open).is_empty()
+}
+
+fn rays_draw(pass: RaysPass, shapes: RayShapes, screen: [gpu.TextureSampler], tiles: gpu.Texture, output: gpu.Texture, size: shared.I2, words: [u32]) needs { gpu.Gpu } {
+  let textures: Vec<gpu.Texture> = []
+  for i in 0..screen.len() { textures.push(screen[i].texture) }
+  textures.push(tiles)
+  assert textures.len() == RAY_TEXTURES
+  gpu.Gpu.ray_dispatch(pass.lamps, shapes.models, words, textures, output, size)
+}
+
+fn lamps_create(size: shared.I2) -> gpu.Texture needs { gpu.Gpu } {
+  let texture = gpu.Gpu.texture_create(gpu.TextureInfo { size, format: .Rgba8, use_: .Traced })
+  gpu.Gpu.pass_begin([cleared(texture)], .None)
+  gpu.Gpu.pass_end()
+  texture
+}

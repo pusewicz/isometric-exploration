@@ -8,6 +8,7 @@ const FIRE_SINK: f32 = 0.10
 const CAT_STRIDES: i64 = 4
 const CAT_POSE_UNITS: i64 = 5
 const WHISPER_TICKS: u64 = 660
+const SHOP_LAMP_ROOM: f32 = 1.4
 
 struct ExhibitSheet {
   person: str
@@ -222,7 +223,7 @@ priv fn draw_fire(c: Context, mut frame: shared.Frame, rules: game.State, lamps:
 priv fn draw_lamps(c: Context, mut frame: shared.Frame, rules: game.State, lamps: f32, sway: SwayPoses) {
   if rules.lamp_on {
     let color = shared.v3(2.5, 1.65, 0.85).scale(shared.most(lamps, 0.8))
-    light(mut frame, node_place(c, "mark_shop_lamp"), 7.5, color, true)
+    light_with_room(mut frame, node_place(c, "mark_shop_lamp"), 7.5, color, .Some(SHOP_LAMP_ROOM))
   }
   let shop_glow: f32 = if rules.lamp_on { 0.9 } else { 0.0 }
   draw_nodes(c, mut frame, "shoplamp", NodeDraw { flags: flag(.NoShadow), glow: shop_glow })

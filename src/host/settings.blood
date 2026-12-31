@@ -11,6 +11,7 @@ pub fn settings_format(settings: shared.Settings) -> str {
   let text = ""
   for i in 0..settings.volumes.len() { text.push("volume.${volume_name(i)} = ${settings.volumes[i]}\n") }
   text.push("full_screen = ${settings.full_screen}\n")
+  text.push("potato = ${settings.potato}\n")
   text.push("language = ${shared.Listed.name(settings.language)}\n")
   for i in 0..shared.ACTIONS {
     if settings.keys[i] != 0 { text.push("key.${action_name(i)} = ${settings.keys[i]}\n") }
@@ -64,6 +65,10 @@ fn settings_read(mut settings: shared.Settings, name: str, text: str) -> bool {
   }
   if name == "full_screen" {
     settings.full_screen = text == "true"
+    return text == "true" || text == "false"
+  }
+  if name == "potato" {
+    settings.potato = text == "true"
     return text == "true" || text == "false"
   }
   if name == "language" {

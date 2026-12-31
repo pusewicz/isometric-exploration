@@ -66,6 +66,7 @@ pub enum Text {
   VolumeMusic
   VolumeInterface
   FullScreen
+  Potato
   Language
   LanguageName
   On
@@ -204,7 +205,7 @@ pub enum Text {
 
 pub const TEXTS: u64 = 196
 
-const ENGLISH_TEXTS: [str; 196] = [
+const ENGLISH_TEXTS: [str; 197] = [
   "@ turns the camera",
   "Drag to turn, wheel to zoom",
   "@ turns, then flies",
@@ -267,6 +268,7 @@ const ENGLISH_TEXTS: [str; 196] = [
   "Music",
   "Interface",
   "Full screen",
+  "Potato mode",
   "Language",
   "English",
   "On",
@@ -403,7 +405,7 @@ const ENGLISH_TEXTS: [str; 196] = [
   "Somebody waved at you",
 ]
 
-const GERMAN_TEXTS: [str; 196] = [
+const GERMAN_TEXTS: [str; 197] = [
   "@ dreht die Kamera",
   "Ziehen dreht, Mausrad zoomt",
   "@ dreht, dann fliegt",
@@ -466,6 +468,7 @@ const GERMAN_TEXTS: [str; 196] = [
   "Musik",
   "Menütöne",
   "Vollbild",
+  "Kartoffelmodus",
   "Sprache",
   "Deutsch",
   "An",
@@ -602,7 +605,7 @@ const GERMAN_TEXTS: [str; 196] = [
   "Jemand hat dir gewinkt",
 ]
 
-const POLISH_TEXTS: [str; 196] = [
+const POLISH_TEXTS: [str; 197] = [
   "@ obraca kamerę",
   "Ciągnij: obrót, kółko: zoom",
   "@ obraca, potem leci",
@@ -665,6 +668,7 @@ const POLISH_TEXTS: [str; 196] = [
   "Muzyka",
   "Interfejs",
   "Pełny ekran",
+  "Tryb ziemniaka",
   "Język",
   "Polski",
   "Wł.",

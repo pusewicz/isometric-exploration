@@ -1,3 +1,4 @@
+#define TRACED_STAGE
 #include "light.slang"
 
 static const float SAME_NORMAL = 0.95;

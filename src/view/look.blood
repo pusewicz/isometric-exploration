@@ -3,6 +3,12 @@ namespace view
 const LOOK_SAMPLES: f32 = 4.0
 const LOOK_FINE_SAMPLES: f32 = 2.0
 
+fn keep_reach(stage: shared.Stage) -> shared.V2 { if stage.potato { shared.KEEP_REACH } else { shared.V2 {} } }
+
+fn resolution_seen(rules: game.State, potato: bool) -> shared.Resolution {
+  if potato && rules.resolution is .Fine { .Normal } else { rules.resolution }
+}
+
 pub fn look_prepare(c: Context, mut frame: shared.Frame, rules: game.State) -> f32 {
   let day = c.day
   let look = "Look"
@@ -18,7 +24,9 @@ pub fn look_prepare(c: Context, mut frame: shared.Frame, rules: game.State) -> f
   let beat = frame.picture.stage.beat
   frame.picture.stage.wind = wind_at(beat, rules.sky.wind)
   frame.picture.stage.wind.travelled = gust_travel(frame.picture.stage.time - beat)
-  let samples = if rules.resolution is .Fine { LOOK_FINE_SAMPLES } else { LOOK_SAMPLES }
+  let seen = resolution_seen(rules, frame.picture.stage.potato)
+  frame.picture.stage.resolution = seen
+  let samples = if frame.picture.stage.potato || seen is .Fine { LOOK_FINE_SAMPLES } else { LOOK_SAMPLES }
   let pairs = knob(c, mut frame, look, "Sample pairs", samples / 2.0, 1.0, (shared.MAX_SAMPLES / 2).to_f32())
   frame.picture.stage.samples = 2 * (pairs + 0.5).to_u64()
   frame.picture.stage.occlusion_radius = knob(c, mut frame, look, "Occlusion size", 1.1, 0.1, 3.0)
@@ -48,8 +56,12 @@ pub fn look_prepare(c: Context, mut frame: shared.Frame, rules: game.State) -> f
     bounce: knob(c, mut frame, swept, "Bounce", 1.0, 0.0, 3.0)
     reach: knob(c, mut frame, swept, "Reach", 5.0, 1.0, 20.0)
   }
+  let rays = "Ray tracing"
+  frame.picture.stage.rays = shared.Rays {
+    power: knob(c, mut frame, rays, "Amount", 1.0, 0.0, 1.0)
+    softness: knob(c, mut frame, rays, "Soft shadows", 1.0, 0.0, 3.0)
+  }
   frame.picture.stage.features = rules.features
-  frame.picture.stage.resolution = rules.resolution
-  palette_fill(c, mut frame, rules.palette, fireflies_amount(day, rules.sky) > 0.0, ghost_is_near(rules))
+  palette_fill(c, mut frame, rules.palette, fireflies_amount(day, rules.sky) > 0.0, ghost_is_near(frame.picture.stage, rules))
   day.lamps * knob(c, mut frame, look, "Lamps", 1.0, 0.0, 3.0)
 }

@@ -67,7 +67,7 @@ priv struct CellBox {
 }
 
 pub fn mist_draw(c: Context, mut frame: shared.Frame, mut mist: Mist, rules: game.State) {
-  if c.day.mist <= 0.0 && !yard_is_near(rules) {
+  if c.day.mist <= 0.0 && !yard_is_near(frame.picture.stage, rules) {
     mist.ready = false
     return
   }

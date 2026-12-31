@@ -99,6 +99,12 @@ pub struct Sweep {
 }
 
 @derive(Copy)
+pub struct Rays {
+  pub power: f32 = 0.0
+  pub softness: f32 = 0.0
+}
+
+@derive(Copy)
 pub struct GhostBox {
   pub low: V3 = V3 {}
   pub high: V3 = V3 {}
@@ -120,6 +126,7 @@ pub struct Stage {
   pub samples: u64 = 1
   pub center: V2 = V2 {}
   pub turned: bool = false
+  pub potato: bool = false
   pub turn: Turn = Turn {}
   pub focus: V3 = V3 {}
   pub distance: f32 = 0.0
@@ -146,6 +153,7 @@ pub struct Stage {
   pub tracks: Tracks = Tracks {}
   pub water: Water = Water {}
   pub sweep: Sweep = Sweep {}
+  pub rays: Rays = Rays {}
   pub ghost: GhostBox = GhostBox {}
   pub gas: Gas = Gas {}
   pub cloths: [Cloth; 2] = [Cloth {}; 2]

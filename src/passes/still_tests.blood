@@ -1,0 +1,145 @@
+namespace passes
+
+const BEAT: u64 = 6
+const FASTEST: f32 = 0.98 * 15.0 / 60.0
+
+@derive(Copy, Eq, Show)
+struct Seen {
+  wholes: u64 = 0
+  most: u64 = 0
+  starts: u64 = 0
+  drift: f32 = 0.0
+}
+
+@derive(Copy, Show)
+struct Watch {
+  x: f32 = 0.0
+  y: f32 = 0.0
+  hertz: f32 = 60.0
+  lines: i64 = 720
+  start: u64 = 0
+  stop: u64 = 0
+  beat: u64 = BEAT
+  frames: u64 = 0
+  uneven: bool = false
+}
+
+fn watch(options: Watch) -> Seen {
+  let seen = Seen {}
+  let still = Still {}
+  let view = StillView {}
+  let grid = shared.stage_grid(shared.i2(options.lines * 16 / 9, options.lines), .Fine)
+  let margin = still_margin(grid)
+  let last: u64 = 0
+  for index in 0..options.frames {
+    let tick = (index.to_f32() * 60.0 / options.hertz + 0.01).to_u64()
+    if options.uneven && index % 5 == 3 { tick += 1 }
+    tick = shared.most_size(tick, last)
+    last = tick
+    let moved = shared.least_size(if tick > options.start { tick - options.start } else { 0 }, options.stop).to_f32()
+    let center = shared.v2(options.x * moved, options.y * moved / shared.PITCH_SINE)
+    view.time = tick.to_f32() / 60.0
+    view.beat = (tick / options.beat).to_f32()
+    view.margin = margin.to_f32()
+    view.place = shared.grid_corner(grid, center)
+    let plan = still_plan(mut still, view, false)
+    if index > 0 {
+      if plan.whole { seen.wholes += 1 }
+      seen.most = shared.most_size(seen.most, plan.steps.count())
+      if plan.starts { seen.starts += 1 }
+    }
+    seen.drift = shared.most(seen.drift, farthest(view.place.sub(still.anchor)))
+  }
+  seen
+}
+
+test "a still view is drawn once for each beat" {
+  assert watch(Watch { frames: BEAT * 20 }) == Seen { most: 1, starts: 19 }
+}
+
+test "nothing is drawn again when the time stops" {
+  assert watch(Watch { beat: 1000, frames: 200 }) == Seen {}
+}
+
+@timeout(ms: 300000)
+test "a moving view has no slow frame" {
+  let ways = [shared.v2(1.0, 0.0), shared.v2(0.0, -1.0), shared.v2(-0.7071, 0.7071), shared.v2(0.3, 0.1)]
+  for lines in [360i64, 540, 720, 899] {
+    for hertz in [30.0f32, 48.0, 60.0, 75.0, 90.0, 120.0, 144.0, 165.0, 240.0] {
+      for way in ways {
+        for part in 1u64..9 {
+          for start in 1u64..BEAT + 1 {
+            let speed = way.scale(FASTEST * part.to_f32() / 8.0)
+            let options = Watch { x: speed.x, y: speed.y, hertz, lines, start, stop: 90 + start * 3, frames: 200 }
+            let seen = watch(options)
+            let smooth = if hertz < 60.0 { seen.wholes <= 1 } else { seen.wholes == 0 && seen.most == 1 }
+            if !smooth { std.test.fail_msg("$options: $seen") }
+            options.uneven = true
+            let uneven = watch(options)
+            if uneven.wholes > 5 { std.test.fail_msg("$options: $uneven") }
+            options.uneven = false
+            if hertz < 60.0 { continue }
+            for beat in [2u64, 4, 12] {
+              options.beat = beat
+              let other = watch(options)
+              if other.wholes > 1 { std.test.fail_msg("$options: $other") }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+test "people keep their rate with fewer frames" {
+  for period in 1u64..13 {
+    let seen = watch(Watch { beat: period, frames: period * 30 })
+    assert seen.starts >= 27
+  }
+}
+
+test "a jump and a turned view are drawn whole" {
+  let still = Still {}
+  let view = StillView { margin: 28.0 }
+  assert still_plan(mut still, view, false).whole
+  view.place = shared.v2(500.0, 0.0)
+  let plan = still_plan(mut still, view, false)
+  assert plan.whole
+  assert plan.steps == all_steps()
+  assert still.anchor == view.place
+  for _ in 0..3 { assert still_plan(mut still, view, true).whole }
+}
+
+test "a change of the light does not wait for a beat" {
+  let still = Still {}
+  let view = StillView { margin: 28.0 }
+  let _ = still_plan(mut still, view, false)
+  view.values[0] = 1.0
+  assert still_plan(mut still, view, false).starts
+  let _ = still_plan(mut still, view, false)
+  let _ = still_plan(mut still, view, false)
+  assert left_to_show(still) == 0
+  view.features = std.Flags32.of(shared.Feature.Shadows)
+  assert still_plan(mut still, view, false).whole
+}
+
+test "late models show also when the time stops" {
+  let still = Still {}
+  let view = StillView { margin: 14.0, parts: std.Flags32.of(shared.ModelPart.Camp) }
+  for _ in 0..10 { let _ = still_plan(mut still, view, false) }
+  assert still_plan(mut still, view, false).steps.is_empty()
+  view.parts = view.parts.with(.East)
+  assert still_plan(mut still, view, false).starts
+  for _ in 0..10 { let _ = still_plan(mut still, view, false) }
+  assert still.drawn.parts == view.parts
+  assert still_plan(mut still, view, false).steps.is_empty()
+}
+
+test "all values fit in the view" {
+  let stage = shared.Stage {}
+  stage.instances.push(shared.Instance {})
+  stage.instances.push(shared.Instance { flags: std.Flags32.of(shared.InstanceFlag.Glowing) })
+  let view = still_view(stage, shared.v2(3.0, 4.0), 28, std.Flags32.empty())
+  assert view.solid == 1
+  assert view.place == shared.v2(3.0, 4.0)
+}

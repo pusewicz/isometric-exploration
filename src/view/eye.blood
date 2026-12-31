@@ -16,10 +16,10 @@ pub struct Eye {
 
 @inline pub fn is_turned(turn: shared.Turn) -> bool { turn.yaw != 0.0 || turn.tilt != 0.0 || turn.zoom != 0.0 }
 
-pub fn eye_take(rules: game.State, fraction: f32, layout: shared.PictureLayout, drag: shared.V2) -> Eye {
+pub fn eye_take(rules: game.State, fraction: f32, layout: shared.PictureLayout, drag: shared.V2, potato: bool) -> Eye {
   Eye {
     size: layout.world.to_v2()
-    grid: shared.stage_grid(layout.world, rules.resolution)
+    grid: shared.stage_grid(layout.world, resolution_seen(rules, potato))
     scale: layout.scale.to_f32()
     center: game.camera_between(rules, fraction, drag).add(bunker_quake(rules))
     turn: game.turn_between(rules, fraction)

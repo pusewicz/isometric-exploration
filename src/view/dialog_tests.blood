@@ -120,7 +120,7 @@ test "a click on the body of a stranger talks to them" {
   for id in game.PEDDLER..game.PEOPLE {
     if !game.is_stranger(id) { continue }
     fixture.rules.actors[id].hex = game.hex(player.column + 4, player.row)
-    let eye = eye_take(fixture.rules, 0.0, shared.layout_with_console(layout), shared.V2 {})
+    let eye = eye_take(fixture.rules, 0.0, shared.layout_with_console(layout), shared.V2 {}, false)
     let place = game.actor_place(fixture.rules.actors[id])
     let pointer = shared.ViewPointer { position: eye_canvas(eye, shared.v3(place.x, 1.5, place.y)).scale(eye.scale), inside: true, clicked: true }
     fixture_input(mut fixture, shared.ViewInput { seconds: shared.TICK_SECONDS, pointer }, layout)

@@ -50,6 +50,9 @@ fn options_read() -> host.Options needs { Page } {
     person: ""
     data: ""
     assets: ""
+    rays: "Off"
+    potato: false
+    moving: 0.0
     crash: ""
   }
 }
@@ -107,7 +110,7 @@ fn game_step(mut play: Game, seconds: f64) needs { Page, Card, gpu.Gpu, host.Mod
 
 fn game_start(mut play: Game) -> bool needs { Page, gpu.Gpu, shared.Log, shared.Assets } {
   play.app.base = renderer.renderer_create()
-  play.app.passes = passes.passes_create()
+  play.app.passes = passes.passes_create(false)
   if !passes.passes_load(mut play.app.passes) { return false }
   for i in 0..shared.Listed.count<view.Sound>() {
     let file = view.sound_file(shared.Listed.at<view.Sound>(i))

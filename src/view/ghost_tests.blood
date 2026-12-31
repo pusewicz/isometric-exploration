@@ -87,7 +87,7 @@ test "the ghost speaks, but is quiet in a fight" {
   fixture.rules.tick = VISIT_TICKS / 2
   camera_place(mut fixture, ghost_at(fixture.rules.tick).place.xz())
   fixture_update(mut fixture)
-  let eye = eye_take(fixture.rules, 0.0, fixture.frame.picture.layout, shared.V2 {})
+  let eye = eye_take(fixture.rules, 0.0, fixture.frame.picture.layout, shared.V2 {}, false)
   let areas: Vec<atlas.Box> = []
   fixture.rules.fight.phase = .Fighting
   ghost_speak(fixture.rules, eye, mut areas, .English, mut fixture.frame)

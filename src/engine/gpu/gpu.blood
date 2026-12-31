@@ -4,6 +4,7 @@ pub const UNIFORM_WINDOW: u64 = 8192
 pub const UNIFORM_STEP: u64 = 256
 pub const UNIFORM_CAPACITY: u64 = 524288
 pub const MAX_TIMINGS: u64 = 24
+pub const MAX_RAY_TIMINGS: u64 = 8
 
 @derive(Copy, Eq, Show)
 pub enum DeviceState { Waiting, Ready, Failed }
@@ -15,7 +16,7 @@ pub enum SurfaceResult { Ready, Skipped, Failed }
 pub enum Format { Rgba8, Bgra8, Rgba16Float, R32Float, Rg16Float, Depth32 }
 
 @derive(Copy, Eq, Show)
-pub enum Use { Sampled, Target, Depth, Copied, Stored }
+pub enum Use { Sampled, Target, Depth, Copied, Stored, Traced }
 
 @derive(Copy, Eq, Show)
 pub enum BufferKind { Vertex, Index }
@@ -74,6 +75,35 @@ pub struct ComputePipeline {
   pub layout: u64 = 0
   pub textures: u64 = 0
   pub reads: u64 = 0
+}
+
+@derive(Copy, Eq, Show)
+pub enum RayFilter { Nearest, Smooth, Repeat }
+
+pub struct RayName {
+  pub name: str
+  pub filter: RayFilter
+}
+
+@derive(Copy)
+pub struct RayMesh {
+  pub first_index: u32 = 0
+  pub index_count: u32 = 0
+  pub first_vertex: u32 = 0
+  pub solid: bool = false
+}
+
+@derive(Copy, Eq, Show)
+pub struct RayModels { pub handle: u64 = 0 }
+
+@derive(Copy, Eq, Show)
+pub struct RayPipeline { pub handle: u64 = 0 }
+
+pub struct RayScene {
+  pub things: Vec<u32> = []
+  pub meshes: Vec<u32> = []
+  pub bent: u64 = 0
+  pub vertices: u64 = 0
 }
 
 pub struct ComputeInfo {
@@ -207,6 +237,17 @@ pub service Gpu {
   fn compute_begin()
   fn compute_end()
   fn dispatch(pipeline: ComputePipeline, reads: [Texture], output: Texture, groups: [u32; 3])
+
+  fn rays_supported() -> bool
+  fn ray_models_create(vertex_bytes: u64, index_bytes: u64, stride: u64, meshes: u64) -> RayModels
+  fn ray_models_fill(models: RayModels, vertex_at: u64, vertices: [u32], index_at: u64, indices: [u32])
+  fn ray_models_set_mesh(models: RayModels, index: u64, mesh: RayMesh)
+  fn ray_models_release(models: RayModels)
+  fn ray_pipeline_create(code: [u8], names: [RayName]) -> RayPipeline
+  fn ray_pipeline_release(pipeline: RayPipeline)
+  fn ray_scene_build(models: RayModels, scene: RayScene, bend: RayPipeline, frame: [u32]) -> bool
+  fn ray_scene_release()
+  fn ray_dispatch(pipeline: RayPipeline, models: RayModels, frame: [u32], textures: [Texture], output: Texture, size: shared.I2)
 
   fn surface_acquire(size: shared.I2) -> SurfaceResult
   fn surface_texture() -> Texture

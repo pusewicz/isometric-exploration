@@ -47,6 +47,26 @@ pub extern service Glue {
   priv fn map_start(buffer: WgpuBuffer, size: u64, slot: u32) = "gpu_map_start"
   priv fn map_state(slot: u32) -> u32 = "gpu_map_state"
   priv fn map_read(buffer: WgpuBuffer, mut bytes: [u8]) -> bool = "gpu_map_read"
+  priv fn rays_support(device: WgpuDevice) -> u32 = "gpu_rays_support"
+  priv fn rays_close() = "gpu_rays_close"
+  priv fn rays_collect() = "gpu_rays_collect"
+  priv fn ray_models_create(vertex_bytes: u64, index_bytes: u64, stride: u64, meshes: u64) -> u64 = "gpu_ray_models_create"
+  priv fn ray_models_fill(models: u64, vertex_at: u64, vertices: [u32], index_at: u64, indices: [u32]) = "gpu_ray_models_fill"
+  priv fn ray_models_set_mesh(models: u64, index: u64, first_index: u32, index_count: u32, first_vertex: u32, solid: bool) = "gpu_ray_models_set_mesh"
+  priv fn ray_models_release(models: u64) = "gpu_ray_models_release"
+  priv fn ray_pipeline_create(code: [u8], names: [u8], filters: [u32]) -> u64 = "gpu_ray_pipeline_create"
+  priv fn ray_pipeline_release(pipeline: u64) = "gpu_ray_pipeline_release"
+  priv fn ray_scene_prepare(models: u64, things: [u32], meshes: [u32], bent: u64, vertices: u64) -> bool = "gpu_ray_scene_prepare"
+  priv fn ray_scene_build(models: u64, bend: u64, frame: [u32], set: u32, work: u32) = "gpu_ray_scene_build"
+  priv fn ray_scene_release() = "gpu_ray_scene_release"
+  priv fn ray_dispatch(pipeline: u64, models: u64, frame: [u32], textures: [u64], output: u64, width: u32, height: u32, set: u32, work: u32) = "gpu_ray_dispatch"
+  priv fn ray_timing(set: u32, work: u32, mut times: [f64]) -> bool = "gpu_ray_timing"
+  priv fn ray_timings_end(set: u32) = "gpu_ray_timings_end"
+}
+
+struct RayTiming {
+  name: str
+  place: u64
 }
 
 struct TimingSet {
@@ -54,6 +74,7 @@ struct TimingSet {
   resolved: WgpuBuffer = WgpuBuffer { raw: 0 }
   mapped: WgpuBuffer = WgpuBuffer { raw: 0 }
   names: Vec<str> = []
+  rays: Vec<RayTiming> = []
   busy: bool = false
   reading: bool = false
 }
@@ -241,11 +262,13 @@ fn shared_objects_create(mut g: Graphics) needs { Wgpu, Glue } {
   g.uniform_group = group_create(g, g.uniform_layout, [WgpuBindGroupEntry { buffer: g.uniforms, size: UNIFORM_WINDOW }])
 }
 
-fn device_wait(g: Graphics) needs { Wgpu } {
-  if g.device.raw != 0 { let _ = Wgpu.device_poll(g.device, 1, .None) }
+fn device_wait(g: Graphics) needs { Wgpu, Glue } {
+  if g.device.raw == 0 { return }
+  let _ = Wgpu.device_poll(g.device, 1, .None)
+  Glue.rays_collect()
 }
 
-fn device_close(graphics: Shared<Mutex<Graphics>>) needs { Wgpu } {
+fn device_close(graphics: Shared<Mutex<Graphics>>) needs { Wgpu, Glue } {
   graphics.with_mutex { mut g =>
     if g.device.raw != 0 {
       device_wait(g)
@@ -260,6 +283,7 @@ fn device_close(graphics: Shared<Mutex<Graphics>>) needs { Wgpu } {
       Wgpu.bind_group_layout_release(g.empty_layout)
       Wgpu.buffer_release(g.uniforms)
       if g.surface_size.x != 0 { Wgpu.surface_unconfigure(g.surface) }
+      Glue.rays_close()
       Wgpu.queue_release(g.queue)
       Wgpu.device_release(g.device)
     }
@@ -293,6 +317,7 @@ fn native_texture_create(g: Graphics, info: TextureInfo) -> Texture needs { Wgpu
     .Depth => TEXTURE_USAGE_RENDER_ATTACHMENT
     .Copied => TEXTURE_USAGE_RENDER_ATTACHMENT | TEXTURE_USAGE_COPY_SRC
     .Stored => TEXTURE_USAGE_TEXTURE_BINDING | TEXTURE_USAGE_STORAGE_BINDING
+    .Traced => TEXTURE_USAGE_TEXTURE_BINDING | TEXTURE_USAGE_STORAGE_BINDING | TEXTURE_USAGE_RENDER_ATTACHMENT
   }
   let descriptor = WgpuTextureDescriptor {
     usage
@@ -631,11 +656,22 @@ fn commands_begin(mut g: Graphics) needs { Wgpu } {
 }
 
 fn commands_submit(mut g: Graphics) needs { Wgpu, Glue, shared.Log } {
+  timing_resolve(g)
+  encoder_submit(mut g)
+  timing_read(mut g)
+  messages_log(mut g)
+}
+
+fn commands_split(mut g: Graphics) needs { Wgpu, Glue } {
+  encoder_submit(mut g)
+  g.encoder = Wgpu.device_create_command_encoder(g.device, .None) ?? WgpuCommandEncoder { raw: 0 }
+}
+
+fn encoder_submit(mut g: Graphics) needs { Wgpu, Glue } {
   let words = g.uniform_data.len()
   if words > 0 {
     Wgpu.queue_write_buffer(g.queue, g.uniforms, 0, Glue.at_words(g.uniform_data), size(words * 4))
   }
-  timing_resolve(g)
   let encoder = g.encoder
   g.encoder = WgpuCommandEncoder { raw: 0 }
   let .Some(finished) = Wgpu.command_encoder_finish(encoder, .None) else { return }
@@ -644,8 +680,6 @@ fn commands_submit(mut g: Graphics) needs { Wgpu, Glue, shared.Log } {
   Wgpu.queue_submit(g.queue, size(1), Glue.at_commands(commands))
   Wgpu.command_buffer_release(finished)
   Wgpu.command_encoder_release(encoder)
-  timing_read(mut g)
-  messages_log(mut g)
 }
 
 fn uniform_push(mut g: Graphics, words: [u32]) -> u32 {
@@ -785,21 +819,8 @@ fn timer_create(mut g: Graphics, supported: bool) needs { Wgpu } {
 
 fn timing_begin(mut g: Graphics) -> Option<WgpuPassTimestampWrites> {
   let name = std.mem.take(mut g.timing_name)
-  if !g.timer.on || name == "" || g.timing_skipped { return .None }
-  if g.timing is .None {
-    for index in 0..g.timer.sets.len() {
-      if !g.timer.sets[index].busy {
-        g.timer.sets[index].busy = true
-        g.timer.sets[index].names.clear()
-        g.timing = .Some(index)
-        break
-      }
-    }
-  }
-  let .Some(index) = g.timing else {
-    g.timing_skipped = true
-    return .None
-  }
+  if !g.timer.on || name == "" { return .None }
+  let .Some(index) = timing_set(mut g) else { return .None }
   let count = g.timer.sets[index].names.len()
   if count == MAX_TIMINGS { return .None }
   g.timer.sets[index].names.push(move name)
@@ -811,10 +832,25 @@ fn timing_begin(mut g: Graphics) -> Option<WgpuPassTimestampWrites> {
   })
 }
 
+fn timing_set(mut g: Graphics) -> Option<u64> {
+  if g.timing is .Some(_) || g.timing_skipped { return g.timing }
+  for index in 0..g.timer.sets.len() {
+    if g.timer.sets[index].busy { continue }
+    g.timer.sets[index].busy = true
+    g.timer.sets[index].names.clear()
+    g.timer.sets[index].rays.clear()
+    g.timing = .Some(index)
+    return g.timing
+  }
+  g.timing_skipped = true
+  .None
+}
+
 fn timing_resolve(g: Graphics) needs { Wgpu } {
   let .Some(index) = g.timing else { return }
   let set = g.timer.sets[index]
   let count = set.names.len() * 2
+  if count == 0 { return }
   Wgpu.command_encoder_resolve_query_set(g.encoder, set.queries, 0, count.to_u32(), set.resolved, 0)
   Wgpu.command_encoder_copy_buffer_to_buffer(g.encoder, set.resolved, 0, set.mapped, 0, count * 8)
 }
@@ -832,6 +868,7 @@ fn timing_read(mut g: Graphics) needs { Wgpu, Glue } {
     let state = Glue.map_state(index.to_u32())
     if state == 0 { continue }
     if state == 1 { timing_finish(mut g, index) }
+    Glue.ray_timings_end(index.to_u32())
     g.timer.sets[index].reading = false
     g.timer.sets[index].busy = false
   }
@@ -845,14 +882,84 @@ fn timing_finish(mut g: Graphics, index: u64) needs { Wgpu, Glue } {
   let scale = Wgpu.queue_get_timestamp_period(g.queue).to_f64() / 1000000.0
   let results: Vec<Timing> = []
   for pass in 0..count {
-    let start = shared.most_size(std.bytes.load_u64_le(bytes, pass * 16), g.timer.last_end)
+    rays_times(mut g, index, pass, scale, mut results)
+    let start = std.bytes.load_u64_le(bytes, pass * 16)
     let end = std.bytes.load_u64_le(bytes, pass * 16 + 8)
-    let spent = if end > start { end - start } else { 0 }
-    results.push(Timing { name: g.timer.sets[index].names[pass].clone(), milliseconds: spent.to_f64() * scale })
-    g.timer.last_end = shared.most_size(g.timer.last_end, end)
+    timing_push(mut g.timer, g.timer.sets[index].names[pass].clone(), start, end, scale, mut results)
   }
+  rays_times(mut g, index, count, scale, mut results)
   g.timer.results = move results
   g.timer.fresh = true
+}
+
+fn timing_push(mut timer: Timer, move name: str, start: u64, end: u64, scale: f64, mut results: Vec<Timing>) {
+  let first = shared.most_size(start, timer.last_end)
+  let spent = if end > first { end - first } else { 0 }
+  results.push(Timing { name: move name, milliseconds: spent.to_f64() * scale })
+  timer.last_end = shared.most_size(timer.last_end, end)
+}
+
+fn rays_times(mut g: Graphics, set: u64, place: u64, scale: f64, mut results: Vec<Timing>) needs { Glue } {
+  for work in 0..g.timer.sets[set].rays.len() {
+    if g.timer.sets[set].rays[work].place != place { continue }
+    let times: [f64; 2] = [0.0; 2]
+    if !Glue.ray_timing(set.to_u32(), work.to_u32(), mut times) { continue }
+    let start = (times[0] * 1000.0 / scale).to_u64()
+    let end = (times[1] * 1000.0 / scale).to_u64()
+    timing_push(mut g.timer, g.timer.sets[set].rays[work].name.clone(), start, end, scale, mut results)
+  }
+}
+
+@derive(Copy)
+struct RayWork {
+  set: u32
+  work: u32
+}
+
+fn ray_work(mut g: Graphics) -> RayWork {
+  let name = std.mem.take(mut g.timing_name)
+  let nothing = RayWork { set: WHOLE, work: 0 }
+  if !g.timer.on || name == "" { return nothing }
+  let .Some(index) = timing_set(mut g) else { return nothing }
+  let work = g.timer.sets[index].rays.len()
+  if work == MAX_RAY_TIMINGS { return nothing }
+  g.timer.sets[index].rays.push(RayTiming { name: move name, place: g.timer.sets[index].names.len() })
+  RayWork { set: index.to_u32(), work: work.to_u32() }
+}
+
+fn native_rays_supported(g: Graphics) -> bool needs { Glue, shared.Log } {
+  if g.device.raw == 0 { return false }
+  let support = Glue.rays_support(g.device)
+  if support == 2 { shared.log_warning("The rays are off, because the queue of the graphics card is unknown") }
+  support == 1
+}
+
+fn native_ray_pipeline_create(mut g: Graphics, code: [u8], names: [RayName]) -> RayPipeline needs { Glue, shared.Log } {
+  let text = ""
+  let filters: Vec<u32> = []
+  for name in names {
+    text.push("${name.name}\n")
+    filters.push(match name.filter { .Nearest => 0, .Smooth => 1, .Repeat => 2 })
+  }
+  let pipeline = RayPipeline { handle: Glue.ray_pipeline_create(code, text_bytes(text), filters) }
+  if pipeline.handle == 0 { messages_log(mut g) }
+  pipeline
+}
+
+fn native_ray_scene_build(mut g: Graphics, models: RayModels, scene: RayScene, bend: RayPipeline, frame: [u32]) -> bool needs { Wgpu, Glue } {
+  if !Glue.ray_scene_prepare(models.handle, scene.things, scene.meshes, scene.bent, scene.vertices) { return false }
+  commands_split(mut g)
+  let work = ray_work(mut g)
+  Glue.ray_scene_build(models.handle, bend.handle, frame, work.set, work.work)
+  true
+}
+
+fn native_ray_dispatch(mut g: Graphics, pipeline: RayPipeline, models: RayModels, frame: [u32], textures: [Texture], output: Texture, size: shared.I2) needs { Wgpu, Glue } {
+  let handles: Vec<u64> = []
+  for texture in textures { handles.push(texture.handle) }
+  commands_split(mut g)
+  let work = ray_work(mut g)
+  Glue.ray_dispatch(pipeline.handle, models.handle, frame, handles, output.handle, size.x.to_u32(), size.y.to_u32(), work.set, work.work)
 }
 
 fn graphics_open(surface: Surface) -> Shared<Mutex<Graphics>> needs { Wgpu, Glue, shared.Log } {
@@ -956,6 +1063,29 @@ pub layer Native(surface: Surface): Gpu needs { Wgpu, Glue, shared.Log } {
   fn compute_end() { graphics.with_mutex { mut g => native_compute_end(mut g) } }
   fn dispatch(pipeline: ComputePipeline, reads: [Texture], output: Texture, groups: [u32; 3]) {
     graphics.with_mutex { mut g => native_dispatch(g, pipeline, reads, output, groups) }
+  }
+
+  fn rays_supported() -> bool { graphics.with_mutex { mut g => native_rays_supported(g) } }
+  fn ray_models_create(vertex_bytes: u64, index_bytes: u64, stride: u64, meshes: u64) -> RayModels {
+    RayModels { handle: Glue.ray_models_create(vertex_bytes, index_bytes, stride, meshes) }
+  }
+  fn ray_models_fill(models: RayModels, vertex_at: u64, vertices: [u32], index_at: u64, indices: [u32]) {
+    Glue.ray_models_fill(models.handle, vertex_at, vertices, index_at, indices)
+  }
+  fn ray_models_set_mesh(models: RayModels, index: u64, mesh: RayMesh) {
+    Glue.ray_models_set_mesh(models.handle, index, mesh.first_index, mesh.index_count, mesh.first_vertex, mesh.solid)
+  }
+  fn ray_models_release(models: RayModels) { Glue.ray_models_release(models.handle) }
+  fn ray_pipeline_create(code: [u8], names: [RayName]) -> RayPipeline {
+    graphics.with_mutex { mut g => native_ray_pipeline_create(mut g, code, names) }
+  }
+  fn ray_pipeline_release(pipeline: RayPipeline) { Glue.ray_pipeline_release(pipeline.handle) }
+  fn ray_scene_build(models: RayModels, scene: RayScene, bend: RayPipeline, frame: [u32]) -> bool {
+    graphics.with_mutex { mut g => native_ray_scene_build(mut g, models, scene, bend, frame) }
+  }
+  fn ray_scene_release() { Glue.ray_scene_release() }
+  fn ray_dispatch(pipeline: RayPipeline, models: RayModels, frame: [u32], textures: [Texture], output: Texture, size: shared.I2) {
+    graphics.with_mutex { mut g => native_ray_dispatch(mut g, pipeline, models, frame, textures, output, size) }
   }
 
   fn surface_acquire(size: shared.I2) -> SurfaceResult { graphics.with_mutex { mut g => native_surface_acquire(mut g, size) } }

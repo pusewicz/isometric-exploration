@@ -78,8 +78,13 @@ pub fn app_load(mut app: App) -> bool needs { gpu.Gpu, audio.Mix, shared.Assets,
   app_load_sounds(mut app)
 }
 
+fn rays_wanted(options: Options) -> bool {
+  if std.text.eq_ignore_ascii_case(options.rays, "on") { return true }
+  options.record is .None && !std.text.eq_ignore_ascii_case(options.rays, "off")
+}
+
 fn app_load_pictures(mut app: App) -> bool needs { gpu.Gpu, shared.Assets, shared.Log } {
-  app.passes = passes.passes_create()
+  app.passes = passes.passes_create(rays_wanted(app.options))
   if !passes.passes_load(mut app.passes) { return false }
   let scene = shared.SceneAssets {
     models: shared.Assets.asset("scenes/camp/models/index.pack")
@@ -269,6 +274,7 @@ pub fn app_start(mut app: App, mut window: platform.Window) -> bool needs { Link
   }
   app.settings = user_data_load_settings(app.folder, platform.preferred_language())
   if !app_start_game(mut app) { return false }
+  if app.options.potato { app.settings.potato = true }
   app_set_volumes(app)
   platform.window_set_bindings(mut window, app.settings)
   if app.settings.full_screen { platform.window_set_full_screen(window, true) }
@@ -359,6 +365,7 @@ fn check_frame_limit(app: App, mut window: platform.Window) needs { gpu.Gpu, std
   if app.options.frames == 0 || window.quit_requested { return }
   if app.presented_frames >= app.options.frames {
     shared.log_info("Presented ${app.presented_frames} frames")
+    if app.panel.timing.open { timing_log(app.panel.timing) }
     platform.window_quit(mut window, gpu.Gpu.faults() > 0)
   } else if std.sys.Clock.now() - app.started > FRAME_LIMIT_TIMEOUT {
     shared.log_error("Presented only ${app.presented_frames} of ${app.options.frames} frames. A locked or sleeping display presents none")

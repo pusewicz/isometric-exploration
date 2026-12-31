@@ -7,10 +7,12 @@ pub struct ModelSet {
   pub indices: gpu.Buffer = gpu.Buffer {}
   pub tiles: gpu.Texture = gpu.Texture {}
   pub plan: Plan = Plan {}
+  rays: RayShapes = RayShapes {}
   pub pack: shared.Pack = shared.Pack {}
   pub materials: Vec<shared.Material> = []
   pub meshes: Vec<MeshRange> = []
   pub order: Vec<u64> = []
+  pub parts: std.Flags32<shared.ModelPart> = std.Flags32.empty()
 }
 
 @derive(Copy)
@@ -22,7 +24,7 @@ pub struct MeshRange {
   pub high: shared.V3
 }
 
-fn model_set_load(mut set: ModelSet, blit: gpu.Blit, assets: shared.SceneAssets) -> bool needs { gpu.Gpu, shared.Log } {
+fn model_set_load(mut set: ModelSet, blit: gpu.Blit, assets: shared.SceneAssets, rays: bool) -> bool needs { gpu.Gpu, shared.Log } {
   let .Some(pack) = shared.pack_open(assets.models) else {
     shared.log_error("A model file is damaged")
     return false
@@ -36,6 +38,7 @@ fn model_set_load(mut set: ModelSet, blit: gpu.Blit, assets: shared.SceneAssets)
   model_set_destroy(mut set)
   set.tiles = tiles
   set.plan = plan_create(strip)
+  if rays { set.rays = ray_shapes_create(pack) }
   set.vertices = gpu.Gpu.buffer_create(.Vertex, shared.most_size(pack.vertices * shared.PACK_VERTEX_BYTES, 16))
   set.indices = gpu.Gpu.buffer_create(.Index, shared.most_size(pack.indices * 4, 16))
   set.meshes = mesh_ranges(pack)
@@ -66,6 +69,7 @@ fn part_load(mut set: ModelSet, part: shared.ModelPart, bytes: [u8]) -> bool nee
   }
   let range = shared.pack_range(set.pack, part)
   plan_fill(mut set.plan, set.pack, part, open, set.materials)
+  ray_shapes_fill(mut set.rays, set.pack, part, open, set.materials)
   if range.vertices > 0 {
     gpu.Gpu.buffer_write_words(set.vertices, range.first_vertex * shared.PACK_VERTEX_BYTES, open.vertices)
     gpu.Gpu.buffer_write_words(set.indices, range.first_index * 4, open.indices)
@@ -73,6 +77,7 @@ fn part_load(mut set: ModelSet, part: shared.ModelPart, bytes: [u8]) -> bool nee
   for i in 0..set.pack.meshes.len() {
     if set.pack.meshes[i].part.to_u64() == part.index() { set.meshes[i].index_count = set.pack.meshes[i].index_count }
   }
+  set.parts = set.parts.with(part)
   true
 }
 
@@ -81,6 +86,7 @@ fn model_set_destroy(mut set: ModelSet) needs { gpu.Gpu } {
   gpu.Gpu.buffer_release(set.indices)
   gpu.Gpu.texture_release(set.tiles)
   gpu.Gpu.texture_release(set.plan.texture)
+  ray_shapes_destroy(set.rays)
   set = ModelSet {}
 }
 

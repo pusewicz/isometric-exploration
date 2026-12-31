@@ -47,6 +47,7 @@ test "settings come back from their text" {
   let settings = shared.Settings {}
   settings.volumes[shared.Volume.Music.index()] = 3
   settings.full_screen = true
+  settings.potato = true
   settings.language = .German
   settings.keys[shared.Action.Primary.index()] = 44
   settings.keys[shared.Action.EndTurn.index()] = 10

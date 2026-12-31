@@ -17,6 +17,7 @@ pub enum Character { Drifter, Diver, Lamplighter, Courier }
 pub struct Settings {
   pub volumes: [i64; 4] = [8, 10, 8, 8]
   pub full_screen: bool = false
+  pub potato: bool = false
   pub language: Language = .English
   pub keys: [i64; 12] = [0; 12]
   pub buttons: [i64; 12] = [0; 12]

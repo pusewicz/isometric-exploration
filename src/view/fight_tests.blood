@@ -8,7 +8,7 @@ priv fn point_at(canvas: shared.V2, clicked: bool) -> shared.ViewInput {
 }
 
 priv fn eye_of(fixture: Fixture) -> Eye {
-  eye_take(fixture.rules, 0.0, shared.layout_with_console(window_layout(1280, 720)), shared.V2 {})
+  eye_take(fixture.rules, 0.0, shared.layout_with_console(window_layout(1280, 720)), shared.V2 {}, false)
 }
 
 priv fn raider_at(fixture: Fixture, height: f32) -> shared.V2 {

@@ -100,14 +100,14 @@ pub fn ghost_line(ghost: Ghost) -> Option<Text> {
   }
 }
 
-pub fn ghost_is_near(rules: game.State) -> bool {
+pub fn ghost_is_near(stage: shared.Stage, rules: game.State) -> bool {
   let offset = ghost_at(rules.tick).place.xz().sub(rules.camera.value).abs()
-  let reach = game.VIEW_REACH.add(shared.V2.all(GHOST_TRAIL_REACH))
+  let reach = game.VIEW_REACH.add(keep_reach(stage)).add(shared.V2.all(GHOST_TRAIL_REACH))
   rules.turning || (offset.x < reach.x && offset.y < reach.y)
 }
 
 pub fn ghost_draw(c: Context, mut frame: shared.Frame, rules: game.State, lamps: f32) {
-  if !ghost_is_near(rules) { return }
+  if !ghost_is_near(frame.picture.stage, rules) { return }
   let step = shared.TICKS_PER_SECOND / shared.rate_of(rules.rate)
   let tick = rules.tick - rules.tick % step
   let ghost = ghost_at(tick)

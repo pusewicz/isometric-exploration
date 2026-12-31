@@ -1,0 +1,215 @@
+namespace passes
+
+const NEAR_VALUE: f32 = 0.02
+const MOST_TICKS: f32 = 30.0
+const PACE_SHARE: f32 = 0.15
+const MOST_FRAMES: u64 = 6
+const STILL_VALUES: u64 = 36
+const STILL_STEPS: u64 = 5
+const SHOWN_STEPS: u64 = 3
+
+@derive(Copy, Eq, Show, std.BitFlags, shared.Listed)
+enum StillStep { Surfaces, Light, Edges, RainMap, Sweep }
+
+@derive(Copy)
+struct StillView {
+  place: shared.V2 = shared.V2 {}
+  margin: f32 = 0.0
+  time: f32 = 0.0
+  beat: f32 = 0.0
+  solid: u64 = 0
+  parts: std.Flags32<shared.ModelPart> = std.Flags32.empty()
+  scene: shared.SceneId = .Camp
+  features: std.Flags32<shared.Feature> = std.Flags32.empty()
+  values: [f32; 36] = [0.0; 36]
+}
+
+@derive(Copy)
+struct StillPlan {
+  steps: std.Flags32<StillStep> = std.Flags32.empty()
+  starts: bool = false
+  whole: bool = false
+  lead: shared.V2 = shared.V2 {}
+}
+
+@derive(Copy)
+struct Still {
+  ready: bool = false
+  left: std.Flags32<StillStep> = std.Flags32.empty()
+  drawn: StillView = StillView {}
+  anchor: shared.V2 = shared.V2 {}
+  next: shared.V2 = shared.V2 {}
+  place: shared.V2 = shared.V2 {}
+  time: f32 = 0.0
+  speed: shared.V2 = shared.V2 {}
+  pace: f32 = 0.0
+  beat: f32 = 0.0
+  frames: u64 = 0
+  period: u64 = 0
+}
+
+fn shown_steps() -> std.Flags32<StillStep> { std.Flags32.of(StillStep.Surfaces).with(.Light).with(.Edges) }
+
+fn all_steps() -> std.Flags32<StillStep> { shown_steps().with(.RainMap).with(.Sweep) }
+
+fn still_margin(grid: shared.StageGrid) -> i64 { std.f32.round(shared.KEEP_UNITS / grid.unit).to_i64() }
+
+fn still_view(stage: shared.Stage, place: shared.V2, margin: i64, parts: std.Flags32<shared.ModelPart>) -> StillView {
+  let view = StillView {
+    place
+    margin: margin.to_f32()
+    time: stage.time
+    beat: stage.beat
+    scene: stage.scene
+    parts
+    features: stage.features
+  }
+  for i in 0..stage.instances.len() {
+    let flags = stage.instances[i].flags
+    if !flags.contains(.Blended) && !flags.contains(.Glowing) && !flags.contains(.Outlined) { view.solid += 1 }
+  }
+  let sun = stage.sun.normalize()
+  let colors = [sun, stage.sun_color, stage.ambient_up, stage.ambient_down]
+  let at: u64 = 0
+  for color in colors {
+    view.values[at] = color.x
+    view.values[at + 1] = color.y
+    view.values[at + 2] = color.z
+    at += 3
+  }
+  for value in stage.look {
+    view.values[at] = value
+    at += 1
+  }
+  let sweep = stage.sweep
+  let rest = [
+    sweep.power, sweep.lamps, sweep.sky, sweep.bounce, sweep.reach,
+    stage.occlusion_radius, stage.occlusion, stage.clouds.light,
+  ]
+  for value in rest {
+    view.values[at] = value
+    at += 1
+  }
+  assert at == STILL_VALUES
+  view
+}
+
+fn still_plan(mut still: Still, view: StillView, turned: bool) -> StillPlan {
+  if turned || !still.ready {
+    still = Still { period: MOST_FRAMES, beat: view.beat, place: view.place, time: view.time, pace: 1.0 }
+    return still_start(mut still, view)
+  }
+  still_speed(mut still, view)
+  still.frames += 1
+  if view.beat != still.beat {
+    still.beat = view.beat
+    still.period = shared.least_size(shared.most_size(still.frames, 1), MOST_FRAMES)
+    still.frames = 0
+  }
+  let again = frames_to_show(still)
+  let most = steps_in_frame(still)
+  let left = (left_to_show(still) + most - 1) / most
+  if is_other_world(still.drawn, view) { return still_start_whole(mut still, view) }
+  let next = if left > 0 { still.next } else { still.anchor }
+  let wait = if left > 0 { left - 1 } else { 0 }
+  let good = is_covered(still, view, next, wait.to_f32(), 0.0)
+  if left != 1 && !is_covered(still, view, next, (wait + again).to_f32() - 1.0, 1.0) { good = false }
+  if left == 0 && is_changed(still.drawn, view, still.left.is_empty()) { good = false }
+  if !good && is_covered(still, view, still.anchor, 0.0, 0.0) {
+    let ahead = left == 1 && is_covered(still, view, next, 1.0, 0.0)
+    if !ahead && (left == 0 || is_covered(still, view, still.anchor, again.to_f32() - 2.0, 0.0)) {
+      return still_start(mut still, view)
+    }
+  }
+  let arrived = is_covered(still, view, next, 0.0, 0.0)
+  if !is_covered(still, view, still.anchor, 0.0, 0.0) {
+    if left == 0 || !arrived { return still_start_whole(mut still, view) }
+    most = shared.most_size(most, left_to_show(still))
+  } else if left == 1 && !arrived {
+    return StillPlan {}
+  }
+  StillPlan { steps: still_take(mut still, most) }
+}
+
+fn left_to_show(still: Still) -> u64 { still.left.intersection(shown_steps()).count() }
+
+fn still_start_whole(mut still: Still, view: StillView) -> StillPlan {
+  still.ready = false
+  still_start(mut still, view)
+}
+
+fn still_start(mut still: Still, view: StillView) -> StillPlan {
+  let whole = !still.ready
+  let lead = round_v2(still.speed.scale(still.pace).scale(lead_frames(still, view)))
+  still.drawn = view
+  still.next = view.place.add(lead)
+  still.left = all_steps()
+  let most = if whole { STILL_STEPS } else { steps_in_frame(still) }
+  StillPlan { starts: true, whole, lead, steps: still_take(mut still, most) }
+}
+
+fn round_v2(value: shared.V2) -> shared.V2 { shared.v2(std.f32.round(value.x), std.f32.round(value.y)) }
+
+fn still_take(mut still: Still, most: u64) -> std.Flags32<StillStep> {
+  let steps: std.Flags32<StillStep> = std.Flags32.empty()
+  let count: u64 = 0
+  for i in 0..STILL_STEPS {
+    let step = shared.Listed.at<StillStep>(i)
+    if still.left.contains(step) && count < most {
+      steps = steps.with(step)
+      count += 1
+    }
+  }
+  still.left = still.left.difference(steps)
+  if steps.contains(.Edges) {
+    still.anchor = still.next
+    still.ready = true
+  }
+  steps
+}
+
+fn still_speed(mut still: Still, view: StillView) {
+  let move_ = view.place.sub(still.place)
+  let ticks = std.f32.round((view.time - still.time) * shared.TICKS_PER_SECOND.to_f32())
+  still.place = view.place
+  still.time = view.time
+  if ticks < 0.0 || ticks > MOST_TICKS || farthest(move_) > view.margin * shared.most(ticks, 1.0) {
+    still.speed = shared.V2 {}
+    return
+  }
+  still.pace += (ticks - still.pace) * PACE_SHARE
+  if ticks > 0.0 { still.speed = move_.over(ticks) }
+}
+
+fn steps_in_frame(still: Still) -> u64 { (STILL_STEPS + still.period - 1) / still.period }
+
+fn frames_to_show(still: Still) -> u64 {
+  let steps = steps_in_frame(still)
+  (SHOWN_STEPS + steps - 1) / steps
+}
+
+fn lead_frames(still: Still, view: StillView) -> f32 {
+  let before = if still.ready { (frames_to_show(still) - 1).to_f32() } else { 0.0 }
+  let most = (still.period - 1).to_f32() / 2.0
+  let speed = farthest(still.speed)
+  if speed * still.pace * most > view.margin - speed {
+    most = shared.most(view.margin - speed, 0.0) / (speed * still.pace)
+  }
+  before + most
+}
+
+fn is_covered(still: Still, view: StillView, anchor: shared.V2, frames: f32, spare: f32) -> bool {
+  let place = view.place.add(still.speed.scale(still.pace * frames + spare))
+  farthest(place.sub(anchor)) <= view.margin
+}
+
+fn is_other_world(drawn: StillView, view: StillView) -> bool { drawn.scene != view.scene || drawn.features != view.features }
+
+fn is_changed(drawn: StillView, view: StillView, finished: bool) -> bool {
+  for i in 0..STILL_VALUES {
+    if (view.values[i] - drawn.values[i]).abs() > NEAR_VALUE { return true }
+  }
+  finished && (drawn.beat != view.beat || drawn.solid != view.solid || drawn.parts != view.parts)
+}
+
+fn farthest(offset: shared.V2) -> f32 { shared.most(offset.x.abs(), offset.y.abs()) }

@@ -14,6 +14,7 @@ pub fn record(mut app: App, folder: str) -> bool needs { Module, gpu.Gpu, audio.
   if !app_load(mut app) { return false }
   app.settings = user_data_load_settings(app.folder, .English)
   app.folder = ""
+  if app.options.potato { app.settings.potato = true }
   app_set_volumes(app)
   let window = platform.Window {}
   platform.window_set_bindings(mut window, app.settings)
@@ -28,6 +29,10 @@ pub fn record(mut app: App, folder: str) -> bool needs { Module, gpu.Gpu, audio.
   let saved = false
   if length > 0.0 {
     for _ in 0..first { record_step(mut app, window, layout, mut samples, false) }
+    if app.options.measure {
+      measure_moving(mut app, window, size, layout)
+      return gpu.Gpu.faults() == 0
+    }
     saved = record_video(mut app, window, folder, size, (length * RECORD_RATE.to_f64() + 0.5).to_i64().to_u64())
   } else {
     let step: u64 = 0
@@ -116,6 +121,44 @@ fn measure_draws(mut app: App, target: renderer.Target) needs { gpu.Gpu } {
     renderer.capture_discard()
   }
   gpu.Gpu.wait()
+}
+
+fn measure_moving(mut app: App, window: platform.Window, size: shared.I2, layout: shared.PictureLayout) needs { Module, gpu.Gpu, audio.Mix, sdl.Sdl, std.sys.Fs, std.sys.Clock, shared.Log } {
+  let target = renderer.capture_create(size)
+  defer renderer.capture_destroy(target)
+  let table = TimingTable { open: true }
+  timing_take_graphics(mut table)
+  table.rows.clear()
+  let totals = TimingRow { group: .Graphics, name: "All passes" }
+  let sum: f64 = 0.0
+  let samples: Vec<f32> = []
+  for step in 0..(app.options.seconds * RECORD_RATE.to_f64() + 0.5).to_u64() {
+    record_step(mut app, window, layout, mut samples, false)
+    gpu.Gpu.timings_enable(true)
+    app.frame.picture.stage.center.x += (app.options.moving * step.to_f64() / RECORD_RATE.to_f64()).to_f32()
+    renderer.capture_begin()
+    passes.passes_draw(mut app.passes, app.base, target, app.frame.picture)
+    renderer.capture_discard()
+    gpu.Gpu.wait()
+    let total: f64 = 0.0
+    for pass in gpu.Gpu.timings_take() {
+      timing_add(mut table, .Graphics, pass.name, pass.milliseconds)
+      total += pass.milliseconds
+    }
+    if step >= MEASURE_DRAWS {
+      totals.values.push(total)
+      sum += total
+    }
+  }
+  gpu.Gpu.timings_enable(false)
+  if totals.values.len() == 0 {
+    shared.log_error("There are too few frames to measure")
+    return
+  }
+  let summary = timing_summary(totals)
+  let mean = sum / totals.values.len().to_f64()
+  shared.log_info("Different frames: mean ${shared.thousandths(mean)} ms, median ${shared.thousandths(summary.middle)} ms, slowest ${shared.thousandths(summary.highest)} ms")
+  timing_log(table)
 }
 
 fn record_measure(mut app: App, size: shared.I2) needs { gpu.Gpu, std.sys.Clock, shared.Log } {

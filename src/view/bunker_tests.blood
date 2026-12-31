@@ -95,7 +95,7 @@ test "a click on the door is an order to open it" {
   let fixture = fixture_create()
   let bunker = game.hex_place(game.LEVEL_BUNKER)
   camera_place(mut fixture, bunker)
-  let eye = eye_take(fixture.rules, 0.0, shared.layout_with_console(window_layout(1280, 720)), shared.V2 {})
+  let eye = eye_take(fixture.rules, 0.0, shared.layout_with_console(window_layout(1280, 720)), shared.V2 {}, false)
   let door = game.LEVEL_DOOR
   for side in [0.05f32, 0.5, 0.95] {
     let place = door.low.scale(1.0 - side).add(door.high.scale(side))

@@ -31,6 +31,7 @@ pub enum Item {
   Music
   Interface
   FullScreen
+  Potato
   Language
   Up
   Down
@@ -88,6 +89,7 @@ priv fn plain_text(item: Item) -> Text {
     .Music => .VolumeMusic
     .Interface => .VolumeInterface
     .FullScreen => .FullScreen
+    .Potato => .Potato
     .Language => .Language
     .Up => .ActionUp
     .Down => .ActionDown
@@ -327,6 +329,7 @@ priv fn use_item(
       settings.volumes[volume] = shared.limit_int(settings.volumes[volume] + step, 0, shared.VOLUME_STEPS)
     }
     .FullScreen => { if !input.screen_fixed { settings.full_screen = !settings.full_screen } }
+    .Potato => { settings.potato = !settings.potato }
     .Language => {
       let next = turn_choice(settings.language.index(), change, shared.Listed.count<shared.Language>())
       settings.language = shared.Listed.at<shared.Language>(next)
@@ -420,6 +423,7 @@ priv fn draw_value(
   }
   match item {
     .FullScreen => draw_right(mut frame, text_in(language, if settings.full_screen { .On } else { .Off }), right, color)
+    .Potato => draw_right(mut frame, text_in(language, if settings.potato { .On } else { .Off }), right, color)
     .Sliders | .Times | .Fps => {
       let on = input.overlays.contains(overlay_of(item))
       draw_right(mut frame, text_in(language, if on { .On } else { .Off }), right, color)

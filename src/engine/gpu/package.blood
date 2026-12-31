@@ -3,16 +3,16 @@ Package {
   deps: [Dep { name: "shared" }]
   ffi: Ffi {
     symbols: ["wgpu*", "gpu_*"]
-    linux: Link { c_sources: ["native.c"], include_dirs: ["vendor/include"], lib_dirs: ["vendor/lib"], libs: ["wgpu_native", "dl", "m"], ld_flags: ["-pthread"] }
+    linux: Link { c_sources: ["native.c", "rays_none.c"], include_dirs: ["vendor/include"], lib_dirs: ["vendor/lib"], libs: ["wgpu_native", "dl", "m"], ld_flags: ["-pthread"] }
     macos: Link {
-      c_sources: ["native.c"]
+      c_sources: ["native.c", "rays_metal.m"]
       include_dirs: ["vendor/include"]
       lib_dirs: ["vendor/lib"]
-      libs: ["wgpu_native"]
+      libs: ["wgpu_native", "objc"]
       frameworks: ["Metal", "QuartzCore", "CoreFoundation", "CoreGraphics", "Foundation", "AppKit"]
     }
     windows: Link {
-      c_sources: ["native.c"]
+      c_sources: ["native.c", "rays_none.c"]
       include_dirs: ["vendor/include"]
       lib_dirs: ["vendor/lib"]
       libs: ["wgpu_native", "d3dcompiler", "opengl32", "gdi32", "user32", "ole32", "oleaut32", "propsys", "runtimeobject", "ntdll", "bcrypt", "userenv", "ws2_32"]

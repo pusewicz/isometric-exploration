@@ -53,7 +53,7 @@ test "the sweep starts on a whole cell" {
   let corners = [shared.V2 {}; 2]
   for index in 0..2 {
     stage.center = shared.v2(3.0 + 0.01 * index.to_f32(), 5.0)
-    let data = frame_data(stage, shared.stage_grid(shared.i2(1280, 720), .Fine), shared.i2(1280, 720), SHADOW_SIZE.to_f32())
+    let data = frame_data(stage, shared.stage_grid(shared.i2(1280, 720), .Fine), shared.i2(1280, 720), SHADOW_SIZE.to_f32(), shared.V2 {})
     corners[index] = shared.v2(data.sweep.x, data.sweep.y)
   }
   assert corners[0] == corners[1]

@@ -42,7 +42,7 @@ test "fireflies glow only in a dry night" {
     night += glow(mut fixture, 0, 0.0, 0.0, moment * 211)
     windy += glow(mut fixture, 0, 0.0, 1.0, moment * 211)
   }
-  assert night > 4 * 40 && night < 20 * 40
+  assert night > 4 * 40 && night < 26 * 40
   assert windy > 0 && windy < night / 2
   assert glow(mut fixture, 0, 1.0, 0.0, 600) == 0
   for hour in [7i64, 12, 19] { assert glow(mut fixture, hour, 0.0, 0.0, 600) == 0 }

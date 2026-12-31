@@ -2,6 +2,7 @@ namespace passes
 
 const FAR_DEPTH: f32 = 100000.0
 const SHADOW_SIZE: i64 = 4096
+const POTATO_SHADOW_SIZE: i64 = 2048
 const RAIN_MAP_SIZE: i64 = 2048
 const MAP_DEPTH: f32 = 4.0
 const CAMERA_DISTANCE: f32 = 90.0
@@ -142,13 +143,14 @@ fn frame_words(frame: FrameData) -> Vec<u32> {
   words
 }
 
-fn frame_data(stage: shared.Stage, start_grid: shared.StageGrid, output: shared.I2, shadow_size: f32) -> FrameData {
+fn frame_data(stage: shared.Stage, start_grid: shared.StageGrid, output: shared.I2, shadow_size: f32, moved: shared.V2) -> FrameData {
   let data = FrameData {}
   let grid = start_grid
   let forward = shared.v3(0.0, -shared.PITCH_SINE, -shared.PITCH_COSINE)
   let right = shared.v3(1.0, 0.0, 0.0)
   let up = shared.v3(0.0, shared.PITCH_COSINE, -shared.PITCH_SINE)
-  let center = shared.v3(stage.center.x, 0.0, stage.center.y)
+  let shifted = stage.center.add(moved.scale(grid.unit).div(shared.v2(1.0, shared.PITCH_SINE)))
+  let center = shared.v3(shifted.x, 0.0, shifted.y)
   let distance = CAMERA_DISTANCE
   let bend: f32 = 0.0
   let near: f32 = 1.0
@@ -168,7 +170,7 @@ fn frame_data(stage: shared.Stage, start_grid: shared.StageGrid, output: shared.
   let native = grid.visible.to_v2()
   let samples = stage.samples.to_f32()
   let pixels = native.scale(samples)
-  let corner = shared.grid_corner(grid, stage.center).sub(native.over(2.0).floor())
+  let corner = shared.grid_corner(grid, stage.center).add(moved).sub(native.over(2.0).floor())
   let middle = corner.add(native.over(2.0)).scale(grid.unit)
   let eye = right.scale(middle.x).sub(up.scale(middle.y)).sub(forward.scale(CAMERA_DISTANCE))
   if stage.turned {
@@ -228,7 +230,24 @@ fn frame_data(stage: shared.Stage, start_grid: shared.StageGrid, output: shared.
   data.gas = shared.v4(stage.gas.corner.x, stage.gas.corner.y, 1.0 / shared.GAS_WIDTH, stage.gas.power)
   data.ghost = Counts { x: (stage.palette.len() - stage.palette_ghost).to_u32() }
   data.tail = tail_words(stage)
+  words_v4(mut data.tail, shared.v4(stage.rays.softness, 0.0, 0.0, 0.0))
   data
+}
+
+fn frame_data_follow(mut data: FrameData, now: FrameData) {
+  data.clock = now.clock
+  data.rain = now.rain
+  data.rain_area = now.rain_area
+  data.rain_counts = now.rain_counts
+  data.wind = now.wind
+  data.gust_edges = now.gust_edges
+  data.gusts = now.gusts
+  data.dust = now.dust
+  data.dust_counts = now.dust_counts
+  data.counts.z = now.counts.z
+  data.counts.w = now.counts.w
+  data.ghost = now.ghost
+  for i in shared.LOOK_VALUES..shared.LOOK_VALUES + shared.MAX_PALETTE { data.tail[i] = now.tail[i] }
 }
 
 fn sweep_data(mut data: FrameData, sweep: shared.Sweep, center: shared.V3) {

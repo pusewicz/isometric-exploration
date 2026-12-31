@@ -41,7 +41,7 @@ fn format_code(format: gpu.Format) -> u32 {
   match format { .Rgba8 => 0, .Bgra8 => 1, .Rgba16Float => 2, .R32Float => 3, .Rg16Float => 4, .Depth32 => 5 }
 }
 
-fn use_code(kind: gpu.Use) -> u32 { match kind { .Sampled => 0, .Target => 1, .Depth => 2, .Copied => 3, .Stored => 4 } }
+fn use_code(kind: gpu.Use) -> u32 { match kind { .Sampled => 0, .Target => 1, .Depth => 2, .Copied => 3, .Stored | .Traced => 4 } }
 
 fn factor_code(factor: gpu.Factor) -> u32 {
   match factor { .Zero => 0, .One => 1, .SourceAlpha => 2, .OneMinusSourceAlpha => 3 }
@@ -196,6 +196,17 @@ layer Canvas: gpu.Gpu needs { Card } {
     views.push(output.view_.to_u32())
     Card.dispatch(pipeline.handle.to_u32(), views, groups[0], groups[1], groups[2])
   }
+
+  fn rays_supported() -> bool { false }
+  fn ray_models_create(vertex_bytes: u64, index_bytes: u64, stride: u64, meshes: u64) -> gpu.RayModels { gpu.RayModels {} }
+  fn ray_models_fill(models: gpu.RayModels, vertex_at: u64, vertices: [u32], index_at: u64, indices: [u32]) {}
+  fn ray_models_set_mesh(models: gpu.RayModels, index: u64, mesh: gpu.RayMesh) {}
+  fn ray_models_release(models: gpu.RayModels) {}
+  fn ray_pipeline_create(code: [u8], names: [gpu.RayName]) -> gpu.RayPipeline { gpu.RayPipeline {} }
+  fn ray_pipeline_release(pipeline: gpu.RayPipeline) {}
+  fn ray_scene_build(models: gpu.RayModels, scene: gpu.RayScene, bend: gpu.RayPipeline, frame: [u32]) -> bool { false }
+  fn ray_scene_release() {}
+  fn ray_dispatch(pipeline: gpu.RayPipeline, models: gpu.RayModels, frame: [u32], textures: [gpu.Texture], output: gpu.Texture, size: shared.I2) {}
 
   fn surface_acquire(size: shared.I2) -> gpu.SurfaceResult {
     match Card.surface_acquire(size.x.to_u32(), size.y.to_u32()) { 0 => .Ready, 1 => .Skipped, _ => .Failed }
