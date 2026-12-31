@@ -19,14 +19,18 @@ Value :: union {
 
 @(private = "file")
 Entry :: struct {
-  name:  string,
-  value: Value,
-  limit: int,
+  name:            string,
+  value:           Value,
+  limit:           int,
+  zero_is_default: bool,
 }
 
 settings_format :: proc(settings: ^shared.Settings) -> string {
   text := strings.builder_make(context.temp_allocator)
   for entry in settings_entries(settings) {
+    if number, ok := entry.value.(^int); ok && entry.zero_is_default && number^ == 0 {
+      continue
+    }
     fmt.sbprintf(&text, "%s = ", entry.name)
     switch value in entry.value {
     case ^int:
@@ -70,18 +74,18 @@ settings_parse :: proc(text: string, language := shared.Language.English) -> sha
 settings_entries :: proc(settings: ^shared.Settings) -> []Entry {
   entries := make([dynamic]Entry, context.temp_allocator)
   for &value, volume in settings.volumes {
-    append(&entries, Entry{fmt.tprintf("volume.%v", volume), &value, shared.VOLUME_STEPS})
+    append(&entries, Entry{fmt.tprintf("volume.%v", volume), &value, shared.VOLUME_STEPS, false})
   }
   append(&entries, Entry{name = "full_screen", value = &settings.full_screen})
   append(&entries, Entry{name = "language", value = &settings.language})
   for &value, action in settings.keys {
-    append(&entries, Entry{fmt.tprintf("key.%v", action), &value, platform.KEY_LIMIT})
+    append(&entries, Entry{fmt.tprintf("key.%v", action), &value, platform.KEY_LIMIT, true})
   }
   for &value, action in settings.buttons {
-    append(&entries, Entry{fmt.tprintf("button.%v", action), &value, platform.BUTTON_LIMIT})
+    append(&entries, Entry{fmt.tprintf("button.%v", action), &value, platform.BUTTON_LIMIT, true})
   }
   append(&entries, Entry{name = "name", value = &settings.name})
-  append(&entries, Entry{"character", &settings.character, len(shared.Character) - 1})
+  append(&entries, Entry{"character", &settings.character, len(shared.Character) - 1, false})
   append(&entries, Entry{name = "server", value = &settings.server})
   return entries[:]
 }
