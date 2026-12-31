@@ -27,8 +27,10 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `rake record SEED=7 SECONDS=10`: save a video with sound. Without ffmpeg it fails, but `sound.wav` is complete. A shot also saves `sound.wav`, and needs no ffmpeg.
 - `rake playtest SEEDS=500`: the bot must finish each seed, and `state_is_valid` must accept each state. It prints a hash of the last states.
 - `rake reference:check`: compare pictures, sound and states with `references`. Only a person decides about `reference:update`.
-  It builds the game in many parts at once, which is faster, and runs the scenes at the same time. `SHIPPED=1` checks the build that players get: use it before a release.
+  It uses `build:fast` and runs the scenes at the same time. `SHIPPED=1` checks the build that players get: use it before a release.
   `reference:results` leaves out the pictures and always checks the build that players get. GitHub runs it, because its virtual Macs draw most models wrong.
+- `rake build:fast`: the release binary, built in many parts at once. `shot`, `record`, `look` and `flicker` use it. `build:release` is for players and for `speed:gpu`: do not measure speed with the fast one.
+  A build of the game writes a hash of its flags, sources, assets and libraries next to the binary, and the next build stops there if nothing changed. A new input of the build outside of `BUILD_SOURCES` in `rakelib/build.rake` must go into it.
 - `rake speed`: measure the rules and the building of the frame. It warns above the limits in `game.rb`.
 - On Windows, the tasks to build, run, test and pack the game work without Docker, see `rakelib/windows.rake`. The platform is `windows-x86_64-msvc`, so its files stay apart from the Docker build.
   `src/server` waits for its sockets with `poll`, and on Windows with `WSAPoll`: see `connections_*.odin`. Ruby on Windows starts at most 256 processes, so `server:load` uses 255 bots there. `rake crash` on Windows reads the names from the `.map` file of the linker next to the release binary. `reference:check` gives equal states and sounds, but different pixels, because the references come from Metal.
@@ -224,6 +226,9 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `edge_pan` in `src/host/update.odin` moves the view while the pointer is at an edge of the window, not at the left edge of the console. It fills `Input.pan`, because
   `Input.move` also turns the free camera and selects rows of the look panel. A held button, touch, a menu and a pointer outside the window stop it.
   `arrow_draw` in `src/view/cursor.odin` then draws an arrow in place of the pointer of the system, dark where the camera is at its limit. `assets/draw.rb` draws the eight arrows.
+- A drag keeps the ground under the finger or the pointer. `Input.drag` is a distance in units, not a speed: `drag_update` calculates it from the positions of the pointer,
+  `step_camera` moves both `value` and `previous` by it, and `Clock.drag` holds what no tick took yet. `View_Input.drag` shows that part at once. So the number of ticks in a frame does not change the way.
+  In the browser, `on_pointer` ignores the second finger and never reads `mouse.movement`: `odin.js` stores a movement between -1 and 0 as -4294967296.
 - `src/view/events.odin` keeps the last events for the glass. They are in the view, not in the rules or the save.
 
 ## Look
@@ -334,11 +339,16 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The ghost has no state: `ghost_at` in `src/view/ghost.odin` calculates his place, mood and joke from `rules.tick`, so all players see and hear the same. The rules do not know him,
   and people walk through him. A new joke needs two texts next to each other, `Joke_<n>_Setup` and `Joke_<n>_End`, and a new value of `JOKES`.
 - In a pinned seed he moves, but has no text and no sound. In a fight he is silent.
+- `ghost.py` builds him with the body of a normal person from `people.py`, so he has the size of one. `ghost.frag.slang` fades his legs, and a tone of 0 is a dark hole: his eyes and mouth.
 - An instance with `Ghostly` is only in the pass "Ghost". It draws him into the mirror target with his own depth, so only his nearest surface counts, and then blends it over the lit picture.
-  `Stage.ghost` is his middle: the pass covers only `GHOST_REACH` around it. It also adds how much he covers to the fourth value of the lit picture, above 1.
+  `Stage.ghost` is the box around him and his mist: the pass covers only this box. It also adds how much he covers to the fourth value of the lit picture, above 1.
   `finish` then shows him in front of most of the fog. Without this, he is white in thick fog.
-- While he is near, `palette_fill` puts `GHOST_COLORS` in the place of the warmest colors, because the palette has almost no blue. A test counts them, also after `look:palette`.
-  Do not add dark, dull blues: the stones take them at night and get blue spots.
+- The blue mist behind him is a gas simulation, `src/view/gas.odin`: ten steps a second, as he moves, on a square of cells that follows him. Each step adds gas and a swinging push where he passed,
+  strengthens the whirls, removes the pressure so that the gas flows around itself, and moves and fades it. Only his way feeds it, so it goes when he stops. The first value of a cell is how much gas, the second how fresh:
+  fresh gas is higher. `gas.slang` walks through it for each sample, and `haunt.frag.slang` puts him in front of it.
+  When he comes near, `WARM_STEPS` run at once, so a shot has the whole trail. For two players the trail is almost the same, not exactly. The knob "Mist" of the group "Ghost" changes it.
+- While he is near, `palette_fill` leaves out the warmest colors and puts `GHOST_COLORS` at the end, because the palette has almost no blue. The table of nearest colors does not have them:
+  `finish` compares them only where he or his mist covers a pixel. Without this, stones and statues get blue spots. A test counts them, also after `look:palette`.
 
 ## East
 
@@ -379,6 +389,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - If a pass samples with a linear sampler or reads a texture array, put the slot in `slots` of `renderer.Shader`.
 - Give each texture in a shader `TEXTURE_SLOT(n)`. In WGSL a texture and its sampler need two numbers.
 - Give a shader function the values of a `Light`, not the `Light`. Slang makes a pointer of it, and wgpu-native refuses that. Rake checks it.
+- The tests of `src/view` are built with `-o:speed`, because they play whole games. Asserts and bounds checks stay on. Give each language its own test for such a game, so they run at the same time.
 - Test files need `#+build !js`: `core:testing` of this Odin release does not compile for the browser.
 
 ## HiDPI

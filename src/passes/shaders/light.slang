@@ -193,7 +193,7 @@ float4 light_with(Pixel p, float hidden) {
     color += sun_color * pow(saturate(dot(wet.normal, middle)), WATER_GLINT) * p.shine * 2.0 * visible * look(1);
   } else {
 #ifdef RAY_STAGE
-    color += mirror_over(m, p, wet.normal, toward, bounce) * lerp(hidden, 1.0, 0.5) * look(1);
+    color += mirror_over(m, p, wet.normal, toward, bounce, hidden * lerp(1.0 - look(0), 1.0, visible)) * look(1);
 #else
     color += sky_mirror(m, wet.normal, toward, bounce) * hidden * lerp(1.0 - look(0), 1.0, visible) * look(1);
 #endif

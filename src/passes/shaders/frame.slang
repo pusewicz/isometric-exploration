@@ -77,6 +77,8 @@ struct Frame {
   float4 sweep;
   float4 sweep_powers;
   int4 sweep_plan;
+  float4 gas;
+  uint4 ghost;
   uint4 counts;
   float4 look[4];
   uint4 palette[PALETTE_WORDS];

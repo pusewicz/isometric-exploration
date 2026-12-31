@@ -21,11 +21,30 @@ float3 table_color(int2 at) {
   return float3(shade) / float(TABLE_SHADES - 1);
 }
 
+float palette_distance(float3 a, float3 b) {
+  float3 offset = a - b;
+  return dot(offset * offset, float3(2.0, 4.0, 2.6));
+}
+
 float3 palette_nearest(float3 color) {
   if (frame.counts.z <= frame.counts.w) {
     return color;
   }
   return palette_texture.SampleLevel((float2(table_place(color)) + 0.5) / TABLE_SIZE, 0.0).rgb;
+}
+
+float3 palette_nearest_ghost(float3 color) {
+  float3 result = palette_nearest(color);
+  float best = palette_distance(result, color);
+  for (int i = int(frame.ghost.x); i < int(frame.counts.z); i++) {
+    float3 candidate = palette_color(i);
+    float score = palette_distance(candidate, color);
+    if (score < best) {
+      best = score;
+      result = candidate;
+    }
+  }
+  return result;
 }
 
 #endif

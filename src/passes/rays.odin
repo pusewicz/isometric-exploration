@@ -18,7 +18,6 @@ IDENTITY_DEPTH :: 0.001
 Ray_Use :: enum u32 {
   Casts,
   Shows,
-  Hides,
 }
 
 @(private = "file")
@@ -38,19 +37,16 @@ Ray_Models :: struct {
   meshes:   [dynamic; MAX_MESHES]gpu.Ray_Mesh,
   vertices: [dynamic; MAX_MESHES]int,
   bends:    [dynamic; MAX_MESHES]bool,
-  ground:   [dynamic; MAX_MESHES]bool,
-  leaves:   [dynamic; MAX_MESHES]bool,
 }
 
 @(private)
 Rays_Pass :: struct {
-  on:        bool,
-  ready:     bool,
-  scene:     ^gpu.Ray_Scene,
-  bend:      ^gpu.Ray_Pipeline,
-  occlusion: ^gpu.Ray_Pipeline,
-  whole:     ^gpu.Ray_Pipeline,
-  edges:     ^gpu.Ray_Pipeline,
+  on:    bool,
+  ready: bool,
+  scene: ^gpu.Ray_Scene,
+  bend:  ^gpu.Ray_Pipeline,
+  whole: ^gpu.Ray_Pipeline,
+  edges: ^gpu.Ray_Pipeline,
 }
 
 @(private = "file", rodata)
@@ -80,10 +76,9 @@ rays_pass_init :: proc(pass: ^Rays_Pass, wanted: bool) -> bool {
   names := RAY_NAMES
   pass.scene = gpu.ray_scene_create()
   pass.bend = gpu.ray_pipeline_create(RAYS_BEND, names[:])
-  pass.occlusion = gpu.ray_pipeline_create(RAYS_OCCLUSION, names[:])
   pass.whole = gpu.ray_pipeline_create(RAYS_WHOLE, names[:])
   pass.edges = gpu.ray_pipeline_create(RAYS_EDGES, names[:])
-  if pass.bend == nil || pass.occlusion == nil || pass.whole == nil || pass.edges == nil {
+  if pass.bend == nil || pass.whole == nil || pass.edges == nil {
     rays_pass_destroy(pass)
   }
   return true
@@ -92,7 +87,7 @@ rays_pass_init :: proc(pass: ^Rays_Pass, wanted: bool) -> bool {
 @(private)
 rays_pass_destroy :: proc(pass: ^Rays_Pass) {
   gpu.ray_scene_destroy(pass.scene)
-  for pipeline in ([?]^gpu.Ray_Pipeline{pass.bend, pass.occlusion, pass.whole, pass.edges}) {
+  for pipeline in ([?]^gpu.Ray_Pipeline{pass.bend, pass.whole, pass.edges}) {
     gpu.ray_pipeline_destroy(pipeline)
   }
   pass^ = {}
@@ -109,8 +104,6 @@ ray_models_create :: proc(set: ^Ray_Models, pack: ^shared.Pack) {
   resize(&set.meshes, len(pack.meshes))
   resize(&set.vertices, len(pack.meshes))
   resize(&set.bends, len(pack.meshes))
-  resize(&set.ground, len(pack.meshes))
-  resize(&set.leaves, len(pack.meshes))
 }
 
 @(private)
@@ -143,12 +136,11 @@ ray_models_fill :: proc(
     if int(mesh.part) != int(part) {
       continue
     }
-    solid, bends, ground, leaves := true, false, true, true
+    solid, bends, leaves := true, false, true
     first := int(mesh.first_vertex) - range.first_vertex
     for &vertex in vertices[first:][:mesh.vertex_count] {
       kind := kinds[vertex.material]
       solid &= kind != .Cutout && kind != .Flame
-      ground &= kind == .Ground
       leaves &= kind == .Cutout
       bends |= vertex.bend > 0
     }
@@ -160,8 +152,6 @@ ray_models_fill :: proc(
     }
     set.vertices[index] = int(mesh.vertex_count)
     set.bends[index] = bends && !leaves
-    set.ground[index] = ground
-    set.leaves[index] = leaves
     gpu.ray_models_set_mesh(set.models, index, set.meshes[index])
   }
 }
@@ -255,12 +245,6 @@ ray_uses :: proc(set: ^Ray_Models, instance: ^shared.Instance) -> (uses: Ray_Use
   }
   if .No_Shadow not_in instance.flags {
     uses += {.Casts}
-    if !set.leaves[instance.mesh] {
-      uses += {.Hides}
-    }
-  }
-  if set.ground[instance.mesh] {
-    uses += {.Hides}
   }
   return uses
 }
@@ -283,7 +267,6 @@ billboard_rows :: proc(instance: ^shared.Instance, frame: ^Frame_Data) -> (rows:
 
 @(private)
 Ray_Step :: enum {
-  Occlusion,
   Whole,
   Edges,
 }
@@ -309,9 +292,8 @@ rays_draw :: proc(
   }
   textures[WHOLE_SLOT] = whole
   pipelines := [Ray_Step]^gpu.Ray_Pipeline {
-    .Occlusion = pass.occlusion,
-    .Whole     = pass.whole,
-    .Edges     = pass.edges,
+    .Whole = pass.whole,
+    .Edges = pass.edges,
   }
   gpu.ray_dispatch(
     commands,

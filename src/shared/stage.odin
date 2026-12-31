@@ -101,10 +101,14 @@ Sweep :: struct {
 
 Rays :: struct {
   power:    f32,
-  reach:    f32,
   softness: f32,
   puddles:  f32,
   metal:    f32,
+}
+
+Ghost_Box :: struct {
+  low:  [3]f32,
+  high: [3]f32,
 }
 
 Turn :: struct {
@@ -149,12 +153,14 @@ Stage :: struct {
   water:            Water,
   sweep:            Sweep,
   rays:             Rays,
-  ghost:            [3]f32,
+  ghost:            Ghost_Box,
+  gas:              Gas,
   cloths:           [CLOTHS]Cloth,
   features:         Features,
   look:             [LOOK_VALUES]f32,
   materials:        [MAX_MATERIALS][2]u32,
   palette_fixed:    int,
+  palette_ghost:    int,
   palette:          [dynamic; MAX_PALETTE][3]u8,
   lights:           [dynamic; MAX_LIGHTS]Light,
   instances:        [dynamic; MAX_INSTANCES]Instance,
@@ -200,9 +206,11 @@ stage_clear :: proc(stage: ^Stage) {
   stage.sweep = {}
   stage.rays = {}
   stage.ghost = {}
+  stage.gas.power = 0
   stage.cloths = {}
   stage.features = {}
   stage.look = {}
   stage.materials = {}
   stage.palette_fixed = 0
+  stage.palette_ghost = 0
 }

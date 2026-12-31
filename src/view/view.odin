@@ -36,6 +36,7 @@ State :: struct {
   fallen:    bit_set[game.Actor_Id;u8],
   world:     World,
   mist:      Mist,
+  gas:       Gas,
   talk:      Talk,
   hears:     int,
   saying:    Saying,
@@ -92,11 +93,12 @@ state_update :: proc(
   menu_update(&state.menu, &input, &console, settings, frame)
   menu_open := state.menu.page != .Closed
   frame.blocked = menu_open || input.asking || state.saying.open
+  frame.turning = rules.turning && !rules.panel
   frame.typing |= state.saying.open
   frame.enter_says = input.online.state == .Playing && !menu_open
   defer arrow_draw(rules, &input, frame)
   console_arrange(&console, rules, menu_open)
-  eye := eye_take(rules, input.tick_fraction, frame.layout)
+  eye := eye_take(rules, input.tick_fraction, frame.layout, input.drag)
   hover: Maybe(game.Hex)
   offer: Maybe(game.Offer)
   if !menu_open {
@@ -218,6 +220,7 @@ build_stage :: proc(
   footsteps_draw(&c, &state.footsteps, rules)
   tracks_draw(&c, &state.tracks)
   mist_draw(&c, &state.mist, rules)
+  gas_draw(&c, &state.gas, rules)
   if hex, ok := hover.?; ok && input.pointer.clicked {
     frame.order = game.order_of(hex, input.pointer.runs)
   }

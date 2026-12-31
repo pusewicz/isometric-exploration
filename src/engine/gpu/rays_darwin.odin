@@ -464,6 +464,9 @@ mesh_descriptor :: proc(
   descriptor := MTL.PrimitiveAccelerationStructureDescriptor.descriptor()
   object := NS.id(shape)
   descriptor->setGeometryDescriptors(NS.Array.arrayWithObjects(&object, 1))
+  if bent != nil {
+    descriptor->setUsage({.PreferFastBuild})
+  }
   return descriptor
 }
 

@@ -43,7 +43,6 @@ Sampler2D<float4> fire_texture;
 
 static const uint CASTS = 1u;
 static const uint SHOWS = 2u;
-static const uint HIDES = 4u;
 
 static const uint VERTEX_BYTES = 32u;
 static const float NO_LAYER = 254.5;
@@ -115,23 +114,6 @@ bool is_blocked(float3 from, float3 way, float reach, uint mask) {
     }
   }
   return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
-}
-
-float distance_along(float3 from, float3 way, float reach, uint mask) {
-  RayDesc ray;
-  ray.Origin = from;
-  ray.Direction = way;
-  ray.TMin = 0.0;
-  ray.TMax = reach;
-  RayQuery<RAY_FLAG_NONE> query;
-  query.TraceRayInline(scene, RAY_FLAG_NONE, mask, ray);
-  while (query.Proceed()) {
-    if (query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE
-        && stops(query.CandidateInstanceID(), query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics())) {
-      query.CommitNonOpaqueTriangleHit();
-    }
-  }
-  return query.CommittedStatus() == COMMITTED_TRIANGLE_HIT ? query.CommittedRayT() : reach;
 }
 
 Hit hit_along(float3 from, float3 way, float reach, uint mask) {

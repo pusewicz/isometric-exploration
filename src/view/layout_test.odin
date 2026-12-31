@@ -344,25 +344,39 @@ the_page_to_play_together_fits_with_long_names :: proc(t: ^testing.T) {
 }
 
 @(test)
-each_tick_of_a_bot_game_fits_the_picture :: proc(t: ^testing.T) {
+each_tick_of_a_bot_game_fits_the_picture_in_english :: proc(t: ^testing.T) {
+  check_bot_game(t, .English)
+}
+
+@(test)
+each_tick_of_a_bot_game_fits_the_picture_in_german :: proc(t: ^testing.T) {
+  check_bot_game(t, .German)
+}
+
+@(test)
+each_tick_of_a_bot_game_fits_the_picture_in_polish :: proc(t: ^testing.T) {
+  check_bot_game(t, .Polish)
+}
+
+#assert(len(shared.Language) == 3)
+
+check_bot_game :: proc(t: ^testing.T, language: shared.Language) {
   check := Check {
     t     = t,
     atlas = atlas_size(t),
     scene = "bot",
   }
-  for language in shared.Language {
-    for layout in each_layout() {
-      fixture := fixture_create()
-      defer free(fixture)
-      fixture.settings.language = language
-      check.fixture = fixture
-      check.layout = layout
-      rules := &fixture.rules
-      for !game.bot_finished(rules) && rules.tick < shared.BOT_LIMIT_TICKS {
-        game.state_step(rules, game.bot_input(rules))
-        if !check_frame(&check, fraction = f32(rules.tick % 4) / 4) {
-          return
-        }
+  for layout in each_layout() {
+    fixture := fixture_create()
+    defer free(fixture)
+    fixture.settings.language = language
+    check.fixture = fixture
+    check.layout = layout
+    rules := &fixture.rules
+    for !game.bot_finished(rules) && rules.tick < shared.BOT_LIMIT_TICKS {
+      game.state_step(rules, game.bot_input(rules))
+      if !check_frame(&check, fraction = f32(rules.tick % 4) / 4) {
+        return
       }
     }
   }

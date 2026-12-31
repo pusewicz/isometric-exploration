@@ -46,7 +46,7 @@ end
 
 def look_shot(output, at: 1, width: 1280, height: 720, bot: true, **choice)
   directory = output.delete_suffix(".png")
-  text, status = Open3.capture2e(host_binary(:release), "-record:#{directory}", "-seed:#{pinned_seed(**choice)}", "-from:#{at}",
+  text, status = Open3.capture2e(FAST_BINARY, "-record:#{directory}", "-seed:#{pinned_seed(**choice)}", "-from:#{at}",
                                  "-width:#{width}", "-height:#{height}", *ray_flags, *("-bot" if bot))
   abort text unless status.success?
   mv "#{directory}/picture.png", output, verbose: false
@@ -63,14 +63,14 @@ def look_size
 end
 
 desc "Save one picture (MOOD, PALETTE, RATE, RESOLUTION, OFF, PLACE 0-10, TURN 0-18, WEATHER, CHARACTER, HOUR 0-23, DAY 0-365, AT, WIDTH, HEIGHT, OUT)"
-task look: "build:release" do
+task look: "build:fast" do
   mkdir_p LOOK_DIR, verbose: false
   puts look_shot(ENV.fetch("OUT", "#{LOOK_DIR}/look.png"), **look_size, **look_choice)
 end
 
 namespace :look do
   desc "Save pictures of all places in one mood and join them"
-  task places: "build:release" do
+  task places: "build:fast" do
     mkdir_p LOOK_DIR, verbose: false
     pictures = (1...CAMERA_PLACES).map { |place| look_shot("#{LOOK_DIR}/place_#{place}.png", **look_size, **look_choice, place:) }
     sh "magick", "montage", *pictures, "-tile", "3x", "-geometry", "640x360+4+4", "-background", "#101014", "#{LOOK_DIR}/places.png", verbose: false
@@ -78,7 +78,7 @@ namespace :look do
   end
 
   desc "Save pictures of all weathers in all times of day and join them (PLACE)"
-  task weathers: "build:release" do
+  task weathers: "build:fast" do
     mkdir_p LOOK_DIR, verbose: false
     pairs = look_values("Weather").product(look_values("Mood"))
     pictures = pairs.map { |weather, mood| look_shot("#{LOOK_DIR}/#{weather}_#{mood}.png", **look_size, **look_choice, weather:, mood:) }
@@ -87,14 +87,14 @@ namespace :look do
   end
 
   desc "Save pictures of the camp from #{TURN_POSES - 3} free camera directions and join them"
-  task turns: "build:release" do
+  task turns: "build:fast" do
     pictures = (2...TURN_POSES - 1).map { |turn| look_shot("#{LOOK_DIR}/turn_#{turn}.png", **look_size, **look_choice, turn:) }
     sh "magick", "montage", *pictures, "-tile", "4x", "-geometry", "640x360+4+4", "-background", "#101014", "#{LOOK_DIR}/turns.png", verbose: false
     puts "#{LOOK_DIR}/turns.png"
   end
 
   desc "Save the contact sheets: frames in columns, the six directions in rows (PERSON, CLIP, CHARACTER)"
-  task sheet: "build:release" do
+  task sheet: "build:fast" do
     mkdir_p LOOK_DIR, verbose: false
     exhibits = (look_values("Exhibit", RULES_SOURCE) - ["none"]).map { |name| name.split("_") }
     exhibits.select! { |person, clip| [person, nil].include?(ENV["PERSON"]) && [clip, nil].include?(ENV["CLIP"]) }
@@ -108,16 +108,16 @@ namespace :look do
   end
 
   desc "Save a video of the bot (the variables of look, and SECONDS)"
-  task video: "build:release" do
+  task video: "build:fast" do
     directory = ENV.fetch("OUT", "#{LOOK_DIR}/video")
     size = %w[WIDTH HEIGHT].filter_map { |name| "-#{name.downcase}:#{ENV[name]}" if ENV[name] }
-    sh host_binary(:release), "-record:#{directory}", "-bot", "-seed:#{pinned_seed(**look_choice)}", "-from:#{ENV.fetch("AT", "0")}",
+    sh FAST_BINARY, "-record:#{directory}", "-bot", "-seed:#{pinned_seed(**look_choice)}", "-from:#{ENV.fetch("AT", "0")}",
        "-seconds:#{ENV.fetch("SECONDS", "20")}", *size, *ray_flags, verbose: false
     join_video directory
   end
 
   desc "Make the color table again from unlimited pictures of all moods"
-  task palette: "build:release" do
+  task palette: "build:fast" do
     mkdir_p LOOK_DIR, verbose: false
     shots = look_values("Mood").product((1...CAMERA_PLACES).to_a)
     pictures = shots.map { |mood, place| look_shot("#{LOOK_DIR}/raw_#{mood}_#{place}.png", mood:, place:, palette: "off", off: ["dither"]) }
@@ -162,7 +162,7 @@ end
 
 namespace :assets do
   desc "Draw the pictures of the characters for the page of the browser version"
-  task portraits: "build:release" do
+  task portraits: "build:fast" do
     mkdir_p LOOK_DIR, verbose: false
     look_values("Character", SETTINGS_SOURCE).each do |character|
       sheet = look_shot("#{LOOK_DIR}/portrait.png", at: 0.1, width: SHEET_CLIPS.fetch("walk") * SHEET_COLUMN, height: SHEET_HEIGHT, resolution: "normal",
