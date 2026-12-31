@@ -88,8 +88,8 @@ float occlusion_here(Pixel p) {
   float2 middle = float2(native_of(p.at));
   float sum = 0.0;
   float weight = 0.0;
-  for (int y = -1; y <= 1; y += 2) {
-    for (int x = -1; x <= 1; x += 2) {
+  for (int y = 0; y <= 1; y++) {
+    for (int x = 0; x <= 1; x++) {
       float2 corner = (middle + float2(float(x), float(y))) * step;
       float4 near = select(abs(occlusion_texture.GatherGreen(corner) - p.depth) < 0.4, float4(1.0), float4(0.02));
       sum += dot(occlusion_texture.GatherRed(corner), near);
