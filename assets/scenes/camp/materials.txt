@@ -91,3 +91,11 @@ person_oilskin       #b98f3e  leather     -      figure  0.25   -     yes
 person_oilskin_edge  #7d5f2f  leather     -      figure  0.15   -     yes
 person_jacket        #2f6f6c  cloth       -      figure  -      -     yes
 person_sash          #b5523c  cloth       -      figure  -      -     yes
+cliff                #86706a  stone       5.0    solid   -      -     -
+concrete             #a29c8e  stone       6.0    solid   -      -     -
+concrete_dark        #6d6862  stone       4.0    solid   -      -     -
+road                 #4b474b  stone       4.4    solid   -      -     -
+door                 #c3c9b6  paint       4.0    paint   0.35   -     -
+door_dark            #848f80  paint       4.0    paint   0.35   -     -
+spray                #d8341c  -           -      solid   -      -     -
+beacon               #9c1410  -           -      solid   0.7    -     yes

@@ -388,3 +388,15 @@ the_player_can_walk_to_the_hand_in_the_north :: proc(t: ^testing.T) {
   camera_show(state, hex_place(LEVEL_HAND))
   testing.expect_value(t, state.camera.value, hex_place(LEVEL_HAND))
 }
+
+@(test)
+the_player_can_follow_the_road_to_the_bunker :: proc(t: ^testing.T) {
+  state := new(State)
+  defer free(state)
+  state_init(state, 1)
+  path: Path
+  testing.expect(t, path_find(state, LEVEL_STARTS[PLAYER].hex, LEVEL_BUNKER, PLAYER, &path))
+  behind := hex_from_place(hex_place(LEVEL_BUNKER) + {1.9, -1.1})
+  testing.expect(t, level_is_tall(behind), "The door must be closed")
+  testing.expect(t, hex_place(LEVEL_BUNKER).x < CAMERA_LIMIT.x + VIEW_REACH.x)
+}

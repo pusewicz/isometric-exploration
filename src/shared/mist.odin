@@ -1,11 +1,12 @@
 package shared
 
-MIST_COLUMNS :: 96
+MIST_COLUMNS :: 126
 MIST_ROWS :: 184
 MIST_CELLS :: MIST_COLUMNS * MIST_ROWS
 MIST_SIZE :: [2]int{MIST_COLUMNS, MIST_ROWS}
 MIST_CELL :: 0.5
 MIST_NORTH :: 42.0
+MIST_WEST :: 24.0
 MIST_DENSEST :: 2.0
 
 Mist :: struct {
@@ -19,5 +20,5 @@ Mist :: struct {
 }
 
 mist_corner :: proc() -> [2]f32 {
-  return {-f32(MIST_SIZE.x) * MIST_CELL / 2, -MIST_NORTH}
+  return {-MIST_WEST, -MIST_NORTH}
 }
