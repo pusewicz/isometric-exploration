@@ -93,6 +93,8 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 | `tools/blender/camp/tiles.py` | the textures |
 | `tools/sounds.rb` | the sounds |
 | `tools/music.rb` | the notes and the guitar of the music. `rake assets:music` makes it again |
+| `tools/battle.rb` | the drums and the guitar of the fight music, and the hit at its start |
+| `tools/strings.rb` | the guitar, the echo and the reverb of both |
 | `src/view/mist.odin` | the simulation of the morning mist. `MIST` in `world.py` has its areas |
 | `src/view/fire.odin` | size, wind and light of the flames |
 | `src/view/wind.odin` | direction of the wind, gusts and dust |
