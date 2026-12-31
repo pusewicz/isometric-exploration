@@ -27,8 +27,10 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `rake record SEED=7 SECONDS=10`: save a video with sound. Without ffmpeg it fails, but `sound.wav` is complete. A shot also saves `sound.wav`, and needs no ffmpeg.
 - `rake playtest SEEDS=500`: the bot must finish each seed, and `state_is_valid` must accept each state. It prints a hash of the last states.
 - `rake reference:check`: compare pictures, sound and states with `references`. Only a person decides about `reference:update`.
-  It builds the game in many parts at once, which is faster, and runs the scenes at the same time. `SHIPPED=1` checks the build that players get: use it before a release.
+  It uses `build:fast` and runs the scenes at the same time. `SHIPPED=1` checks the build that players get: use it before a release.
   `reference:results` leaves out the pictures and always checks the build that players get. GitHub runs it, because its virtual Macs draw most models wrong.
+- `rake build:fast`: the release binary, built in many parts at once. `shot`, `record`, `look` and `flicker` use it. `build:release` is for players and for `speed:gpu`: do not measure speed with the fast one.
+  A build of the game writes a hash of its flags, sources, assets and libraries next to the binary, and the next build stops there if nothing changed. A new input of the build outside of `BUILD_SOURCES` in `rakelib/build.rake` must go into it.
 - `rake speed`: measure the rules and the building of the frame. It warns above the limits in `game.rb`.
 - On Windows, the tasks to build, run, test and pack the game work without Docker, see `rakelib/windows.rake`. The platform is `windows-x86_64-msvc`, so its files stay apart from the Docker build.
   `src/server` waits for its sockets with `poll`, and on Windows with `WSAPoll`: see `connections_*.odin`. Ruby on Windows starts at most 256 processes, so `server:load` uses 255 bots there. `rake crash` on Windows reads the names from the `.map` file of the linker next to the release binary. `reference:check` gives equal states and sounds, but different pixels, because the references come from Metal.
@@ -387,6 +389,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - If a pass samples with a linear sampler or reads a texture array, put the slot in `slots` of `renderer.Shader`.
 - Give each texture in a shader `TEXTURE_SLOT(n)`. In WGSL a texture and its sampler need two numbers.
 - Give a shader function the values of a `Light`, not the `Light`. Slang makes a pointer of it, and wgpu-native refuses that. Rake checks it.
+- The tests of `src/view` are built with `-o:speed`, because they play whole games. Asserts and bounds checks stay on. Give each language its own test for such a game, so they run at the same time.
 - Test files need `#+build !js`: `core:testing` of this Odin release does not compile for the browser.
 
 ## HiDPI
