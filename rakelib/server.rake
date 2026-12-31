@@ -311,7 +311,7 @@ namespace :server do
     faults << "The browser failed" unless browser
     faults << "The desktop game failed. See #{TOGETHER_DIR}/window.log" unless desktop
     faults << "Not all players joined and left:\n#{text}" unless text.scan("joined").size == 3 && text.scan("left").size == 3
-    faults << "The second Ada was not refused" unless text.include?("Name_Taken")
+    faults << "The second Ada was not refused" unless text.include?("NameTaken")
     abort faults.join("\n") if faults.any?
     puts "Three players met. See the pictures in #{TOGETHER_DIR}"
   ensure
