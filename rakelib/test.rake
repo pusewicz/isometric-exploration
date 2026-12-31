@@ -2,6 +2,7 @@
 
 TEST_PACKAGES = FileList["src/**/*_test.odin"].pathmap("%d").uniq
 ENGINE_PACKAGES = %r{\Asrc/(engine|host|passes|server)}
+OPTIMIZED_TEST_PACKAGES = %w[src/view].freeze
 
 def refusal_pattern(import)
   package = Regexp.escape(import.delete_prefix("core:"))
@@ -25,6 +26,7 @@ namespace :test do
       name = package.delete_prefix("src/").tr("/", "_")
       log = "#{directory}/#{name}.log"
       flags = package.match?(ENGINE_PACKAGES) ? [*engine_flags(HOST_PLATFORM), *link_flags(*engine_link_arguments)] : [*MATH_FLAGS, *link_flags]
+      flags << "-o:speed" if OPTIMIZED_TEST_PACKAGES.include?(package)
       command = ["odin", "test", package, "-out:#{directory}/#{name}#{EXECUTABLE}", *flags, *VET_FLAGS, *HOST_FLAGS]
       [package, log, Process.spawn(*command, %i[out err] => log)]
     end

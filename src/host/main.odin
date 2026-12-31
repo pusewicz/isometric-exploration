@@ -248,7 +248,7 @@ app_frame :: proc(user_data: rawptr, window: ^platform.Window) {
   if input.timing {
     app.tweak.timing.open = !app.tweak.timing.open
   }
-  drag_update(&app.drag, app.tweak.hovered, is_on_console(app, input.pointer), &input)
+  drag_update(app, &input)
   previous := app.settings
   layout := shared.picture_layout(platform.window_size(window))
   online_update(app)
@@ -283,7 +283,9 @@ step_game :: proc(app: ^App, input: shared.Input) -> bool {
   tick_input := input
   tick_input.pressed, tick_input.order = clock_take(&app.clock)
   tick_input.zoom = app.clock.zoom
+  tick_input.drag = app.clock.drag
   app.clock.zoom = 0
+  app.clock.drag = {}
   if replay_is_loaded(&app.replay) {
     tick_input = replay_input(&app.replay) or_return
   } else if app.options.bot {
