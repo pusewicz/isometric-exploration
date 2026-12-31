@@ -5,6 +5,8 @@ import "../shared"
 HOUR_TICKS :: 60 * shared.TICKS_PER_SECOND
 DAY_HOURS :: 24
 DAY_TICKS :: DAY_HOURS * HOUR_TICKS
+HOUR_MINUTES :: 60
+DAY_MINUTES :: DAY_HOURS * HOUR_MINUTES
 START_HOUR :: 10
 
 @(rodata)
@@ -51,6 +53,15 @@ time_set :: proc(state: ^State, time: int) {
 time_skip :: proc(state: ^State) {
   time_set(state, time_of_day(state) + HOUR_TICKS)
   save_change(state)
+}
+
+@(private)
+time_choose :: proc(state: ^State, minute: int) {
+  hour := time_of_day(state) / HOUR_TICKS
+  time_set(state, minute * HOUR_TICKS / HOUR_MINUTES)
+  if time_of_day(state) / HOUR_TICKS != hour {
+    save_change(state)
+  }
 }
 
 @(private)

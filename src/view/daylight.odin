@@ -99,6 +99,25 @@ daylight_at :: proc(rules: ^game.State) -> Daylight {
 }
 
 @(private)
+time_control :: proc(c: ^Context, rules: ^game.State) {
+  group, name := "Time", "Hour of the day"
+  key := shared.knob_key(group, name)
+  chosen, changed := shared.tweaks_find(c.tweaks, key)
+  if changed {
+    shared.tweaks_remove(c.tweaks, key)
+  }
+  if rules.online.role != .Alone {
+    return
+  }
+  hour := f32(game.time_of_day(rules)) / game.HOUR_TICKS
+  if changed {
+    hour = chosen
+    c.frame.order = game.order_of_time(int(math.round(hour * game.HOUR_MINUTES)))
+  }
+  knob(c, group, name, hour, 0, game.DAY_HOURS)
+}
+
+@(private)
 daylight_of :: proc(time: int) -> (day: Daylight) {
   hour := f32(time) / game.HOUR_TICKS
   index := 0

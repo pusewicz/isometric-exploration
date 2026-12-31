@@ -192,6 +192,7 @@ build_stage :: proc(
   rate := shared.RATES[rules.rate]
   stage.time = c.time
   stage.beat = f32(tick * rate / shared.TICKS_PER_SECOND) / f32(rate)
+  time_control(&c, rules)
   lamps := look_prepare(&c, rules)
   if rules.exhibit != .None {
     exhibit_draw(&c, rules.exhibit, rules.actors[game.PLAYER].character)
