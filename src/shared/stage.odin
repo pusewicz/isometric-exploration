@@ -102,8 +102,6 @@ Sweep :: struct {
 Rays :: struct {
   power:    f32,
   softness: f32,
-  puddles:  f32,
-  metal:    f32,
 }
 
 Ghost_Box :: struct {

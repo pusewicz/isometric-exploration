@@ -1,3 +1,4 @@
+#define TRACED_STAGE
 #include "light.slang"
 
 [shader("fragment")]

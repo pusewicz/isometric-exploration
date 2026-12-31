@@ -58,8 +58,6 @@ look_prepare :: proc(c: ^Context, rules: ^game.State) -> (lamps: f32) {
   stage.rays = {
     power    = knob(c, rays, "Amount", 1, 0, 1),
     softness = knob(c, rays, "Soft shadows", 1, 0, 3),
-    puddles  = knob(c, rays, "Puddles", 1, 0, 3),
-    metal    = knob(c, rays, "Metal", 1, 0, 1),
   }
   stage.features = rules.features
   stage.resolution = rules.resolution

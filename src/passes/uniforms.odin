@@ -178,7 +178,7 @@ frame_data :: proc(
   }
   sweep_data(data, &stage.sweep, center)
   rays := &stage.rays
-  data.rays = {rays.softness, rays.puddles, rays.metal, 0}
+  data.rays = {rays.softness, 0, 0, 0}
   data.counts = {
     transmute(u32)stage.features,
     u32(len(stage.lights)),
