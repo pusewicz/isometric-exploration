@@ -1,0 +1,7 @@
+namespace shared
+
+test "the checksum is the usual CRC-32 and continues from a part" {
+  let whole = std.bytes.of_str("123456789")
+  assert crc32(whole, 0) == 0xcbf43926
+  assert crc32(whole[4..], crc32(whole[0..4], 0)) == 0xcbf43926
+}

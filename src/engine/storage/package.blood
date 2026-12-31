@@ -1,0 +1,5 @@
+Package {
+  name: "storage"
+  caps: [.Fs, .Env]
+  deps: [Dep { name: "shared" }]
+}

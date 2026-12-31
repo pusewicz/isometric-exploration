@@ -1,0 +1,89 @@
+namespace storage
+
+const PATH: str = "/save"
+
+fn read(path: str) -> Vec<u8> needs { std.sys.Fs } { try { std.sys.Fs.read(path)? } catch { _ => [] } }
+
+fn loads(path: str, status: Status, first: u8) -> bool needs { std.sys.Fs, shared.Log } {
+  let found = save_load(path, 2)
+  if found.status != status { return false }
+  if status == .Loaded || status == .LoadedBackup { found.data[0] == first } else { found.data.len() == 0 }
+}
+
+fn damage(path: str) needs { std.sys.Fs } {
+  let bytes = read(path)
+  let last = bytes.len() - 1
+  bytes[last] = bytes[last] ^ 1
+  let _ = try std.sys.Fs.write(path, bytes)
+}
+
+fn remove(path: str) needs { std.sys.Fs } { let _ = try std.sys.Fs.remove(path) }
+
+test "a save comes back with its version" {
+  provide { std.sys.MemFs(), shared.Log.Quiet } {
+    assert loads(PATH, .Missing, 0)
+    assert save_store(PATH, 1, [5, 6])
+    let found = save_load(PATH, 2)
+    assert found.status == .Loaded
+    assert found.version == 1
+    assert found.data.len() == 2
+    assert !exists(backup_path(PATH))
+  }
+}
+
+test "a damaged save uses the backup and never replaces it" {
+  provide { std.sys.MemFs(), shared.Log.Quiet } {
+    assert save_store(PATH, 2, [1])
+    assert save_store(PATH, 2, [2])
+    assert loads(PATH, .Loaded, 2)
+    damage(PATH)
+    assert loads(PATH, .LoadedBackup, 1)
+    assert save_store(PATH, 2, [3])
+    assert loads(PATH, .Loaded, 3)
+    damage(PATH)
+    assert loads(PATH, .LoadedBackup, 1)
+    remove(PATH)
+    assert loads(PATH, .LoadedBackup, 1)
+    damage(backup_path(PATH))
+    assert loads(PATH, .Damaged, 0)
+  }
+}
+
+fn unchanged_by_older_store() -> bool needs { std.sys.Fs, shared.Log } {
+  let main = read(PATH)
+  let backup = read(backup_path(PATH))
+  loads(PATH, .Newer, 0) && !save_store(PATH, 2, [1]) && read(PATH) == main && read(backup_path(PATH)) == backup
+}
+
+test "a newer backup stays when the main file is damaged or missing" {
+  provide { std.sys.MemFs(), shared.Log.Quiet } {
+    assert save_store(PATH, 3, [8])
+    assert save_store(PATH, 3, [9])
+    damage(PATH)
+    assert unchanged_by_older_store()
+    remove(PATH)
+    assert unchanged_by_older_store()
+    assert !exists(PATH)
+  }
+}
+
+test "an older main file is replaced and its newer backup stays" {
+  provide { std.sys.MemFs(), shared.Log.Quiet } {
+    assert save_store(PATH, 2, [4])
+    assert save_store(backup_path(PATH), 3, [8])
+    let before = read(backup_path(PATH))
+    assert save_store(PATH, 2, [5])
+    assert loads(PATH, .Loaded, 5)
+    assert read(backup_path(PATH)) == before
+  }
+}
+
+test "a newer save stays as it is" {
+  provide { std.sys.MemFs(), shared.Log.Quiet } {
+    assert save_store(PATH, 3, [9])
+    let before = read(PATH)
+    assert loads(PATH, .Newer, 0)
+    assert !save_store(PATH, 2, [1])
+    assert read(PATH) == before
+  }
+}

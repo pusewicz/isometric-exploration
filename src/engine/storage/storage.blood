@@ -1,0 +1,109 @@
+namespace storage
+
+const MAGIC: u32 = 0x45564153
+const HEADER_BYTES: u64 = 16
+const SIZE_LIMIT: u64 = 16 * 1024 * 1024
+
+@derive(Copy, Eq, Show)
+pub enum Status { Missing, Loaded, LoadedBackup, Damaged, Newer }
+
+pub struct Stored {
+  pub data: Vec<u8> = []
+  pub version: u32 = 0
+  pub status: Status = .Missing
+}
+
+pub fn exists(path: str) -> bool needs { std.sys.Fs } {
+  std.sys.Fs.exists(path) catch { _ => false }
+}
+
+pub fn save_store(path: str, version: u32, data: [u8]) -> bool needs { std.sys.Fs, shared.Log } {
+  let main = read_save(path)
+  let backup = read_save(backup_path(path))
+  let backup_is_newer = backup.status == .Loaded && backup.version > version
+  let main_is_loaded = main.status == .Loaded
+  if if main_is_loaded { main.version > version } else { backup_is_newer } {
+    shared.log_warning("The save or its backup has a newer version. Both stay as they are")
+    return false
+  }
+  let bytes = std.bytes.Bytes.new()
+  bytes.push_u32_le(MAGIC)
+  bytes.push_u32_le(version)
+  bytes.push_u32_le(data.len().to_u32())
+  bytes.push_u32_le(checksum(version, data))
+  let file = bytes.into_vec()
+  for byte in data { file.push(byte) }
+  file_replace(path, file, main_is_loaded && !backup_is_newer)
+}
+
+pub fn save_load(path: str, newest_version: u32) -> Stored needs { std.sys.Fs, shared.Log } {
+  let main = read_save(path)
+  if main.status != .Loaded {
+    let backup = read_save(backup_path(path))
+    if backup.status != .Loaded {
+      return Stored { status: if main.status != .Missing { main.status } else { backup.status } }
+    }
+    shared.log_warning("The save is ${main.status}. The game uses the backup")
+    main = move backup
+    main.status = .LoadedBackup
+  }
+  if main.version > newest_version { return Stored { version: main.version, status: .Newer } }
+  main
+}
+
+pub fn file_replace(path: str, data: Vec<u8>, keep_backup: bool) -> bool needs { std.sys.Fs, shared.Log } {
+  let staged = "$path.new"
+  if !written(staged, data) {
+    shared.log_error("Cannot write a file")
+    let _ = try std.sys.Fs.remove(staged)
+    return false
+  }
+  if keep_backup {
+    if !renamed(path, backup_path(path)) {
+      shared.log_error("Cannot keep the backup")
+      return false
+    }
+  }
+  if !renamed(staged, path) {
+    shared.log_error("Cannot replace a file")
+    return false
+  }
+  true
+}
+
+fn written(path: str, data: Vec<u8>) -> bool needs { std.sys.Fs } {
+  try {
+    std.sys.Fs.write(path, data)?
+    true
+  } catch { _ => false }
+}
+
+fn renamed(from: str, to: str) -> bool needs { std.sys.Fs } {
+  try {
+    std.sys.Fs.rename(from, to)?
+    true
+  } catch { _ => false }
+}
+
+fn backup_path(path: str) -> str { "$path.backup" }
+
+fn read_save(path: str) -> Stored needs { std.sys.Fs } {
+  if !exists(path) { return Stored {} }
+  let bytes = try { std.sys.Fs.read(path)? } catch { _ => [] }
+  if bytes.len() < HEADER_BYTES { return Stored { status: .Damaged } }
+  let version = std.bytes.load_u32_le(bytes, 4)
+  let size = std.bytes.load_u32_le(bytes, 8).to_u64()
+  let data = bytes[HEADER_BYTES..]
+  if std.bytes.load_u32_le(bytes, 0) != MAGIC || size != data.len() || size > SIZE_LIMIT || std.bytes.load_u32_le(bytes, 12) != checksum(version, data) {
+    return Stored { status: .Damaged }
+  }
+  let copied: Vec<u8> = Vec.with_capacity(data.len())
+  for byte in data { copied.push(byte) }
+  Stored { data: copied, version, status: .Loaded }
+}
+
+fn checksum(version: u32, data: [u8]) -> u32 {
+  let head = std.bytes.Bytes.new()
+  head.push_u32_le(version)
+  shared.crc32(data, shared.crc32(head.view_of(), 0))
+}
