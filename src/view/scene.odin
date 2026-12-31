@@ -105,6 +105,7 @@ when ODIN_OS == .JS {
         .Cat = #load("../../assets/scenes/camp/models/cat.pack"),
         .North = #load("../../assets/scenes/camp/models/north.pack"),
         .East = #load("../../assets/scenes/camp/models/east.pack"),
+        .South = #load("../../assets/scenes/camp/models/south.pack"),
         .Cemetery = #load("../../assets/scenes/camp/models/cemetery.pack"),
         .Ghost = #load("../../assets/scenes/camp/models/ghost.pack"),
         .Drifter = #load("../../assets/scenes/camp/models/drifter.pack"),

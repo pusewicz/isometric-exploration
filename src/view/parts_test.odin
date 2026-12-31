@@ -8,7 +8,7 @@ import "../game"
 import "../shared"
 
 @(private = "file")
-AREAS :: shared.Model_Parts{.North, .East, .Cemetery}
+AREAS :: shared.Model_Parts{.North, .East, .South, .Cemetery}
 
 @(private = "file")
 part_missing :: proc(fixture: ^Fixture, part: shared.Model_Part) {
@@ -27,6 +27,7 @@ each_part_has_the_name_and_the_order_of_the_list :: proc(t: ^testing.T) {
     .Cat         = "cat",
     .North       = "north",
     .East        = "east",
+    .South       = "south",
     .Cemetery    = "cemetery",
     .Ghost       = "ghost",
     .Drifter     = "drifter",
@@ -80,12 +81,13 @@ the_game_waits_for_an_area_only_when_the_camera_is_there :: proc(t: ^testing.T) 
   places := #partial [shared.Model_Part][2]f32 {
     .North    = area_place("mark_hand") - {8, 0},
     .East     = game.hex_place(game.LEVEL_BUNKER),
+    .South    = game.hex_place(game.LEVEL_HIGHWAY),
     .Cemetery = yard,
   }
-  for part in ([?]shared.Model_Part{.North, .East, .Cemetery}) {
+  for part in ([?]shared.Model_Part{.North, .East, .South, .Cemetery}) {
     fixture := fixture_create()
     defer free(fixture)
-    fixture.scenes[.Camp].loaded -= {.North, .East, .Cemetery}
+    fixture.scenes[.Camp].loaded -= AREAS
     fixture.rules.camera.value = places[part]
     fixture_update(fixture)
     testing.expect(t, fixture.frame.stage.waiting)

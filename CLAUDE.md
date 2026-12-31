@@ -394,6 +394,17 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - Each lamp turns once in `BEACON_TURN_SECONDS` and flashes `BEACON_FLASHES` times in this time. The two lamps together must stay at three flashes in a second or less, because more can cause seizures. A test counts them.
 - The nodes `yonder_beacon_<n>` are the glass, `yonder_beam_<n>` the bright strip that turns in it, `yonder_cage_<n>` the cage, and `yonder_wheel` the wheel of the door.
 
+## South
+
+- `tools/blender/camp/south.py` makes the highway, the car and what lies around them. `HIGHWAY`, its angle and `HIGHWAY_CAR` are in `world.py`, because the ground uses them.
+  The highway has the angle of the shop. Use `put`, `close_box` and `highway_place` there: `u` goes along the road to the northeast, and `v` across it to the camera.
+- The road has no edge of its own. `road_height` lowers the asphalt below the ground where sand covers it, and `road_paint` colors it by the same height. Marks and cracks are strips that follow this height. The cracks use the material `tar` of the kind `cutout`, because dust and mud cover all flat surfaces of the kinds `solid` and `figure`.
+  The nearer carriageway has the lane 1 and is almost buried.
+- The car is one mesh. `car_hull` joins the body and the cabin and cuts the room, the windows, the wheel arches and the seams out of them. The cut faces keep the material `dark`. The rust is in the tone of the vertices, so `fine_mesh` makes small faces outside.
+- The nodes are `yonder_south_*`: `yonder_draw` draws them, and the name comes last of the `yonder` nodes, so it does not change the sway of older things. `_part` in `pack.py` puts them in the part `south`.
+  `settle` moves small things of the camp and of the cemetery off the asphalt.
+- `LEVEL_HIGHWAY` is the hexagon next to the car. The signs and plates have no letters.
+
 ## Hot reload
 
 - Debug builds load `build/<platform>/debug/module`. Release builds import `src/module` directly.

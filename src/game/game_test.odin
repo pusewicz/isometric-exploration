@@ -414,6 +414,20 @@ the_player_can_walk_to_the_hand_in_the_north :: proc(t: ^testing.T) {
 }
 
 @(test)
+the_player_can_walk_to_the_car_on_the_highway_and_cross_it :: proc(t: ^testing.T) {
+  state := new(State)
+  defer free(state)
+  state_init(state, 1)
+  path: Path
+  testing.expect(t, path_find(state, LEVEL_STARTS[PLAYER].hex, LEVEL_HIGHWAY, PLAYER, &path))
+  car := hex_from_place(hex_place(LEVEL_HIGHWAY) - {1.1, 1.905})
+  testing.expect(t, level_is_tall(car), "The car must stop shots")
+  south := hex_from_place(hex_place(LEVEL_HIGHWAY) + {4, 10})
+  testing.expect(t, level_is_open(south))
+  testing.expect(t, path_find(state, LEVEL_HIGHWAY, south, PLAYER, &path))
+}
+
+@(test)
 the_player_can_follow_the_road_to_the_bunker :: proc(t: ^testing.T) {
   state := new(State)
   defer free(state)
