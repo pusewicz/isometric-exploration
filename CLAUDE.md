@@ -360,6 +360,9 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   Online the server starts it, and `Camp.alarm_ticks` in a snapshot gives the time that is left, so a player who joins late sees the rest.
 - `src/view/bunker.odin` calculates all of the sequence from the age of the alarm: the red lights, the wheel, the three jerks of the door, the jam, the fall, the dust, the stones and the sounds.
   The constants at its start are the timeline in seconds, and all must fit in `ALARM_SECONDS`: a test checks this. `bunker_pose` moves the nodes, and `bunker_draw` adds the lights and the dust.
+- `bunker_quake` shakes the view when the door lands. `eye_take` adds it to the middle of the view, so the picture, the labels and the pointer move together. The rules do not know it.
+  It gets weaker with the distance to the door. The siren gets quiet for a moment at the slam, and the slam can be heard as far as the siren.
+- The slam must have enough between 600 and 4000 Hz, because phone speakers play nothing below. `SOUND_EARLY` in `web/sound.js` has the sounds of the door that play once: without this, the browser is silent the first time.
 - Each lamp turns once in `BEACON_TURN_SECONDS` and flashes `BEACON_FLASHES` times in this time. The two lamps together must stay at three flashes in a second or less, because more can cause seizures. A test counts them.
 - The nodes `yonder_beacon_<n>` are the glass, `yonder_beam_<n>` the bright strip that turns in it, `yonder_cage_<n>` the cage, and `yonder_wheel` the wheel of the door.
 

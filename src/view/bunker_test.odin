@@ -140,3 +140,30 @@ a_click_on_the_door_is_an_order_to_open_it :: proc(t: ^testing.T) {
   bunker := game.hex_place(game.LEVEL_BUNKER)
   testing.expect_value(t, hover(&eye, rules, {bunker.x, 0, bunker.y}), game.LEVEL_BUNKER)
 }
+
+@(test)
+the_view_shakes_only_after_the_slam_and_near_the_door :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  rules := &fixture.rules
+  rules.camera.value = (game.LEVEL_DOOR.low + game.LEVEL_DOOR.high) / 2
+  testing.expect_value(t, bunker_quake(rules), [2]f32{})
+  rules.alarm_until = rules.tick + game.ALARM_TICKS
+  first, last, most: f32
+  for tick in 0 ..< game.ALARM_TICKS {
+    quake := bunker_quake(rules)
+    if quake != {} {
+      last = f32(tick) * shared.TICK_SECONDS
+      first = last if first == 0 else first
+      most = max(most, abs(quake.x), abs(quake.y))
+    }
+    rules.tick += 1
+  }
+  testing.expect(t, abs(first - SLAM_AT) < 0.05)
+  testing.expect(t, last < SLAM_AT + 1)
+  testing.expect(t, most > 0.4 && most < 0.8)
+  rules.alarm_until = rules.tick + game.ALARM_TICKS - u64(SLAM_AT * shared.TICKS_PER_SECOND) - 1
+  testing.expect(t, bunker_quake(rules) != {})
+  rules.camera.value.x -= 30
+  testing.expect_value(t, bunker_quake(rules), [2]f32{})
+}

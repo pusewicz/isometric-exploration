@@ -26,7 +26,8 @@ eye_take :: proc(rules: ^game.State, fraction: f32, layout: shared.Picture_Layou
     size = {f32(layout.world.x), f32(layout.world.y)},
     grid = shared.stage_grid(layout.world, rules.resolution),
     scale = f32(layout.scale),
-    center = linalg.lerp(rules.camera.previous, rules.camera.value, fraction),
+    center = linalg.lerp(rules.camera.previous, rules.camera.value, fraction) +
+    bunker_quake(rules),
     turn = game.turn_between(rules, fraction),
     bent = max(rules.flight, rules.flight_previous) > 0,
   }

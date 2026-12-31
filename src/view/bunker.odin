@@ -67,6 +67,21 @@ SHAKE :: [2]f32{0.035, 0.05}
 DROP_FROM :: 7.4
 @(private = "file")
 DROP_GRAVITY :: 9.8
+SLAM_AT :: 7.7
+@(private = "file")
+QUAKE_REACH :: [2]f32{0.18, 0.70}
+@(private = "file")
+QUAKE_SPEED :: [2]f32{7.3, 9.1}
+@(private = "file")
+QUAKE_CALMS :: 5.0
+@(private = "file")
+QUAKE_SECONDS :: 0.9
+@(private = "file")
+QUAKE_FELT :: [2]f32{10, 26}
+@(private = "file")
+SIREN_DUCK :: 0.75
+@(private = "file")
+SIREN_RETURNS :: 1.8
 @(private = "file")
 SIREN_FROM :: 0.5
 @(private = "file")
@@ -130,8 +145,8 @@ PLUMES := [?]Plume {
   {.Sill, 4.6, 0.20, 22, 1.5, 2.2},
   {.Seam, 4.9, 2.00, 96, 1.6, 2.7},
   {.Sill, 4.9, 2.00, 60, 1.7, 2.6},
-  {.Roll, 7.7, 0.20, 100, 3.0, 5.1},
-  {.Seam, 7.7, 0.50, 56, 1.8, 3.4},
+  {.Roll, SLAM_AT, 0.20, 100, 3.0, 5.1},
+  {.Seam, SLAM_AT, 0.50, 56, 1.8, 3.4},
 }
 
 @(private = "file")
@@ -150,7 +165,7 @@ CUES := [?]Cue {
   {3.8, .Clank, 0.80, 0.74},
   {4.6, .Clank, 0.90, 0.68},
   {JAM_FROM, .Grind, 0.95, 1},
-  {7.7, .Slam, 1, 1},
+  {SLAM_AT, .Slam, 1, 1},
 }
 
 @(private = "file")
@@ -421,6 +436,21 @@ bunker_cues :: proc(rules: ^game.State) -> int {
 }
 
 @(private)
+bunker_quake :: proc(rules: ^game.State) -> [2]f32 {
+  age, on := game.alarm_age(rules)
+  time := seconds_of(age, 1) - SLAM_AT
+  if !on || time < 0 || time >= QUAKE_SECONDS {
+    return {}
+  }
+  middle := (game.LEVEL_DOOR.low + game.LEVEL_DOOR.high) / 2
+  away := linalg.length(middle - rules.camera.value)
+  felt := 1 - math.smoothstep(f32(QUAKE_FELT[0]), QUAKE_FELT[1], away)
+  power := felt * math.exp(-QUAKE_CALMS * time) * (1 - time / QUAKE_SECONDS)
+  side := math.sin(time * QUAKE_SPEED.x * math.TAU)
+  down := math.cos(time * QUAKE_SPEED.y * math.TAU)
+  return QUAKE_REACH * power * {side, down}
+}
+
 bunker_jams :: proc(state: ^State, rules: ^game.State) -> bool {
   if state.cues >= JAM_CUES || bunker_cues(rules) < JAM_CUES {
     return false
@@ -441,6 +471,9 @@ bunker_sounds :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame, l
   away := linalg.length(middle - rules.camera.value)
   far := clamp(1 - away / SIREN_HEARING, 0, 1)
   siren := fade(time, SIREN_FROM, SIREN_TO, SIREN_FADE) * far * far
+  if time >= SLAM_AT {
+    siren *= 1 - SIREN_DUCK * math.exp(-SIREN_RETURNS * (time - SLAM_AT))
+  }
   if siren > 0 {
     shared.frame_loop(
       frame,
@@ -467,6 +500,13 @@ bunker_sounds :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame, l
   }
   for index in state.cues ..< bunker_cues(rules) {
     cue := CUES[index]
-    shared.frame_sound(frame, int(cue.sound), gain = gain * cue.gain, pan = pan, pitch = cue.pitch)
+    heard := max(gain, far * far) if cue.sound == .Slam else gain
+    shared.frame_sound(
+      frame,
+      int(cue.sound),
+      gain = heard * cue.gain,
+      pan = pan,
+      pitch = cue.pitch,
+    )
   }
 }

@@ -371,10 +371,15 @@ end
 sound("slam", 4, 0.95) do
   out = silence(4)
   add(out, 0, ring(1.4, [[38, 2.4, 0.34], [57, 1.7, 0.24], [83, 1.0, 0.16]]))
-  add(out, 0, steel(2.2, 104, 0.48), 0.75)
-  add(out, 0, burst(0.5, 0.05, 2600, 60), 2.0)
+  add(out, 0, steel(2.6, 104, 0.55), 0.9)
+  add(out, 0, steel(2.2, 287, 0.42), 1.3)
+  add(out, 0.012, steel(1.6, 463, 0.26), 0.8)
+  add(out, 0, burst(0.5, 0.05, 2600, 60), 2.4)
+  add(out, 0, burst(0.7, 0.09, 1900, 420), 3.0)
   add(out, 0.13, ring(0.6, [[44, 0.9, 0.16], [71, 0.6, 0.12]]))
-  add(out, 0.13, steel(1.2, 141, 0.2), 0.3)
+  add(out, 0.13, steel(1.2, 331, 0.2), 0.7)
+  add(out, 0.13, burst(0.3, 0.03, 2400, 500), 1.4)
+  out = out.map { |sample| Math.tanh(sample * 0.9) }
   26.times do
     at = 0.25 + 1.9 * RANDOM.rand**1.6
     hertz = RANDOM.rand(700..2600)
