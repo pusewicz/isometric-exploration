@@ -127,6 +127,7 @@ Stage :: struct {
   mist:             Mist,
   tracks:           Tracks,
   water:            Water,
+  cloths:           [CLOTHS]Cloth,
   features:         Features,
   look:             [LOOK_VALUES]f32,
   palette_fixed:    int,
@@ -170,6 +171,7 @@ stage_clear :: proc(stage: ^Stage) {
   stage.mist.amount = 0
   stage.tracks.power = 0
   stage.water = {}
+  stage.cloths = {}
   stage.features = {}
   stage.look = {}
   stage.palette_fixed = 0

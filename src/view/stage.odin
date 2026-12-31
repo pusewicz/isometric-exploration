@@ -117,18 +117,31 @@ draw_nodes :: proc(
     if solid_below > 0 && box_top(rows, &c.pack.meshes[node.mesh]) < solid_below {
       node_flags -= {.Cut}
     }
-    push(
-      c,
-      {
-        rows = rows,
-        tint = {1, 1, 1, 1 + glow},
-        id = f32(id if id > 0 else FIRST_PROP_ID + index % PROP_IDS),
-        phase = random(index),
-        flags = node_flags,
-        mesh = u32(node.mesh),
-      },
-    )
+    draw_node(c, index, rows, node_flags, id, glow)
   }
+}
+
+draw_node :: proc(
+  c: ^Context,
+  index: int,
+  rows: [3][4]f32,
+  flags := shared.Instance_Flags{},
+  id := 0,
+  glow: f32 = 0,
+) {
+  node := &c.pack.nodes[index]
+  push(
+    c,
+    {
+      rows = rows,
+      tint = {1, 1, 1, 1 + glow},
+      id = f32(id if id > 0 else FIRST_PROP_ID + index % PROP_IDS),
+      phase = random(index),
+      custom = cloth_custom(shared.pack_text(&node.name)),
+      flags = flags,
+      mesh = u32(node.mesh),
+    },
+  )
 }
 
 box_top :: proc(rows: [3][4]f32, mesh: ^shared.Pack_Mesh) -> f32 {

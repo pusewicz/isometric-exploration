@@ -43,6 +43,7 @@ View_Input :: struct {
   captured:      bool,
   interrupted:   bool,
   tweaks:        ^Tweaks,
+  physics:       Physics,
   pointer:       View_Pointer,
   pan:           [2]f32,
   scenes:        ^[Scene_Id]Scene_Assets,

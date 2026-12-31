@@ -8,6 +8,7 @@ import "core:time"
 import "../../src/game"
 import "../../src/module"
 import "../../src/shared"
+import "engine:physics"
 
 SAMPLES :: 5000
 TICKS_PER_SAMPLE :: 10
@@ -20,6 +21,8 @@ main :: proc() {
   view, view_error := mem.alloc(api.view.size, api.view.align)
   assert(game_error == nil && view_error == nil)
   frame := new(shared.Frame)
+  world := new(physics.World)
+  defer physics.physics_destroy(world)
   settings := shared.settings_default()
   rules_times := make([]time.Duration, SAMPLES)
   frame_times := make([]time.Duration, SAMPLES)
@@ -37,7 +40,9 @@ main :: proc() {
     }
     middle := time.tick_now()
     rules_times[sample] = time.tick_diff(start, middle) / TICKS_PER_SAMPLE
-    frame_times[sample] = frame_time(&api, view, game, &settings, frame)
+    frame_time(&api, view, game, world, &settings, frame)
+    api.game_step(game, api.game_bot(game))
+    frame_times[sample] = frame_time(&api, view, game, world, &settings, frame)
   }
   report("rules", rules_times)
   report("frame", frame_times)
@@ -49,7 +54,9 @@ main :: proc() {
     for _ in 0 ..< TICKS_PER_SAMPLE {
       api.game_step(game, {})
     }
-    spent = frame_time(&api, view, game, &settings, frame)
+    frame_time(&api, view, game, world, &settings, frame)
+    api.game_step(game, {})
+    spent = frame_time(&api, view, game, world, &settings, frame)
   }
   report("morning", frame_times)
 }
@@ -58,6 +65,7 @@ main :: proc() {
 frame_time :: proc(
   api: ^shared.Api,
   view, game: rawptr,
+  world: ^physics.World,
   settings: ^shared.Settings,
   frame: ^shared.Frame,
 ) -> time.Duration {
@@ -66,6 +74,7 @@ frame_time :: proc(
   input := shared.View_Input {
     seconds = shared.TICK_SECONDS,
     scenes  = &api.assets.picture.scenes,
+    physics = physics.physics_of(world),
   }
   api.view_update(view, game, input, settings, frame)
   return time.tick_since(start)
