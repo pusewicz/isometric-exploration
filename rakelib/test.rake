@@ -15,7 +15,7 @@ namespace :test do
   desc "Run the tests of the Blood packages (NAME: a part of the names)"
   task packages: :generated do
     mkdir_p "#{BUILD_DIR}/fuzz", verbose: false
-    blood "test", *BLOOD_PACKAGES, *(["-k", ENV["NAME"]] if ENV["NAME"])
+    blood "test", *BLOOD_PACKAGES, "--slowest", "5", *(["-k", ENV["NAME"]] if ENV["NAME"])
   end
 
   desc "Prove that the layer check refuses each forbidden package"

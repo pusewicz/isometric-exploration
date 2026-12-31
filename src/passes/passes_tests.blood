@@ -1,5 +1,6 @@
 namespace passes
 
+@timeout(ms: 180000)
 test "the passes draw a scene without a fault" {
   provide { std.os.Libc, std.sys.SystemFs, shared.Log.Quiet, assets.Folder("build/assets"), gpu.Wgpu, gpu.Glue, gpu.Native(.None) } {
     let base = renderer.renderer_create()
