@@ -66,9 +66,10 @@ namespace :assets do
     sh "odinfmt", "-w", "src/view/console_data.odin", verbose: false
   end
 
-  desc "Make the music again; needs flac"
+  desc "Make the music of the camp and of the fight again; needs flac (NAME=music or NAME=battle)"
   task :music do
-    ruby "--yjit", "tools/music.rb"
+    names = ENV["NAME"] ? [ENV["NAME"]] : %w[music battle]
+    names.each { |name| ruby "--yjit", "tools/#{name}.rb" }
   end
 
   desc "Build the models, the textures and the level with Blender"
