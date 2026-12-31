@@ -7,10 +7,10 @@ import "core:math/linalg"
 import "core:testing"
 
 @(private = "file")
-highest :: proc(day: int, way: proc(moment: int) -> [3]f32) -> (hour: f32, height: f32) {
+highest :: proc(day: int, way: proc(at: Sky_Time) -> [3]f32) -> (hour: f32, height: f32) {
   height = -1
   for minute in 0 ..< DAY_MINUTES {
-    here := way(day * DAY_TICKS + minute * HOUR_TICKS / HOUR_MINUTES).y
+    here := way(sky_time_at(day * DAY_TICKS + minute * HOUR_TICKS / HOUR_MINUTES)).y
     if here > height {
       hour, height = f32(minute) / HOUR_MINUTES, here
     }
@@ -45,10 +45,10 @@ the_moon_is_full_and_new_on_the_real_days :: proc(t: ^testing.T) {
 
 @(test)
 the_sun_rises_in_the_east_and_is_higher_in_summer :: proc(t: ^testing.T) {
-  morning, evening := sun_way(7 * HOUR_TICKS), sun_way(19 * HOUR_TICKS)
+  morning, evening := sun_way(sky_time_at(7 * HOUR_TICKS)), sun_way(sky_time_at(19 * HOUR_TICKS))
   testing.expect(t, morning.x > 0.8 && morning.y > 0)
   testing.expect(t, evening.x < -0.8 && evening.y > 0)
-  noon := sun_way(MOOD_HOURS[.Day] * HOUR_TICKS)
+  noon := sun_way(sky_time_at(MOOD_HOURS[.Day] * HOUR_TICKS))
   testing.expect(t, noon.y > 0.85 && noon.z > 0)
   summer_hour, summer := highest(320, sun_way)
   winter_hour, winter := highest(138, sun_way)
@@ -56,17 +56,20 @@ the_sun_rises_in_the_east_and_is_higher_in_summer :: proc(t: ^testing.T) {
   testing.expect(t, abs(math.to_degrees(math.asin(summer)) - 75.4) < 0.5)
   testing.expect(t, abs(math.to_degrees(math.asin(winter)) - 28.6) < 0.5)
   for moment := 0; moment < MONTH_TICKS; moment += 5 * HOUR_TICKS {
-    testing.expect(t, abs(linalg.length(sun_way(moment)) - 1) < 0.001)
-    testing.expect(t, abs(linalg.length(moon_way(moment)) - 1) < 0.001)
+    testing.expect(t, abs(linalg.length(sun_way(sky_time_at(moment))) - 1) < 0.001)
+    testing.expect(t, abs(linalg.length(moon_way(sky_time_at(moment))) - 1) < 0.001)
   }
 }
 
 @(test)
 the_full_moon_is_opposite_the_sun_and_each_night_later :: proc(t: ^testing.T) {
   full := MONTH_TICKS / 2 - 1_015_134
-  testing.expect(t, linalg.dot(sun_way(full), moon_way(full)) < -0.99)
+  testing.expect(t, linalg.dot(sun_way(sky_time_at(full)), moon_way(sky_time_at(full))) < -0.99)
   new_moon := full + MONTH_TICKS / 2
-  testing.expect(t, linalg.dot(sun_way(new_moon), moon_way(new_moon)) > 0.99)
+  testing.expect(
+    t,
+    linalg.dot(sun_way(sky_time_at(new_moon)), moon_way(sky_time_at(new_moon))) > 0.99,
+  )
   first, _ := highest(0, moon_way)
   second, _ := highest(1, moon_way)
   testing.expectf(t, second - first > 0.4 && second - first < 1.2, "%f hours", second - first)
@@ -99,4 +102,31 @@ the_date_goes_on_at_midnight_and_is_saved :: proc(t: ^testing.T) {
   state_step(state, {order = order_of_day(0)})
   testing.expect_value(t, day_now(state), 0)
   testing.expect_value(t, time_of_day(state), time + 2)
+}
+
+@(test)
+an_online_date_follows_the_real_clock_and_not_the_nights :: proc(t: ^testing.T) {
+  TODAY :: 28 * 365 * DAY_TICKS + DAY_TICKS / 3
+  state := new(State)
+  defer free(state)
+  server_init(state, 3)
+  date_follow(state, TODAY)
+  time_set(state, 23 * HOUR_TICKS)
+  day, moon := day_now(state), moon_way(sky_time(state))
+  for _ in 0 ..< 2 * HOUR_TICKS {
+    state_step(state, {})
+    next := moon_way(sky_time(state))
+    if !testing.expect(t, linalg.distance(next, moon) < 0.001) {
+      return
+    }
+    moon = next
+  }
+  testing.expect_value(t, time_of_day(state), HOUR_TICKS)
+  testing.expect_value(t, day_now(state), day)
+  testing.expect_value(t, date_now(state), TODAY + 2 * HOUR_TICKS / 60)
+  start := state.date_start
+  date_follow(state, date_now(state) + 5)
+  testing.expect_value(t, state.date_start, start)
+  date_follow(state, TODAY + DAY_TICKS)
+  testing.expect_value(t, day_now(state), day + 1)
 }

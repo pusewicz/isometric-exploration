@@ -84,6 +84,7 @@ message Sky {
   uint32 strike_age = 9;
   uint32 strike_away = 10;
   uint32 strike_side = 11;
+  uint32 date_start = 12;
 }
 
 message Snapshot {

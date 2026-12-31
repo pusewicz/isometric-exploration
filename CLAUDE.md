@@ -185,6 +185,9 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   the seconds since the start of 5 August 1998. `moment_now` adds the ticks, and `time_of_day` and `day_now` come from it. A client has the tick of the server, so the same `day_start` gives the same sky.
 - `src/game/calendar.odin` owns the date, the moon and the sky: `sun_way` and `moon_way` give the direction of both for a moment, at latitude 38 and with noon at 13:00.
   The phases fit the real ones of these dates to some hours. A moon cycle takes 12 hours of play. Tests compare the full moons, the noon heights and the calendar.
+- The hour and the date are apart, see `Sky_Time`. Alone, the date goes on with each game day. Online, the date is the real one (UTC) from the clock of the server:
+  the hour keeps its speed of 24 minutes for a day, but the date, the phase of the moon and the season go on with the real time, so the game midnight does not change them.
+  `date_start` is the date in seconds at tick 0. `date_follow` corrects it when the server was late or slept. Only the server program knows the real clock.
 - A pinned seed stops the clock. `MOOD_HOURS` gives the hour that shows each `Mood`, `HOUR` in `rake look` selects another one, and `DAY` the days since the start:
   the moon is full on day 3 and new on day 17. Day 138 is the shortest and day 320 the longest.
 - `src/view/daylight.odin` mixes the light of the moods from the height of the sun, not from the hour, so it follows the seasons. `mood_at` does the same for the names.

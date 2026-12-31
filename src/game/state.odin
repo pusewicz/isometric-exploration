@@ -81,6 +81,7 @@ State :: struct {
   pinned:          bool,
   exhibit:         Exhibit,
   day_start:       int,
+  date_start:      int,
   palette:         shared.Palette_Choice,
   rate:            shared.Rate_Choice,
   resolution:      shared.Resolution,

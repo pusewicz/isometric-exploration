@@ -39,22 +39,23 @@ time_of_day :: proc(state: ^State) -> int {
 }
 
 time_mood :: proc(state: ^State) -> shared.Mood {
-  return mood_at(moment_now(state))
+  return mood_at(sky_time(state))
 }
 
-mood_at :: proc(moment: int) -> shared.Mood {
-  height := sun_way(moment).y
+mood_at :: proc(at: Sky_Time) -> shared.Mood {
+  height := sun_way(at).y
   if height > DAY_HEIGHT {
     return .Day
   }
   if height < NIGHT_HEIGHT {
     return .Night
   }
-  return .Morning if moment % DAY_TICKS < MOOD_HOURS[.Day] * HOUR_TICKS else .Dusk
+  return .Morning if at.time < MOOD_HOURS[.Day] * HOUR_TICKS else .Dusk
 }
 
 time_set :: proc(state: ^State, time: int) {
-  moment_set(state, day_now(state) * DAY_TICKS + time % DAY_TICKS)
+  day := moment_now(state) / DAY_TICKS
+  moment_set(state, day * DAY_TICKS + time % DAY_TICKS)
 }
 
 @(private)

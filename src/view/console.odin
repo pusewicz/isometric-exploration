@@ -586,16 +586,16 @@ clock_draw :: proc(frame: ^shared.Frame, box: Box, rules: ^game.State) {
   draw_box(frame, box.position, box.size, CLOCK_EDGE)
   draw_box(frame, box.position + 1, box.size - 2, CLOCK_GROUND)
   time := game.time_of_day(rules)
-  midnight := game.moment_now(rules) - time
+  date := game.date_now(rules)
   minute := time * 60 / game.HOUR_TICKS
   buffer: [8]u8
   text := fmt.bprintf(buffer[:], "%02d:%02d", minute / 60, minute % 60)
   left := math.floor((box.size.x - text_width(text)) / 2)
   draw_text(frame, text, box.position + {left, 3}, LIGHT)
-  moon_draw(frame, box.position + MOON_PLACE, game.moon_age(midnight + time))
+  moon_draw(frame, box.position + MOON_PLACE, game.moon_age(date))
   start := box.position + {math.floor((box.size.x - game.DAY_HOURS * CLOCK_HOUR) / 2), 15}
   for hour in 0 ..< game.DAY_HOURS {
-    color := MOOD_COLORS[game.mood_at(midnight + hour * game.HOUR_TICKS)]
+    color := MOOD_COLORS[game.mood_at({hour * game.HOUR_TICKS, date})]
     draw_box(frame, start + {f32(hour) * CLOCK_HOUR, 0}, {CLOCK_HOUR, 3}, color)
   }
   mark := math.floor(f32(time) * CLOCK_HOUR / game.HOUR_TICKS)
