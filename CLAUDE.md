@@ -27,7 +27,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `rake record SEED=7 SECONDS=10`: save a video with sound. Without ffmpeg it fails, but `sound.wav` is complete. A shot also saves `sound.wav`, and needs no ffmpeg.
 - `rake playtest SEEDS=500`: the bot must finish each seed, and `state_is_valid` must accept each state. It prints a hash of the last states.
 - `rake reference:check`: compare pictures, sound and states with `references`. Only a person decides about `reference:update`.
-  `reference:results` leaves out the pictures. GitHub runs it, because its virtual Macs draw most models wrong.
+  It builds the game in many parts at once, which is faster, and runs the scenes at the same time. `SHIPPED=1` checks the build that players get: use it before a release.
+  `reference:results` leaves out the pictures and always checks the build that players get. GitHub runs it, because its virtual Macs draw most models wrong.
 - `rake speed`: measure the rules and the building of the frame. It warns above the limits in `game.rb`.
 - On Windows, the tasks to build, run, test and pack the game work without Docker, see `rakelib/windows.rake`. The platform is `windows-x86_64-msvc`, so its files stay apart from the Docker build.
   `src/server` waits for its sockets with `poll`, and on Windows with `WSAPoll`: see `connections_*.odin`. Ruby on Windows starts at most 256 processes, so `server:load` uses 255 bots there. `rake crash` on Windows reads the names from the `.map` file of the linker next to the release binary. `reference:check` gives equal states and sounds, but different pixels, because the references come from Metal.

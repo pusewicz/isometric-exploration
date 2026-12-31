@@ -12,11 +12,27 @@ CONFIG_FLAGS = {
   debug: %w[-debug -o:minimal],
   release: %w[-o:speed -source-code-locations:filename]
 }.freeze
+FAST_BUILD_FLAGS = %w[-use-separate-modules].freeze
 LIBRARY_EXTENSION = { macos: ".dylib", linux: ".so", windows: ".dll" }.fetch(HOST_OS)
 MODULE_LIBRARY = "#{HOST_BUILD_DIR}/debug/module#{LIBRARY_EXTENSION}".freeze
 MODULE_INPUTS = %w[src/module src/game src/view src/shared assets].freeze
 SYSTEM_LIBRARY_PATHS = %w[/usr/lib/ /System/].freeze
 WATCH_INTERVAL_SECONDS = 0.25
+
+def in_parallel(items)
+  threads = items.map do |item|
+    Thread.new do
+      [yield(item), nil]
+    rescue SystemExit, StandardError => error
+      [nil, error]
+    end
+  end
+  results = threads.map(&:value)
+  failure = results.filter_map(&:last).first
+  raise failure if failure
+
+  results.map(&:first)
+end
 
 def check_linker
   abort "LINKER must be #{LINKER_CHOICES.join(" or ")}" unless LINKER_CHOICES.include?(LINKER)
