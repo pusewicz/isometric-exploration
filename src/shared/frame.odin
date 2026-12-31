@@ -1,7 +1,7 @@
 package shared
 
 MAX_SOUNDS :: 32
-MAX_LOOPS :: 8
+MAX_LOOPS :: 10
 
 Sound_Group :: enum u8 {
   Effects,

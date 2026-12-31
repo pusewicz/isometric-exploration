@@ -3,6 +3,7 @@
 const SOUND_GROUPS = 3;
 const SOUND_FADE = 0.05;
 const SOUND_SMOOTH = 0.01;
+const SOUND_EARLY = ["alarm", "battle", "shot", "hit"];
 
 const sound = {
   context: null,
@@ -120,4 +121,7 @@ function soundLoopsEnd() {
     loop.source.playbackRate.setTargetAtTime(request.pitch, now, SOUND_SMOOTH);
   }
   sound.wanted.clear();
+  if (sound.loops.size > 0) {
+    SOUND_EARLY.forEach((name) => soundClip(sound.names.indexOf(name)));
+  }
 }

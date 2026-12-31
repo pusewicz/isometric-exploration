@@ -40,11 +40,13 @@ State :: struct {
   saying:    Saying,
   footsteps: Footsteps,
   tracks:    Tracks,
+  score:     Score,
 }
 
 state_init :: proc(state: ^State, rules: ^game.State) {
   state^ = {}
   remember(state, rules)
+  score_init(&state.score, rules)
   event_add(&state.events, .Camp_Is_Quiet)
 }
 

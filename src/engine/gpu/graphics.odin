@@ -908,8 +908,8 @@ texture_format :: proc(format: sdl.GPUTextureFormat) -> wgpu.TextureFormat {
     return .RGBA16Float
   case .R32_FLOAT:
     return .R32Float
-  case .R8_UNORM:
-    return .R8Unorm
+  case .R16G16_FLOAT:
+    return .RG16Float
   case .D32_FLOAT:
     return .Depth32Float
   }
