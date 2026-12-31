@@ -5,6 +5,7 @@ import "core:math/linalg"
 import sdl "vendor:sdl3"
 
 import "../shared"
+import "engine:gpu"
 
 FAR_DEPTH :: 100000.0
 @(private)
@@ -75,9 +76,10 @@ Frame_Data :: struct {
   look:            [shared.LOOK_VALUES]f32,
   palette:         [shared.MAX_PALETTE]u32,
   lights:          [shared.MAX_LIGHTS]Light_Data,
+  materials:       [shared.MAX_MATERIALS][2]u32,
 }
 
-#assert(size_of(Frame_Data) <= 4096)
+#assert(size_of(Frame_Data) <= gpu.UNIFORM_WINDOW)
 
 @(private)
 frame_data :: proc(
@@ -179,6 +181,7 @@ frame_data :: proc(
     u32(stage.palette_fixed),
   }
   data.look = stage.look
+  data.materials = stage.materials
   for color, index in stage.palette {
     data.palette[index] = u32(color.r) | u32(color.g) << 8 | u32(color.b) << 16
   }

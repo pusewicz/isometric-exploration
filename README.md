@@ -96,6 +96,7 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 | `tools/blender/camp/parts.py` | the shapes (turned, woven, riveted) and the props that occur more than once |
 | `tools/blender/camp/people.py` | the three people and their walk, use and idle clips |
 | `tools/blender/camp/tiles.py` | the textures |
+| `assets/scenes/camp/materials.txt` | color, texture and shine of each material |
 | `tools/sounds.rb` | the sounds |
 | `tools/music.rb` | the notes and the guitar of the music. `rake assets:music` makes it again |
 | `tools/battle.rb` | the drums and the guitar of the fight music, and the hit at its start |

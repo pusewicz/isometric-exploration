@@ -19,12 +19,14 @@ Fixture :: struct {
   view:     State,
   settings: shared.Settings,
   frame:    shared.Frame,
+  scenes:   [shared.Scene_Id]shared.Scene_Assets,
 }
 
 @(private)
 fixture_create :: proc() -> ^Fixture {
   fixture := new(Fixture)
   fixture.settings = shared.settings_default()
+  fixture.scenes = scene_assets()
   game.state_init(&fixture.rules, 1)
   state_init(&fixture.view, &fixture.rules)
   return fixture
@@ -45,7 +47,7 @@ fixture_update :: proc(
   context.allocator = mem.panic_allocator()
   context.temp_allocator = mem.panic_allocator()
   input := input
-  input.scenes = &SCENE_ASSETS if staged else &NO_SCENES
+  input.scenes = &fixture.scenes if staged else &NO_SCENES
   shared.frame_clear(&fixture.frame, layout)
   state_update(&fixture.view, &fixture.rules, input, &fixture.settings, &fixture.frame)
 }

@@ -1,13 +1,13 @@
 import math
+import os
 
 import numpy as np
 
 import pixel
 
 SIZE = 512
-NAMES = ["clay", "dust", "salt", "gravel", "plate", "plank", "cloth", "canvas", "leather", "corrugated", "iron", "net",
-         "grass", "stone", "paint", "rope", "stain", "timber", "rust"]
-LAYER = {name: index for index, name in enumerate(NAMES)}
+with open(os.path.join(pixel.SCENES, "camp", "textures.txt")) as file:
+    NAMES = file.read().split()
 
 _axis = np.arange(SIZE)
 X, Y = np.meshgrid(_axis, _axis)

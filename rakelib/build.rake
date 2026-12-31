@@ -92,6 +92,7 @@ end
 
 def build_module
   pack_atlas
+  make_materials
   staged = "#{HOST_BUILD_DIR}/debug/staged/module#{LIBRARY_EXTENSION}"
   mkdir_p File.dirname(staged), verbose: false
   sh "odin", "build", MODULE_PACKAGE, "-build-mode:dll", "-out:#{staged}", *CONFIG_FLAGS.fetch(:debug),
@@ -141,7 +142,7 @@ task :game_info do
   File.write(GAME_INFO, text)
 end
 
-task generated: %i[game_info shaders atlas]
+task generated: %i[game_info shaders atlas materials:generate]
 
 desc "Build the debug binary and the hot-reload library"
 task build: "build:debug"
