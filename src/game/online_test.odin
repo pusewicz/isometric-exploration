@@ -543,6 +543,48 @@ a_client_sends_a_run_and_the_server_runs :: proc(t: ^testing.T) {
 }
 
 @(test)
+all_players_see_the_same_alarm :: proc(t: ^testing.T) {
+  server := server_make()
+  defer free(server)
+  ada := client_make(t, server, "Ada", .Clear)
+  defer free(ada)
+  bo: ^State
+  defer free(bo)
+  compared: [2]int
+  for tick in 0 ..< 20 * shared.TICKS_PER_SECOND {
+    if tick == 3 * shared.TICKS_PER_SECOND {
+      spot_use(server, .Door)
+    }
+    if tick == 8 * shared.TICKS_PER_SECOND {
+      bo = client_make(t, server, "Bo", .Clear)
+    }
+    state_step(server, {})
+    if is_people_step(server) {
+      snapshot := snapshot_take(server)
+      deliver(t, server, ada, snapshot)
+      if bo != nil {
+        deliver(t, server, bo, snapshot)
+      }
+    }
+    for client, index in ([?]^State{ada, bo}) {
+      if client == nil {
+        continue
+      }
+      state_step(client, {})
+      _, on := alarm_age(server)
+      if _, shown := alarm_age(client); on && shown {
+        gap := abs(int(client.alarm_until) - int(server.alarm_until))
+        testing.expectf(t, gap <= shared.TICKS_PER_SECOND / 4, "tick %d, gap %d", tick, gap)
+        compared[index] += 1
+      }
+    }
+  }
+  testing.expectf(t, compared[0] > 700 && compared[1] > 400, "%v", compared)
+  _, on := alarm_age(ada)
+  testing.expect(t, !on)
+}
+
+@(test)
 a_client_talks_and_the_server_holds_the_stranger :: proc(t: ^testing.T) {
   server := server_make()
   defer free(server)

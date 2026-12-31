@@ -83,6 +83,7 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 11. South of the camp is an old cemetery. Its fog stays all day, and a ghost floats through it, tells bad jokes and laughs at them. He is drawn after the light,
    so the graves show through him.
 12. East of the camp, a broken road goes to a long chain of mountains, and to the closed door of a bunker. The rock is cut into ledges, and their cliffs face the camera.
+    A click on the door starts an alarm: two red lights turn, the door lifts a little, jams in a cloud of dust and falls back.
 13. Four strangers walk through the camp and talk with each other: a peddler who pulls a boat on wheels, a beggar who owns the sea, a sounder on stilts and a doorman without a house.
    Click one to talk. They want things from each other, and only you can carry them.
 14. The roof goes when the drifter is in the shop. Walls and other high things fade away around the drifter.

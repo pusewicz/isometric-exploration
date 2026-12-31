@@ -48,6 +48,8 @@ BUNKER = (34.0, -8.0)
 BUNKER_TURN = SHOP_TURN - 90
 BUNKER_SCALE = 1.3
 BUNKER_SIZE = (12.4, 6.6)
+BUNKER_DOOR = (7.6, 4.7)
+BUNKER_PANEL = BUNKER_SIZE[0] / 2 - 1.05
 RANGE_EAST, RANGE_NORTH, RANGE_SOUTH = 50.2, -60.0, 66.0
 BUTTRESS = 7.4
 RANGE_CORNERS = ((-8.1, 4.2), (-7.0, 3.4), (-6.0, -0.9), (6.0, -0.9), (7.0, -0.7))
@@ -1326,7 +1328,8 @@ def write_level(root):
     bell_edge = (BELL[0] - 1.2, BELL[1] + 3.0)
     spots = {"Brazier": (BRAZIER, (BRAZIER[0] - 0.7, BRAZIER[1] + 1.0), 1), "Pump": (PUMP, (PUMP[0] + 0.3, PUMP[1] + 1.1), 1),
              "Bench": (BENCH, (BENCH[0] + 0.9, BENCH[1] + 1.1), 1), "Lamp": (lamp, shop_place(1.8, 0.3), 1), "Bell": (bell_edge, (BELL[0] - 1.6, BELL[1] + 4.3), 2),
-             "Radio": (RADIO, shop_place(3.75, -2.49), 1)}
+             "Radio": (RADIO, shop_place(3.75, -2.49), 1),
+             "Door": (bunker_place(BUNKER_PANEL, 0.0), bunker_place(BUNKER_PANEL - 0.2, 1.1), 2)}
     lines = ["package game", "", "@(rodata)", "LEVEL_CELLS := [?]string {"]
     lines += [f"  \"{''.join(cells[c, r] for c in range(COLUMNS))}\"," for r in range(ROWS)]
     lines += ["}", "", "@(rodata)", "LEVEL_SPOTS := [Spot_Kind]Spot {"]
@@ -1345,7 +1348,8 @@ def write_level(root):
     views = [(-3.5, 0.0), (8.0, -4.0), (-10.5, 4.0), (9.5, 4.0), (-9.0, -11.0), (4.0, 11.0), (1.0, 1.0), (3.0, -34.0), YARD, (32.5, -13.0)]
     lines += ["}", "", f"LEVEL_HAND :: Hex{code(nearest(*HAND, lambda h: True))}", *[f"LEVEL_YARD_{name} :: Hex{code(nearest(*yard_corner(side), lambda h: True))}" for name, side in (("LOW", min), ("HIGH", max))], f"LEVEL_BUNKER :: Hex{code(nearest(*bunker_place(0.0, 1.2), lambda h: h in reached))}", f"LEVEL_BEHIND :: Hex{code(behind)}", f"LEVEL_CAT_SHELTER :: Hex{code(nearest(*shop_place(-1.7, -0.2), lambda h: h in reached and h not in used.values()))}", "", "@(rodata)", "LEVEL_VIEWS := [?]Hex {"]
     lines += [f"  {code(nearest(x, z, lambda h: True))}," for x, z in views]
-    lines += ["}", "", "@(rodata)", "LEVEL_HAUNTS := [?]Hex {"]
+    low, high = (bunker_place(side * BUNKER_DOOR[0] / 2, 0.0) for side in (-1, 1))
+    lines += ["}", "", f"LEVEL_DOOR :: Door{{{{{low[0]:.3f}, {low[1]:.3f}}}, {{{high[0]:.3f}, {high[1]:.3f}}}, {BUNKER_DOOR[1] * BUNKER_SCALE:.3f}}}", "", "@(rodata)", "LEVEL_HAUNTS := [?]Hex {"]
     lines += [f"  {code(nearest(x, z, lambda h: h in reached))}," for x, z in (yard_place(*at) for at in YARD_HAUNTS)]
     lines += ["}", "", "@(rodata)", "LEVEL_ENTRIES := [?]Hex {"]
     lines += [f"  {code(h)}," for h in entries]

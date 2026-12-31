@@ -22,6 +22,7 @@ state_hash :: proc(state: ^State) -> u64 {
   add(&hash, u64(state.idle_ticks))
   add(&hash, state.fidget_at)
   add(&hash, state.flare_until)
+  add(&hash, state.alarm_until)
   add(&hash, u64(state.lamp_on))
   add(&hash, u64(state.camera.follows))
   for place in state.camera.target {

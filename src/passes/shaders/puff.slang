@@ -7,7 +7,7 @@ struct Puff_Input {
   float4 clip : SV_Position;
   float3 world : WORLD;
   float2 uv : UV;
-  nointerpolation float2 life : LIFE;
+  nointerpolation float3 life : LIFE;
   nointerpolation float3 tint : TINT;
   float3 sun : SUN;
   float3 above : ABOVE;

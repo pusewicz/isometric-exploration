@@ -41,6 +41,7 @@ Online :: struct {
   known:   [ACTORS]protocol.Actor,
   camp:    protocol.Camp,
   flare:   u64,
+  alarm:   u64,
   sky:     protocol.Sky,
   next:    shared.Weather,
   tick:    u64,
@@ -306,6 +307,7 @@ actor_take :: proc(state: ^State, id: Actor_Id) -> protocol.Actor {
 snapshot_full :: proc(state: ^State) -> protocol.Snapshot {
   camp := camp_take(state)
   camp.flare_ticks = flare_left(state)
+  camp.alarm_ticks = alarm_left(state)
   snapshot := protocol.Snapshot {
     tick = state.tick,
     camp = camp,
@@ -325,10 +327,13 @@ snapshot_take :: proc(state: ^State) -> protocol.Snapshot {
     tick = state.tick,
   }
   camp := camp_take(state)
-  if !camp_is_same(&camp, &online.camp) || online.flare != state.flare_until {
+  is_same := online.flare == state.flare_until && online.alarm == state.alarm_until
+  if !is_same || !camp_is_same(&camp, &online.camp) {
     online.camp = camp
     online.flare = state.flare_until
+    online.alarm = state.alarm_until
     camp.flare_ticks = flare_left(state)
+    camp.alarm_ticks = alarm_left(state)
     snapshot.camp = camp
   }
   sky := sky_take(state)
@@ -610,7 +615,7 @@ snapshot_is_valid :: proc(snapshot: ^protocol.Snapshot) -> bool {
   if len(camp.uses) != len(Spot_Kind) || camp.station >= len(Station) {
     return false
   }
-  return camp.flare_ticks <= FLARE_TICKS
+  return camp.flare_ticks <= FLARE_TICKS && camp.alarm_ticks <= ALARM_TICKS
 }
 
 @(private = "file")
@@ -637,6 +642,7 @@ clock_follow :: proc(state: ^State, tick: u64) {
     return
   }
   flare := state.flare_until - state.tick if is_flaring(state) else 0
+  alarm := alarm_left(state)
   age := min(state.tick - state.sky.strike.tick, tick)
   for &speech in state.online.heard {
     speech.tick = tick - min(state.tick - speech.tick, tick)
@@ -644,6 +650,7 @@ clock_follow :: proc(state: ^State, tick: u64) {
   state.online.say_at = tick + max(state.online.say_at, state.tick) - state.tick
   state.tick = tick
   state.flare_until = tick + flare if flare > 0 else 0
+  state.alarm_until = tick + u64(alarm) if alarm > 0 else 0
   state.sky.strike.tick = tick - age
 }
 
@@ -700,6 +707,7 @@ snapshot_apply :: proc(state: ^State, snapshot: ^protocol.Snapshot) {
   state.lamp_on = camp.lamp_on
   state.station = Station(camp.station)
   state.flare_until = state.tick + u64(camp.flare_ticks) if camp.flare_ticks > 0 else 0
+  state.alarm_until = state.tick + u64(camp.alarm_ticks) if camp.alarm_ticks > 0 else 0
   state.cat.pets = int(camp.pets)
 }
 

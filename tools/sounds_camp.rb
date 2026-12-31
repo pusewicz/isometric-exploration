@@ -309,6 +309,87 @@ sound("ghost_laugh", 7, 0.6) do
   shape(mix(loud(low_pass(out, 6500), 0.8), loud(far, 0.4)), curve(7, [[0, 1], [6.5, 1], [7, 0]]))
 end
 
+sound("siren", 2.4, 0.6, loop: true) do
+  out = silence(2.4)
+  2.times do |turn|
+    seconds = 1.2
+    hertz = curve(seconds, [[0, 262], [0.10, 392], [0.62, 415], [0.95, 300], [1.2, 262]])
+    gains = curve(seconds, [[0, 0], [0.05, 1], [0.72, 0.9], [0.98, 0.05], [1.2, 0]])
+    horn = shape(voice(hertz, (1..18).map { |multiple| [multiple, (multiple.odd? ? 1.0 : 0.55) / multiple**0.8] }), gains)
+    low = shape(voice(hertz.map { |value| value * 0.5 * 1.004 }, (1..14).map { |multiple| [multiple, 0.6 / multiple**0.8] }), gains)
+    add(out, turn * 1.2, mix(horn, low), 1.0, around: true)
+  end
+  horn = speaker(out, low: 260, high: 3000, drive: 1.3)
+  mix(horn, loud(room(horn, 2.4, size: 1.5, bright: 2200, around: true), 0.7))
+end
+
+sound("motor", 3, 0.6, loop: true) do
+  hum = voice(Array.new(3 * RATE, 50.0), [[1, 0.8], [2, 1.0], [3, 0.35], [4, 0.45], [6, 0.25], [8, 0.16], [12, 0.08]])
+  hum = hum.map { |sample| Math.tanh(sample * 0.9) }
+  gear = shape(voice(Array.new(3 * RATE, 318.0), [[1, 0.35], [2, 0.18], [3, 0.08]]), swell(3, 27, 0.1, 0.4, 1.0))
+  teeth = silence(3)
+  54.times { |index| add(teeth, index / 18.0, burst(0.05, 0.006, 2100, 300), RANDOM.rand(0.7..1.2), around: true) }
+  rumble = circular(noise(3 * RATE)) { |twice| resonate(low_pass(twice, 300), 72, 2.0) }
+  mix(loud(hum, 0.5), loud(gear, 0.5), loud(teeth, 0.6), loud(shape(rumble, swell(3, 9, 0.0, 0.6, 1.0)), 2.2))
+end
+
+def steel(seconds, base, fall)
+  ratios = [[1.0, 1.0, 1.0], [1.47, 0.7, 0.8], [2.09, 0.6, 0.7], [2.56, 0.45, 0.55], [3.39, 0.35, 0.45], [4.08, 0.25, 0.35], [5.66, 0.2, 0.25], [7.1, 0.12, 0.18]]
+  ring(seconds, ratios.map { |ratio, gain, part| [base * ratio, gain, fall * part] })
+end
+
+sound("clank", 1.6, 0.8) do
+  out = silence(1.6)
+  add(out, 0, steel(1.4, 168, 0.30), 0.7)
+  add(out, 0, ring(0.5, [[58, 1.6, 0.12], [91, 0.9, 0.09]]))
+  add(out, 0, burst(0.2, 0.020, 3200, 200), 1.4)
+  add(out, 0.055, steel(1.2, 226, 0.18), 0.35)
+  add(out, 0.055, burst(0.1, 0.010, 4200, 600), 0.7)
+  mix(out, loud(room(out, 1.4, size: 1.2, bright: 2400), 0.5))
+end
+
+sound("grind", 2.6, 0.75) do
+  count = (2.6 * RATE).round
+  wander = curve(2.6, [[0, 520], [0.35, 760], [0.8, 610], [1.3, 880], [1.75, 690], [2.1, 540], [2.6, 330]])
+  wander = wander.each_with_index.map { |hertz, index| hertz * (1 + 0.035 * Math.sin(TAU * 23 * index / RATE) + 0.02 * Math.sin(TAU * 37.7 * index / RATE)) }
+  scream = voice(wander, [[1, 0.6], [1.49, 0.5], [2.03, 0.45], [2.97, 0.35], [4.1, 0.2], [5.3, 0.12]])
+  scream = scream.map { |sample| Math.tanh(sample * 1.6) }
+  scrape = resonate(noise(count), wander.map { |hertz| hertz * 2.6 }, 2.5)
+  stick = Array.new(count) { |index| 0.45 + 0.55 * (Math.sin(TAU * 11.3 * index / RATE) * 0.5 + 0.5)**2 }
+  low = resonate(noise(count), 95, 2.5)
+  chatter = silence(2.6)
+  at = 0.0
+  while at < 2.2
+    add(chatter, at, steel(0.25, RANDOM.rand(210..420), 0.04), RANDOM.rand(0.3..1.0))
+    at += RANDOM.rand(0.05..0.13)
+  end
+  body = mix(loud(shape(scream, stick), 0.33), loud(shape(scrape, stick), 1.5), loud(low, 1.3), loud(chatter, 0.35))
+  body = shape(body, curve(2.6, [[0, 0], [0.05, 1], [1.7, 0.9], [2.1, 0.35], [2.6, 0]]))
+  mix(body, loud(room(body, 1.5, size: 1.3, bright: 2600), 0.35))
+end
+
+sound("slam", 4, 0.95) do
+  out = silence(4)
+  add(out, 0, ring(1.4, [[38, 2.4, 0.34], [57, 1.7, 0.24], [83, 1.0, 0.16]]))
+  add(out, 0, steel(2.6, 104, 0.55), 0.9)
+  add(out, 0, steel(2.2, 287, 0.42), 1.3)
+  add(out, 0.012, steel(1.6, 463, 0.26), 0.8)
+  add(out, 0, burst(0.5, 0.05, 2600, 60), 2.4)
+  add(out, 0, burst(0.7, 0.09, 1900, 420), 3.0)
+  add(out, 0.13, ring(0.6, [[44, 0.9, 0.16], [71, 0.6, 0.12]]))
+  add(out, 0.13, steel(1.2, 331, 0.2), 0.7)
+  add(out, 0.13, burst(0.3, 0.03, 2400, 500), 1.4)
+  out = out.map { |sample| Math.tanh(sample * 0.9) }
+  26.times do
+    at = 0.25 + 1.9 * RANDOM.rand**1.6
+    hertz = RANDOM.rand(700..2600)
+    add(out, at, burst(0.06, RANDOM.rand(0.003..0.012), hertz, hertz * 0.3), RANDOM.rand(0.1..0.55) * (1.3 - at / 2.4))
+  end
+  dust = high_pass(low_pass(noise(4 * RATE), 1500), 180)
+  add(out, 0, shape(dust, curve(4, [[0, 0], [0.12, 0.5], [0.6, 0.35], [2.6, 0.05], [4, 0]])), 0.5)
+  mix(out, loud(room(out, 2.6, size: 1.6, bright: 1800), 0.7))
+end
+
 sound("knock", 3, 0.7) do
   out = silence(3)
   strike = lambda do |start, gain, tones, bright|

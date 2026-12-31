@@ -128,13 +128,14 @@ draw_node :: proc(
   flags := shared.Instance_Flags{},
   id := 0,
   glow: f32 = 0,
+  tint := [3]f32{1, 1, 1},
 ) {
   node := &c.pack.nodes[index]
   push(
     c,
     {
       rows = rows,
-      tint = {1, 1, 1, 1 + glow},
+      tint = {tint.x, tint.y, tint.z, 1 + glow},
       id = f32(id if id > 0 else FIRST_PROP_ID + index % PROP_IDS),
       phase = random(index),
       custom = cloth_custom(shared.pack_text(&node.name)),
