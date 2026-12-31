@@ -120,6 +120,7 @@ on_timings :: proc "c" (status: wgpu.MapAsyncStatus, message: string, user_data,
     append(&timer.results, Timing{name, f64(end - min(start, end)) * scale})
     timer.last_end = max(timer.last_end, end)
   }
+  rays_timings(timer)
   timer.fresh = true
   wgpu.BufferUnmap(set.mapped)
 }

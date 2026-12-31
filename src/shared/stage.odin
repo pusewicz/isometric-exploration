@@ -99,6 +99,14 @@ Sweep :: struct {
   reach:  f32,
 }
 
+Rays :: struct {
+  power:    f32,
+  reach:    f32,
+  softness: f32,
+  puddles:  f32,
+  metal:    f32,
+}
+
 Turn :: struct {
   yaw:  f32,
   tilt: f32,
@@ -138,6 +146,7 @@ Stage :: struct {
   tracks:           Tracks,
   water:            Water,
   sweep:            Sweep,
+  rays:             Rays,
   ghost:            [3]f32,
   cloths:           [CLOTHS]Cloth,
   features:         Features,
@@ -185,6 +194,7 @@ stage_clear :: proc(stage: ^Stage) {
   stage.tracks.power = 0
   stage.water = {}
   stage.sweep = {}
+  stage.rays = {}
   stage.ghost = {}
   stage.cloths = {}
   stage.features = {}

@@ -54,6 +54,14 @@ look_prepare :: proc(c: ^Context, rules: ^game.State) -> (lamps: f32) {
     bounce = knob(c, swept, "Bounce", 1, 0, 3),
     reach  = knob(c, swept, "Reach", 5, 1, 20),
   }
+  rays := "Ray tracing"
+  stage.rays = {
+    power    = knob(c, rays, "Amount", 1, 0, 1),
+    reach    = knob(c, rays, "Occlusion reach", 1.6, 0.5, 4),
+    softness = knob(c, rays, "Soft shadows", 1, 0, 3),
+    puddles  = knob(c, rays, "Puddles", 1, 0, 3),
+    metal    = knob(c, rays, "Metal", 1, 0, 1),
+  }
   stage.features = rules.features
   stage.resolution = rules.resolution
   fireflies := fireflies_amount(day, &rules.sky) > 0

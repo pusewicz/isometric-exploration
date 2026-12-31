@@ -5,6 +5,11 @@
 #include "water.slang"
 #include "swept.slang"
 
+static const float FAINT_LAMP = 0.02;
+
+#ifdef RAY_STAGE
+#include "rays_light.slang"
+#else
 static const int SEARCH_TAPS = 4;
 static const int SHADE_TAPS = 6;
 static const float SEARCH_REACH = 0.08;
@@ -14,7 +19,6 @@ static const float CLOUD_WIDTH = 0.4;
 static const float CLOUDED = 0.5;
 static const float SHADOW_LEAN = 0.006;
 static const float WEAK_LAMP = 0.05;
-static const float FAINT_LAMP = 0.02;
 
 float2 tap_place(int index, int count, float turn) {
   float angle = (float(index) + turn) * 2.399963;
@@ -91,6 +95,7 @@ float lamp_shadow(Pixel p, float3 lamp, float amount) {
   }
   return (first + second + lamp_visibility(start, lamp, pattern_in(p.at, 1)) + lamp_visibility(start, lamp, pattern_in(p.at, 3))) * 0.25;
 }
+#endif
 
 float occlusion_here(Pixel p) {
   if (!has(OCCLUSION)) {
@@ -183,12 +188,20 @@ float4 light_with(Pixel p, float hidden) {
     float3 middle = normalize(frame.sun.xyz + toward);
     color += sun_color * pow(saturate(dot(wet.normal, middle)), WATER_GLINT) * p.shine * 2.0 * visible * look(1);
   } else {
+#ifdef RAY_STAGE
+    color += mirror_over(m, p, wet.normal, toward, bounce) * lerp(hidden, 1.0, 0.5) * look(1);
+#else
     color += sky_mirror(m, wet.normal, toward, bounce) * hidden * lerp(1.0 - look(0), 1.0, visible) * look(1);
+#endif
     color += sun_mirror(m, wet.normal, toward) * sun_color * visible * look(1);
     color += m.mirror * (light - sun_color * direct) * metal_of(p) * 0.5;
   }
   if (wet.film > 0.0) {
+#ifdef RAY_STAGE
+    color = wet_over(color, p, wet, hidden) + mirrored;
+#else
     color += mirrored + wet_sky(p, wet, hidden);
+#endif
   }
   color = lerp(color, p.albedo * p.albedo * 2.0, p.glow);
   return float4(hazed(color, p.world), 1.0);

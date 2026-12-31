@@ -47,11 +47,15 @@ end
 def look_shot(output, at: 1, width: 1280, height: 720, bot: true, **choice)
   directory = output.delete_suffix(".png")
   text, status = Open3.capture2e(host_binary(:release), "-record:#{directory}", "-seed:#{pinned_seed(**choice)}", "-from:#{at}",
-                                 "-width:#{width}", "-height:#{height}", *("-bot" if bot))
+                                 "-width:#{width}", "-height:#{height}", *ray_flags, *("-bot" if bot))
   abort text unless status.success?
   mv "#{directory}/picture.png", output, verbose: false
   rm_rf directory, verbose: false
   output
+end
+
+def ray_flags
+  ENV["RAYS"] == "1" ? ["-rays:on"] : []
 end
 
 def look_size
@@ -108,7 +112,7 @@ namespace :look do
     directory = ENV.fetch("OUT", "#{LOOK_DIR}/video")
     size = %w[WIDTH HEIGHT].filter_map { |name| "-#{name.downcase}:#{ENV[name]}" if ENV[name] }
     sh host_binary(:release), "-record:#{directory}", "-bot", "-seed:#{pinned_seed(**look_choice)}", "-from:#{ENV.fetch("AT", "0")}",
-       "-seconds:#{ENV.fetch("SECONDS", "20")}", *size, verbose: false
+       "-seconds:#{ENV.fetch("SECONDS", "20")}", *size, *ray_flags, verbose: false
     join_video directory
   end
 
@@ -135,7 +139,7 @@ task gpu: "build:debug" do
   choices += look_values("Resolution").map { |resolution| { resolution: } }
   choices += [{ off: look_values("Feature") }, { palette: "small" }, { exhibit: "keeper_walk" }]
   choices.each do |choice|
-    output, status = Open3.capture2e(GPU_VALIDATION, host_binary(:debug), "-record:#{LOOK_DIR}/validation", "-bot",
+    output, status = Open3.capture2e(GPU_VALIDATION, host_binary(:debug), "-record:#{LOOK_DIR}/validation", "-bot", *ray_flags,
                                      "-seed:#{pinned_seed(**choice)}", "-from:0.1")
     unexpected = output.lines.grep_v(/Validation Enabled|INFO/).grep(/validation|assert|error/i)
     abort "#{choice}:\n#{output}" if !status.success? || unexpected.any?
@@ -147,7 +151,7 @@ desc "Measure the picture time on the graphics card (the variables of look)"
 task "speed:gpu": "build:release" do
   (ENV["MOOD"] ? [ENV["MOOD"].downcase] : look_values("Mood")).each do |mood|
     text, status = Open3.capture2e(host_binary(:release), "-record:#{LOOK_DIR}/measure", "-bot", "-seed:#{pinned_seed(**look_choice, mood:)}", "-from:#{ENV.fetch("AT", "1")}",
-                                   "-width:#{ENV.fetch("WIDTH", "2560")}", "-height:#{ENV.fetch("HEIGHT", "1440")}", "-measure")
+                                   "-width:#{ENV.fetch("WIDTH", "2560")}", "-height:#{ENV.fetch("HEIGHT", "1440")}", "-measure", *ray_flags)
     abort text unless status.success?
     time = text[/median ([\d.]+) ms/, 1].to_f
     puts format("%-7s %.2f ms", mood, time)

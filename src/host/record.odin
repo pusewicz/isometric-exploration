@@ -40,7 +40,7 @@ record :: proc(app: ^App) -> bool {
   defer audio.audio_destroy(&app.audio)
   defer destroy_renderer(app)
   renderer.renderer_init(&app.renderer, nil) or_return
-  passes.passes_init(&app.passes, &app.renderer) or_return
+  passes.passes_init(&app.passes, &app.renderer, app.options.rays == .on) or_return
   audio.audio_init(&app.audio) or_return
   if options.data != "" {
     user_data_open(&app.user_data, options.data) or_return

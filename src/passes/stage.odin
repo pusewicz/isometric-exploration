@@ -109,6 +109,7 @@ Stage_Pass :: struct {
   mist:             Cell_Map,
   tracks:           Cell_Map,
   sweep:            Sweep_Pass,
+  rays:             Rays_Pass,
   fire:             ^sdl.GPUTexture,
   smooth:           ^sdl.GPUSampler,
   palette_table:    Palette_Table,
@@ -276,7 +277,7 @@ stage_pass_load :: proc(
   pass.fire = loaded
   for scene in shared.Scene_Id {
     if len(assets[scene].models) > 0 {
-      model_set_load(&pass.models[scene], base, assets[scene]) or_return
+      model_set_load(&pass.models[scene], base, assets[scene], pass.rays.on) or_return
     }
   }
   return true
@@ -288,7 +289,7 @@ stage_pass_load_scene :: proc(
   scene: shared.Scene_Id,
   assets: shared.Scene_Assets,
 ) -> bool {
-  return model_set_load(&pass.models[scene], base, assets)
+  return model_set_load(&pass.models[scene], base, assets, pass.rays.on)
 }
 
 stage_pass_ready :: proc(pass: ^Stage_Pass, scene: shared.Scene_Id) -> bool {
@@ -341,6 +342,7 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
   cell_map_destroy(&pass.mist, base)
   cell_map_destroy(&pass.tracks, base)
   sweep_pass_destroy(&pass.sweep, base)
+  rays_pass_destroy(&pass.rays)
   gpu.ReleaseTexture(base.device, pass.fire)
   height_map_destroy(&pass.shadow, base)
   height_map_destroy(&pass.rain_map, base)
@@ -357,7 +359,14 @@ stage_pass_draw :: proc(
   stage: ^shared.Stage,
 ) -> bool {
   grid := shared.stage_grid(output_size, stage.resolution)
-  targets_resize(&pass.targets, base, grid.visible, stage.samples) or_return
+  targets_resize(
+    &pass.targets,
+    base,
+    commands,
+    grid.visible,
+    stage.samples,
+    pass.rays.on,
+  ) or_return
   upload_instances(pass, base, commands, stage) or_return
   if stage.mist.amount > 0 {
     cell_map_upload(&pass.mist, base, commands, stage.mist.cells[:]) or_return
@@ -368,6 +377,8 @@ stage_pass_draw :: proc(
   }
   frame: Frame_Data
   frame_data(&frame, stage, grid, output_size, SHADOW_SIZE)
+  models := &pass.models[stage.scene]
+  rays := rays_build(&pass.rays, commands, &models.rays, stage, &frame)
   if .Shadows in stage.features {
     from_sun := frame_data_from(&frame, frame.sun_projection)
     gpu.TimePass(commands, "Shadow")
@@ -435,13 +446,23 @@ stage_pass_draw :: proc(
     textures := screen_textures(pass, pass.empty)
     textures[OCCLUSION_SLOT].texture = pass.empty
     gpu.TimePass(commands, "Occlusion")
-    draw_screen(pass, commands, pass.occlusion, targets.occlusion, textures[:], &frame)
+    if rays {
+      draw_rays(pass, commands, stage, .Occlusion, textures[:], targets.occlusion, &frame)
+    } else {
+      draw_screen(pass, commands, pass.occlusion, targets.occlusion, textures[:], &frame)
+    }
   }
   textures := screen_textures(pass, mirror)
   gpu.TimePass(commands, "Light")
-  draw_screen(pass, commands, pass.light_whole, targets.whole, textures[:], &frame)
-  gpu.TimePass(commands, "Light edges")
-  draw_edges(pass, commands, textures[:], &frame)
+  if rays {
+    draw_rays(pass, commands, stage, .Whole, textures[:], targets.whole, &frame)
+    gpu.TimePass(commands, "Light edges")
+    draw_rays(pass, commands, stage, .Edges, textures[:], targets.lit, &frame)
+  } else {
+    draw_screen(pass, commands, pass.light_whole, targets.whole, textures[:], &frame)
+    gpu.TimePass(commands, "Light edges")
+    draw_edges(pass, commands, textures[:], &frame)
+  }
   draw_opening(pass, commands, stage, &frame)
   draw_ghost(pass, commands, stage, &frame)
   draw_blended(pass, commands, stage, targets.lit, textures[:], &frame)
@@ -650,6 +671,31 @@ draw_screen :: proc(
   gpu.BindFragmentSamplers(render, 0, raw_data(textures), u32(len(textures)))
   gpu.DrawPrimitives(render, 3, 1, 0, 0)
   gpu.EndRenderPass(render)
+}
+
+@(private = "file")
+draw_rays :: proc(
+  pass: ^Stage_Pass,
+  commands: ^sdl.GPUCommandBuffer,
+  stage: ^shared.Stage,
+  step: Ray_Step,
+  textures: []sdl.GPUTextureSamplerBinding,
+  output: ^sdl.GPUTexture,
+  frame: ^Frame_Data,
+) {
+  scene := scene_textures(pass, stage.scene)
+  rays_draw(
+    &pass.rays,
+    commands,
+    &pass.models[stage.scene].rays,
+    step,
+    textures,
+    scene[:],
+    pass.targets.whole if step == .Edges else pass.empty,
+    output,
+    pass.targets.size if step == .Edges else pass.targets.native,
+    frame,
+  )
 }
 
 @(private = "file")
@@ -1081,8 +1127,10 @@ Blend :: enum {
 targets_resize :: proc(
   targets: ^Targets,
   base: ^renderer.Renderer,
+  commands: ^sdl.GPUCommandBuffer,
   native: [2]int,
   samples: int,
+  rays: bool,
 ) -> bool {
   size := native * samples
   if targets.size == size && targets.native == native {
@@ -1094,9 +1142,15 @@ targets_resize :: proc(
   targets.normal = renderer.texture_create(base, size, usage, NORMAL_FORMAT) or_return
   targets.material = renderer.texture_create(base, size, usage) or_return
   targets.distance = renderer.texture_create(base, size, usage, DISTANCE_FORMAT) or_return
-  targets.occlusion = renderer.texture_create(base, native, usage, OCCLUSION_FORMAT) or_return
-  targets.whole = renderer.texture_create(base, native, usage, LIT_FORMAT) or_return
-  targets.lit = renderer.texture_create(base, size, usage, LIT_FORMAT) or_return
+  written := usage + ({.COMPUTE_STORAGE_WRITE} if rays else {})
+  targets.occlusion = renderer.texture_create(base, native, written, OCCLUSION_FORMAT) or_return
+  targets.whole = renderer.texture_create(base, native, written, LIT_FORMAT) or_return
+  targets.lit = renderer.texture_create(base, size, written, LIT_FORMAT) or_return
+  if rays {
+    for texture in ([?]^sdl.GPUTexture{targets.occlusion, targets.whole, targets.lit}) {
+      target_clear(commands, texture)
+    }
+  }
   targets.mirror = renderer.texture_create(base, size, usage, LIT_FORMAT) or_return
   targets.depth = renderer.texture_create(
     base,

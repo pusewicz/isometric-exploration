@@ -18,6 +18,7 @@ Model_Set :: struct {
   indices:  ^sdl.GPUBuffer,
   tiles:    ^sdl.GPUTexture,
   plan:     ^sdl.GPUTexture,
+  rays:     Ray_Models,
   meshes:   [dynamic; MAX_MESHES]Mesh_Range,
   order:    [dynamic; MAX_MESHES]int,
 }
@@ -36,6 +37,7 @@ model_set_load :: proc(
   set: ^Model_Set,
   base: ^renderer.Renderer,
   assets: shared.Scene_Assets,
+  rays := false,
 ) -> bool {
   pack, opened := shared.pack_open(assets.models)
   if !opened {
@@ -47,7 +49,7 @@ model_set_load :: proc(
     return false
   }
   created: Model_Set
-  if !model_set_create(&created, base, &pack, assets) {
+  if !model_set_create(&created, base, &pack, assets, rays) {
     model_set_destroy(&created, base)
     return false
   }
@@ -62,6 +64,7 @@ model_set_destroy :: proc(set: ^Model_Set, base: ^renderer.Renderer) {
   gpu.ReleaseBuffer(base.device, set.indices)
   gpu.ReleaseTexture(base.device, set.tiles)
   gpu.ReleaseTexture(base.device, set.plan)
+  ray_models_destroy(&set.rays)
   set^ = {}
 }
 
@@ -71,6 +74,7 @@ model_set_create :: proc(
   base: ^renderer.Renderer,
   pack: ^shared.Pack,
   assets: shared.Scene_Assets,
+  rays: bool,
 ) -> bool {
   for mesh in pack.meshes {
     range := Mesh_Range {
@@ -90,6 +94,9 @@ model_set_create :: proc(
   image := renderer.image_decode(assets.textures, context.temp_allocator) or_return
   set.tiles = tiles_load(base, image) or_return
   set.plan = plan_load(base, pack, assets.materials, image) or_return
+  if rays {
+    ray_models_load(&set.rays, pack, assets.materials)
+  }
   return true
 }
 
