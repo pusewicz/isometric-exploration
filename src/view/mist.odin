@@ -20,6 +20,12 @@ LATE_STEPS :: STEPS_PER_SECOND
 @(private = "file")
 MAX_AREAS :: 12
 @(private = "file")
+YARD_MIST :: 0.8
+@(private = "file")
+YARD_COLOR :: 0.25
+@(private = "file")
+EVERYWHERE :: [4]f32{-1000, -1000, 1000, 1000}
+@(private = "file")
 BORDER_HEXES :: 2
 
 @(private = "file")
@@ -40,6 +46,10 @@ INDOOR_LOSS :: 1.6
 FIRE_LOSS :: 4.0
 @(private = "file")
 FIRE_REACH :: 4.2
+@(private = "file")
+GHOST_REACH :: 2.4
+@(private = "file")
+GHOST_LOSS :: 2.2
 @(private = "file")
 FLARE_REACH :: 6.5
 @(private = "file")
@@ -70,8 +80,11 @@ PUFF_SALT :: 977
 
 #assert(shared.TICKS_PER_SECOND % STEPS_PER_SECOND == 0)
 #assert(shared.MIST_COLUMNS >= game.COLUMNS / shared.MIST_CELL)
-#assert(shared.MIST_ROWS >= game.ROWS * shared.ROW_DEPTH / shared.MIST_CELL)
-#assert(shared.MIST_NORTH >= game.NORTH_ROWS * shared.ROW_DEPTH)
+#assert(shared.MIST_NORTH >= game.MIDDLE_ROW * shared.ROW_DEPTH)
+#assert(
+  shared.MIST_ROWS * shared.MIST_CELL - shared.MIST_NORTH >=
+  (game.ROWS - game.MIDDLE_ROW) * shared.ROW_DEPTH,
+)
 
 Mist_Cell :: struct {
   flow:    [2]f32,
@@ -84,26 +97,32 @@ Mist :: struct {
   now:    int,
   cells:  [2][shared.MIST_CELLS]Mist_Cell,
   feed:   [shared.MIST_CELLS]f32,
+  stays:  [shared.MIST_CELLS]f32,
   loss:   [shared.MIST_CELLS]f32,
   closed: [shared.MIST_CELLS]bool,
   fire:   [2]f32,
+  yard:   [4]f32,
+  rows:   [2]int,
   places: [game.ACTORS][2]f32,
   puffs:  [PUFF_COLUMNS * PUFF_ROWS]f32,
 }
 
 @(private)
 mist_draw :: proc(c: ^Context, mist: ^Mist, rules: ^game.State) {
-  if c.day.mist <= 0 {
+  if c.day.mist <= 0 && !yard_is_near(rules) {
     mist.ready = false
     return
   }
   mist_follow(c, mist, rules)
   target := &c.stage.mist
-  target.amount = knob(c, "Mist", "Amount", 1, 0, 3) * c.day.mist
+  target.amount = knob(c, "Mist", "Amount", 1, 0, 3)
   target.height = knob(c, "Mist", "Height", 1.9, 0.2, 5)
   target.drift = WIND * c.stage.beat
+  target.area = mist.yard if c.day.mist <= 0 else EVERYWHERE
+  target.color = c.day.mist + (1 - c.day.mist) * YARD_COLOR
   for &cell, index in mist.cells[mist.now] {
     part := clamp(cell.density / shared.MIST_DENSEST, 0, 1)
+    part *= max(c.day.mist, mist.stays[index] * YARD_MIST)
     target.cells[index] = {u8(part * 255 + 0.5), 0, 0, 255}
   }
 }
@@ -114,6 +133,7 @@ mist_follow :: proc(c: ^Context, mist: ^Mist, rules: ^game.State) {
   if !mist.ready || step < mist.step || step - mist.step > LATE_STEPS {
     mist_start(c, mist, rules, step)
   }
+  mist.rows = rows_moving(c, mist)
   for mist.step < step {
     mist.step += 1
     mist_blast(mist, rules)
@@ -135,30 +155,60 @@ mist_start :: proc(c: ^Context, mist: ^Mist, rules: ^game.State, step: u64) {
   for index in 0 ..< game.actor_count(rules) {
     mist.places[index] = game.actor_place(game.actor_at(rules, game.Actor_Id(index)))
   }
-  areas: [dynamic; MAX_AREAS][3]f32
-  for index in 0 ..< MAX_AREAS {
-    buffer: [shared.PACK_NAME]u8
-    node := shared.pack_node(&c.pack, fmt.bprintf(buffer[:], "zone_mist_%d", index)) or_break
-    rows := shared.pack_rows(&c.pack.nodes[node])
-    append(&areas, [3]f32{rows[0].w, rows[2].w, linalg.length(rows[0].xyz)})
+  areas, yards: [dynamic; MAX_AREAS][3]f32
+  areas_find(c, "zone_mist_%d", &areas)
+  areas_find(c, "yard_fog_%d", &yards)
+  mist.yard = {max(f32), max(f32), min(f32), min(f32)}
+  for area in yards {
+    mist.yard.xy = linalg.min(mist.yard.xy, area.xy - area.z)
+    mist.yard.zw = linalg.max(mist.yard.zw, area.xy + area.z)
   }
   for index in 0 ..< shared.MIST_CELLS {
     place := cell_place(index)
     hex := game.hex_from_place(place)
     mist.closed[index] = is_closed(hex)
     mist.loss[index] = INDOOR_LOSS if game.level_is_indoor(hex) else LOSS
-    for area in areas {
-      away := linalg.distance(place, area.xy) / area.z
-      mist.feed[index] = max(mist.feed[index], 1 - math.smoothstep(f32(0.35), 1, away))
-    }
+    mist.stays[index] = areas_share(yards[:], place)
+    mist.feed[index] = max(areas_share(areas[:], place), mist.stays[index])
     mist.cells[0][index] = {WIND, 0 if mist.closed[index] else mist.feed[index]}
   }
   mist.step = step
+  mist.rows = rows_moving(c, mist)
   for warm in 0 ..< u64(WARM_STEPS) {
     mist.step = step + warm
     mist_step(mist, rules)
   }
   mist.step = step
+}
+
+@(private = "file")
+rows_moving :: proc(c: ^Context, mist: ^Mist) -> [2]int {
+  if c.day.mist > 0 {
+    return {0, shared.MIST_ROWS}
+  }
+  corner := shared.mist_corner().y
+  first := int(math.floor((mist.yard.y - corner) / shared.MIST_CELL))
+  last := int(math.ceil((mist.yard.w - corner) / shared.MIST_CELL))
+  return {clamp(first, 0, shared.MIST_ROWS), clamp(last, 0, shared.MIST_ROWS)}
+}
+
+@(private = "file")
+areas_find :: proc(c: ^Context, format: string, areas: ^[dynamic; MAX_AREAS][3]f32) {
+  for index in 0 ..< MAX_AREAS {
+    buffer: [shared.PACK_NAME]u8
+    node := shared.pack_node(&c.pack, fmt.bprintf(buffer[:], format, index)) or_break
+    rows := shared.pack_rows(&c.pack.nodes[node])
+    append(areas, [3]f32{rows[0].w, rows[2].w, linalg.length(rows[0].xyz)})
+  }
+}
+
+@(private = "file")
+areas_share :: proc(areas: [][3]f32, place: [2]f32) -> (share: f32) {
+  for area in areas {
+    away := linalg.distance(place, area.xy) / area.z
+    share = max(share, 1 - math.smoothstep(f32(0.35), 1, away))
+  }
+  return share
 }
 
 @(private = "file")
@@ -188,6 +238,7 @@ mist_step :: proc(mist: ^Mist, rules: ^game.State) {
   mist_move(mist, RAIN_LOSS * rules.sky.rain)
   reach := f32(FLARE_REACH if game.is_flaring(rules) else FIRE_REACH)
   mist_dry(mist, mist.fire, reach, FIRE_LOSS)
+  mist_dry(mist, ghost_at(mist.step * STEP_TICKS).place.xz, GHOST_REACH, GHOST_LOSS)
 }
 
 @(private = "file")
@@ -207,7 +258,7 @@ mist_push :: proc(mist: ^Mist, strong: f32) {
   gust := 1 + 0.35 * math.sin(3 * turn) + 0.2 * math.sin(7 * turn)
   wind := (WIND * gust + [2]f32{-WIND.y, WIND.x} * 0.5 * math.sin(2 * turn)) * strong
   wide := shared.MIST_COLUMNS
-  for row in 0 ..< shared.MIST_ROWS {
+  for row in mist.rows[0] ..< mist.rows[1] {
     up := -wide if row > 0 else 0
     down := wide if row < shared.MIST_ROWS - 1 else 0
     for column in 0 ..< wide {
@@ -303,7 +354,7 @@ mist_move :: proc(mist: ^Mist, rain_loss: f32) {
   old := &mist.cells[mist.now]
   new := &mist.cells[1 - mist.now]
   wide := shared.MIST_COLUMNS
-  for row in 0 ..< shared.MIST_ROWS {
+  for row in mist.rows[0] ..< mist.rows[1] {
     up := -wide if row > 0 else 0
     down := wide if row < shared.MIST_ROWS - 1 else 0
     for column in 0 ..< wide {

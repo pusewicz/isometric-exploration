@@ -42,9 +42,14 @@ Mist mist_along(float3 world, float jitter) {
   if (frame.mist.x <= 0.0 || path <= 0.0) {
     return mist;
   }
+  float2 end = world.xz + back.xz * path;
+  if (any(max(world.xz, end) < frame.mist_area.xy) || any(min(world.xz, end) > frame.mist_area.zw)) {
+    return mist;
+  }
   float stride = path / float(MIST_STEPS);
   float3 shade = lerp(frame.ambient_down.rgb, frame.ambient_up.rgb, 0.75) * 0.9;
   float3 sun_color = frame.sun_color.rgb * cloud_light(world);
+  sun_color = lerp(luma(sun_color).xxx, sun_color, frame.mist_color.x);
   float3 middle = 0.0;
   float weight = 0.0;
   for (int i = 0; i < MIST_STEPS; i++) {

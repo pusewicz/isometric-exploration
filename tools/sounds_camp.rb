@@ -285,6 +285,30 @@ sound("hum", 12, 0.5, loop: true) do
   mix(*deep, breath)
 end
 
+sound("ghost_laugh", 7, 0.6) do
+  out = silence(7)
+  runs = [[0.05, 7, 0.21, 250, "a"], [1.75, 9, 0.17, 300, "a"], [3.75, 6, 0.15, 385, "i"], [4.95, 6, 0.25, 235, "a"]]
+  runs.each do |start, count, step, base, vowel|
+    count.times do |index|
+      place = index.fdiv(count)
+      seconds = step * 0.98
+      top = base * (1.12 - 0.30 * place) * RANDOM.rand(0.96..1.05)
+      path = curve(seconds, [[0, top * 0.92], [seconds * 0.35, top * 1.08], [seconds, top * 0.80]])
+      path = path.each_with_index.map { |hertz, at| hertz * (1 + 0.015 * Math.sin(TAU * 11 * at / RATE)) }
+      throat = voice(path, (1..18).map { |multiple| [multiple, 1.0 / multiple**0.85] })
+      throat = shape(throat, curve(seconds, [[0, 0], [seconds * 0.22, 0.1], [seconds * 0.38, 1], [seconds * 0.7, 0.7], [seconds, 0]]))
+      air = shape(noise(throat.size), curve(seconds, [[0, 0], [seconds * 0.12, 0.42], [seconds * 0.40, 0.09], [seconds, 0]]))
+      add(out, start + index * step, formants(mix(throat, air), [[0, vowel], [seconds, vowel == "a" ? "o" : "e"]], 5), 1.0 - 0.35 * place)
+    end
+  end
+  [[1.55, 0.2], [3.32, 0.42], [4.68, 0.26]].each do |start, seconds|
+    gasp = resonate(noise((seconds * RATE).round), curve(seconds, [[0, 900], [seconds, 1900]]), 5)
+    add(out, start, shape(gasp, curve(seconds, [[0, 0], [seconds * 0.7, 1], [seconds, 0]])), 0.35)
+  end
+  far = room(out, 1.7, size: 1.3, bright: 3200)
+  shape(mix(loud(low_pass(out, 6500), 0.8), loud(far, 0.4)), curve(7, [[0, 1], [6.5, 1], [7, 0]]))
+end
+
 def finish(name, samples)
   make = SOUNDS.fetch(name)
   abort "#{name} has #{samples.size.fdiv(RATE)} s, not #{make[:seconds]} s" unless samples.size == (make[:seconds] * RATE).round

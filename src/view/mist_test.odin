@@ -40,20 +40,33 @@ area_place :: proc(name: string) -> [2]f32 {
 }
 
 @(test)
-mist_comes_only_in_the_morning :: proc(t: ^testing.T) {
+mist_leaves_the_camp_but_not_the_cemetery_after_the_morning :: proc(t: ^testing.T) {
   fixture := fixture_create()
   defer free(fixture)
   for hour, mood in game.MOOD_HOURS {
     game.time_set(&fixture.rules, hour * game.HOUR_TICKS)
     fixture_update(fixture)
     morning := mood == .Morning
-    testing.expectf(
-      t,
-      (fixture.frame.stage.mist.amount > 0) == morning,
-      "%v has the wrong mist",
-      mood,
-    )
+    camp, yard := mist_drawn(fixture, "zone_mist_"), mist_drawn(fixture, "yard_fog_")
+    testing.expectf(t, (camp > 0.2) == morning, "%v has the wrong mist in the camp", mood)
+    testing.expectf(t, yard > 0.2, "%v has no fog in the cemetery", mood)
   }
+}
+
+@(private = "file")
+mist_drawn :: proc(fixture: ^Fixture, prefix: string) -> (most: f32) {
+  assets := SCENE_ASSETS
+  pack, _ := shared.pack_open(assets[.Camp].models)
+  mist := &fixture.frame.stage.mist
+  for &node in pack.nodes {
+    name := shared.pack_text(&node.name)
+    if strings.has_prefix(name, prefix) {
+      cell := (area_place(name) - shared.mist_corner()) / shared.MIST_CELL
+      index := int(cell.y) * shared.MIST_COLUMNS + int(cell.x)
+      most = max(most, f32(mist.cells[index].r) / 255)
+    }
+  }
+  return most * mist.amount
 }
 
 @(test)

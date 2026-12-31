@@ -56,6 +56,28 @@ FIREFLY_COLORS := [?]u32 {
   0xf0fca1,
 }
 
+@(private, rodata)
+GHOST_COLORS := [?]u32 {
+  0x0b1c4a,
+  0x12306e,
+  0x1a4390,
+  0x2356ae,
+  0x2f6bc8,
+  0x3d80dc,
+  0x5094ea,
+  0x66a8f4,
+  0x7fbcfa,
+  0x9acdfd,
+  0xb6defe,
+  0x2c3f66,
+  0x3f5480,
+  0x526a98,
+  0x6b86b4,
+  0x8aa6cf,
+}
+
+@(private = "file")
+WARMEST_FROM :: 0x60
 @(private = "file")
 PALEST_FROM :: 0xac
 @(private = "file")
@@ -77,7 +99,7 @@ palette_size :: proc(choice: shared.Palette_Choice) -> int {
 }
 
 @(private)
-palette_fill :: proc(c: ^Context, choice: shared.Palette_Choice, fireflies: bool) {
+palette_fill :: proc(c: ^Context, choice: shared.Palette_Choice, fireflies, ghost: bool) {
   slow := c.tick * SLOW_STEPS_PER_SECOND / shared.TICKS_PER_SECOND
   fast := c.tick * FAST_STEPS_PER_SECOND / shared.TICKS_PER_SECOND
   for color, index in FIXED {
@@ -92,12 +114,15 @@ palette_fill :: proc(c: ^Context, choice: shared.Palette_Choice, fireflies: bool
   c.stage.palette_fixed = FIXED_COLORS
   switch choice {
   case .Full:
-    greens := 0
+    greens, blues := 0, 0
     for code in PALETTE_COLORS {
       color := bytes_of(code)
       if fireflies && greens < len(FIREFLY_COLORS) && color_is_palest(color) {
         color = bytes_of(FIREFLY_COLORS[greens])
         greens += 1
+      } else if ghost && blues < len(GHOST_COLORS) && color_is_warmest(color) {
+        color = bytes_of(GHOST_COLORS[blues])
+        blues += 1
       }
       append(&c.stage.palette, color)
     }
@@ -114,6 +139,11 @@ color_is_palest :: proc(color: [3]u8) -> bool {
   low, high := linalg.min(color), linalg.max(color)
   is_green := int(color.r) + int(color.b) < 2 * int(color.g)
   return low >= PALEST_FROM && high - low < PALEST_SPREAD && !is_green
+}
+
+@(private = "file")
+color_is_warmest :: proc(color: [3]u8) -> bool {
+  return int(color.r) - int(color.b) >= WARMEST_FROM
 }
 
 @(private = "file")

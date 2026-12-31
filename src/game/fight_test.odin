@@ -101,8 +101,8 @@ chance_and_damage_fall_with_the_distance :: proc(t: ^testing.T) {
     target := Hex{OPEN_HEX.column - i16(index) - 1, OPEN_HEX.row}
     testing.expect_value(t, hit_chance(OPEN_HEX, target), chance)
   }
-  testing.expect_value(t, hit_chance({44, 74}, {44 - SIGHT_RANGE, 74}), LEAST_CHANCE)
-  testing.expect_value(t, hit_chance({44, 74}, {44 - SIGHT_RANGE - 1, 74}), 0)
+  testing.expect_value(t, hit_chance({44, 92}, {44 - SIGHT_RANGE, 92}), LEAST_CHANCE)
+  testing.expect_value(t, hit_chance({44, 92}, {44 - SIGHT_RANGE - 1, 92}), 0)
   least, most := damage_range(CLOSE_RANGE)
   testing.expect_value(t, [2]int{least, most}, [2]int{6, 10})
   for distance in 1 ..= SIGHT_RANGE {

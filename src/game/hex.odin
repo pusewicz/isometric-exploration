@@ -6,8 +6,9 @@ import "../shared"
 
 COLUMNS :: 48
 NORTH_ROWS :: 16
-ROWS :: 64 + NORTH_ROWS
-MIDDLE_ROW :: (ROWS + NORTH_ROWS) / 2
+SOUTH_ROWS :: 16
+ROWS :: NORTH_ROWS + 64 + SOUTH_ROWS
+MIDDLE_ROW :: NORTH_ROWS + 32
 
 Direction :: enum u8 {
   North_East,
