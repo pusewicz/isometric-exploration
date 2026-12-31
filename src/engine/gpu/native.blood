@@ -3,7 +3,8 @@ namespace gpu
 priv const ROW_ALIGNMENT: u64 = 256
 priv const MAX_SLOTS: u64 = 16
 priv const TIMING_SETS: u64 = 4
-priv const TIMING_BYTES: u64 = 256
+priv const TIMING_QUERIES: u64 = MAX_TIMINGS * 2
+priv const TIMING_BYTES: u64 = TIMING_QUERIES * 8
 priv const READ_SLOT: u32 = 4
 priv const DEPTH_SLICE_UNDEFINED: u32 = 0xffffffff
 priv const WHOLE: u32 = 0xffffffff
@@ -808,7 +809,7 @@ fn timer_create(mut g: Graphics, supported: bool) needs { Wgpu } {
   g.timer.supported = supported
   if !supported { return }
   for _ in 0..TIMING_SETS {
-    let queries = Wgpu.device_create_query_set(g.device, WgpuQuerySetDescriptor { type_: QUERY_TYPE_TIMESTAMP, count: 32 })
+    let queries = Wgpu.device_create_query_set(g.device, WgpuQuerySetDescriptor { type_: QUERY_TYPE_TIMESTAMP, count: TIMING_QUERIES.to_u32() })
     g.timer.sets.push(TimingSet {
       queries: queries ?? WgpuQuerySet { raw: 0 }
       resolved: plain_buffer(g, BUFFER_USAGE_QUERY_RESOLVE | BUFFER_USAGE_COPY_SRC, TIMING_BYTES)
