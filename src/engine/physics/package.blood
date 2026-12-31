@@ -1,0 +1,9 @@
+Package {
+  name: "physics"
+  deps: [Dep { name: "shared" }]
+  ffi: Ffi {
+    symbols: ["b3*"]
+    linux: Link { lib_dirs: ["vendor/lib"], libs: ["box3d", "m"] }
+    macos: Link { lib_dirs: ["vendor/lib"], libs: ["box3d"] }
+  }
+}

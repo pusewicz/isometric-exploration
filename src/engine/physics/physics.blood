@@ -1,0 +1,186 @@
+namespace physics
+
+priv const SUBSTEPS: i32 = 2
+priv const SETTLE_STEPS: u64 = 240
+priv const SETTLE_DAMPING: f32 = 6.0
+priv const LAMP_DENSITY: f32 = 88.0
+priv const LAMP_DAMPING: f32 = 1.2
+priv const CLOTH_DAMPING: f32 = 1.6
+priv const CLOTH_RADIUS: f32 = 0.05
+priv const CLOTH_HERTZ: f32 = 4.0
+priv const CLOTH_STRETCH: f32 = 1.03
+priv const WIND_LIMIT: f32 = 20.0
+priv const DYNAMIC_BODY: u32 = 2
+
+struct World {
+  id: Option<B3WorldId> = .None
+  hangers: Vec<shared.Hanger> = []
+  fastened: [u64; 2] = [0; 2]
+  lamps: Vec<B3BodyId> = []
+  shapes: Vec<B3ShapeId> = []
+  cloths: [[B3BodyId; 35]; 2] = [[B3BodyId {}; 35]; 2]
+  settled: [[shared.V3; 35]; 2] = [[shared.V3 {}; 35]; 2]
+}
+
+pub layer Solver(): shared.Physics needs { Box3d } {
+  let world: Shared<Mutex<World>> = Shared.new_mutex(World {})
+  defer world_close(world)
+
+  fn start(scene: shared.PhysicsScene) {
+    world.with_mutex { mut w => world_start(mut w, scene) }
+  }
+  fn step(wind: shared.PhysicsWind, seconds: f32) {
+    world.with_mutex { mut w => world_step(w, wind, seconds) }
+  }
+  fn poses(mut poses: shared.PhysicsPoses) {
+    world.with_mutex { mut w => world_poses(w, mut poses) }
+  }
+}
+
+priv fn world_close(world: Shared<Mutex<World>>) needs { Box3d } {
+  world.with_mutex { mut w => world_destroy(mut w) }
+}
+
+priv fn world_destroy(mut world: World) needs { Box3d } {
+  if world.id is .Some(id) { Box3d.destroy_world(id) }
+  world.id = .None
+}
+
+priv fn vector(v: shared.V3) -> B3Vec3 { B3Vec3 { x: v.x, y: v.y, z: v.z } }
+
+priv fn place(v: B3Vec3) -> shared.V3 { shared.V3 { x: v.x, y: v.y, z: v.z } }
+
+priv fn is_fastened(points: u64, point: u64) -> bool { points >> point & 1 == 1 }
+
+priv fn world_start(mut world: World, scene: shared.PhysicsScene) needs { Box3d } {
+  world_destroy(mut world)
+  let desc = Box3d.default_world_def()
+  desc.gravity = B3Vec3 { x: 0.0, y: -scene.gravity, z: 0.0 }
+  desc.enable_sleep = false
+  desc.enable_continuous = false
+  let id = Box3d.create_world(desc)
+  world.id = .Some(id)
+  world.hangers = scene.hangers.clone()
+  world.fastened = scene.fastened
+  world.lamps.clear()
+  world.shapes.clear()
+  for hanger in scene.hangers {
+    let (lamp, shape) = lamp_create(id, hanger)
+    world.lamps.push(lamp)
+    world.shapes.push(shape)
+  }
+  for cloth in 0..shared.CLOTHS {
+    world.cloths[cloth] = cloth_create(id, scene.cloths[cloth], scene.fastened[cloth])
+  }
+  for _ in 0..SETTLE_STEPS { Box3d.world_step(id, shared.TICK_SECONDS, SUBSTEPS) }
+  for cloth in 0..shared.CLOTHS {
+    for point in 0..shared.CLOTH_POINTS {
+      let body = world.cloths[cloth][point]
+      world.settled[cloth][point] = place(Box3d.body_get_position(body))
+      Box3d.body_set_linear_damping(body, CLOTH_DAMPING)
+    }
+  }
+}
+
+priv fn lamp_create(world: B3WorldId, hanger: shared.Hanger) -> (B3BodyId, B3ShapeId) needs { Box3d } {
+  let anchor = Box3d.default_body_def()
+  anchor.position = vector(hanger.hook)
+  let hook = Box3d.create_body(world, anchor)
+  let desc = Box3d.default_body_def()
+  desc.type_ = DYNAMIC_BODY
+  desc.position = B3Vec3 { x: hanger.hook.x, y: hanger.hook.y - hanger.length, z: hanger.hook.z }
+  desc.linear_damping = LAMP_DAMPING
+  desc.angular_damping = LAMP_DAMPING
+  let lamp = Box3d.create_body(world, desc)
+  let shape = Box3d.default_shape_def()
+  shape.density = LAMP_DENSITY
+  shape.filter.mask_bits = 0
+  let created = Box3d.create_sphere_shape(lamp, shape, B3Sphere { radius: hanger.radius })
+  let joint = Box3d.default_spherical_joint_def()
+  joint.base.body_id_a = hook
+  joint.base.body_id_b = lamp
+  joint.base.local_frame_b.p = B3Vec3 { x: 0.0, y: hanger.length, z: 0.0 }
+  let _ = Box3d.create_spherical_joint(world, joint)
+  (lamp, created)
+}
+
+priv fn cloth_create(world: B3WorldId, places: [shared.V3; 35], fastened: u64) -> [B3BodyId; 35] needs { Box3d } {
+  let bodies: [B3BodyId; 35] = [B3BodyId {}; 35]
+  for point in 0..shared.CLOTH_POINTS {
+    let desc = Box3d.default_body_def()
+    desc.position = vector(places[point])
+    if !is_fastened(fastened, point) {
+      desc.type_ = DYNAMIC_BODY
+      desc.linear_damping = SETTLE_DAMPING
+    }
+    bodies[point] = Box3d.create_body(world, desc)
+    let shape = Box3d.default_shape_def()
+    shape.filter.mask_bits = 0
+    let _ = Box3d.create_sphere_shape(bodies[point], shape, B3Sphere { radius: CLOTH_RADIUS })
+    let inertia = B3Matrix3 {
+      cx: B3Vec3 { x: 0.01 }
+      cy: B3Vec3 { y: 0.01 }
+      cz: B3Vec3 { z: 0.01 }
+    }
+    Box3d.body_set_mass_data(bodies[point], B3MassData { mass: 1.0, inertia })
+  }
+  let columns = shared.CLOTH_COLUMNS.to_i64()
+  let rows = shared.CLOTH_ROWS.to_i64()
+  for row in 0i64..rows {
+    for column in 0i64..columns {
+      for way in [(1i64, 0i64), (0i64, 1i64), (1i64, 1i64), (-1i64, 1i64)] {
+        let across = column + way.0
+        let down = row + way.1
+        if across < 0 || across >= columns || down >= rows { continue }
+        let from = (row * columns + column).to_u64()
+        let to = (down * columns + across).to_u64()
+        if is_fastened(fastened, from) && is_fastened(fastened, to) { continue }
+        thread_create(world, bodies[from], bodies[to], places[to].sub(places[from]).length())
+      }
+    }
+  }
+  bodies
+}
+
+priv fn thread_create(world: B3WorldId, from: B3BodyId, to: B3BodyId, length: f32) needs { Box3d } {
+  let joint = Box3d.default_distance_joint_def()
+  joint.base.body_id_a = from
+  joint.base.body_id_b = to
+  joint.length = length
+  joint.enable_spring = true
+  joint.hertz = CLOTH_HERTZ
+  joint.damping_ratio = 0.5
+  joint.enable_limit = true
+  joint.min_length = 0.0
+  joint.max_length = length * CLOTH_STRETCH
+  let _ = Box3d.create_distance_joint(world, joint)
+}
+
+priv fn world_step(world: World, wind: shared.PhysicsWind, seconds: f32) needs { Box3d } {
+  let .Some(id) = world.id else { return }
+  for index in 0..world.shapes.len() {
+    Box3d.shape_apply_wind(world.shapes[index], vector(wind.hangers[index]), 1.0, 0.0, WIND_LIMIT, true)
+  }
+  for cloth in 0..shared.CLOTHS {
+    for point in 0..shared.CLOTH_POINTS {
+      if !is_fastened(world.fastened[cloth], point) {
+        Box3d.body_apply_force_to_center(world.cloths[cloth][point], vector(wind.cloths[cloth][point]), true)
+      }
+    }
+  }
+  Box3d.world_step(id, seconds, SUBSTEPS)
+}
+
+priv fn world_poses(world: World, mut poses: shared.PhysicsPoses) needs { Box3d } {
+  if world.id is .None { return }
+  for index in 0..world.lamps.len() {
+    let lamp = place(Box3d.body_get_position(world.lamps[index]))
+    poses.hangers[index] = lamp.sub(world.hangers[index].hook).normalize()
+  }
+  for cloth in 0..shared.CLOTHS {
+    for point in 0..shared.CLOTH_POINTS {
+      let now = place(Box3d.body_get_position(world.cloths[cloth][point]))
+      poses.cloths[cloth][point] = now.sub(world.settled[cloth][point])
+    }
+  }
+}

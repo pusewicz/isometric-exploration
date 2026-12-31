@@ -1,0 +1,54 @@
+namespace physics
+
+priv const STEPS: u64 = 600
+
+priv fn scene_create() -> shared.PhysicsScene {
+  let scene = shared.PhysicsScene { gravity: 12.3 }
+  scene.hangers.push(shared.Hanger { hook: shared.V3 { x: 1.0, y: 2.73, z: 3.0 }, length: 0.35, radius: 0.21 })
+  for cloth in 0..shared.CLOTHS {
+    for point in 0..shared.CLOTH_POINTS {
+      let column = point % shared.CLOTH_COLUMNS
+      let row = point / shared.CLOTH_COLUMNS
+      let sag: f32 = 0.3 * shared.sin(shared.PI * row.to_f32() / (shared.CLOTH_ROWS - 1).to_f32())
+      scene.cloths[cloth][point] = shared.V3 { x: column.to_f32() * 0.7, y: 2.4 - sag, z: row.to_f32() * 0.7 }
+      if row == 0 || row == shared.CLOTH_ROWS - 1 { scene.fastened[cloth] |= 1u64 << point }
+    }
+  }
+  scene
+}
+
+priv fn run(push: shared.V3) -> shared.PhysicsPoses needs { shared.Physics } {
+  shared.Physics.start(scene_create())
+  let wind = shared.PhysicsWind { hangers: [push; 8], cloths: [[push; 35]; 2] }
+  for _ in 0..STEPS { shared.Physics.step(wind, shared.TICK_SECONDS) }
+  let poses = shared.PhysicsPoses {}
+  shared.Physics.poses(mut poses)
+  poses
+}
+
+priv fn farthest(poses: shared.PhysicsPoses) -> f32 {
+  let length: f32 = 0.0
+  for cloth in poses.cloths {
+    for offset in cloth { length = length.max(offset.length()) }
+  }
+  length
+}
+
+test "the wind moves the lamps and the cloths" {
+  provide { Box3d, Solver() } {
+    let calm = run(shared.V3 {})
+    assert calm.hangers[0].sub(shared.V3 { y: -1.0 }).length() < 0.01
+    assert farthest(calm) < 0.03
+    let windy = run(shared.V3 { x: 4.0, y: 16.0 })
+    assert windy.hangers[0].x > 0.05 && windy.hangers[0].x < 0.5
+    assert farthest(windy) > 0.05
+    let fastened = scene_create().fastened
+    for cloth in 0..shared.CLOTHS {
+      for point in 0..shared.CLOTH_POINTS {
+        if is_fastened(fastened[cloth], point) { assert windy.cloths[cloth][point].length() == 0.0 }
+      }
+    }
+    let again = run(shared.V3 { x: 4.0, y: 16.0 })
+    assert again.hangers[0].sub(windy.hangers[0]).length() == 0.0
+  }
+}

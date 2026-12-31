@@ -1,0 +1,264 @@
+namespace physics
+
+@repr(C)
+@derive(Copy)
+pub struct B3BodyDef {
+  pub type_: u32 = 0
+  pub position: B3Vec3 = B3Vec3 {}
+  pub rotation: B3Quat = B3Quat {}
+  pub linear_velocity: B3Vec3 = B3Vec3 {}
+  pub angular_velocity: B3Vec3 = B3Vec3 {}
+  pub linear_damping: f32 = 0.0
+  pub angular_damping: f32 = 0.0
+  pub gravity_scale: f32 = 0.0
+  pub sleep_threshold: f32 = 0.0
+  pub name: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub user_data: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub motion_locks: B3MotionLocks = B3MotionLocks {}
+  pub enable_sleep: bool = false
+  pub is_awake: bool = false
+  pub is_bullet: bool = false
+  pub is_enabled: bool = false
+  pub allow_fast_rotation: bool = false
+  pub enable_contact_recycling: bool = false
+  pub internal_value: i32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3BodyId {
+  pub index1: i32 = 0
+  pub world0: u16 = 0
+  pub generation: u16 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3Capacity {
+  pub static_shape_count: i32 = 0
+  pub dynamic_shape_count: i32 = 0
+  pub static_body_count: i32 = 0
+  pub dynamic_body_count: i32 = 0
+  pub contact_count: i32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3DistanceJointDef {
+  pub base: B3JointDef = B3JointDef {}
+  pub length: f32 = 0.0
+  pub enable_spring: bool = false
+  pub lower_spring_force: f32 = 0.0
+  pub upper_spring_force: f32 = 0.0
+  pub hertz: f32 = 0.0
+  pub damping_ratio: f32 = 0.0
+  pub enable_limit: bool = false
+  pub min_length: f32 = 0.0
+  pub max_length: f32 = 0.0
+  pub enable_motor: bool = false
+  pub max_motor_force: f32 = 0.0
+  pub motor_speed: f32 = 0.0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3Filter {
+  pub category_bits: u64 = 0
+  pub mask_bits: u64 = 0
+  pub group_index: i32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3JointDef {
+  pub user_data: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub body_id_a: B3BodyId = B3BodyId {}
+  pub body_id_b: B3BodyId = B3BodyId {}
+  pub local_frame_a: B3Transform = B3Transform {}
+  pub local_frame_b: B3Transform = B3Transform {}
+  pub force_threshold: f32 = 0.0
+  pub torque_threshold: f32 = 0.0
+  pub constraint_hertz: f32 = 0.0
+  pub constraint_damping_ratio: f32 = 0.0
+  pub draw_scale: f32 = 0.0
+  pub collide_connected: bool = false
+  pub internal_value: i32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3JointId {
+  pub index1: i32 = 0
+  pub world0: u16 = 0
+  pub generation: u16 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3MassData {
+  pub mass: f32 = 0.0
+  pub center: B3Vec3 = B3Vec3 {}
+  pub inertia: B3Matrix3 = B3Matrix3 {}
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3Matrix3 {
+  pub cx: B3Vec3 = B3Vec3 {}
+  pub cy: B3Vec3 = B3Vec3 {}
+  pub cz: B3Vec3 = B3Vec3 {}
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3MotionLocks {
+  pub linear_x: bool = false
+  pub linear_y: bool = false
+  pub linear_z: bool = false
+  pub angular_x: bool = false
+  pub angular_y: bool = false
+  pub angular_z: bool = false
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3Quat {
+  pub v: B3Vec3 = B3Vec3 {}
+  pub s: f32 = 0.0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3ShapeDef {
+  pub name: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub user_data: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub materials: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub material_count: i32 = 0
+  pub base_material: B3SurfaceMaterial = B3SurfaceMaterial {}
+  pub density: f32 = 0.0
+  pub explosion_scale: f32 = 0.0
+  pub filter: B3Filter = B3Filter {}
+  pub enable_custom_filtering: bool = false
+  pub is_sensor: bool = false
+  pub enable_sensor_events: bool = false
+  pub enable_contact_events: bool = false
+  pub enable_hit_events: bool = false
+  pub enable_pre_solve_events: bool = false
+  pub invoke_contact_creation: bool = false
+  pub update_body_mass: bool = false
+  pub enable_speculative_contact: bool = false
+  pub internal_value: i32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3ShapeId {
+  pub index1: i32 = 0
+  pub world0: u16 = 0
+  pub generation: u16 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3Sphere {
+  pub center: B3Vec3 = B3Vec3 {}
+  pub radius: f32 = 0.0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3SphericalJointDef {
+  pub base: B3JointDef = B3JointDef {}
+  pub enable_spring: bool = false
+  pub hertz: f32 = 0.0
+  pub damping_ratio: f32 = 0.0
+  pub target_rotation: B3Quat = B3Quat {}
+  pub enable_cone_limit: bool = false
+  pub cone_angle: f32 = 0.0
+  pub enable_twist_limit: bool = false
+  pub lower_twist_angle: f32 = 0.0
+  pub upper_twist_angle: f32 = 0.0
+  pub enable_motor: bool = false
+  pub max_motor_torque: f32 = 0.0
+  pub motor_velocity: B3Vec3 = B3Vec3 {}
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3SurfaceMaterial {
+  pub friction: f32 = 0.0
+  pub restitution: f32 = 0.0
+  pub rolling_resistance: f32 = 0.0
+  pub tangent_velocity: B3Vec3 = B3Vec3 {}
+  pub user_material_id: u64 = 0
+  pub custom_color: u32 = 0
+  pub padding: u32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3Transform {
+  pub p: B3Vec3 = B3Vec3 {}
+  pub q: B3Quat = B3Quat {}
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3Vec3 {
+  pub x: f32 = 0.0
+  pub y: f32 = 0.0
+  pub z: f32 = 0.0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3WorldDef {
+  pub gravity: B3Vec3 = B3Vec3 {}
+  pub restitution_threshold: f32 = 0.0
+  pub hit_event_threshold: f32 = 0.0
+  pub contact_hertz: f32 = 0.0
+  pub contact_damping_ratio: f32 = 0.0
+  pub contact_speed: f32 = 0.0
+  pub maximum_linear_speed: f32 = 0.0
+  pub friction_callback: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub restitution_callback: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub enable_sleep: bool = false
+  pub enable_continuous: bool = false
+  pub worker_count: u32 = 0
+  pub enqueue_task: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub finish_task: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub user_task_context: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub user_data: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub create_debug_shape: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub destroy_debug_shape: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub user_debug_shape_context: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub capacity: B3Capacity = B3Capacity {}
+  pub internal_value: i32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3WorldId {
+  pub index1: u16 = 0
+  pub generation: u16 = 0
+}
+
+pub extern service Box3d {
+  fn body_apply_force_to_center(move body_id: B3BodyId, move force: B3Vec3, wake: bool) = "b3Body_ApplyForceToCenter"
+  fn body_get_position(move body_id: B3BodyId) -> B3Vec3 = "b3Body_GetPosition"
+  fn body_set_linear_damping(move body_id: B3BodyId, linear_damping: f32) = "b3Body_SetLinearDamping"
+  fn body_set_mass_data(move body_id: B3BodyId, move mass_data: B3MassData) = "b3Body_SetMassData"
+  fn create_body(move world_id: B3WorldId, def: B3BodyDef) -> B3BodyId = "b3CreateBody"
+  fn create_distance_joint(move world_id: B3WorldId, def: B3DistanceJointDef) -> B3JointId = "b3CreateDistanceJoint"
+  fn create_sphere_shape(move body_id: B3BodyId, def: B3ShapeDef, sphere: B3Sphere) -> B3ShapeId = "b3CreateSphereShape"
+  fn create_spherical_joint(move world_id: B3WorldId, def: B3SphericalJointDef) -> B3JointId = "b3CreateSphericalJoint"
+  fn create_world(def: B3WorldDef) -> B3WorldId = "b3CreateWorld"
+  fn default_body_def() -> B3BodyDef = "b3DefaultBodyDef"
+  fn default_distance_joint_def() -> B3DistanceJointDef = "b3DefaultDistanceJointDef"
+  fn default_shape_def() -> B3ShapeDef = "b3DefaultShapeDef"
+  fn default_spherical_joint_def() -> B3SphericalJointDef = "b3DefaultSphericalJointDef"
+  fn default_world_def() -> B3WorldDef = "b3DefaultWorldDef"
+  fn destroy_world(move world_id: B3WorldId) = "b3DestroyWorld"
+  fn shape_apply_wind(move shape_id: B3ShapeId, move wind: B3Vec3, drag: f32, lift: f32, max_speed: f32, wake: bool) = "b3Shape_ApplyWind"
+  fn world_step(move world_id: B3WorldId, time_step: f32, sub_step_count: i32) = "b3World_Step"
+}

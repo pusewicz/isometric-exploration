@@ -76,6 +76,7 @@ pub struct GustWave {
 pub struct Wind {
   pub way: V2 = V2 {}
   pub strength: f32 = 0.0
+  pub travelled: f32 = 0.0
   pub edges: V2 = V2 {}
   pub waves: [GustWave; 4] = [GustWave {}; 4]
 }
