@@ -4,6 +4,7 @@ from math import floor
 from mathutils import Vector
 
 PLANE_GAP = 0.0008
+TILT_GAP = 0.002
 SMALLEST_AREA = 0.0004
 GROWTH = 0.004
 GROUND_HEIGHT = 0.02
@@ -66,7 +67,7 @@ def find(objects, parted=False):
         for distance, own, index, polygon, corners in triangles:
             shape = [(corner.dot(across), corner.dot(up)) for corner in corners]
             xs, ys = [p[0] for p in shape], [p[1] for p in shape]
-            flat.append((min(xs), max(xs), min(ys), max(ys), distance, own, index, polygon, shape))
+            flat.append((min(xs), max(xs), min(ys), max(ys), distance, own, index, polygon, shape, corners))
         cells = defaultdict(list)
         for one in flat:
             for x in range(floor(one[0] / CELL), floor(one[1] / CELL) + 1):
@@ -82,6 +83,8 @@ def find(objects, parted=False):
                         continue
                     home = (floor(max(a[0], b[0]) / CELL), floor(max(a[2], b[2]) / CELL), max(round(a[4] / CELL_DEPTH), round(b[4] / CELL_DEPTH)))
                     if home != (x, y, depth) or a[5].dot(b[5]) < 0.99999:
+                        continue
+                    if min(abs(b[5].dot(corner) - b[4]) for corner in a[9]) > PLANE_GAP + TILT_GAP:
                         continue
                     area = _clip(a[8], b[8])
                     if area > SMALLEST_AREA:

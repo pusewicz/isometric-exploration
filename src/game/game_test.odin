@@ -51,7 +51,7 @@ the_bot_uses_each_place_and_finishes :: proc(t: ^testing.T) {
 
 @(test)
 each_direction_moves_one_hexagon :: proc(t: ^testing.T) {
-  for hex in ([?]Hex{{20, 20}, {20, 21}}) {
+  for hex in ([?]Hex{{20, 44}, {20, 45}}) {
     for direction in Direction {
       next := hex_next(hex, direction)
       expect_near(t, hex_place(hex) + direction_step(direction), hex_place(next))
@@ -411,6 +411,20 @@ the_player_can_walk_to_the_hand_in_the_north :: proc(t: ^testing.T) {
   testing.expect(t, path_find(state, start, near, PLAYER, &path))
   camera_show(state, hex_place(LEVEL_HAND))
   testing.expect_value(t, state.camera.value, hex_place(LEVEL_HAND))
+}
+
+@(test)
+the_player_can_walk_to_the_car_on_the_highway_and_cross_it :: proc(t: ^testing.T) {
+  state := new(State)
+  defer free(state)
+  state_init(state, 1)
+  path: Path
+  testing.expect(t, path_find(state, LEVEL_STARTS[PLAYER].hex, LEVEL_HIGHWAY, PLAYER, &path))
+  car := hex_from_place(hex_place(LEVEL_HIGHWAY) - {1.1, 1.905})
+  testing.expect(t, level_is_tall(car), "The car must stop shots")
+  south := hex_from_place(hex_place(LEVEL_HIGHWAY) + {4, 10})
+  testing.expect(t, level_is_open(south))
+  testing.expect(t, path_find(state, LEVEL_HIGHWAY, south, PLAYER, &path))
 }
 
 @(test)

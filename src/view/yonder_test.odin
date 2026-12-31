@@ -26,6 +26,22 @@ mountains_are_drawn_only_when_they_are_near :: proc(t: ^testing.T) {
 }
 
 @(test)
+the_highway_is_drawn_only_when_it_is_near :: proc(t: ^testing.T) {
+  fixture := fixture_create()
+  defer free(fixture)
+  assets := SCENE_ASSETS
+  pack, _ := shared.pack_open(assets[.Camp].models)
+  for place, index in ([?][2]f32{{0, -30}, game.hex_place(game.LEVEL_HIGHWAY)}) {
+    _ = count_at(fixture, place)
+    count := 0
+    for &instance in fixture.frame.stage.instances {
+      count += int(shared.Model_Part(pack.meshes[instance.mesh].part) == .South)
+    }
+    testing.expectf(t, (count > 0) == (index == 1), "%v models at %v", count, place)
+  }
+}
+
+@(test)
 mountains_keep_the_morning_sun_on_the_camp :: proc(t: ^testing.T) {
   LONGEST :: 14.01
   assets := SCENE_ASSETS

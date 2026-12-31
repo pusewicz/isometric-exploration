@@ -62,7 +62,7 @@ def look_size
   %w[WIDTH HEIGHT AT].filter_map { |name| [name.downcase.to_sym, ENV[name]] if ENV[name] }.to_h
 end
 
-desc "Save one picture (MOOD, PALETTE, RATE, RESOLUTION, OFF, PLACE 0-10, TURN 0-18, WEATHER, CHARACTER, HOUR 0-23, DAY 0-365, AT, WIDTH, HEIGHT, OUT, POTATO=1)"
+desc "Save one picture (MOOD, PALETTE, RATE, RESOLUTION, OFF, PLACE 0-11, TURN 0-18, WEATHER, CHARACTER, HOUR 0-23, DAY 0-365, AT, WIDTH, HEIGHT, OUT, POTATO=1)"
 task look: "build:fast" do
   mkdir_p LOOK_DIR, verbose: false
   puts look_shot(ENV.fetch("OUT", "#{LOOK_DIR}/look.png"), **look_size, **look_choice)
