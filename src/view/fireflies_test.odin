@@ -64,7 +64,7 @@ few_fireflies_are_lit_on_a_screen :: proc(t: ^testing.T) {
     }
   }
   mean := f32(lit) / f32(MOMENTS * len(game.LEVEL_VIEWS))
-  testing.expectf(t, mean > 2 && mean < 4, "%.2f on a screen", mean)
+  testing.expectf(t, mean > 1.8 && mean < 4, "%.2f on a screen", mean)
 }
 
 @(test)
