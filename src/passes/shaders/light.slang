@@ -11,6 +11,7 @@ static const float SEARCH_REACH = 0.08;
 static const float SUN_WIDTH = 0.022;
 static const float CLOUD_REACH = 0.6;
 static const float CLOUD_WIDTH = 0.4;
+static const float CLOUDED = 0.5;
 static const float SHADOW_LEAN = 0.006;
 static const float WEAK_LAMP = 0.05;
 static const float FAINT_LAMP = 0.02;
@@ -44,6 +45,9 @@ float sun_part(Pixel p, float pattern, float shade) {
       blocked += 1.0;
       gap += before;
     }
+  }
+  if (blocked == 0.0 && shade > CLOUDED) {
+    return 1.0;
   }
   float far = gap / max(blocked, 1.0) * frame.occlusion.z;
   float reach = clamp(far * lerp(SUN_WIDTH, CLOUD_WIDTH, shade), texel * 0.7, widest);

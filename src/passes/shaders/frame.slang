@@ -191,6 +191,9 @@ float cloud_shade(float3 world) {
   if (cover <= 0.0) {
     return 0.0;
   }
+  if (cover >= 1.0) {
+    return 1.0;
+  }
   float2 above = world.xz - frame.sun.xz * (world.y / max(frame.sun.y, 0.1));
   float thick = fbm2((above - frame.clouds.zw) * CLOUD_SCALE + 80.0);
   float edge = 0.5 + (0.5 - cover) * 0.6;
