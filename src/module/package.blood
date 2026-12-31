@@ -1,0 +1,13 @@
+Package {
+  name: "module"
+  ffi: Ffi {
+    symbols: ["module_*"]
+    common: Link { ld_flags: ["--allow-undefined"] }
+  }
+  deps: [
+    Dep { name: "shared" }
+    Dep { name: "game" }
+    Dep { name: "view" }
+    Dep { name: "exchange" }
+  ]
+}

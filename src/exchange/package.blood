@@ -1,0 +1,4 @@
+Package {
+  name: "exchange"
+  deps: [Dep { name: "shared" }, Dep { name: "game" }, Dep { name: "view" }]
+}

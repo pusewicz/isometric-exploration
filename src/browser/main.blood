@@ -68,7 +68,7 @@ pub fn web_start() -> u64 {
 pub fn web_step(handle: u64, seconds: f64) -> bool {
   let play = std.hot.box_take<Game>(handle)
   let world = Shared.new_mutex(std.mem.replace(mut play.world, physics.World {}))
-  provide { Page, Card, physics.Box3d, PageClock, PageLog, PageAssets, PageLink, Canvas, physics.Kept(world) } {
+  provide { Page, Card, physics.Box3d, PageClock, PageLog, PageAssets, PageLink, Canvas, physics.Kept(world), host.Module.Linked } {
     game_step(mut play, seconds)
   }
   play.world = world.with_mutex { mut w => std.mem.replace(mut w, physics.World {}) }
@@ -83,7 +83,7 @@ fn game_fail(mut play: Game, message: str) needs { Page } {
   Page.fail(letters(message))
 }
 
-fn game_step(mut play: Game, seconds: f64) needs { Page, Card, gpu.Gpu, shared.Physics, std.sys.Clock, shared.Log, shared.Assets, host.Link } {
+fn game_step(mut play: Game, seconds: f64) needs { Page, Card, gpu.Gpu, host.Module, std.sys.Clock, shared.Log, shared.Assets, host.Link } {
   match gpu.Gpu.state() {
     .Waiting => return
     .Failed => {
@@ -150,7 +150,7 @@ fn canvas_layout(size: shared.I2) -> shared.PictureLayout needs { Page } {
   shared.picture_layout(size, .Window, if Page.touch() { Page.density() } else { 0.0 })
 }
 
-fn game_frame(mut play: Game, seconds: f64) needs { Page, gpu.Gpu, shared.Physics, std.sys.Clock, shared.Log, host.Link } {
+fn game_frame(mut play: Game, seconds: f64) needs { Page, gpu.Gpu, host.Module, std.sys.Clock, shared.Log, host.Link } {
   events_take(mut play)
   gamepad_take(mut play)
   let input = platform.window_take_input(mut play.window)
@@ -202,7 +202,7 @@ fn game_frame(mut play: Game, seconds: f64) needs { Page, gpu.Gpu, shared.Physic
   if !play.waiting && !upright { present(mut play, size) }
 }
 
-fn game_shot(mut play: Game) needs { Page, gpu.Gpu, shared.Physics, std.sys.Clock, shared.Log } {
+fn game_shot(mut play: Game) needs { Page, gpu.Gpu, host.Module, std.sys.Clock, shared.Log } {
   if !play.scene_loaded || !passes.passes_ready(play.app.passes) { return }
   let size = canvas_size()
   let layout = canvas_layout(size)

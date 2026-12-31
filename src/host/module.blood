@@ -1,0 +1,15 @@
+namespace host
+
+pub service Module {
+  fn poll() -> bool
+  fn step(mut rules: game.State, input: shared.Input)
+  fn update(mut sight: view.State, mut context: view.Context, mut rules: game.State, mut input: shared.ViewInput, mut settings: shared.Settings, mut frame: shared.Frame)
+}
+
+pub layer Module.Linked: Module needs { shared.Physics } {
+  fn poll() -> bool { false }
+  fn step(mut rules: game.State, input: shared.Input) { game.state_step(mut rules, input) }
+  fn update(mut sight: view.State, mut context: view.Context, mut rules: game.State, mut input: shared.ViewInput, mut settings: shared.Settings, mut frame: shared.Frame) {
+    view.state_update(mut sight, mut context, rules, mut input, mut settings, mut frame)
+  }
+}

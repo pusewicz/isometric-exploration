@@ -1,0 +1,22 @@
+Package {
+  name: "workbench"
+  entry: "workbench.main"
+  caps: [.Net, .Clock, .Random, .Fs, .Stdio, .Env, .Process, .Scheduler]
+  ffi: Ffi {
+    symbols: ["library_*", "module_*"]
+    common: Link { c_sources: ["library.c"] }
+    linux: Link { libs: ["dl"] }
+  }
+  deps: [
+    Dep { name: "shared" }
+    Dep { name: "game" }
+    Dep { name: "view" }
+    Dep { name: "exchange" }
+    Dep { name: "host", allow_ffi: true, caps: [.Net, .Clock, .Random, .Fs, .Stdio, .Env, .Process, .Scheduler] }
+    Dep { name: "audio", allow_ffi: true, caps: [.Clock, .Fs] }
+    Dep { name: "diagnostics", allow_ffi: true, caps: [.Fs, .Clock, .Stdio, .Env] }
+    Dep { name: "gpu", allow_ffi: true }
+    Dep { name: "physics", allow_ffi: true }
+    Dep { name: "sdl", allow_ffi: true }
+  ]
+}

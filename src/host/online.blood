@@ -40,7 +40,7 @@ pub fn online_update(mut app: App) needs { Link, shared.Log } {
       online_leave(mut app, shared.OnlineStatus { state: .Lost })
       return
     }
-    session_end(mut app.session)
+    session_end(mut app.session, .End)
     game.online_join(mut app.rules, app.settings.name, app.settings.character.to_u32())
     app.online.joined = true
   }

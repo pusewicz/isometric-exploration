@@ -13,7 +13,7 @@ const COMMIT_BYTES: u64 = 48
 const SESSION_LAYOUT: u64 = 0x626c6f6f64000001
 
 @derive(Copy, Eq, Show)
-enum EntryKind { Input, Hash, Reload, End }
+pub enum EntryKind { Input, Hash, Reload, End }
 
 @derive(Eq, Show)
 pub struct LoadedSave {
@@ -83,9 +83,9 @@ pub fn session_hash(mut session: Session, hash: u64) needs { shared.Log } {
   session.due = true
 }
 
-pub fn session_end(mut session: Session) {
+pub fn session_end(mut session: Session, kind: EntryKind) {
   if !session_is_open(session) { return }
-  entry_write(mut session, SessionEntry { tick: session.tick.to_u32(), kind: .End })
+  entry_write(mut session, SessionEntry { tick: session.tick.to_u32(), kind })
   session.ended = true
 }
 
@@ -94,8 +94,8 @@ pub fn session_save(mut session: Session) needs { std.sys.Fs, shared.Log } {
   if session.ended { session = Session {} }
 }
 
-pub fn session_close(mut session: Session) needs { std.sys.Fs, shared.Log } {
-  session_end(mut session)
+pub fn session_close(mut session: Session, kind: EntryKind) needs { std.sys.Fs, shared.Log } {
+  session_end(mut session, kind)
   session_save(mut session)
 }
 
@@ -119,7 +119,7 @@ fn session_flush(mut session: Session) needs { std.sys.Fs, shared.Log } {
 fn entry_add(mut session: Session, entry: SessionEntry) needs { shared.Log } {
   if session.size + session.waiting.len() + 2 * SESSION_ENTRY_BYTES > SESSION_SIZE_LIMIT {
     shared.log_warning("The replay file is full. The rest of this session is not in it")
-    session_end(mut session)
+    session_end(mut session, .End)
     return
   }
   entry_write(mut session, SessionEntry { tick: session.tick.to_u32(), ..entry })

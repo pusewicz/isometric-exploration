@@ -103,9 +103,30 @@ def blood_program(name, entry = "#{name}.main")
   program
 end
 
+def blood_link_assets
+  ln_sf File.expand_path(BLOOD_ASSETS_DIR), "#{BLOOD_BUILD_DIR}/assets", verbose: false unless File.exist?("#{BLOOD_BUILD_DIR}/assets")
+end
+
 def blood_game
   program = blood_program("dry-fathom", "desktop.main")
-  ln_sf File.expand_path(BLOOD_ASSETS_DIR), "#{BLOOD_BUILD_DIR}/assets", verbose: false unless File.exist?("#{BLOOD_BUILD_DIR}/assets")
+  blood_link_assets
+  program
+end
+
+def blood_module
+  pack_atlas
+  staged = "#{BLOOD_BUILD_DIR}/module.staged"
+  mkdir_p BLOOD_BUILD_DIR, verbose: false
+  blood "build", "module.module_call", "--dev", "--emit", "dylib", "--state-type", "exchange.Exchange", "-o", staged
+  mv staged, "#{BLOOD_BUILD_DIR}/module.library", verbose: false
+end
+
+def blood_workbench
+  program = "#{BLOOD_BUILD_DIR}/workbench"
+  rm_f FileList["#{BLOOD_BUILD_DIR}/module.library.*"], verbose: false
+  blood_module
+  blood "build", "workbench.main", "--dev", "--export-rt", "-o", program
+  blood_link_assets
   program
 end
 
@@ -158,8 +179,18 @@ namespace :blood do
     blood_game
   end
 
-  desc "Run the Blood game (ARGS)"
-  task run: :build do
+  desc "Build only the hot-reload library of the Blood game; a running `rake blood:run` loads it"
+  task module: :blood_game_info do
+    blood_module
+  end
+
+  desc "Build the Blood game with hot reload, run it, and build the library again after each change (ARGS)"
+  task run: %i[libraries assets blood_game_info] do
+    run_with_hot_reload(blood_workbench, *ENV.fetch("ARGS", "").split) { blood_module }
+  end
+
+  desc "Run the Blood game at full speed (ARGS)"
+  task "run:release": :build do
     sh "#{BLOOD_BUILD_DIR}/dry-fathom", *ENV.fetch("ARGS", "").split
   end
 

@@ -68,6 +68,17 @@ pub fn app_load(mut app: App) -> bool needs { gpu.Gpu, audio.Mix, shared.Assets,
     return false
   }
   app.base = renderer.renderer_create()
+  if !app_load_pictures(mut app) { return false }
+  let .Some(mixer) = audio.audio_create() else {
+    shared.log_error("Cannot start the sound")
+    return false
+  }
+  app.mixer = mixer
+  app.sounding = true
+  app_load_sounds(mut app)
+}
+
+fn app_load_pictures(mut app: App) -> bool needs { gpu.Gpu, shared.Assets, shared.Log } {
   app.passes = passes.passes_create()
   if !passes.passes_load(mut app.passes) { return false }
   let scene = shared.SceneAssets { models: shared.Assets.asset("scenes/camp/models.pack"), textures: shared.Assets.asset("scenes/camp/textures.png") }
@@ -77,19 +88,25 @@ pub fn app_load(mut app: App) -> bool needs { gpu.Gpu, audio.Mix, shared.Assets,
     return false
   }
   app.context.pack = pack
-  let .Some(mixer) = audio.audio_create() else {
-    shared.log_error("Cannot start the sound")
-    return false
-  }
-  app.mixer = mixer
-  app.sounding = true
+  true
+}
+
+fn app_load_sounds(mut app: App) -> bool needs { audio.Mix, shared.Assets, shared.Log } {
   let files: Vec<Vec<u8>> = []
   for i in 0..shared.Listed.count<view.Sound>() { files.push(shared.Assets.asset("sounds/${view.sound_file(shared.Listed.at<view.Sound>(i))}")) }
   audio.audio_set_sounds(mut app.mixer, files)
 }
 
+fn app_reload(mut app: App) -> bool needs { Module, gpu.Gpu, audio.Mix, shared.Assets, std.sys.Fs, shared.Log } {
+  if !Module.poll() { return true }
+  session_close(mut app.session, .Reload)
+  gpu.Gpu.wait()
+  passes.passes_destroy(mut app.passes)
+  app_load_pictures(mut app) && (!app.sounding || app_load_sounds(mut app))
+}
+
 pub fn app_unload(mut app: App) needs { gpu.Gpu, audio.Mix, sdl.Sdl, std.sys.Fs, shared.Log } {
-  session_close(mut app.session)
+  session_close(mut app.session, .End)
   if app.sounding { audio.audio_destroy(app.mixer) }
   app.sounding = false
   if gpu.Gpu.state() is .Ready {
@@ -141,7 +158,7 @@ pub fn options_open_menu(mut app: App) -> bool {
   open
 }
 
-fn app_step(mut app: App, input: shared.Input) -> bool needs { shared.Log } {
+fn app_step(mut app: App, input: shared.Input) -> bool needs { Module, shared.Log } {
   let tick_input = input
   clock_take(mut app.clock, mut tick_input)
   if app.replaying {
@@ -151,7 +168,7 @@ fn app_step(mut app: App, input: shared.Input) -> bool needs { shared.Log } {
     tick_input = game.bot_input(app.rules)
   }
   session_input(mut app.session, tick_input)
-  game.state_step(mut app.rules, tick_input)
+  Module.step(mut app.rules, tick_input)
   if session_is_open(app.session) { session_hash(mut app.session, game.state_hash(app.rules)) }
   if app.replaying { replay_hash(mut app.replay, game.state_hash(app.rules)) }
   true
@@ -161,7 +178,7 @@ pub fn replay_has_ended(app: App) -> bool {
   app.replaying && app.replay.end != .None
 }
 
-pub fn app_update(mut app: App, input: platform.WindowInput, move prompts: Vec<shared.Prompt>, seconds: f64, layout: shared.PictureLayout) needs { shared.Physics, gpu.Gpu, std.sys.Clock, shared.Log } {
+pub fn app_update(mut app: App, input: platform.WindowInput, move prompts: Vec<shared.Prompt>, seconds: f64, layout: shared.PictureLayout) needs { Module, gpu.Gpu, std.sys.Clock, shared.Log } {
   let given = input.input
   given.pan = edge_pan(input, app.panel.hovered, layout)
   let playing = online_is_playing(app)
@@ -196,7 +213,7 @@ pub fn app_update(mut app: App, input: platform.WindowInput, move prompts: Vec<s
   }
   shared.frame_clear(mut app.frame, layout)
   let start = std.sys.Clock.now()
-  view.state_update(mut app.view_, mut app.context, app.rules, mut seen, mut app.settings, mut app.frame)
+  Module.update(mut app.view_, mut app.context, mut app.rules, mut seen, mut app.settings, mut app.frame)
   app.starting = false
   timing_add_since(mut app.panel.timing, "View", start)
   timing_add(mut app.panel.timing, .Processor, FRAME_ROW, seconds * 1000.0)
@@ -257,7 +274,11 @@ pub fn app_start(mut app: App, mut window: platform.Window) -> bool needs { Link
   true
 }
 
-pub fn app_frame(mut app: App, mut window: platform.Window) needs { Link, shared.Physics, gpu.Gpu, audio.Mix, diagnostics.Crash, sdl.Sdl, sdl.SdlSystem, std.sys.Fs, std.sys.Clock, shared.Log } {
+pub fn app_frame(mut app: App, mut window: platform.Window) needs { Link, shared.Assets, Module, gpu.Gpu, audio.Mix, diagnostics.Crash, sdl.Sdl, sdl.SdlSystem, std.sys.Fs, std.sys.Clock, shared.Log } {
+  if !app_reload(mut app) {
+    platform.window_quit(mut window, true)
+    return
+  }
   let now = std.sys.Clock.now()
   let seconds = (now - app.last_frame).to_f64() / SECOND.to_f64()
   app.last_frame = now

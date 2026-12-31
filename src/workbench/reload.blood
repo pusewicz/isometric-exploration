@@ -1,0 +1,119 @@
+namespace workbench
+
+const MODULE_NAME: str = "module.library"
+
+extern service Library {
+  fn open(path: [u8], exchange: u64) -> u32 = "library_open"
+  fn call(which: u32, handle: u64) -> u32 = "library_call"
+}
+
+struct Loader {
+  source: str
+  written: i64 = 0
+  copies: Vec<str> = []
+  exchange: u64 = 0
+}
+
+layer Reloaded(loader: Loader): host.Module needs { Library, shared.Log, std.sys.Fs } {
+  let kept: Shared<Mutex<Loader>> = loader_keep(loader)
+  defer loader_close(kept)
+
+  fn poll() -> bool { kept.with_mutex { mut l => loader_poll(mut l) } }
+  fn step(mut rules: game.State, input: shared.Input) {
+    kept.with_mutex { mut l =>
+      let given = std.hot.box_take<exchange.Exchange>(l.exchange)
+      std.mem.swap(mut given.rules, mut rules)
+      given.order = input
+      given = module_call(l.exchange, exchange.STEP, move given)
+      std.mem.swap(mut given.rules, mut rules)
+      std.hot.box_put<exchange.Exchange>(l.exchange, move given)
+    }
+  }
+  fn update(mut sight: view.State, mut context: view.Context, mut rules: game.State, mut input: shared.ViewInput, mut settings: shared.Settings, mut frame: shared.Frame) {
+    kept.with_mutex { mut l =>
+      let given = std.hot.box_take<exchange.Exchange>(l.exchange)
+      exchange_swap(mut given, mut context, mut rules, mut input, mut settings, mut frame)
+      given = module_call(l.exchange, exchange.UPDATE, move given)
+      exchange_swap(mut given, mut context, mut rules, mut input, mut settings, mut frame)
+      std.hot.box_put<exchange.Exchange>(l.exchange, move given)
+    }
+  }
+}
+
+fn exchange_swap(mut given: exchange.Exchange, mut context: view.Context, mut rules: game.State, mut input: shared.ViewInput, mut settings: shared.Settings, mut frame: shared.Frame) {
+  std.mem.swap(mut given.context, mut context)
+  std.mem.swap(mut given.rules, mut rules)
+  std.mem.swap(mut given.input, mut input)
+  std.mem.swap(mut given.settings, mut settings)
+  std.mem.swap(mut given.frame, mut frame)
+}
+
+fn module_call(handle: u64, which: u32, move given: exchange.Exchange) -> exchange.Exchange needs { Library, shared.Log } {
+  std.hot.box_put<exchange.Exchange>(handle, move given)
+  if Library.call(which, handle) == exchange.VIEW_NEW { shared.log_info("The view starts with a new state") }
+  std.hot.box_take<exchange.Exchange>(handle)
+}
+
+fn loader_new(source: str) -> Option<Loader> needs { Library, shared.Log, std.sys.Fs } {
+  let given = exchange.Exchange { rules: game.state_new(1), world: std.hot.box_new<physics.World>(physics.World {}) }
+  let loader = Loader { source: source.clone(), exchange: std.hot.box_new<exchange.Exchange>(move given) }
+  if loader_poll(mut loader) { return .Some(loader) }
+  loader_clean(loader)
+  shared.log_error("Cannot load $source")
+  .None
+}
+
+fn loader_keep(loader: Loader) -> Shared<Mutex<Loader>> { Shared.new_mutex(loader.clone()) }
+
+fn loader_poll(mut loader: Loader) -> bool needs { Library, shared.Log, std.sys.Fs } {
+  let found = std.sys.Fs.stat(loader.source) catch { _ => { return false } }
+  if found.modified.ns == loader.written { return false }
+  loader.written = found.modified.ns
+  let number: u64 = 0
+  while std.sys.Fs.exists("${loader.source}.$number") catch { _ => false } { number += 1 }
+  let copy = "${loader.source}.$number"
+  let _ = std.sys.Fs.copy_file(loader.source, copy) catch {
+    _ => {
+      shared.log_error("Cannot copy ${loader.source}")
+      return false
+    }
+  }
+  loader.copies.push(copy.clone())
+  let result = Library.open(std.bytes.of_str(copy), loader.exchange)
+  if result == exchange.DONE {
+    shared.log_info("Loaded the library ${loader.copies.len()}")
+    return true
+  }
+  shared.log_error("The game cannot use the new library, because a type changed. Build and start the game again")
+  false
+}
+
+fn loader_close(kept: Shared<Mutex<Loader>>) needs { std.sys.Fs } {
+  kept.with_mutex { mut l => loader_clean(l) }
+}
+
+fn loader_clean(loader: Loader) needs { std.sys.Fs } {
+  for copy in loader.copies { let _ = try std.sys.Fs.remove(copy) }
+}
+
+@export("module_physics")
+fn module_physics(handle: u64) {
+  let ask = std.hot.box_take<exchange.PhysicsAsk>(handle)
+  let kept = std.hot.box_take<physics.World>(ask.world)
+  let world = Shared.new_mutex(std.mem.replace(mut kept, physics.World {}))
+  provide { physics.Box3d, physics.Kept(world) } {
+    match ask.call {
+      .Start(scene) => shared.Physics.start(scene)
+      .Step(wind, seconds) => shared.Physics.step(wind, seconds)
+      .Poses(poses) => {
+        let found = poses
+        shared.Physics.poses(mut found)
+        ask.call = .Poses(found)
+      }
+    }
+  }
+  kept = world.with_mutex { mut w => std.mem.replace(mut w, physics.World {}) }
+  Shared.release_mutex(move world)
+  std.hot.box_put<physics.World>(ask.world, move kept)
+  std.hot.box_put<exchange.PhysicsAsk>(handle, move ask)
+}

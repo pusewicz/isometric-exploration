@@ -65,7 +65,7 @@ fn surface_of(source: sdl.SurfaceSource) -> gpu.Surface {
   }
 }
 
-pub fn start() -> u8 needs { std.os.Libc, diagnostics.Crash, sdl.Sdl, sdl.SdlSystem, audio.Mix, gpu.Wgpu, gpu.Glue, physics.Box3d, std.sys.Net, std.sys.Dns, std.sys.TlsRoots, std.sys.Threads, std.sys.Process, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+pub fn start() -> u8 needs { std.os.Libc, diagnostics.Crash, sdl.Sdl, sdl.SdlSystem, audio.Mix, gpu.Wgpu, gpu.Glue, Module, std.sys.Net, std.sys.Dns, std.sys.TlsRoots, std.sys.Threads, std.sys.Process, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Stdio, std.sys.Env } {
   let options = cli.parse<Options>(std.os.args()) catch { u => return cli.report(u) }
   let seed = options.seed
   if seed == 0 {
@@ -83,7 +83,7 @@ pub fn start() -> u8 needs { std.os.Libc, diagnostics.Crash, sdl.Sdl, sdl.SdlSys
     }
     let assets_path = assets_folder(options.assets)
     if options.record.clone() is .Some(folder) {
-      provide { gpu.Native(.None), physics.Solver(), assets.Folder(assets_path) } {
+      provide { gpu.Native(.None), assets.Folder(assets_path) } {
         let app = app_new(options.clone(), seed, options.data)
         app.replay = replay
         app.replaying = replaying
@@ -104,7 +104,7 @@ pub fn start() -> u8 needs { std.os.Libc, diagnostics.Crash, sdl.Sdl, sdl.SdlSys
   }
 }
 
-fn play(mut app: App, assets_path: str) -> bool needs { std.sys.Net, std.sys.Dns, std.sys.TlsRoots, std.sys.Threads, std.sys.Clock, std.sys.Random, std.sys.Fs, diagnostics.Crash, sdl.Sdl, sdl.SdlSystem, audio.Mix, gpu.Wgpu, gpu.Glue, physics.Box3d, shared.Log } {
+fn play(mut app: App, assets_path: str) -> bool needs { std.sys.Net, std.sys.Dns, std.sys.TlsRoots, std.sys.Threads, std.sys.Clock, std.sys.Random, std.sys.Fs, diagnostics.Crash, sdl.Sdl, sdl.SdlSystem, audio.Mix, gpu.Wgpu, gpu.Glue, Module, shared.Log } {
   fact_add(mut app, "Game", "${game_info.NAME} ${game_info.VERSION}")
   fact_add(mut app, "Commit", game_info.COMMIT)
   fact_add(mut app, "System", system_name())
@@ -119,7 +119,7 @@ fn play(mut app: App, assets_path: str) -> bool needs { std.sys.Net, std.sys.Dns
   }
   let started = platform.window_open(mut window, desc)
   if started {
-    provide { gpu.Native(surface_of(window.surface)), physics.Solver(), assets.Folder(assets_path), Link.Threaded } {
+    provide { gpu.Native(surface_of(window.surface)), assets.Folder(assets_path), Link.Threaded } {
       started = app_start(mut app, mut window) && platform.window_show(window)
       while started && !window.quit_requested {
         platform.window_poll(mut window)

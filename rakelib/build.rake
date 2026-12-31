@@ -115,7 +115,7 @@ def run_with_hot_reload(*command)
 
     stamp = current
     begin
-      build_module
+      block_given? ? yield : build_module
     rescue RuntimeError => error
       warn error.message
     end

@@ -151,13 +151,13 @@ test "numbers have three digits after the point" {
   assert shared.thousandths(12.9996) == "13.000"
 }
 
-fn pointer_step(mut app: App, pointer: platform.Pointer) needs { shared.Physics, gpu.Gpu, audio.Mix, std.sys.Fs, std.sys.Clock, shared.Log } {
+fn pointer_step(mut app: App, pointer: platform.Pointer) needs { Module, gpu.Gpu, audio.Mix, std.sys.Fs, std.sys.Clock, shared.Log } {
   let input = platform.WindowInput { pointer }
   drag_update(mut app.drag, app.panel.hovered, is_on_console(app.frame.picture.layout, pointer), mut input)
   host_step(mut app, input, shared.TICK_SECONDS.to_f64())
 }
 
-fn host_step(mut app: App, input: platform.WindowInput, seconds: f64) needs { shared.Physics, gpu.Gpu, audio.Mix, std.sys.Fs, std.sys.Clock, shared.Log } {
+fn host_step(mut app: App, input: platform.WindowInput, seconds: f64) needs { Module, gpu.Gpu, audio.Mix, std.sys.Fs, std.sys.Clock, shared.Log } {
   app_update(mut app, input, move Vec.filled(shared.ACTIONS, shared.Prompt {}), seconds, small_layout())
   app_settle(mut app)
 }
@@ -172,7 +172,7 @@ fn modelled_app(models: [u8]) -> App fails { cli.Usage } {
 
 test "clicks, drags and the console reach the right place" {
   let models = provide { std.os.Libc, std.sys.SystemFs, shared.Log.Quiet, assets.Folder("build/assets") } { shared.Assets.asset("scenes/camp/models.pack") }
-  provide { std.os.Libc, shared.Log.Quiet, std.sys.MemFs(), std.sys.Clock.Live, shared.Physics.Still, audio.Mix, gpu.Wgpu, gpu.Glue, gpu.Native(.None) } {
+  provide { std.os.Libc, shared.Log.Quiet, std.sys.MemFs(), std.sys.Clock.Live, shared.Physics.Still, Module.Linked, audio.Mix, gpu.Wgpu, gpu.Glue, gpu.Native(.None) } {
     let app = modelled_app(models)?
     pointer_step(mut app, platform.Pointer { position: MIDDLE, pressed: true, down: true })
     assert app.frame.order == shared.NO_ORDER
@@ -290,7 +290,7 @@ struct Played {
   checks: u64
 }
 
-fn play_again(bytes: [u8]) -> Option<Played> needs { shared.Physics, gpu.Gpu, audio.Mix, std.sys.Fs, std.sys.Clock, shared.Log } fails { cli.Usage } {
+fn play_again(bytes: [u8]) -> Option<Played> needs { Module, gpu.Gpu, audio.Mix, std.sys.Fs, std.sys.Clock, shared.Log } fails { cli.Usage } {
   let .Some(replay) = replay_parse(bytes) else { return .None }
   let app = new_app(replay.seed)?
   app.replay = replay
@@ -304,7 +304,7 @@ fn play_again(bytes: [u8]) -> Option<Played> needs { shared.Physics, gpu.Gpu, au
 }
 
 test "a session plays again, also when it is cut off or changed" {
-  provide { std.os.Libc, shared.Log.Quiet, std.sys.MemFs(), std.sys.Clock.Live, shared.Physics.Still, audio.Mix, gpu.Wgpu, gpu.Glue, gpu.Native(.None) } {
+  provide { std.os.Libc, shared.Log.Quiet, std.sys.MemFs(), std.sys.Clock.Live, shared.Physics.Still, Module.Linked, audio.Mix, gpu.Wgpu, gpu.Glue, gpu.Native(.None) } {
     std.sys.Fs.make_dir_all("/data")?
     let app = new_app(7)?
     for _ in 0..2 { game.state_step(mut app.rules, shared.Input { pressed: actions(.Time) }) }
@@ -317,7 +317,7 @@ test "a session plays again, also when it is cut off or changed" {
       app.options.bot = step % 200 < 100
       host_step(mut app, session_step(step), shared.TICK_SECONDS.to_f64() * (1 + step % 3).to_f64() / 2.0)
     }
-    session_close(mut app.session)
+    session_close(mut app.session, .End)
     let tick = app.rules.tick
     assert tick > STEPS / 2
     let bytes = std.sys.Fs.read("/data/$name")?
@@ -355,7 +355,7 @@ test "a damaged start is refused" {
     std.sys.Fs.make_dir_all("/data")?
     let session = Session {}
     let name = session_open(mut session, "/data", 7, LoadedSave { version: 1, bytes: [1, 2, 3] }) ?? ""
-    session_close(mut session)
+    session_close(mut session, .End)
     let bytes = std.sys.Fs.read("/data/$name")?
     assert replay_parse(bytes) is .Some(_)
     for size in [0u64, 10, SESSION_HEADER_BYTES, SESSION_HEADER_BYTES + 5] { assert replay_parse(bytes[0..size]) is .None }
@@ -371,7 +371,7 @@ test "the replay files have a limit in size and number" {
     let last = ""
     for _ in 0..SESSIONS_KEPT + 3 {
       last = session_open(mut session, "/data", 7, LoadedSave {}) ?? ""
-      session_close(mut session)
+      session_close(mut session, .End)
     }
     assert std.sys.Fs.list("/data")?.len() == SESSIONS_KEPT
     assert storage.exists("/data/$last")

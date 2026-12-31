@@ -1,0 +1,52 @@
+namespace module
+
+extern service Host {
+  fn physics(ask: u64) = "module_physics"
+}
+
+layer Relay(world: u64): shared.Physics needs { Host } {
+  fn start(scene: shared.PhysicsScene) {
+    let kept = shared.PhysicsScene { gravity: scene.gravity, hangers: scene.hangers.clone(), cloths: scene.cloths, fastened: scene.fastened }
+    let _ = physics_ask(world, .Start(kept))
+  }
+  fn step(wind: shared.PhysicsWind, seconds: f32) { let _ = physics_ask(world, .Step(wind, seconds)) }
+  fn poses(mut poses: shared.PhysicsPoses) {
+    if physics_ask(world, .Poses(poses)) is .Poses(found) { poses = found }
+  }
+}
+
+fn physics_ask(world: u64, move call: exchange.PhysicsCall) -> exchange.PhysicsCall needs { Host } {
+  let handle = std.hot.box_new<exchange.PhysicsAsk>(exchange.PhysicsAsk { world, call: move call })
+  Host.physics(handle)
+  let answer = std.hot.box_into_inner<exchange.PhysicsAsk>(handle)
+  move answer.call
+}
+
+@export("module_call")
+fn module_call(which: u32, handle: u64) -> u32 {
+  let .Some(taken) = std.hot.try_box_take<exchange.Exchange>(handle) else { return exchange.REFUSED }
+  let given = move taken
+  let result = exchange.DONE
+  if which == exchange.STEP { game.state_step(mut given.rules, given.order) }
+  if which == exchange.UPDATE { provide { Host } { result = view_update(mut given) } }
+  std.hot.box_put<exchange.Exchange>(handle, move given)
+  result
+}
+
+fn view_update(mut given: exchange.Exchange) -> u32 needs { Host } {
+  let kept = std.hot.try_box_take<view.State>(given.sight)
+  let is_new = kept is .None
+  let state = match move kept {
+    .Some(found) => found
+    .None => view.state_new(given.rules)
+  }
+  provide { Relay(given.world) } {
+    view.state_update(mut state, mut given.context, given.rules, mut given.input, mut given.settings, mut given.frame)
+  }
+  if is_new {
+    given.sight = std.hot.box_new<view.State>(move state)
+    return exchange.VIEW_NEW
+  }
+  std.hot.box_put<view.State>(given.sight, move state)
+  exchange.DONE
+}

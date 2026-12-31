@@ -1,0 +1,31 @@
+namespace exchange
+
+pub const CHECK: u32 = 0
+pub const STEP: u32 = 1
+pub const UPDATE: u32 = 2
+
+pub const DONE: u32 = 0
+pub const REFUSED: u32 = 1
+pub const VIEW_NEW: u32 = 2
+
+pub struct Exchange {
+  pub rules: game.State
+  pub context: view.Context = view.Context {}
+  pub order: shared.Input = shared.Input {}
+  pub input: shared.ViewInput = shared.ViewInput {}
+  pub settings: shared.Settings = shared.Settings {}
+  pub frame: shared.Frame = shared.Frame {}
+  pub sight: u64 = 0
+  pub world: u64 = 0
+}
+
+pub struct PhysicsAsk {
+  pub world: u64
+  pub call: PhysicsCall
+}
+
+pub enum PhysicsCall {
+  Start(shared.PhysicsScene)
+  Step(shared.PhysicsWind, f32)
+  Poses(shared.PhysicsPoses)
+}
