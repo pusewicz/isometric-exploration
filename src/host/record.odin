@@ -144,6 +144,7 @@ capture :: proc(
 @(private = "file")
 measure_draws :: proc(app: ^App, target: ^renderer.Target) -> bool {
   for _ in 0 ..< MEASURE_DRAWS {
+    defer free_all(context.temp_allocator)
     renderer.capture_begin(&app.renderer, target)
     passes.passes_draw(
       &app.passes,
@@ -170,6 +171,7 @@ measure_moving :: proc(app: ^App, size: [2]int, layout: shared.Picture_Layout) -
   totals: [dynamic]f64
   defer delete(totals)
   for step in 0 ..< int(app.options.seconds * RECORD_RATE + 0.5) {
+    defer free_all(context.temp_allocator)
     record_step(app, layout, nil) or_return
     picture := &app.frame.picture
     picture.stage.center.x += app.options.moving * f32(step) / RECORD_RATE
