@@ -1,7 +1,6 @@
 import math
 import os
 import random
-import struct
 
 import bmesh
 import bpy
@@ -9,18 +8,14 @@ import numpy as np
 from mathutils import Euler, Matrix, Vector
 
 import overlap
+import pack
+from pack import TONE_LIMIT, TONE_STEPS, VERTEX
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SCENES = os.path.join(ROOT, "assets", "scenes")
-NAME_SIZE = 32
 MATERIAL_LIMIT = 128
 TILE_SCALE = 4.0
-TONE_STEPS = 1023
-TONE_LIMIT = 2.0
 BASIS = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))
-VERTEX = np.dtype([("position", "<f4", 3), ("normal", "i1", 4), ("uv", "<f4", 2), ("tone", "<u4"),
-                   ("material", "u1"), ("glow", "u1"), ("bend", "u1"), ("spare", "u1")])
-assert VERTEX.itemsize == 32
 
 _baked = []
 
@@ -312,12 +307,6 @@ def _tones(base, tones):
     return steps[:, 0] | steps[:, 1] << 10 | steps[:, 2] << 20
 
 
-def _name(text):
-    encoded = text.encode()
-    assert len(encoded) <= NAME_SIZE, f"{text} is too long"
-    return encoded.ljust(NAME_SIZE, b"\0")
-
-
 def export(scene):
     markers = {made.name.split(".")[0] for made in bpy.context.scene.objects if made.type == "EMPTY"}
     renamed = [made.name for made in bpy.context.scene.objects if "." in made.name and made.name.split(".")[0] in markers]
@@ -325,24 +314,13 @@ def export(scene):
     overlap.check([made for made in bpy.context.scene.objects if made.type == "MESH" and not made.get("library") and not made.get("hidden")])
     bpy.context.view_layer.update()
     graph = bpy.context.evaluated_depsgraph_get()
-    entries, chunks, index_chunks, nodes, known = [], [], [], [], {}
-    totals = {"vertices": 0, "indices": 0}
+    models, nodes, known = [], [], {}
 
     def add(name, poses):
-        made = len(entries)
         ids = np.stack([np.unique(vertices, return_inverse=True)[1].reshape(-1) for vertices in poses], axis=1)
         _, corners, inverse = np.unique(ids, axis=0, return_index=True, return_inverse=True)
-        inverse = inverse.reshape(-1)
-        for index, vertices in enumerate(poses):
-            low = vertices["position"].min(axis=0) if len(vertices) else np.zeros(3)
-            high = vertices["position"].max(axis=0) if len(vertices) else np.zeros(3)
-            entries.append(struct.pack("<32s4I6f", _name(name if index == 0 else f"{name}#{index}"), totals["indices"],
-                                       len(inverse), totals["vertices"], len(poses), *low, *high))
-            chunks.append(vertices[corners].tobytes())
-            totals["vertices"] += len(corners)
-        index_chunks.append(inverse.astype("<u4").tobytes())
-        totals["indices"] += len(inverse)
-        return made
+        models.append(pack.Model(name, [vertices[corners] for vertices in poses], inverse.reshape(-1)))
+        return len(models) - 1
 
     inverse_basis = BASIS.inverted()
     for made in sorted(bpy.context.scene.objects, key=lambda one: one.name):
@@ -351,7 +329,7 @@ def export(scene):
         rows = BASIS @ made.matrix_world @ inverse_basis
         flat = [rows[r][c] for r in range(3) for c in range(4)]
         if made.type == "EMPTY":
-            nodes.append(struct.pack("<32si12f", _name(made.name), -1, *flat))
+            nodes.append((made.name, -1, flat))
             continue
         if made.type != "MESH":
             continue
@@ -360,19 +338,11 @@ def export(scene):
             local = _vertices(made, graph, Matrix())
             known[key] = add(key, [local])
         if not made.get("library"):
-            nodes.append(struct.pack("<32si12f", _name(made.name), known[key], *flat))
+            nodes.append((made.name, known[key], flat))
     for name, poses in _baked:
         add(name, poses)
 
-    folder = os.path.join(SCENES, scene)
-    os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, "models.pack")
-    with open(path, "wb") as file:
-        file.write(struct.pack("<4s5I", b"PIX3", len(LOOKS), len(entries), len(nodes), totals["vertices"], totals["indices"]))
-        for part in (*[_name(name) for name in LOOKS], *entries, *nodes, *chunks, *index_chunks):
-            file.write(part)
-    print(f"PACK {scene}: {len(entries)} meshes, {len(nodes)} nodes, {totals['vertices']} vertices, "
-          f"{totals['indices'] // 3} stored triangles, {os.path.getsize(path) // 1024} KB")
+    pack.write(os.path.join(SCENES, scene, "models"), LOOKS, models, nodes)
 
 
 def tiles(scene, layers):

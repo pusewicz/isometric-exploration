@@ -7,6 +7,7 @@ import "core:strings"
 import sdl "vendor:sdl3"
 
 import "../shared"
+import "engine:gpu"
 import "engine:renderer"
 
 PLAN_CELL :: 0.15
@@ -38,20 +39,37 @@ Plan_Cell :: struct {
   covered: bool,
 }
 
-@(private)
-plan_load :: proc(
-  base: ^renderer.Renderer,
-  pack: ^shared.Pack,
-  materials: []shared.Material,
-  tiles: renderer.Image,
-) -> (
+Plan :: struct {
   texture: ^sdl.GPUTexture,
-  ok: bool,
-) {
-  cells := make([]Plan_Cell, PLAN_SIZE.x * PLAN_SIZE.y, context.temp_allocator)
-  plan_fill(cells, pack, materials, tile_colors(tiles))
-  pixels := make([][4]u8, len(cells), context.temp_allocator)
-  for &cell, index in cells {
+  cells:   []Plan_Cell,
+  colors:  [][3]f32,
+  changed: bool,
+}
+
+@(private)
+plan_create :: proc(plan: ^Plan, base: ^renderer.Renderer, tiles: renderer.Image) -> bool {
+  plan.cells = make([]Plan_Cell, PLAN_SIZE.x * PLAN_SIZE.y)
+  plan.colors = tile_colors(tiles)
+  plan.changed = true
+  plan.texture = renderer.texture_create(base, PLAN_SIZE, {.SAMPLER}) or_return
+  return true
+}
+
+@(private)
+plan_destroy :: proc(plan: ^Plan, base: ^renderer.Renderer) {
+  gpu.ReleaseTexture(base.device, plan.texture)
+  delete(plan.cells)
+  delete(plan.colors)
+  plan^ = {}
+}
+
+@(private)
+plan_upload :: proc(plan: ^Plan, base: ^renderer.Renderer) -> bool {
+  if !plan.changed {
+    return true
+  }
+  pixels := make([][4]u8, len(plan.cells), context.temp_allocator)
+  for &cell, index in plan.cells {
     color := cell.color / max(cell.weight, 1e-6)
     bits := u8(clamp(cell.opacity, 0, 1) * OPAQUE + 0.5)
     pixels[index] = {
@@ -61,37 +79,44 @@ plan_load :: proc(
       bits | (COVERED if cell.covered else 0),
     }
   }
-  texture = renderer.texture_create(base, PLAN_SIZE, {.SAMPLER}) or_return
-  renderer.texture_fill(base, texture, PLAN_SIZE, slice.to_bytes(pixels)) or_return
-  return texture, true
+  plan.changed = false
+  return renderer.texture_fill(base, plan.texture, PLAN_SIZE, slice.to_bytes(pixels))
 }
 
 plan_fill :: proc(
-  cells: []Plan_Cell,
+  plan: ^Plan,
   pack: ^shared.Pack,
+  part: shared.Model_Part,
+  vertices: []shared.Pack_Vertex,
+  indices: []u32le,
   materials: []shared.Material,
-  colors: [][3]f32,
 ) {
+  range := shared.pack_range(pack, part)
+  cells, colors := plan.cells, plan.colors
   looks: [shared.MAX_MATERIALS]shared.Material
   for &name, index in pack.materials {
     if found, ok := shared.material_named(materials, shared.pack_text(&name), index); ok {
       looks[index] = materials[found]
     }
   }
-  indices := slice.reinterpret([]u32le, pack.indices)
   for &node in pack.nodes {
     if node.mesh < 0 || !is_solid(shared.pack_text(&node.name)) {
       continue
     }
-    rows := shared.pack_rows(&node)
     mesh := &pack.meshes[node.mesh]
-    part := indices[mesh.first_index:][:mesh.index_count]
-    for first := 0; first < len(part); first += 3 {
+    if int(mesh.part) != int(part) {
+      continue
+    }
+    plan.changed = true
+    rows := shared.pack_rows(&node)
+    shape := vertices[int(mesh.first_vertex) - range.first_vertex:][:mesh.vertex_count]
+    triangles := indices[int(mesh.first_index) - range.first_index:][:mesh.index_count]
+    for first := 0; first < len(triangles); first += 3 {
       corners: [3][3]f32
       paint: [3]f32
       kind: shared.Material_Kind
       for &corner, index in corners {
-        vertex := &pack.vertices[int(mesh.first_vertex) + int(part[first + index])]
+        vertex := &shape[triangles[first + index]]
         at := [3]f32{f32(vertex.position.x), f32(vertex.position.y), f32(vertex.position.z)}
         for axis in 0 ..< 3 {
           corner[axis] = linalg.dot(rows[axis].xyz, at) + rows[axis].w
@@ -197,7 +222,7 @@ cover_mark :: proc(cells: []Plan_Cell, corners: ^[3][3]f32) {
 @(private = "file")
 tile_colors :: proc(tiles: renderer.Image) -> [][3]f32 {
   size := tiles.size.x
-  colors := make([][3]f32, tiles.size.y / max(size, 1), context.temp_allocator)
+  colors := make([][3]f32, tiles.size.y / max(size, 1))
   STEP :: 8
   for &color, layer in colors {
     count: f32
