@@ -2,11 +2,13 @@ namespace view
 
 const FASTEST: f32 = 0.03
 const SAME_LIGHT: f32 = 0.15
+const FAR_FROM_FOG: shared.V2 = shared.V2 { x: 0.0, y: -30.0 }
 
 priv fn glow(mut fixture: Fixture, hour: i64, rain: f32, wind: f32, tick: u64) -> u64 {
   fixture.rules.day_start = hour * game.HOUR_TICKS + game.DAY_TICKS - tick.to_i64()
   fixture.rules.tick = tick
   weather_set(mut fixture, game.WeatherValues { rain, wind })
+  camera_place(mut fixture, FAR_FROM_FOG)
   fixture_update(mut fixture)
   count_flag(fixture.frame, .Glowing)
 }
