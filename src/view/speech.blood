@@ -1,0 +1,109 @@
+namespace view
+
+pub const MAX_BALLOONS: u64 = 8
+pub const BALLOON_TICKS: u64 = 420
+const BALLOON_LETTERS: u64 = 28
+const BALLOON_NAME_ROOM: f32 = 12.0
+const SAYING_HEIGHT: f32 = 12.0
+const SAYING_EDGE: f32 = 2.0
+const CARET: str = "_"
+
+pub struct Saying {
+  pub open: bool = false
+  pub words: str = ""
+}
+
+pub fn speech_update(mut state: State, rules: game.State, mut frame: shared.Frame) {
+  let hears = rules.online.hears
+  let oldest = if hears > game.SPEECH_LIMIT { hears - game.SPEECH_LIMIT } else { 0 }
+  let others = false
+  for index in shared.most_size(state.hears, oldest)..hears {
+    let at = index % game.SPEECH_LIMIT
+    if rules.online.heard[at].who != game.PLAYER { others = true }
+    event_put(mut state.events, Event {
+      text: .You
+      name: rules.online.heard[at].name.clone()
+      words: rules.online.heard[at].words.clone()
+    })
+  }
+  if others { sound_click(mut frame, 0.3, 1.5) }
+}
+
+pub fn saying_update(mut state: State, rules: game.State, mut input: shared.ViewInput, mut frame: shared.Frame) {
+  if !(input.online.state is .Playing) || !(state.menu.page is .Closed) {
+    state.saying = Saying {}
+    return
+  }
+  if !state.saying.open {
+    if input.pressed.contains(.Say) {
+      if is_browser() { frame.online = .Say } else { state.saying.open = true }
+    }
+    return
+  }
+  for _ in 0..input.erased { shared.text_erase(mut state.saying.words) }
+  shared.text_add(mut state.saying.words, input.typed, protocol.WORDS_LETTERS)
+  let pressed = input.pressed
+  input.pressed = std.Flags32.empty()
+  if pressed.contains(.Menu) || pressed.contains(.Say) {
+    state.saying = Saying {}
+  } else if pressed.contains(.Primary) {
+    if std.text.trim(state.saying.words) == "" {
+      state.saying = Saying {}
+    } else if game.online_can_say(rules) {
+      frame.said = state.saying.words.clone()
+      state.saying = Saying {}
+    } else {
+      event_add(mut state.events, .SayWait, 0)
+    }
+  }
+}
+
+pub fn saying_draw(saying: Saying, mut areas: Vec<atlas.Box>, language: shared.Language, mut frame: shared.Frame) {
+  if !saying.open { return }
+  let canvas = shared.world_canvas(frame.picture)
+  let bar = box_at(
+    shared.v2(SAYING_EDGE, canvas.y - SAYING_HEIGHT - SAYING_EDGE),
+    shared.v2(canvas.x - 2.0 * SAYING_EDGE, SAYING_HEIGHT),
+  )
+  areas.push(bar)
+  draw_box(mut frame, bar.position, bar.size, BACK_COLOR)
+  let at = bar.position.add(shared.v2(3.0, 2.0))
+  let room = bar.size.x - 6.0 - text_width(CARET)
+  if saying.words == "" {
+    draw_text(mut frame, text_end(text_in(language, .SayKeys), room), at, ACCENT)
+    return
+  }
+  let words = text_end(saying.words, room)
+  draw_text(mut frame, words, at, LIGHT)
+  draw_text(mut frame, CARET, at.add(shared.v2(text_width(words), 0.0)), ACCENT)
+}
+
+pub fn balloons_draw(rules: game.State, eye: Eye, mut areas: Vec<atlas.Box>, mut frame: shared.Frame) {
+  if eye.bent { return }
+  let hears = rules.online.hears
+  let shown: Vec<u64> = []
+  let letters = shared.most((shared.world_canvas(frame.picture).x - LABEL_MARGIN) / GLYPH_WIDTH, 0.0).to_u64()
+  for age in 0..shared.least_size(hears, game.SPEECH_LIMIT) {
+    let at = (hears - 1 - age) % game.SPEECH_LIMIT
+    let who = rules.online.heard[at].who
+    if rules.tick.wrapping_sub(rules.online.heard[at].tick) >= BALLOON_TICKS || shown.len() == MAX_BALLOONS { return }
+    if has_id(shown, who) { continue }
+    let actor = rules.actors[who]
+    let head = head_of(rules, eye, who)
+    if game.is_guest(who) {
+      if game.guest_name(rules, who) != rules.online.heard[at].name { continue }
+      head.y -= BALLOON_NAME_ROOM
+    }
+    if actor.activity is .Away || !game.is_near_camera(rules, actor.hex) { continue }
+    shown.push(who)
+    let label = Label { above: true, letters: shared.least_size(BALLOON_LETTERS, letters) }
+    label_draw(mut frame, mut areas, head, rules.online.heard[at].words, LIGHT, label)
+  }
+}
+
+priv fn has_id(ids: [u64], id: u64) -> bool {
+  for known in ids {
+    if known == id { return true }
+  }
+  false
+}

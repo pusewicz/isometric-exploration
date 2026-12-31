@@ -1,0 +1,66 @@
+namespace view
+
+pub const TIME_WRAP: u64 = 216000
+pub const WIND: shared.V2 = shared.V2 { x: -0.42, y: 0.16 }
+const GUST_SPEED: f32 = 4.0
+const GUST_EDGES: shared.V2 = shared.V2 { x: -0.15, y: 0.75 }
+const DUST_CALM: f32 = 0.65
+const DUST_WIND: f32 = 0.35
+const DUST_WETNESS: f32 = 0.35
+
+@derive(Copy)
+priv struct GustShape {
+  length: f32
+  turn: f32
+  offset: f32
+  power: f32
+}
+
+const GUST_SHAPES: [GustShape; 4] = [
+  GustShape { length: 31.0, turn: 0.15, offset: 0.0, power: 0.40 },
+  GustShape { length: 19.0, turn: -0.35, offset: 1.7, power: 0.28 },
+  GustShape { length: 11.3, turn: 0.50, offset: 4.1, power: 0.20 },
+  GustShape { length: 6.7, turn: -0.70, offset: 2.6, power: 0.12 },
+]
+
+pub fn wind_at(time: f32, strong: f32) -> shared.Wind {
+  let way = WIND.normalize()
+  let wind = shared.Wind { way, strength: 1.0 + strong, edges: GUST_EDGES }
+  for index in 0..shared.GUST_WAVES {
+    let shape = GUST_SHAPES[index]
+    let sine = shared.sin(shape.turn)
+    let cosine = shared.cos(shape.turn)
+    let turned = shared.v2(way.x * cosine - way.y * sine, way.x * sine + way.y * cosine)
+    let dense = shared.TAU / shape.length
+    wind.waves[index] = shared.GustWave {
+      along: turned.scale(dense)
+      phase: shared.rest(shape.offset - gust_travel(time) * dense, shared.TAU)
+      power: shape.power
+    }
+  }
+  wind
+}
+
+pub fn gust_travel(seconds: f32) -> f32 { seconds * GUST_SPEED }
+
+pub fn gust_at(wind: shared.Wind, place: shared.V2) -> f32 {
+  let sum: f32 = 0.0
+  for index in 0..shared.GUST_WAVES {
+    let wave = wind.waves[index]
+    sum += wave.power * shared.sin(wave.along.dot(place) + wave.phase)
+  }
+  shared.smoothstep(wind.edges.x, wind.edges.y, sum)
+}
+
+pub fn gust_at_tick(rules: game.State, tick: u64, place: shared.V2) -> f32 {
+  gust_at(wind_at((tick % TIME_WRAP).to_f32() * shared.TICK_SECONDS, rules.sky.wind), place)
+}
+
+pub fn dust_dry(sky: game.Sky) -> f32 {
+  1.0 - shared.smoothstep(0.0, DUST_WETNESS, shared.most(sky.wetness, sky.rain))
+}
+
+pub fn dust_prepare(c: Context, mut frame: shared.Frame, rules: game.State) {
+  let strong = shared.lerp(DUST_CALM, 1.0, shared.least(rules.sky.wind / DUST_WIND, 1.0))
+  frame.picture.stage.dust = knob(c, mut frame, "Weather", "Blown dust", strong * dust_dry(rules.sky), 0.0, 2.0)
+}

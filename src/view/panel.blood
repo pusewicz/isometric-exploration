@@ -1,0 +1,96 @@
+namespace view
+
+const STATUS_ROOM: f32 = 15.0
+
+priv fn row_text(row: game.Row) -> Text {
+  match row {
+    .Weather => .RowWeather
+    .Palette => .RowPalette
+    .Dither => .RowDither
+    .Rate => .RowRate
+    .Resolution => .RowResolution
+    .Shadows => .RowShadows
+    .Occlusion => .RowOcclusion
+    .SeeThrough => .RowSeeThrough
+    .Turn => .RowTurn
+    .Raider => .RowRaider
+  }
+}
+
+pub fn mood_text(mood: shared.Mood) -> Text {
+  match mood {
+    .Day => .MoodDay
+    .Dusk => .MoodDusk
+    .Night => .MoodNight
+    .Morning => .MoodMorning
+  }
+}
+
+priv fn weather_text(choice: shared.WeatherChoice) -> Text {
+  match choice {
+    .Automatic => .WeatherAutomatic
+    .Clear => .WeatherClear
+    .Overcast => .WeatherOvercast
+    .Rain => .WeatherRain
+    .Storm => .WeatherStorm
+  }
+}
+
+priv fn resolution_text(resolution: shared.Resolution) -> Text {
+  match resolution {
+    .Normal => .ResolutionNormal
+    .Fine => .ResolutionFine
+    .Coarse => .ResolutionCoarse
+  }
+}
+
+pub fn panel_shows(console: Console, rules: game.State) -> bool {
+  rules.panel && !(console.compact && rules.fight.phase is .Fighting)
+}
+
+pub fn panel_row(console: Console, rules: game.State) -> Option<game.Row> {
+  if !panel_shows(console, rules) { return .None }
+  for index in 0..shared.Listed.count<game.Row>() {
+    if console_points_at(console, row_box(console, index)) { return .Some(shared.Listed.at<game.Row>(index)) }
+  }
+  .None
+}
+
+pub fn panel_draw(console: Console, rules: game.State, language: shared.Language, mut glass: Glass, mut frame: shared.Frame) {
+  for index in 0..shared.Listed.count<game.Row>() {
+    let row = shared.Listed.at<game.Row>(index)
+    let box = row_box(console, index)
+    let selected = row == rules.row
+    if selected || console_points_at(console, box) { draw_box(mut frame, box.position, box.size, MARK_COLOR) }
+    let top = std.f32.floor((box.size.y - GLYPH_HEIGHT) / 2.0)
+    let color = if !game.row_works(rules, row) { OFF_TEXT_COLOR } else if selected { ACCENT } else { LIGHT }
+    draw_text(mut frame, text_in(language, row_text(row)), box.position.add(shared.v2(1.0, top)), color)
+    draw_right(mut frame, row_value(rules, row, language), box.position.add(shared.v2(box.size.x - 1.0, top)), color)
+  }
+  glass.at.y += shared.Listed.count<game.Row>().to_f32() * row_box(console, 0).size.y
+}
+
+priv fn row_box(console: Console, index: u64) -> atlas.Box {
+  let height = GLASS_LINE
+  if console.touch {
+    let room = (console.glass.size.y - STATUS_ROOM) / shared.Listed.count<game.Row>().to_f32()
+    height = shared.limit(std.f32.floor(room), GLASS_LINE, MOST_TOUCH_ROW_HEIGHT)
+  }
+  box_at(
+    console.glass.position.add(shared.v2(-1.0, index.to_f32() * height - 1.0)),
+    shared.v2(GLASS_WIDTH + 2.0, height),
+  )
+}
+
+priv fn row_value(rules: game.State, row: game.Row, language: shared.Language) -> str {
+  let on = match row {
+    .Weather => return text_in(language, weather_text(rules.sky.choice))
+    .Palette => return if rules.palette is .Off { text_in(language, .PaletteOff) } else { "${palette_size(rules.palette)}" }
+    .Rate => return "${shared.rate_of(rules.rate)}"
+    .Resolution => return text_in(language, resolution_text(rules.resolution))
+    .Dither | .Shadows | .Occlusion | .SeeThrough => rules.features.contains(game.row_feature(row))
+    .Turn => rules.turning
+    .Raider => rules.fight.on
+  }
+  text_in(language, if on { .On } else { .Off })
+}

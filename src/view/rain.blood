@@ -1,0 +1,23 @@
+namespace view
+
+const DRIP_WETNESS: shared.V2 = shared.V2 { x: 0.1, y: 0.8 }
+const RAIN_SLANT: shared.V2 = shared.V2 { x: 0.12, y: 0.75 }
+
+pub fn rain_prepare(c: Context, mut frame: shared.Frame, rules: game.State) {
+  let group = "Weather"
+  let sky = rules.sky
+  let wetness = knob(c, mut frame, group, "Wetness", sky.wetness, 0.0, 1.0)
+  let amount = knob(c, mut frame, group, "Rain", sky.rain, 0.0, 1.0)
+  let darkness = knob(c, mut frame, group, "Wet darkness", 0.42, 0.0, 1.0)
+  let shine = knob(c, mut frame, group, "Wet shine", 2.4, 0.0, 6.0)
+  let mirror = knob(c, mut frame, group, "Lamp mirror", 1.4, 0.0, 4.0)
+  frame.picture.stage.rain = shared.Rain {
+    amount
+    drips: shared.smoothstep(DRIP_WETNESS.x, DRIP_WETNESS.y, wetness)
+    slant: WIND.scale(shared.lerp(RAIN_SLANT.x, RAIN_SLANT.y, sky.wind))
+    wetness
+    darkness
+    shine
+    mirror
+  }
+}

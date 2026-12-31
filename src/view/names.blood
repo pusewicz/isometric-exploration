@@ -1,0 +1,36 @@
+namespace view
+
+pub const MAX_NAMES: u64 = 40
+pub const NAME_COLOR: shared.V4 = shared.V4 { x: 0.62, y: 0.88, z: 0.80, w: 1.0 }
+
+pub fn guests_of(rules: game.State) -> Vec<bool> {
+  let present = Vec.filled(protocol.MAX_PLAYERS, false)
+  for index in 0..rules.guest_slots {
+    present[index] = !(rules.actors[game.FIRST_GUEST + index].activity is .Away)
+  }
+  present
+}
+
+@derive(Copy)
+struct Named {
+  id: u64
+  away: f32
+}
+
+pub fn names_draw(rules: game.State, eye: Eye, mut areas: Vec<atlas.Box>, mut frame: shared.Frame) {
+  if eye.bent { return }
+  let named: Vec<Named> = []
+  for id in game.PEOPLE..game.actor_count(rules) {
+    let guest = rules.actors[id]
+    if guest.activity is .Away || game.guest_name(rules, id).len() == 0 || !game.is_near_camera(rules, guest.hex) { continue }
+    let offset = game.actor_place(guest).sub(rules.camera.value)
+    named.push(Named { id, away: offset.dot(offset) })
+  }
+  named.sort_by(|a: Named, b: Named| -> std.Ordering {
+    if a.away < b.away || (a.away == b.away && a.id < b.id) { .Less } else if a.id == b.id { .Equal } else { .Greater }
+  })
+  for index in 0..shared.least_size(named.len(), MAX_NAMES) {
+    let id = named[index].id
+    label_draw(mut frame, mut areas, head_of(rules, eye, id), game.guest_name(rules, id), NAME_COLOR, Label { above: true })
+  }
+}

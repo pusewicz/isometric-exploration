@@ -1,0 +1,81 @@
+namespace view
+
+const SHOT_SHOWN_TICKS: u64 = 4
+const SHOT_SHOWN_SECONDS: f32 = 0.06666667
+const SMOKE_SECONDS: f32 = 2.6
+const SMOKE_SHOWN: u64 = 39
+const SMOKE_PUFFS: u64 = 11
+const PUFF_WIND: f32 = 0.6
+const PUFF_GUST: shared.V2 = shared.V2 { x: 0.7, y: 1.9 }
+const PUFF_STORM_WIND: f32 = 1.5
+const FLASH_RADIUS: f32 = 9.0
+const FLASH_COLOR: shared.V3 = shared.V3 { x: 7.5, y: 4.2, z: 1.7 }
+const FLASH_KIND: f32 = 1.0
+pub const SMOKE_KIND: f32 = 2.0
+pub const PUFF_OLDEST: f32 = 0.99
+const MUZZLE_AHEAD: f32 = 0.85
+const MUZZLE_HEIGHT: f32 = 1.62
+
+const FLASH_POWER: [f32; 3] = [1.0, 0.5, 0.16]
+const FLASH_AHEAD: [f32; 3] = [0.10, 0.42, 0.70]
+const FLASH_SIZE: [f32; 3] = [0.85, 0.62, 0.40]
+
+pub fn shot_draw(c: Context, mut frame: shared.Frame, rules: game.State) {
+  let fight = rules.fight
+  if fight.shots == 0 { return }
+  let shots = fight.shots.to_u64()
+  let shown = rules.tick.wrapping_sub(fight.shot.tick) / SHOT_SHOWN_TICKS
+  if shown >= SMOKE_SHOWN { return }
+  let step = game.direction_step(game.direction_towards(fight.shot.from, fight.shot.target))
+  let place = game.hex_place(fight.shot.from).add(step.scale(MUZZLE_AHEAD))
+  let muzzle = shared.v3(place.x, MUZZLE_HEIGHT, place.y)
+  let ahead = shared.v3(step.x, 0.0, step.y)
+  if shown < FLASH_POWER.len() {
+    let power = FLASH_POWER[shown]
+    light(mut frame, muzzle.add(ahead.scale(0.3)), FLASH_RADIUS, FLASH_COLOR.scale(power), true)
+    if shown < FLASH_POWER.len() - 1 {
+      for index in 0..FLASH_SIZE.len() {
+        let custom = FLASH_KIND + shown.to_f32() / FLASH_POWER.len().to_f32()
+        let size = FLASH_SIZE[index] * (0.6 + 0.4 * power)
+        puff_draw(c, mut frame, muzzle.add(ahead.scale(FLASH_AHEAD[index])), size, custom, random(index, shots * 7 + shown), shared.V3.all(1.0))
+      }
+    }
+  }
+  let time = shown.to_f32() * SHOT_SHOWN_SECONDS
+  let drift = puff_drift(rules, fight.shot.tick, muzzle.xz())
+  for index in 0..SMOKE_PUFFS {
+    let values = [0.0f32; 5]
+    for salt in 0..values.len() { values[salt] = random(index + shots * SMOKE_PUFFS, salt + 1) }
+    let age = time / (SMOKE_SECONDS * (0.55 + 0.45 * values[0]))
+    if age >= PUFF_OLDEST { continue }
+    let way = (1.0 - shared.exp(-3.2 * time)) * (0.15 + 1.35 * values[1])
+    let side = (values[2] - 0.5) * way * 0.7
+    let at = muzzle.add(ahead.scale(way)).add(shared.v3(-ahead.z, 0.0, ahead.x).scale(side))
+    at.y += (values[3] - 0.5) * 0.25 + 0.28 * time
+    at.x += drift.x * time
+    at.z += drift.y * time
+    let size = 0.28 + 0.30 * values[4] + 0.75 * (1.0 - shared.exp(-1.6 * time))
+    puff_draw(c, mut frame, at, size, SMOKE_KIND + age, values[0], shared.V3.all(1.0))
+  }
+}
+
+pub fn puff_drift(rules: game.State, tick: u64, place: shared.V2) -> shared.V2 {
+  let gust = shared.lerp(PUFF_GUST.x, PUFF_GUST.y, gust_at_tick(rules, tick, place))
+  WIND.scale(PUFF_WIND).scale(gust).scale(1.0 + PUFF_STORM_WIND * rules.sky.wind)
+}
+
+pub fn puff_draw(c: Context, mut frame: shared.Frame, center: shared.V3, size: f32, custom: f32, phase: f32, tint: shared.V3) {
+  let flags = flag(.Billboard).with(.NoShadow)
+  if custom >= SMOKE_KIND { flags = flags.with(.Blended) }
+  let mesh = mesh_index(c, "flame")
+  let card = c.pack.meshes[mesh].high.sub(c.pack.meshes[mesh].low)
+  draw(c, mut frame, mesh, Draw {
+    at: center.sub(shared.v3(0.0, size / 2.0, 0.0))
+    scale: shared.v3(size / card.x, size / card.y, 1.0)
+    id: PUFF_ID
+    tint
+    phase
+    custom
+    flags
+  })
+}

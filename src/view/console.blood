@@ -1,0 +1,450 @@
+namespace view
+
+pub const GLASS_LINE: f32 = 10.0
+pub const GLASS_ROOM: f32 = 4.0
+pub const GLASS_WIDTH: f32 = 132.0
+pub const GLASS_LETTERS: u64 = 22
+pub const MARK_COLOR: shared.V4 = shared.V4 { x: 1.0, y: 1.0, z: 1.0, w: 0.14 }
+const INK: shared.V4 = shared.V4 { x: 0.15, y: 0.17, z: 0.24, w: 1.0 }
+const NEEDLE_COLOR: shared.V4 = shared.V4 { x: 0.64, y: 0.20, z: 0.13, w: 1.0 }
+const NEEDLE_BACK: i64 = -5
+const NEEDLE_END: i64 = 22
+const DIAL_LABEL_TOP: f32 = 8.0
+const DIAL_NUMBER_TOP: f32 = 17.0
+const DEGREE: f32 = 0.017453292519943295
+const OFF_COLOR: shared.V4 = shared.V4 { x: 0.62, y: 0.64, z: 0.70, w: 1.0 }
+pub const OFF_TEXT_COLOR: shared.V4 = shared.V4 { x: 0.55, y: 0.60, z: 0.66, w: 1.0 }
+const LINE_COLOR: shared.V4 = shared.V4 { x: 0.92, y: 0.94, z: 0.96, w: 0.18 }
+const LOG_COLOR: shared.V4 = shared.V4 { x: 0.62, y: 0.72, z: 0.76, w: 1.0 }
+const CLOCK_HOUR: f32 = 2.0
+const CLOCK_EDGE: shared.V4 = shared.V4 { x: 0.36, y: 0.55, z: 0.52, w: 0.7 }
+const CLOCK_GROUND: shared.V4 = shared.V4 { x: 0.05, y: 0.07, z: 0.12, w: 1.0 }
+
+priv fn mood_color(mood: shared.Mood) -> shared.V4 {
+  match mood {
+    .Day => shared.v4(0.90, 0.80, 0.52, 1.0)
+    .Dusk => shared.v4(0.84, 0.42, 0.28, 1.0)
+    .Night => shared.v4(0.24, 0.28, 0.48, 1.0)
+    .Morning => shared.v4(0.62, 0.76, 0.78, 1.0)
+  }
+}
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Button { Reload, EndTurn, Center, Turn, Clock, Primary, Menu, FullScreen }
+
+const OPEN_FIRST_BUTTON: u64 = 4
+const OPEN_BUTTON_ROOM: f32 = 4.0
+
+@derive(Copy)
+pub struct Console {
+  pub box: atlas.Box = atlas.Box {}
+  pub glass: atlas.Box = atlas.Box {}
+  pub compact: bool = false
+  pub open: bool = false
+  pub touch: bool = false
+  pub screen_fixed: bool = false
+  pub pointer: Option<shared.V2> = .None
+  pub down: bool = false
+  pub clicked: bool = false
+}
+
+@derive(Copy)
+pub struct Glass {
+  pub at: shared.V2 = shared.V2 {}
+  pub bottom: f32 = 0.0
+}
+
+pub fn console_take(frame: shared.Frame, rules: game.State, input: shared.ViewInput, menu_open: bool) -> Console {
+  let layout = frame.picture.layout
+  let scale = layout.scale.to_f32()
+  let left = layout.world.x.to_f32() / scale
+  let size = shared.picture_size(frame.picture)
+  let console = Console { box: box_at(shared.v2(left, 0.0), shared.v2(size.x - left, size.y)) }
+  if console.box.size.x <= 0.0 { return Console {} }
+  console.compact = layout.canvas.y < shared.CANVAS_SMALLEST.y
+  console.touch = input.touch
+  console.screen_fixed = input.screen_fixed
+  if input.pointer.inside {
+    console.pointer = .Some(input.pointer.position.over(scale))
+    console.down = input.pointer.down
+    console.clicked = input.pointer.clicked
+  }
+  console_arrange(mut console, rules, menu_open)
+  console
+}
+
+pub fn console_arrange(mut console: Console, rules: game.State, menu_open: bool) {
+  console.open = console.compact && (menu_open || panel_shows(console, rules))
+  let top = if console.open { CONSOLE_LIP.size.y } else { atlas.CONSOLE_TOP.size.y }
+  let bottom = if console.open {
+    CONSOLE_BOTTOM_LIP.size.y + open_buttons().size.y
+  } else {
+    atlas.CONSOLE_BOTTOM.size.y
+  }
+  console.glass = box_at(
+    console.box.position.add(shared.v2(CONSOLE_GLASS.x + GLASS_ROOM, top)),
+    shared.v2(GLASS_WIDTH, console.box.size.y - top - bottom - GLASS_ROOM),
+  )
+}
+
+priv fn open_buttons() -> atlas.Box {
+  let cut = shared.v2(0.0, CONSOLE_BUTTONS[OPEN_FIRST_BUTTON].y - OPEN_BUTTON_ROOM)
+  box_at(atlas.CONSOLE_BOTTOM.position.add(cut), atlas.CONSOLE_BOTTOM.size.sub(cut))
+}
+
+pub fn console_points_at(console: Console, box: atlas.Box) -> bool {
+  if console.pointer is .Some(place) {
+    box.size.x > 0.0 && boxes_overlap(box, box_at(place, shared.V2 {}))
+  } else {
+    false
+  }
+}
+
+pub fn console_press(console: Console, rules: game.State, menu_open: bool) -> Option<Button> {
+  if !console.clicked || console.box.size.x <= 0.0 { return .None }
+  for index in 0..shared.Listed.count<Button>() {
+    let button = shared.Listed.at<Button>(index)
+    if console_points_at(console, button_box(console, button)) && button_works(console, rules, button, menu_open) {
+      return .Some(button)
+    }
+  }
+  .None
+}
+
+priv fn button_says(rules: game.State, button: Button) -> bool { button is .Reload && rules.online.role is .Client }
+
+pub fn button_key(rules: game.State, button: Button) -> Option<shared.Action> {
+  match button {
+    .Reload => .Some(if button_says(rules, button) { .Say } else { .Reload })
+    .EndTurn => .Some(.EndTurn)
+    .Center => .Some(.Center)
+    .Turn => .Some(.Turn)
+    .Primary => .Some(.Primary)
+    .Menu => .Some(.Menu)
+    .Clock | .FullScreen => .None
+  }
+}
+
+priv fn button_text(rules: game.State, button: Button) -> Text {
+  match button {
+    .Reload => if button_says(rules, button) { .ActionSay } else { .ActionReload }
+    .EndTurn => .ActionEndTurn
+    .Center => .ActionCenter
+    .Turn => .ActionTurn
+    .Primary => .ActionPrimary
+    .Menu => .ActionMenu
+    .Clock | .FullScreen => .FullScreen
+  }
+}
+
+pub fn console_draw(
+  console: Console,
+  rules: game.State,
+  input: shared.ViewInput,
+  offer: Option<game.Offer>,
+  menu_open: bool,
+  language: shared.Language,
+  mut frame: shared.Frame,
+) {
+  body_draw(console, mut frame)
+  if !console.open {
+    dial_draw(console, rules, language, mut frame)
+    lamps_draw(console, rules, offer, language, mut frame)
+    shells_draw(console, rules, language, mut frame)
+  }
+  for index in 0..shared.Listed.count<Button>() {
+    let button = shared.Listed.at<Button>(index)
+    let box = button_box(console, button)
+    if box.size.x <= 0.0 { continue }
+    if button is .Clock {
+      clock_draw(mut frame, box, rules)
+      continue
+    }
+    let works = button_works(console, rules, button, menu_open)
+    let down = works && console.down && console_points_at(console, box)
+    let piece = if down { atlas.BUTTON_DOWN } else { atlas.BUTTON_UP }
+    piece_draw(mut frame, piece, box.position, if works { shared.WHITE } else { OFF_COLOR })
+    let name = ""
+    if !console.touch {
+      if button_key(rules, button) is .Some(action) { name = prompt_fit(input.prompts[action.index()], box.size.x - 4.0) }
+    }
+    button_label(mut frame, box, text_in(language, button_text(rules, button)), name, works, down)
+  }
+}
+
+pub fn glass_draw(
+  console: Console,
+  rules: game.State,
+  input: shared.ViewInput,
+  offer: Option<game.Offer>,
+  events: Events,
+  language: shared.Language,
+  mut frame: shared.Frame,
+) {
+  let glass = glass_take(console)
+  if panel_shows(console, rules) {
+    panel_draw(console, rules, language, mut glass, mut frame)
+    glass_line(mut glass, mut frame)
+  }
+  match rules.fight.phase {
+    .Quiet => glass_write(mut glass, mut frame, text_in(language, mood_text(game.time_mood(rules))), ACCENT)
+    .Fighting => {
+      if rules.fight.turn == game.PLAYER {
+        let refusal = if offer is .Some(chosen) { chosen.refusal } else { game.Refusal.None }
+        glass_write(mut glass, mut frame, text_in(language, refusal_text(refusal)), ACCENT)
+      } else {
+        glass_write(mut glass, mut frame, text_in(language, .RaiderTurn), LIGHT)
+      }
+    }
+    .Lost => glass_write(mut glass, mut frame, text_in(language, .RaiderTurn), LIGHT)
+  }
+  if !console.compact {
+    if !rules.panel || rules.fight.phase is .Fighting { hints_draw(rules, input, language, mut glass, mut frame) }
+    glass_line(mut glass, mut frame)
+  }
+  events_draw(events, language, glass, mut frame)
+}
+
+pub fn glass_take(console: Console) -> Glass {
+  Glass { at: console.glass.position, bottom: console.glass.position.y + console.glass.size.y }
+}
+
+pub fn glass_write(mut glass: Glass, mut frame: shared.Frame, text: str, color: shared.V4) {
+  let rest = text.clone()
+  while next_line(mut rest, GLASS_LETTERS) is .Some(line) {
+    if glass.at.y + GLYPH_HEIGHT > glass.bottom { return }
+    draw_text(mut frame, line, glass.at, color)
+    glass.at.y += GLASS_LINE
+  }
+}
+
+pub fn glass_line(mut glass: Glass, mut frame: shared.Frame) {
+  if glass.at.y + 1.0 > glass.bottom { return }
+  draw_box(mut frame, glass.at.add(shared.v2(0.0, 1.0)), shared.v2(GLASS_WIDTH, 1.0), LINE_COLOR)
+  glass.at.y += 5.0
+}
+
+pub fn next_line(mut rest: str, letters: u64) -> Option<str> {
+  let text = std.text.trim_start(rest)
+  if text == "" { return .None }
+  if shared.text_letters(text) <= letters {
+    rest = ""
+    return .Some(text)
+  }
+  let end = letter_offset(text, letters)
+  if text.byte(end) != ' ' {
+    let space = end
+    while space > 0 && text.byte(space) != ' ' { space -= 1 }
+    if space > 0 { end = space }
+  }
+  rest = text[end..text.len()].clone()
+  .Some(text[0..end].clone())
+}
+
+priv fn hints_draw(
+  rules: game.State,
+  input: shared.ViewInput,
+  language: shared.Language,
+  mut glass: Glass,
+  mut frame: shared.Frame,
+) {
+  if rules.fight.phase is .Fighting {
+    if rules.fight.shots == 0 && rules.fight.turn == game.PLAYER {
+      glass_write(mut glass, mut frame, text_in(language, if input.touch { .TouchFight } else { .FightHint }), LIGHT)
+    }
+    return
+  }
+  if rules.fight.phase is .Lost { return }
+  if input.touch {
+    if rules.turning { glass_write(mut glass, mut frame, text_in(language, .TouchTurn), LIGHT) }
+    return
+  }
+  if rules.turning {
+    glass_write(mut glass, mut frame, text_in(language, .TurnDrag), LIGHT)
+    hint_draw(mut glass, mut frame, text_in(language, .TurnAround), input, .Center)
+    hint_draw(mut glass, mut frame, text_in(language, .TurnBack), input, .Turn)
+    return
+  }
+  let on_gamepad = input.device is .Gamepad
+  if on_gamepad { hint_draw(mut glass, mut frame, text_in(language, .TurnHint), input, .Turn) }
+  if rules.online.status.state is .Playing {
+    hint_draw(mut glass, mut frame, text_in(language, if on_gamepad { .SayHint } else { .SayHintEnter }), input, .Say)
+  }
+}
+
+priv fn hint_draw(mut glass: Glass, mut frame: shared.Frame, text: str, input: shared.ViewInput, action: shared.Action) {
+  let mark: u64 = 0
+  while mark < text.len() && text.byte(mark) != '@' { mark += 1 }
+  if mark == text.len() {
+    glass_write(mut glass, mut frame, text, LIGHT)
+    return
+  }
+  let name = prompt_fit(input.prompts[action.index()], GLASS_WIDTH - 2.0 * GLYPH_WIDTH)
+  glass_write(mut glass, mut frame, "${text[0..mark]}[$name]${text[mark + 1..text.len()]}", LIGHT)
+}
+
+priv fn events_draw(events: Events, language: shared.Language, glass: Glass, mut frame: shared.Frame) {
+  let bottom = glass.bottom
+  for age in 0..events.entries.len() {
+    let index = (events.count - 1 - age) % EVENT_LIMIT
+    let text = text_in(language, events.entries[index].text)
+    let color = if age == 0 { LIGHT } else { LOG_COLOR }
+    if events.entries[index].words.len() > 0 {
+      if events.entries[index].name.len() > 0 { text = events.entries[index].name.clone() }
+      text = "$text: ${events.entries[index].words}"
+      color = NAME_COLOR
+    } else {
+      text = text_with(text, [events.entries[index].value])
+    }
+    let height: f32 = 0.0
+    let rest = text.clone()
+    while next_line(mut rest, GLASS_LETTERS) is .Some(_) { height += GLASS_LINE }
+    if bottom - height < glass.at.y {
+      if age > 0 { return }
+      height = std.f32.floor((bottom - glass.at.y) / GLASS_LINE) * GLASS_LINE
+    }
+    bottom -= height
+    let line = Glass { at: shared.v2(glass.at.x, bottom), bottom: bottom + height }
+    glass_write(mut line, mut frame, text, color)
+  }
+}
+
+priv fn piece_part(piece: atlas.Box, part: atlas.Box) -> atlas.Box { box_at(piece.position.add(part.position), part.size) }
+
+priv fn piece_draw(mut frame: shared.Frame, piece: atlas.Box, position: shared.V2, color: shared.V4) {
+  shared.frame_sprite(mut frame, shared.Sprite { position, size: piece.size, source: piece.position, extent: piece.size, color })
+}
+
+priv fn body_draw(console: Console, mut frame: shared.Frame) {
+  let at = console.box.position
+  let top = if console.open { piece_part(atlas.CONSOLE_TOP, CONSOLE_LIP) } else { atlas.CONSOLE_TOP }
+  let bottom = console.glass.position.y + console.glass.size.y + GLASS_ROOM
+  piece_draw(mut frame, top, at, shared.WHITE)
+  let start = top.size.y
+  while start < bottom {
+    let segment = atlas.CONSOLE_SEGMENT
+    segment.size.y = shared.least(segment.size.y, bottom - start)
+    piece_draw(mut frame, segment, at.add(shared.v2(0.0, start)), shared.WHITE)
+    start += atlas.CONSOLE_SEGMENT.size.y
+  }
+  let under = at.add(shared.v2(0.0, bottom))
+  if !console.open {
+    piece_draw(mut frame, atlas.CONSOLE_BOTTOM, under, shared.WHITE)
+    return
+  }
+  piece_draw(mut frame, piece_part(atlas.CONSOLE_BOTTOM, CONSOLE_BOTTOM_LIP), under, shared.WHITE)
+  piece_draw(mut frame, open_buttons(), under.add(shared.v2(0.0, CONSOLE_BOTTOM_LIP.size.y)), shared.WHITE)
+}
+
+priv fn dial_draw(console: Console, rules: game.State, language: shared.Language, mut frame: shared.Frame) {
+  let center = console.box.position.add(CONSOLE_DIAL)
+  let health = rules.actors[game.PLAYER].health
+  let part = health.to_f32() / game.full_health(game.PLAYER).to_f32()
+  let turn = shared.lerp(CONSOLE_SWEEP.x, CONSOLE_SWEEP.y, part) * DEGREE
+  let ahead = shared.v2(shared.cos(turn), -shared.sin(turn))
+  for step in NEEDLE_BACK..NEEDLE_END {
+    let place = ahead.scale(step.to_f32()).add(shared.V2.all(0.5)).floor()
+    draw_box(mut frame, center.add(place), shared.V2.all(1.0), NEEDLE_COLOR)
+  }
+  draw_box(mut frame, center.sub(shared.V2.all(1.0)), shared.V2.all(3.0), INK)
+  let label = text_in(language, .Health)
+  let left = center.x - std.f32.floor(text_width(label) / 2.0)
+  draw_ink(mut frame, label, shared.v2(left, center.y + DIAL_LABEL_TOP), INK)
+  let number = "$health"
+  left = center.x - std.f32.floor(text_width(number) / 2.0)
+  draw_ink(mut frame, number, shared.v2(left, center.y + DIAL_NUMBER_TOP), INK)
+}
+
+priv fn lamps_draw(
+  console: Console,
+  rules: game.State,
+  offer: Option<game.Offer>,
+  language: shared.Language,
+  mut frame: shared.Frame,
+) {
+  let at = console.box.position
+  draw_text(mut frame, text_in(language, .Points), at.add(CONSOLE_POINTS_LABEL), LIGHT)
+  let fighting = rules.fight.phase is .Fighting && rules.fight.turn == game.PLAYER
+  let points = if fighting { rules.fight.points } else { 0 }
+  let cost: i64 = 0
+  if offer is .Some(chosen) {
+    if chosen.refusal is .None { cost = chosen.cost }
+  }
+  for index in 0..CONSOLE_LAMPS.len() {
+    let number = index.to_i64()
+    let lamp = if number >= points {
+      atlas.LAMP_DARK
+    } else if number >= points - cost {
+      atlas.LAMP_SPEND
+    } else {
+      atlas.LAMP_LIT
+    }
+    piece_draw(mut frame, lamp, at.add(CONSOLE_LAMPS[index]), shared.WHITE)
+  }
+}
+
+priv fn shells_draw(console: Console, rules: game.State, language: shared.Language, mut frame: shared.Frame) {
+  let at = console.box.position
+  draw_text(mut frame, text_in(language, .Shells), at.add(CONSOLE_SHELLS_LABEL), LIGHT)
+  for index in 0..CONSOLE_SHELLS.len() {
+    let loaded = index.to_i64() < rules.actors[game.PLAYER].shells
+    let piece = if loaded { atlas.SHELL_LOADED } else { atlas.SHELL_EMPTY }
+    piece_draw(mut frame, piece, at.add(CONSOLE_SHELLS[index]), shared.WHITE)
+  }
+}
+
+pub fn button_box(console: Console, button: Button) -> atlas.Box {
+  if console.open && button.index() < OPEN_FIRST_BUTTON { return atlas.Box {} }
+  let top = shared.v2(0.0, console.box.size.y - atlas.CONSOLE_BOTTOM.size.y)
+  box_at(console.box.position.add(top).add(CONSOLE_BUTTONS[button.index()]), atlas.BUTTON_UP.size)
+}
+
+pub fn button_works(console: Console, rules: game.State, button: Button, menu_open: bool) -> bool {
+  match button {
+    .Clock => return false
+    .Menu => return true
+    .FullScreen => return !console.screen_fixed
+    _ => {}
+  }
+  if menu_open { return false }
+  if button_says(rules, button) { return rules.online.status.state is .Playing }
+  match button {
+    .Reload => game.fight_can_reload(rules, game.PLAYER)
+    .EndTurn => game.fight_may_act(rules, game.PLAYER)
+    .Primary => !rules.panel || panel_shows(console, rules)
+    _ => true
+  }
+}
+
+priv fn two_digits(value: i64) -> str { if value < 10 { "0$value" } else { "$value" } }
+
+priv fn clock_draw(mut frame: shared.Frame, box: atlas.Box, rules: game.State) {
+  let edge = shared.V2.all(1.0)
+  draw_box(mut frame, box.position, box.size, CLOCK_EDGE)
+  draw_box(mut frame, box.position.add(edge), box.size.sub(edge).sub(edge), CLOCK_GROUND)
+  let time = game.time_of_day(rules)
+  let minute = time * 60 / game.HOUR_TICKS
+  let text = "${two_digits(minute / 60)}:${two_digits(minute % 60)}"
+  let left = std.f32.floor((box.size.x - text_width(text)) / 2.0)
+  draw_text(mut frame, text, box.position.add(shared.v2(left, 3.0)), LIGHT)
+  let first = std.f32.floor((box.size.x - game.DAY_HOURS.to_f32() * CLOCK_HOUR) / 2.0)
+  let start = box.position.add(shared.v2(first, 15.0))
+  for hour in 0..game.DAY_HOURS {
+    let color = mood_color(game.mood_at(hour * game.HOUR_TICKS))
+    draw_box(mut frame, start.add(shared.v2(hour.to_f32() * CLOCK_HOUR, 0.0)), shared.v2(CLOCK_HOUR, 3.0), color)
+  }
+  let mark = std.f32.floor(time.to_f32() * CLOCK_HOUR / game.HOUR_TICKS.to_f32())
+  draw_box(mut frame, start.add(shared.v2(mark - 1.0, -1.0)), shared.v2(3.0, 5.0), CLOCK_GROUND)
+  draw_box(mut frame, start.add(shared.v2(mark, -1.0)), shared.v2(1.0, 5.0), LIGHT)
+}
+
+priv fn button_label(mut frame: shared.Frame, box: atlas.Box, text: str, name: str, works: bool, down: bool) {
+  let at = box.position.add(shared.v2(0.0, if down { 2.0 } else { 1.0 }))
+  let left = std.f32.floor((box.size.x - text_width(text)) / 2.0)
+  let top: f32 = if name != "" { 2.0 } else { 6.0 }
+  draw_text(mut frame, text, at.add(shared.v2(left, top)), if works { LIGHT } else { OFF_TEXT_COLOR })
+  if name != "" {
+    left = std.f32.floor((box.size.x - text_width(name)) / 2.0)
+    draw_text(mut frame, name, at.add(shared.v2(left, 11.0)), if works { ACCENT } else { OFF_TEXT_COLOR })
+  }
+}

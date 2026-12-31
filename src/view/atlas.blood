@@ -1,0 +1,20 @@
+namespace view
+
+pub const LIGHT: shared.V4 = shared.V4 { x: 0.92, y: 0.94, z: 0.96, w: 1.0 }
+pub const ACCENT: shared.V4 = shared.V4 { x: 1.00, y: 0.80, z: 0.30, w: 1.0 }
+pub const DARK: shared.V4 = shared.V4 { x: 0.09, y: 0.11, z: 0.19, w: 1.0 }
+
+@inline pub fn box_at(position: shared.V2, size: shared.V2) -> atlas.Box { atlas.Box { position, size } }
+
+pub fn boxes_overlap(a: atlas.Box, b: atlas.Box) -> bool {
+  a.position.x < b.position.x + b.size.x &&
+    b.position.x < a.position.x + a.size.x &&
+    a.position.y < b.position.y + b.size.y &&
+    b.position.y < a.position.y + a.size.y
+}
+
+pub fn solid_source() -> shared.V2 { atlas.SOLID.position.add(atlas.SOLID.size.over(2.0)) }
+
+pub fn draw_box(mut frame: shared.Frame, position: shared.V2, size: shared.V2, color: shared.V4) {
+  shared.frame_sprite(mut frame, shared.Sprite { position, size, source: solid_source(), extent: shared.V2.all(1.0), color })
+}

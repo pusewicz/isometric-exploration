@@ -1,0 +1,80 @@
+namespace view
+
+pub const FAST_FIRE: u64 = 5
+pub const FLAME_COLORS: u64 = 10
+pub const FIXED_COLORS: u64 = 20
+const SLOW_STEPS_PER_SECOND: u64 = 5
+const FAST_STEPS_PER_SECOND: u64 = 7
+pub const SMALL_PALETTE: u64 = 64
+
+const FIXED: [u32; 20] = [
+  0xe85a16, 0xbe3a0e, 0x7a1e0c, 0xf98a28, 0xd24a10,
+  0x3a120c, 0x66200e, 0x9c3410, 0x66200e, 0x3a120c,
+  0x6a1c0c, 0x942a0c, 0xbb3c0c, 0xd85210, 0xee6e18,
+  0xf88c26, 0xfca83a, 0xfdc45a, 0xfee08a, 0xfff4cc,
+]
+
+pub const FIREFLY_COLORS: [u32; 16] = [
+  0x39402a, 0x454e2a, 0x525f2e, 0x535e46,
+  0x626e37, 0x71803a, 0x7a8947, 0x8a9c55,
+  0x9aae5e, 0xb6be55, 0xa8c36d, 0xbdd974,
+  0xd3e163, 0xd4ee8b, 0xeefa72, 0xf0fca1,
+]
+
+const PALEST_FROM: i64 = 0xac
+const PALEST_SPREAD: i64 = 0x30
+
+pub fn palette_size(choice: shared.PaletteChoice) -> u64 {
+  match choice {
+    .Full => shared.MAX_PALETTE
+    .Small => SMALL_PALETTE
+    .Off => FIXED_COLORS
+  }
+}
+
+pub fn palette_fill(c: Context, mut frame: shared.Frame, choice: shared.PaletteChoice, fireflies: bool) {
+  let slow = c.tick * SLOW_STEPS_PER_SECOND / shared.TICKS_PER_SECOND
+  let fast = c.tick * FAST_STEPS_PER_SECOND / shared.TICKS_PER_SECOND
+  for index in 0..FIXED_COLORS {
+    let code = if index < FAST_FIRE {
+      FIXED[(index + slow) % shared.FIRE_COLORS]
+    } else if index < FLAME_COLORS {
+      FIXED[FAST_FIRE + (index + fast) % shared.FIRE_COLORS]
+    } else {
+      FIXED[index]
+    }
+    frame.picture.stage.palette.push(bytes_of(code))
+  }
+  frame.picture.stage.palette_fixed = FIXED_COLORS
+  match choice {
+    .Full => {
+      let greens: u64 = 0
+      for index in 0..PALETTE_COLORS.len() {
+        let color = bytes_of(PALETTE_COLORS[index])
+        if fireflies && greens < FIREFLY_COLORS.len() && color_is_palest(color) {
+          color = bytes_of(FIREFLY_COLORS[greens])
+          greens += 1
+        }
+        frame.picture.stage.palette.push(color)
+      }
+    }
+    .Small => {
+      for index in 0..PALETTE_SMALL.len() { frame.picture.stage.palette.push(bytes_of(PALETTE_SMALL[index])) }
+    }
+    .Off => {}
+  }
+}
+
+priv fn color_is_palest(color: [u8; 3]) -> bool {
+  let red = color[0].to_i64()
+  let green = color[1].to_i64()
+  let blue = color[2].to_i64()
+  let low = shared.least_int(red, shared.least_int(green, blue))
+  let high = shared.most_int(red, shared.most_int(green, blue))
+  low >= PALEST_FROM && high - low < PALEST_SPREAD && red + blue >= 2 * green
+}
+
+pub fn bytes_of(code: u32) -> [u8; 3] {
+  let whole = code.to_u64()
+  [(whole >> 16 & 255).to_u8(), (whole >> 8 & 255).to_u8(), (whole & 255).to_u8()]
+}

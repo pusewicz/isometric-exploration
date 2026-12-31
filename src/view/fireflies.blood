@@ -1,0 +1,108 @@
+namespace view
+
+const TUFTS_PER_FIREFLY: u64 = 10
+const POND_FIREFLIES: u64 = 2
+const POND_REACH: shared.V2 = shared.V2 { x: 0.3, y: 1.25 }
+const FIREFLY_SALT: u64 = 3100
+const FIREFLY_HOME_REACH: f32 = 0.3
+const FIREFLY_WANDER_REACH: f32 = 0.45
+const FIREFLY_HEIGHTS: shared.V2 = shared.V2 { x: 0.45, y: 1.5 }
+const FIREFLY_SWING_HEIGHT: f32 = 0.14
+const FIREFLY_FLASH_RISE: f32 = 0.3
+const FIREFLY_WANDER_SECONDS: shared.V2 = shared.V2 { x: 8.0, y: 17.0 }
+const FIREFLY_FLASH_SECONDS: shared.V2 = shared.V2 { x: 4.5, y: 8.0 }
+const FIREFLY_DARKEST: f32 = 0.01
+const FIREFLY_RAIN_LIMIT: f32 = 0.15
+const FIREFLY_WIND_LOSS: f32 = 0.75
+const GOLDEN_PART: f32 = 0.618034
+const FIREFLY_GREEN: shared.V3 = shared.V3 { x: 0.52, y: 1.0, z: 0.16 }
+const FIREFLY_YELLOW: shared.V3 = shared.V3 { x: 0.86, y: 0.95, z: 0.16 }
+
+@derive(Copy)
+priv struct Swarm {
+  mesh: u64 = 0
+  amount: f32 = 0.0
+  power: f32 = 0.0
+  count: u64 = 0
+}
+
+pub fn fireflies_amount(day: Daylight, sky: game.Sky) -> f32 {
+  let dry = 1.0 - shared.smoothstep(0.0, FIREFLY_RAIN_LIMIT, sky.rain)
+  day.fireflies * dry * (1.0 - FIREFLY_WIND_LOSS * sky.wind)
+}
+
+pub fn fireflies_draw(c: Context, mut frame: shared.Frame, rules: game.State) {
+  let amount = knob(c, mut frame, "Fireflies", "Amount", 1.0, 0.0, 1.0) * fireflies_amount(c.day, rules.sky)
+  let power = knob(c, mut frame, "Fireflies", "Glow", 1.0, 0.0, 3.0)
+  if amount <= 0.0 { return }
+  let swarm = Swarm { mesh: mesh_index(c, "flame"), amount, power }
+  let tuft = mesh_index(c, "grass_tuft").to_i64()
+  let tufts: u64 = 0
+  for index in 0..c.pack.nodes.len() {
+    if c.pack.nodes[index].mesh.to_i64() != tuft { continue }
+    tufts += 1
+    if tufts % TUFTS_PER_FIREFLY == 0 {
+      firefly_draw(c, mut frame, mut swarm, rows_place(c.pack.nodes[index].rows).xz())
+    }
+  }
+  let water = frame.picture.stage.water
+  if !water.on { return }
+  let low = water.low.xz()
+  let high = water.high.xz()
+  for index in 0..POND_FIREFLIES {
+    let angle = index.to_f32() / POND_FIREFLIES.to_f32() * shared.TAU
+    let away = shared.lerp(POND_REACH.x, POND_REACH.y, random(index, FIREFLY_SALT))
+    let side = shared.v2(shared.cos(angle), shared.sin(angle)).scale(away)
+    firefly_draw(c, mut frame, mut swarm, low.add(high).over(2.0).add(side.mul(high.sub(low)).over(2.0)))
+  }
+}
+
+priv fn firefly_part(index: u64, number: u64) -> f32 { random(index, FIREFLY_SALT + 1 + number) }
+
+priv fn firefly_swing(tick: u64, index: u64, number: u64) -> f32 {
+  let part = cycle_part(tick, FIREFLY_WANDER_SECONDS, firefly_part(index, number), firefly_part(index, number + 1))
+  shared.sin(shared.TAU * part)
+}
+
+priv fn firefly_draw(c: Context, mut frame: shared.Frame, mut swarm: Swarm, near: shared.V2) {
+  let index = swarm.count
+  swarm.count += 1
+  let home = near.add(
+    shared.v2(firefly_part(index, 0), firefly_part(index, 1)).scale(2.0).sub(shared.V2.all(1.0)).scale(FIREFLY_HOME_REACH)
+  )
+  let order = shared.rest(index.to_f32() * GOLDEN_PART, 1.0)
+  let present = shared.limit((swarm.amount - order * 0.8) / 0.2, 0.0, 1.0)
+  if present <= 0.0 || !firefly_has_room(home) { return }
+  let age = cycle_part(c.tick, FIREFLY_FLASH_SECONDS, firefly_part(index, 3), firefly_part(index, 4))
+  let flash = shared.smoothstep(0.0, 0.10, age) * (1.0 - shared.smoothstep(0.22, 0.62, age))
+  flash *= present
+  if flash < FIREFLY_DARKEST { return }
+  let wide = shared.v2(firefly_swing(c.tick, index, 5), firefly_swing(c.tick, index, 7)).scale(0.7)
+  wide = wide.add(shared.v2(firefly_swing(c.tick, index, 9), firefly_swing(c.tick, index, 11)).scale(0.3))
+  let place = home.add(wide.scale(FIREFLY_WANDER_REACH))
+  let height = shared.lerp(FIREFLY_HEIGHTS.x, FIREFLY_HEIGHTS.y, firefly_part(index, 13) * firefly_part(index, 13))
+  height += firefly_swing(c.tick, index, 14) * FIREFLY_SWING_HEIGHT + age * FIREFLY_FLASH_RISE
+  draw(c, mut frame, swarm.mesh, Draw {
+    at: shared.v3(place.x, height, place.y)
+    tint: FIREFLY_GREEN.lerp(FIREFLY_YELLOW, firefly_part(index, 16))
+    custom: flash * swarm.power
+    flags: flag(.Glowing)
+  })
+}
+
+priv fn firefly_has_room(home: shared.V2) -> bool {
+  let hex = game.hex_from_place(home)
+  if game.level_is_tall(hex) || game.level_is_indoor(hex) { return false }
+  for direction in game.DIRECTIONS {
+    let next = game.hex_next(hex, direction)
+    if game.level_is_tall(next) || game.level_is_indoor(next) { return false }
+  }
+  true
+}
+
+priv fn cycle_part(tick: u64, seconds: shared.V2, speed: f32, start: f32) -> f32 {
+  let length = shared.lerp(seconds.x, seconds.y, speed)
+  let cycles = ((TIME_WRAP / shared.TICKS_PER_SECOND).to_f32() / length).to_u64()
+  let passed = (tick * cycles % TIME_WRAP).to_f32() / TIME_WRAP.to_f32()
+  shared.rest(passed + start, 1.0)
+}

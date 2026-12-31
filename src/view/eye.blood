@@ -1,0 +1,68 @@
+namespace view
+
+const FIGURE_HALF_WIDTH: f32 = 0.4
+pub const FIGURE_HEIGHT: f32 = 2.2
+
+@derive(Copy)
+pub struct Eye {
+  pub size: shared.V2
+  pub grid: shared.StageGrid
+  pub scale: f32
+  pub center: shared.V2
+  pub turn: shared.Turn
+  pub bent: bool
+}
+
+@inline pub fn is_turned(turn: shared.Turn) -> bool { turn.yaw != 0.0 || turn.tilt != 0.0 || turn.zoom != 0.0 }
+
+pub fn eye_take(rules: game.State, fraction: f32, layout: shared.PictureLayout) -> Eye {
+  Eye {
+    size: layout.world.to_v2()
+    grid: shared.stage_grid(layout.world, rules.resolution)
+    scale: layout.scale.to_f32()
+    center: rules.camera.previous.lerp(rules.camera.value, fraction)
+    turn: game.turn_between(rules, fraction)
+    bent: shared.most(rules.flight, rules.flight_previous) > 0.0
+  }
+}
+
+pub fn eye_canvas(eye: Eye, world: shared.V3) -> shared.V2 {
+  eye_grid(eye, world).scale(eye.grid.step.to_f32()).over(eye.scale)
+}
+
+pub fn eye_hexagon(eye: Eye) -> shared.V2 {
+  let wide = eye.grid.step.to_f32() / shared.turn_unit(eye.grid, eye.turn) / eye.scale
+  let forward = shared.turn_axes(eye.turn).forward
+  shared.v2(wide, wide * -forward.y * 2.0 / 3.0f32.sqrt())
+}
+
+pub fn eye_hover(eye: Eye, rules: game.State, pointer: shared.ViewPointer) -> Option<game.Hex> {
+  if !pointer.inside || eye.bent || !(rules.exhibit is .None) { return .None }
+  if pointer.position.x >= eye.size.x || pointer.position.y >= eye.size.y { return .None }
+  let pixel = pointer.position.over(eye.grid.step.to_f32()).floor().add(shared.V2.all(0.5))
+  if rules.fight.phase is .Fighting && is_on_raider(eye, rules, pixel) {
+    return .Some(rules.actors[game.RAIDER].hex)
+  }
+  let ground = if is_turned(eye.turn) {
+    shared.turn_to_ground(eye.grid, eye.turn, eye.center, pixel)
+  } else {
+    shared.grid_to_ground(eye.grid, eye.center, pixel)
+  }
+  .Some(game.hex_from_place(ground))
+}
+
+priv fn eye_grid(eye: Eye, world: shared.V3) -> shared.V2 {
+  if is_turned(eye.turn) {
+    shared.turn_to_grid(eye.grid, eye.turn, eye.center, world)
+  } else {
+    shared.world_to_grid(eye.grid, eye.center, world)
+  }
+}
+
+priv fn is_on_raider(eye: Eye, rules: game.State, pixel: shared.V2) -> bool {
+  let place = game.actor_place(rules.actors[game.RAIDER])
+  let feet = eye_grid(eye, shared.v3(place.x, 0.0, place.y))
+  let head = eye_grid(eye, shared.v3(place.x, FIGURE_HEIGHT, place.y))
+  let side = FIGURE_HALF_WIDTH / shared.turn_unit(eye.grid, eye.turn)
+  (pixel.x - feet.x).abs() <= side && pixel.y >= head.y && pixel.y <= feet.y
+}

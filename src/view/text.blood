@@ -1,0 +1,623 @@
+namespace view
+
+pub const PROMPT_MARK: str = "@"
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Text {
+  TurnHint
+  TurnDrag
+  TurnAround
+  TurnBack
+  TouchTurn
+  TouchFight
+  RowWeather
+  RowPalette
+  RowDither
+  RowRate
+  RowResolution
+  RowShadows
+  RowOcclusion
+  RowSeeThrough
+  RowTurn
+  RowRaider
+  MoodDay
+  MoodDusk
+  MoodNight
+  MoodMorning
+  WeatherAutomatic
+  WeatherClear
+  WeatherOvercast
+  WeatherRain
+  WeatherStorm
+  PaletteOff
+  ResolutionNormal
+  ResolutionFine
+  ResolutionCoarse
+  ActionCenter
+  ActionTime
+  ActionTurn
+  ActionReload
+  ActionEndTurn
+  ActionSay
+  Paused
+  Continue
+  Settings
+  Controls
+  Quit
+  Back
+  VolumeMaster
+  VolumeEffects
+  VolumeMusic
+  VolumeInterface
+  FullScreen
+  Language
+  LanguageName
+  On
+  Off
+  ActionUp
+  ActionDown
+  ActionLeft
+  ActionRight
+  ActionPrimary
+  ActionMenu
+  PressNew
+  ResetControls
+  YourTurn
+  RaiderTurn
+  Health
+  Points
+  Shells
+  Chance
+  ShotCost
+  WalkCost
+  Missed
+  Damage
+  FightHint
+  YouFell
+  NoWay
+  NoSight
+  NoShells
+  NoPoints
+  CampIsQuiet
+  FightStarts
+  YouHit
+  YouMiss
+  RaiderHits
+  RaiderMisses
+  YouReload
+  RaiderReloads
+  RaiderFalls
+  TalkSea1
+  TalkSea2
+  TalkSea3
+  TalkPump1
+  TalkPump2
+  TalkPump3
+  TalkNets1
+  TalkNets2
+  TalkNets3
+  TalkLights1
+  TalkLights2
+  TalkLights3
+  TalkGrave1
+  TalkGrave2
+  TalkGrave3
+  TalkBarrel1
+  TalkBarrel2
+  TalkBarrel3
+  TalkRaidTinker
+  TalkRaidKeeper
+  TalkRaidRaider
+  TalkWinDrifter
+  TalkWinTinker
+  TalkWinKeeper
+  RadioOff
+  RadioStatic
+  RadioVoice
+  RadioTune
+  NextClear
+  NextOvercast
+  NextRain
+  NextStorm
+  Title
+  Alone
+  Together
+  TogetherLeave
+  Name
+  Character
+  Server
+  Join
+  NameHint
+  Drifter
+  Diver
+  Lamplighter
+  Courier
+  Joining
+  TogetherJoined
+  TogetherLost
+  RefusedVersion
+  RefusedName
+  RefusedTaken
+  RefusedCharacter
+  RefusedFull
+  RefusedServerOld
+  PersonJoins
+  PersonLeaves
+  You
+  SayHint
+  SayHintEnter
+  SayKeys
+  SayWait
+}
+
+pub const TEXTS: u64 = 144
+
+const ENGLISH_TEXTS: [str; 144] = [
+  "@ turns the camera",
+  "Drag to turn, wheel to zoom",
+  "@ turns, then flies",
+  "@ goes back",
+  "Drag to turn the camera",
+  "Tap to walk or shoot",
+  "Weather",
+  "Palette",
+  "Dithering",
+  "Steps a second",
+  "Resolution",
+  "Shadows",
+  "Occlusion",
+  "Open walls",
+  "Free camera",
+  "Raider",
+  "Day",
+  "Dusk",
+  "Night",
+  "Morning",
+  "Automatic",
+  "Clear",
+  "Overcast",
+  "Rain",
+  "Storm",
+  "Off",
+  "Classic",
+  "Fine",
+  "Coarse",
+  "Find me",
+  "Skip an hour",
+  "Camera",
+  "Reload",
+  "End turn",
+  "Chat",
+  "PAUSED",
+  "Continue",
+  "Settings",
+  "Controls",
+  "Quit",
+  "Back",
+  "Volume",
+  "Effects",
+  "Music",
+  "Interface",
+  "Full screen",
+  "Language",
+  "English",
+  "On",
+  "Off",
+  "Up",
+  "Down",
+  "Left",
+  "Right",
+  "Panel",
+  "Menu",
+  "Press...",
+  "Reset all",
+  "Your turn",
+  "Raider's turn",
+  "Health",
+  "Points",
+  "Shells",
+  "%d%%",
+  "%d%%, cost %d",
+  "Cost %d",
+  "Missed",
+  "-%d",
+  "Click to walk or shoot",
+  "You are down",
+  "No way there",
+  "No clear shot",
+  "Reload first",
+  "Too few points",
+  "The camp is quiet",
+  "A raider sees you",
+  "You hit for %d",
+  "You miss",
+  "The raider hits for %d",
+  "The raider misses",
+  "You reload",
+  "The raider reloads",
+  "The raider is down",
+  "The sea was here once.",
+  "My mother saw it go.",
+  "Did she wave?",
+  "The pump coughs salt again.",
+  "I can fix salt. Not drought.",
+  "Then fix it twice.",
+  "Who hung nets on dry land?",
+  "Hope did.",
+  "Hope owes me rope.",
+  "Lights moved past the wreck.",
+  "Fireflies?",
+  "With shotguns.",
+  "One more grave to dig.",
+  "Keep the boots.",
+  "Already did.",
+  "You were quick to hide.",
+  "You took the good barrel.",
+  "It was my barrel.",
+  "Raider! Get down!",
+  "Raider! Take cover!",
+  "Water and fuel. Now.",
+  "It is over. Come out.",
+  "I was guarding this crate.",
+  "The camp owes you water.",
+  "The radio is off.",
+  "Static. Or surf.",
+  "A voice reads the weather.",
+  "A slow tune, from far away.",
+  "Next: clear, with stars.",
+  "Next: clouds, low and grey.",
+  "Next: rain. Cover the soup.",
+  "Next: a storm. Stay inside.",
+  "DRY FATHOM",
+  "Play alone",
+  "Play together",
+  "Leave the group",
+  "Name",
+  "Character",
+  "Server",
+  "Join",
+  "Type...",
+  "Drifter",
+  "Diver",
+  "Lamplighter",
+  "Courier",
+  "Connecting...",
+  "You join the camp",
+  "No answer from server",
+  "Update the game first",
+  "Choose another name",
+  "This name is in use",
+  "Choose another character",
+  "The camp is full",
+  "The server is too old",
+  "Someone joins the camp",
+  "Someone leaves the camp",
+  "You",
+  "@ opens the chat",
+  "Enter or @ opens the chat",
+  "Enter sends, Escape closes",
+  "Write more slowly",
+]
+
+const GERMAN_TEXTS: [str; 144] = [
+  "@ dreht die Kamera",
+  "Ziehen dreht, Mausrad zoomt",
+  "@ dreht, dann fliegt",
+  "@ geht zurück",
+  "Ziehen dreht die Kamera",
+  "Tippe auf Boden oder Feind",
+  "Wetter",
+  "Palette",
+  "Raster",
+  "Schritte je Sekunde",
+  "Auflösung",
+  "Schatten",
+  "Verdeckung",
+  "Offene Wände",
+  "Freie Kamera",
+  "Plünderer",
+  "Tag",
+  "Abend",
+  "Nacht",
+  "Morgen",
+  "Automatisch",
+  "Klar",
+  "Bedeckt",
+  "Regen",
+  "Gewitter",
+  "Aus",
+  "Klassisch",
+  "Fein",
+  "Grob",
+  "Finde mich",
+  "Stunde vor",
+  "Kamera",
+  "Nachladen",
+  "Zugende",
+  "Chat",
+  "PAUSE",
+  "Weiter",
+  "Einstellungen",
+  "Steuerung",
+  "Beenden",
+  "Zurück",
+  "Lautstärke",
+  "Effekte",
+  "Musik",
+  "Menütöne",
+  "Vollbild",
+  "Sprache",
+  "Deutsch",
+  "An",
+  "Aus",
+  "Hoch",
+  "Runter",
+  "Links",
+  "Rechts",
+  "Tafel",
+  "Menü",
+  "Drücken...",
+  "Zurücksetzen",
+  "Du bist am Zug",
+  "Plünderer am Zug",
+  "Leben",
+  "Punkte",
+  "Patronen",
+  "%d %%",
+  "%d %%, kostet %d",
+  "Kostet %d",
+  "Daneben",
+  "-%d",
+  "Klick zum Gehen oder Schießen",
+  "Du bist am Boden",
+  "Kein Weg",
+  "Keine freie Sicht",
+  "Erst nachladen",
+  "Zu wenig Punkte",
+  "Im Lager ist es ruhig",
+  "Ein Plünderer sieht dich",
+  "Du triffst: %d",
+  "Du schießt daneben",
+  "Der Plünderer trifft: %d",
+  "Der Plünderer schießt daneben",
+  "Du lädst nach",
+  "Der Plünderer lädt nach",
+  "Der Plünderer ist am Boden",
+  "Hier war einmal das Meer.",
+  "Meine Mutter sah es gehen.",
+  "Hat sie gewinkt?",
+  "Die Pumpe spuckt wieder Salz.",
+  "Salz kann ich. Dürre nicht.",
+  "Dann flick sie zweimal.",
+  "Wer hängt Netze ins Trockene?",
+  "Die Hoffnung.",
+  "Die schuldet mir ein Seil.",
+  "Am Wrack waren Lichter.",
+  "Glühwürmchen?",
+  "Mit Flinten.",
+  "Noch ein Grab zu schaufeln.",
+  "Behalte die Stiefel.",
+  "Schon geschehen.",
+  "Du warst schnell versteckt.",
+  "Du hattest das gute Fass.",
+  "Es war mein Fass.",
+  "Plünderer! Runter!",
+  "Plünderer! In Deckung!",
+  "Wasser und Sprit. Sofort.",
+  "Vorbei. Kommt heraus.",
+  "Ich habe die Kiste bewacht.",
+  "Das Lager schuldet dir Wasser.",
+  "Das Radio ist aus.",
+  "Rauschen. Oder Brandung.",
+  "Der Wetterbericht.",
+  "Musik, sehr weit weg.",
+  "Dann: klar, mit Sternen.",
+  "Dann: Wolken, tief und grau.",
+  "Dann: Regen.",
+  "Dann: Gewitter.",
+  "DRY FATHOM",
+  "Allein spielen",
+  "Zusammen spielen",
+  "Gruppe verlassen",
+  "Name",
+  "Figur",
+  "Server",
+  "Beitreten",
+  "Tippen...",
+  "Streuner",
+  "Taucher",
+  "Laternenwart",
+  "Kurier",
+  "Verbinden...",
+  "Du kommst ins Lager",
+  "Server antwortet nicht",
+  "Erst das Spiel erneuern",
+  "Wähle einen neuen Namen",
+  "Der Name ist vergeben",
+  "Wähle eine andere Figur",
+  "Das Lager ist voll",
+  "Der Server ist zu alt",
+  "Jemand kommt ins Lager",
+  "Jemand verlässt das Lager",
+  "Du",
+  "@ öffnet den Chat",
+  "Enter oder @ öffnet den Chat",
+  "Enter sendet, Escape schließt",
+  "Schreib langsamer",
+]
+
+const POLISH_TEXTS: [str; 144] = [
+  "@ obraca kamerę",
+  "Ciągnij: obrót, kółko: zoom",
+  "@ obraca, potem leci",
+  "@ wraca",
+  "Przeciągnij, by obrócić kamerę",
+  "Dotknij, by iść lub strzelić",
+  "Pogoda",
+  "Paleta",
+  "Raster",
+  "Kroki na sekundę",
+  "Obraz",
+  "Cienie",
+  "Okluzja",
+  "Otwarte ściany",
+  "Wolna kamera",
+  "Bandyta",
+  "Dzień",
+  "Zmierzch",
+  "Noc",
+  "Ranek",
+  "Zmienna",
+  "Pogodnie",
+  "Pochmurno",
+  "Deszcz",
+  "Burza",
+  "Wył.",
+  "Klasyczny",
+  "Dokładny",
+  "Zgrubny",
+  "Znajdź",
+  "+1 godzina",
+  "Kamera",
+  "Przeładuj",
+  "Kończ turę",
+  "Czat",
+  "PAUZA",
+  "Wróć do gry",
+  "Ustawienia",
+  "Sterowanie",
+  "Wyjdź",
+  "Wstecz",
+  "Głośność",
+  "Efekty",
+  "Muzyka",
+  "Interfejs",
+  "Pełny ekran",
+  "Język",
+  "Polski",
+  "Wł.",
+  "Wył.",
+  "Góra",
+  "Dół",
+  "Lewo",
+  "Prawo",
+  "Panel",
+  "Menu",
+  "Naciśnij...",
+  "Przywróć domyślne",
+  "Twoja tura",
+  "Tura bandyty",
+  "Życie",
+  "Punkty",
+  "Naboje",
+  "%d%%",
+  "%d%%, koszt %d",
+  "Koszt %d",
+  "Pudło",
+  "-%d",
+  "Kliknij, by iść lub strzelić",
+  "Leżysz na ziemi",
+  "Nie ma przejścia",
+  "Brak czystego strzału",
+  "Najpierw przeładuj",
+  "Za mało punktów",
+  "W obozie jest cicho",
+  "Bandyta cię widzi",
+  "Trafiasz za %d",
+  "Pudłujesz",
+  "Bandyta trafia za %d",
+  "Bandyta pudłuje",
+  "Przeładowujesz",
+  "Bandyta przeładowuje",
+  "Bandyta leży",
+  "Kiedyś było tu morze.",
+  "Matka widziała, jak odchodzi.",
+  "A pomachała mu?",
+  "Pompa znów kaszle solą.",
+  "Sól naprawię. Suszy nie.",
+  "To napraw ją dwa razy.",
+  "Kto wiesza sieci na suchym?",
+  "Nadzieja.",
+  "Jest mi winna linę.",
+  "Przy wraku błądziły światła.",
+  "Świetliki?",
+  "Ze strzelbami.",
+  "Trzeba wykopać kolejny grób.",
+  "Buty zachowaj.",
+  "Już zachowane.",
+  "Kto tu pierwszy się schował?",
+  "Bo dobra beczka była zajęta.",
+  "To była moja beczka.",
+  "Bandyta! Na ziemię!",
+  "Bandyta! Kryć się!",
+  "Woda i paliwo. Już.",
+  "Po wszystkim. Wychodźcie.",
+  "Ktoś musiał pilnować skrzyni.",
+  "Obóz jest ci winien wodę.",
+  "Radio jest wyłączone.",
+  "Szum. Albo fale.",
+  "Spokojny głos czyta pogodę.",
+  "Muzyka, gdzieś z daleka.",
+  "Potem: czyste niebo i gwiazdy.",
+  "Potem: chmury, niskie i szare.",
+  "Potem: deszcz. Przykryj zupę.",
+  "Potem: burza. Zejdź z dachu.",
+  "DRY FATHOM",
+  "Graj solo",
+  "Graj razem",
+  "Opuść grupę",
+  "Imię",
+  "Postać",
+  "Serwer",
+  "Dołącz",
+  "Wpisz...",
+  "Włóczęga",
+  "Nurek",
+  "Latarnik",
+  "Kurier",
+  "Łączenie...",
+  "Dołączasz do obozu",
+  "Serwer nie odpowiada",
+  "Najpierw zaktualizuj grę",
+  "Wybierz inne imię",
+  "To imię jest zajęte",
+  "Wybierz inną postać",
+  "Obóz jest pełny",
+  "Serwer jest za stary",
+  "Ktoś dołącza do obozu",
+  "Ktoś opuszcza obóz",
+  "Ty",
+  "@ otwiera czat",
+  "Enter lub @ otwiera czat",
+  "Enter wysyła, Escape zamyka",
+  "Pisz wolniej",
+]
+
+pub fn text_in(language: shared.Language, text: Text) -> str {
+  match language {
+    .English => ENGLISH_TEXTS[text.index()].clone()
+    .German => GERMAN_TEXTS[text.index()].clone()
+    .Polish => POLISH_TEXTS[text.index()].clone()
+  }
+}
+
+pub fn text_with(text: str, values: [i64]) -> str {
+  let result = ""
+  let taken: u64 = 0
+  let at: u64 = 0
+  while at < text.len() {
+    let start = at
+    while at < text.len() && text.byte(at) != '%' { at += 1 }
+    result.push(text[start..at])
+    if at + 1 < text.len() {
+      if text.byte(at + 1) == 'd' {
+        std.text.push_i64(mut result, values[taken])
+        taken += 1
+      } else {
+        result.push("%")
+      }
+      at += 2
+    }
+  }
+  result
+}

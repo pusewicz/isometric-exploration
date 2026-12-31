@@ -1,0 +1,196 @@
+namespace view
+
+const STRIDE_UNITS: i64 = 12
+
+@derive(Copy, Eq, Show)
+pub struct World {
+  pub role: game.Role = .Alone
+  pub shown: bool = false
+}
+
+pub struct State {
+  pub menu: Menu = Menu {}
+  pub changes: i64 = 0
+  pub orders: u64 = 0
+  pub uses: [u64; 6] = [0; 6]
+  pub pets: i64 = 0
+  pub asleep: bool = false
+  pub strides: Vec<i64> = []
+  pub shots: i64 = 0
+  pub reloads: i64 = 0
+  pub thunders: i64 = 0
+  pub wins: i64 = 0
+  pub losses: i64 = 0
+  pub phase: game.FightPhase = .Quiet
+  pub online: shared.OnlineStatus = shared.OnlineStatus {}
+  pub guests: Vec<bool> = []
+  pub events: Events = Events {}
+  pub fallen: [bool; 5] = [false; 5]
+  pub world: World = World {}
+  pub mist: Mist = Mist {}
+  pub talk: Talk = Talk {}
+  pub hears: u64 = 0
+  pub saying: Saying = Saying {}
+  pub footsteps: Footsteps = Footsteps {}
+  pub tracks: Tracks = Tracks {}
+  pub sway: Sway = Sway {}
+  pub score: Score = Score {}
+}
+
+pub fn state_new(rules: game.State) -> State {
+  let state = State {
+    strides: Vec.filled(game.ACTORS, 0)
+    tracks: tracks_new()
+    score: score_new(rules)
+  }
+  remember(mut state, rules)
+  event_add(mut state.events, .CampIsQuiet, 0)
+  state
+}
+
+pub fn state_update(
+  mut state: State,
+  mut c: Context,
+  rules: game.State,
+  mut input: shared.ViewInput,
+  mut settings: shared.Settings,
+  mut frame: shared.Frame,
+) needs { shared.Physics } {
+  if state.world != world_of(rules) {
+    state.tracks = tracks_new()
+    remember(mut state, rules)
+  }
+  sounds_update(mut state, rules, mut frame)
+  events_update(mut state, rules, input.online)
+  speech_update(mut state, rules, mut frame)
+  talk_update(mut state, rules)
+  footsteps_update(mut state, rules)
+  tracks_update(mut state, rules)
+  remember(mut state, rules)
+  state.online = input.online
+  frame.picture.background = shared.v4(0.0, 0.0, 0.0, 1.0)
+  let was_open = !(state.menu.page is .Closed)
+  if !rules.pinned || rules.panel || was_open { frame.picture.layout = shared.layout_with_console(frame.picture.layout) }
+  let language = settings.language
+  let console = console_take(frame, rules, input, was_open)
+  if console_press(console, rules, was_open) is .Some(button) { button_press(rules, button, mut input, mut settings, mut frame) }
+  saying_update(mut state, rules, mut input, mut frame)
+  menu_update(mut state.menu, input, console, mut settings, mut frame)
+  let menu_open = !(state.menu.page is .Closed)
+  frame.blocked = menu_open || input.asking || state.saying.open
+  frame.typing = frame.typing || state.saying.open
+  frame.enter_says = input.online.state is .Playing && !menu_open
+  console_arrange(mut console, rules, menu_open)
+  let eye = eye_take(rules, input.tick_fraction, frame.picture.layout)
+  let hover: Option<game.Hex> = if menu_open { .None } else { eye_hover(eye, rules, input.pointer) }
+  let offer: Option<game.Offer> = .None
+  if hover is .Some(hex) {
+    if game.fight_may_act(rules, game.PLAYER) { offer = .Some(game.fight_offer(rules, hex)) }
+  }
+  build_stage(mut state, mut c, rules, input, eye, hover, mut frame)
+  cursor_draw(rules, eye, hover, input, mut frame)
+  if !menu_open {
+    let areas: Vec<atlas.Box> = []
+    saying_draw(state.saying, mut areas, language, mut frame)
+    fight_draw(rules, eye, offer, mut areas, input, language, mut frame)
+    balloons_draw(rules, eye, mut areas, mut frame)
+    names_draw(rules, eye, mut areas, mut frame)
+    talk_draw(state.talk, rules, eye, mut areas, language, mut frame)
+  }
+  if console.box.size.x > 0.0 {
+    if menu_open {
+      let size = shared.v2(console.box.position.x, console.box.size.y)
+      draw_box(mut frame, shared.V2 {}, size, shared.v4(0.0, 0.0, 0.0, 0.5))
+    }
+    console_draw(console, rules, input, offer, menu_open, language, mut frame)
+    if menu_open {
+      menu_draw(state.menu, input, console, settings, mut frame)
+    } else {
+      glass_draw(console, rules, input, offer, state.events, language, mut frame)
+      if console.clicked && !was_open {
+        if panel_row(console, rules) is .Some(row) { frame.order = game.order_of_row(row) }
+      }
+    }
+  }
+  arrow_draw(rules, input, mut frame)
+}
+
+priv fn button_press(
+  rules: game.State,
+  button: Button,
+  mut input: shared.ViewInput,
+  mut settings: shared.Settings,
+  mut frame: shared.Frame,
+) {
+  if button_key(rules, button) is .Some(action) {
+    if action is .Menu | .Say { input.pressed.insert(action) } else { frame.pressed = std.Flags32.of(action) }
+  }
+  if button is .FullScreen {
+    settings.full_screen = !settings.full_screen
+    sound_click(mut frame, 0.3, 1.0)
+  }
+}
+
+priv fn world_of(rules: game.State) -> World { World { role: rules.online.role, shown: rules.online.shown } }
+
+priv fn remember(mut state: State, rules: game.State) {
+  state.world = world_of(rules)
+  state.guests = guests_of(rules)
+  state.changes = rules.changes
+  state.orders = rules.orders
+  state.uses = rules.uses
+  state.pets = rules.cat.pets
+  state.hears = rules.online.hears
+  state.asleep = rules.actors[game.CAT].activity is .Sleep
+  state.shots = rules.fight.shots
+  state.reloads = rules.fight.reloads
+  state.wins = rules.fight.wins
+  state.losses = rules.fight.losses
+  state.phase = rules.fight.phase
+  state.fallen = fallen(rules)
+  state.thunders = thunders(rules)
+  for id in 0..game.actor_count(rules) { state.strides[id] = stride_half(rules.actors[id]) }
+}
+
+pub fn stride_half(actor: game.Actor) -> i64 {
+  if game.is_moving(actor.activity) { actor.stride / STRIDE_UNITS } else { -1 }
+}
+
+priv fn build_stage(
+  mut state: State,
+  mut c: Context,
+  rules: game.State,
+  input: shared.ViewInput,
+  eye: Eye,
+  hover: Option<game.Hex>,
+  mut frame: shared.Frame,
+) needs { shared.Physics } {
+  frame.picture.stage.waiting = c.pack.meshes.len() == 0
+  if frame.picture.stage.waiting { return }
+  c.tick = rules.tick % TIME_WRAP
+  c.time = c.tick.to_f32() * shared.TICK_SECONDS
+  c.day = daylight_at(rules)
+  let rate = shared.rate_of(rules.rate)
+  frame.picture.stage.time = c.time
+  frame.picture.stage.beat = (c.tick * rate / shared.TICKS_PER_SECOND).to_f32() / rate.to_f32()
+  time_control(mut c, mut frame, rules)
+  let lamps = look_prepare(c, mut frame, rules)
+  if !(rules.exhibit is .None) {
+    exhibit_draw(c, mut frame, rules.exhibit, rules.actors[game.PLAYER].character)
+    return
+  }
+  frame.picture.stage.center = eye.center
+  frame.picture.stage.turned = is_turned(eye.turn)
+  frame.picture.stage.turn = eye.turn
+  frame.picture.stage.focus = shared.v3(eye.center.x, 0.0, eye.center.y)
+  flight_draw(c, mut frame, rules, input.tick_fraction)
+  dust_prepare(c, mut frame, rules)
+  let sway = sway_prepare(c, mut frame, mut state.sway, rules)
+  scene_draw(c, mut frame, rules, lamps, sway)
+  footsteps_draw(c, mut frame, state.footsteps, rules)
+  tracks_draw(c, mut frame, state.tracks)
+  mist_draw(c, mut frame, mut state.mist, rules)
+  if input.pointer.clicked {
+    if hover is .Some(hex) { frame.order = game.order_of(hex, input.pointer.runs) }
+  }
+}

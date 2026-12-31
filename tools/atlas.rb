@@ -112,6 +112,38 @@ def manifest(sprites, width, height)
   ODIN
 end
 
+def number(value)
+  "#{value}.0"
+end
+
+def blood_manifest(sprites, width, height)
+  boxes = sprites.map do |sprite|
+    position = "shared.V2 { x: #{number(sprite.x)}, y: #{number(sprite.y)} }"
+    size = "shared.V2 { x: #{number(sprite.width)}, y: #{number(sprite.height)} }"
+    "pub const #{sprite.name}: Box = Box { position: #{position}, size: #{size} }"
+  end
+  <<~BLOOD
+    namespace atlas
+
+    pub const SIZE: shared.V2 = shared.V2 { x: #{number(width)}, y: #{number(height)} }
+
+    @derive(Copy, Eq, Show)
+    pub struct Box {
+      pub position: shared.V2 = shared.V2 {}
+      pub size: shared.V2 = shared.V2 {}
+    }
+
+    #{boxes.join("\n")}
+  BLOOD
+end
+
+BLOOD_PACKAGE = <<~BLOOD
+  Package {
+    name: "atlas"
+    deps: [Dep { name: "shared" }]
+  }
+BLOOD
+
 def update(name, data)
   path = "#{OUTPUT_DIR}/#{name}"
   return false if File.exist?(path) && File.binread(path) == data.b
@@ -127,6 +159,7 @@ abort "A sprite cannot have the name #{taken.first.downcase}" if taken.any?
 smallest = [SMALLEST_WIDTH, sprites.map(&:width).max].max
 width = (smallest..smallest * 4).min_by { |wide| [wide * pack(sprites, wide), wide] }
 height = pack(sprites, width)
-changed = [update("atlas.png", png_file(width, draw(sprites, width, height))), update("atlas.odin", manifest(sprites, width, height))].any?
+changed = [update("atlas.png", png_file(width, draw(sprites, width, height))), update("atlas.odin", manifest(sprites, width, height)),
+           update("package.blood", BLOOD_PACKAGE), update("atlas.blood", blood_manifest(sprites, width, height))].any?
 used = sprites.sum { |sprite| sprite.width * sprite.height }
 puts "The atlas has #{sprites.size} sprites in #{width} x #{height} pixels, #{used * 100 / (width * height)} % used" if changed

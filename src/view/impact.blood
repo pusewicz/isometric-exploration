@@ -1,0 +1,127 @@
+namespace view
+
+pub const IMPACT_REACH: f32 = 3.0
+const IMPACT_SHOWN_TICKS: u64 = 4
+const IMPACT_SHOWN_SECONDS: f32 = 0.06666667
+const IMPACT_SHOWN_LIMIT: u64 = 27
+const IMPACT_DUST_SECONDS: f32 = 1.8
+const IMPACT_DUST_PUFFS: u64 = 9
+const WET_DUST_LOSS: f32 = 0.6
+const WET_POWER_LOSS: f32 = 0.45
+const WET_DARKNESS: f32 = 0.35
+const CHIPS: u64 = 9
+const CHIP_SECONDS: f32 = 1.2
+const CHIP_FALL: f32 = 9.0
+const IMPACT_LINE_STEP: f32 = 0.25
+const IMPACT_SPREAD: f32 = 0.9
+const IMPACT_SALT: u64 = 400
+const IMPACT_CHEST: f32 = 1.25
+const IMPACT_WALL_HEIGHT: f32 = 1.2
+const IMPACT_LOW_HEIGHT: f32 = 0.7
+const IMPACT_GROUND_HEIGHT: f32 = 0.05
+pub const DUST_TINT: shared.V3 = shared.V3 { x: 0.96, y: 0.92, z: 0.86 }
+const LEATHER: shared.V3 = shared.V3 { x: 0.86, y: 0.68, z: 0.48 }
+
+@derive(Copy, Eq, Show)
+pub enum ImpactKind { Person, Ground, Low, Wall }
+
+@derive(Copy)
+pub struct Impact {
+  pub kind: ImpactKind
+  pub at: shared.V3
+  pub ahead: shared.V2
+}
+
+pub fn impact_of(shot: game.Shot, count: u64) -> Impact {
+  let from = game.hex_place(shot.from)
+  let target = game.hex_place(shot.target)
+  let ahead = target.sub(from).normalize()
+  if shot.hit { return Impact { kind: .Person, at: shared.v3(target.x, IMPACT_CHEST, target.y), ahead } }
+  let aside = (random(count, IMPACT_SALT) - 0.5) * 2.0 * IMPACT_SPREAD
+  let beyond = 1.0 + (IMPACT_REACH - 1.0) * random(count, IMPACT_SALT + 1)
+  let goal = target.add(ahead.scale(beyond)).add(shared.v2(-ahead.y, ahead.x).scale(aside))
+  let line = goal.sub(from)
+  let steps = std.f32.ceil(line.length() / IMPACT_LINE_STEP).to_u64()
+  let last = from
+  for step in 1..steps + 1 {
+    let place = from.add(line.scale(step.to_f32() / steps.to_f32()))
+    let hex = game.hex_from_place(place)
+    if game.level_is_tall(hex) {
+      return Impact { kind: .Wall, at: shared.v3(last.x, IMPACT_WALL_HEIGHT, last.y), ahead }
+    }
+    let near = game.hex_distance(shot.from, hex) >= game.hex_distance(shot.from, shot.target) - 1
+    if near && hex != shot.from && game.level_is_low(hex) {
+      return Impact { kind: .Low, at: shared.v3(last.x, IMPACT_LOW_HEIGHT, last.y), ahead }
+    }
+    last = place
+  }
+  Impact { kind: .Ground, at: shared.v3(last.x, IMPACT_GROUND_HEIGHT, last.y), ahead }
+}
+
+pub fn impact_draw(c: Context, mut frame: shared.Frame, rules: game.State) {
+  let fight = rules.fight
+  if fight.shots == 0 { return }
+  let shown = rules.tick.wrapping_sub(fight.shot.tick) / IMPACT_SHOWN_TICKS
+  if shown >= IMPACT_SHOWN_LIMIT { return }
+  let shots = fight.shots.to_u64()
+  let impact = impact_of(fight.shot, shots)
+  let time = shown.to_f32() * IMPACT_SHOWN_SECONDS
+  let drift = puff_drift(rules, fight.shot.tick, impact.at.xz())
+  impact_dust_draw(c, mut frame, impact, shots, time, drift, rules.sky.wetness)
+  chips_draw(c, mut frame, impact, shots, time)
+}
+
+priv fn impact_dust_draw(c: Context, mut frame: shared.Frame, impact: Impact, shot: u64, time: f32, drift: shared.V2, wetness: f32) {
+  let puffs = IMPACT_DUST_PUFFS / 3
+  let power: f32 = 0.5
+  if !(impact.kind is .Person) {
+    puffs = std.f32.ceil(IMPACT_DUST_PUFFS.to_f32() * (1.0 - WET_DUST_LOSS * wetness)).to_u64()
+    power = 1.0 - WET_POWER_LOSS * wetness
+  }
+  for index in 0..puffs {
+    let values = [0.0f32; 5]
+    for salt in 0..values.len() { values[salt] = random(index + shot * IMPACT_DUST_PUFFS, IMPACT_SALT + 10 + salt) }
+    let age = time / (IMPACT_DUST_SECONDS * (0.55 + 0.45 * values[0]))
+    if age >= PUFF_OLDEST { continue }
+    let angle = shared.TAU * values[1]
+    let way = (1.0 - shared.exp(-4.0 * time)) * (0.2 + 0.7 * values[2]) * power
+    let side = shared.v2(shared.cos(angle), shared.sin(angle)).scale(way)
+    let onward = impact.ahead.scale(way).scale(0.8)
+    side = if impact.kind is .Ground { side.add(onward) } else { side.sub(onward) }
+    side = side.add(drift.scale(time))
+    let size = (0.25 + 0.25 * values[3] + 0.6 * (1.0 - shared.exp(-2.0 * time))) * power
+    let lift = (1.0 - shared.exp(-3.0 * time)) * (0.3 + 0.8 * values[4]) * power
+    let at = impact.at.add(shared.v3(side.x, lift, side.y))
+    at.y = shared.most(at.y, size / 2.0)
+    puff_draw(c, mut frame, at, size, SMOKE_KIND + age, values[0], DUST_TINT.scale(1.0 - WET_DARKNESS * wetness))
+  }
+}
+
+priv fn chips_draw(c: Context, mut frame: shared.Frame, impact: Impact, shot: u64, time: f32) {
+  if time >= CHIP_SECONDS { return }
+  let is_person = impact.kind is .Person
+  let mesh = mesh_index(c, if is_person { "scrap_plank" } else { "rock_0" })
+  let tint = if is_person { LEATHER } else { shared.V3.all(1.0) }
+  let size: f32 = if is_person { 1.7 } else { 1.0 }
+  let wide: f32 = if is_person { 4.4 } else { 2.6 }
+  let way = if is_person || impact.kind is .Ground { impact.ahead } else { impact.ahead.neg() }
+  for index in 0..CHIPS {
+    let values = [0.0f32; 5]
+    for salt in 0..values.len() { values[salt] = random(index + shot * CHIPS, IMPACT_SALT + 20 + salt) }
+    let across = shared.v2(-way.y, way.x).scale(values[0] - 0.5).scale(wide)
+    let speed = way.scale(0.4 + 1.6 * values[1]).add(across)
+    let rise = 1.6 + 2.4 * values[2]
+    let landing = (rise + (rise * rise + 2.0 * CHIP_FALL * impact.at.y).sqrt()) / CHIP_FALL
+    let flown = shared.least(time, landing)
+    let place = impact.at.xz().add(speed.scale(flown))
+    let height = impact.at.y + rise * flown - CHIP_FALL * flown * flown / 2.0
+    if !game.level_is_open(game.hex_from_place(place)) { continue }
+    draw(c, mut frame, mesh, Draw {
+      at: shared.v3(place.x, shared.most(height, 0.03), place.y)
+      turn: shared.v3(flown * 11.0 * values[3], shared.TAU * values[4], flown * 9.0 * values[0])
+      scale: shared.V3.all((0.12 + 0.12 * values[3]) * size)
+      tint
+      id: DEBRIS_ID
+    })
+  }
+}

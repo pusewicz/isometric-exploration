@@ -1,0 +1,153 @@
+namespace view
+
+pub const LINE_TICKS: u64 = 180
+pub const TALK_FIRST_TICKS: u64 = 420
+const TALK_PAUSE_TICKS: u64 = 840
+const TALK_JITTER_TICKS: f32 = 720.0
+const TOGETHER_TICKS: u64 = 2100
+const TALK_SALT: u64 = 611
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Script {
+  None
+  Sea
+  Pump
+  Nets
+  Lights
+  Grave
+  Barrel
+  RaidTinker
+  RaidKeeper
+  WinTinker
+  WinKeeper
+}
+
+@derive(Copy)
+pub struct Line {
+  pub who: u64
+  pub text: Text
+}
+
+@inline priv fn says(who: u64, text: Text) -> Line { Line { who, text } }
+
+pub fn script_lines(script: Script) -> Vec<Line> {
+  let tinker = game.TINKER
+  let keeper = game.KEEPER
+  match script {
+    .None => []
+    .Sea => [says(tinker, .TalkSea1), says(keeper, .TalkSea2), says(tinker, .TalkSea3)]
+    .Pump => [says(keeper, .TalkPump1), says(tinker, .TalkPump2), says(keeper, .TalkPump3)]
+    .Nets => [says(tinker, .TalkNets1), says(keeper, .TalkNets2), says(tinker, .TalkNets3)]
+    .Lights => [says(keeper, .TalkLights1), says(tinker, .TalkLights2), says(keeper, .TalkLights3)]
+    .Grave => [says(keeper, .TalkGrave1), says(tinker, .TalkGrave2), says(keeper, .TalkGrave3)]
+    .Barrel => [says(tinker, .TalkBarrel1), says(keeper, .TalkBarrel2), says(tinker, .TalkBarrel3)]
+    .RaidTinker => [says(tinker, .TalkRaidTinker), says(game.RAIDER, .TalkRaidRaider)]
+    .RaidKeeper => [says(keeper, .TalkRaidKeeper), says(game.RAIDER, .TalkRaidRaider)]
+    .WinTinker => [says(game.PLAYER, .TalkWinDrifter), says(tinker, .TalkWinTinker)]
+    .WinKeeper => [says(game.PLAYER, .TalkWinDrifter), says(keeper, .TalkWinKeeper)]
+  }
+}
+
+const GOSSIP_BEFORE: [Script; 4] = [Script.Sea, Script.Lights, Script.Pump, Script.Nets]
+const GOSSIP_AFTER: [Script; 5] = [Script.Barrel, Script.Grave, Script.Sea, Script.Pump, Script.Nets]
+
+priv fn voice_color(who: u64) -> shared.V4 {
+  match who {
+    1 => shared.v4(0.62, 0.88, 0.80, 1.0)
+    2 => shared.v4(0.96, 0.86, 0.62, 1.0)
+    3 => shared.v4(0.98, 0.62, 0.50, 1.0)
+    _ => LIGHT
+  }
+}
+
+@derive(Copy)
+pub struct Talk {
+  pub script: Script = .None
+  pub start: u64 = 0
+  pub next: u64 = 0
+  pub told: u64 = 0
+}
+
+pub fn talk_update(mut state: State, rules: game.State) {
+  if rules.tick < state.talk.start { state.talk = Talk {} }
+  if rules.pinned || rules.fight.phase is .Lost {
+    state.talk.script = .None
+    return
+  }
+  if rules.online.role is .Client {
+    talk_together(mut state.talk, rules)
+    return
+  }
+  let near_tinker = nearest_villager(rules) == game.TINKER
+  if rules.fight.phase is .Fighting && state.phase is .Quiet {
+    talk_start(mut state.talk, rules, if near_tinker { .RaidTinker } else { .RaidKeeper })
+    return
+  }
+  if rules.fight.wins > state.wins {
+    state.talk.told = 0
+    talk_start(mut state.talk, rules, if near_tinker { .WinTinker } else { .WinKeeper })
+    return
+  }
+  if !(state.talk.script is .None) {
+    let end = state.talk.start + script_lines(state.talk.script).len() * LINE_TICKS
+    if rules.tick < end { return }
+    state.talk.script = .None
+    state.talk.next = end + TALK_PAUSE_TICKS + (random(state.talk.told, TALK_SALT) * TALK_JITTER_TICKS).to_u64()
+  }
+  if !(rules.fight.phase is .Quiet) || rules.tick < shared.most_size(state.talk.next, TALK_FIRST_TICKS) { return }
+  if !game.is_near_camera(rules, rules.actors[game.TINKER].hex) { return }
+  if !game.is_near_camera(rules, rules.actors[game.KEEPER].hex) { return }
+  let told = state.talk.told
+  let script = if rules.fight.wins == 0 {
+    GOSSIP_BEFORE[told % GOSSIP_BEFORE.len()]
+  } else {
+    GOSSIP_AFTER[told % GOSSIP_AFTER.len()]
+  }
+  talk_start(mut state.talk, rules, script)
+  state.talk.told += 1
+}
+
+priv fn talk_together(mut talk: Talk, rules: game.State) {
+  let turn = rules.tick / TOGETHER_TICKS
+  let start = turn * TOGETHER_TICKS + (random(turn % TIME_WRAP, TALK_SALT) * TALK_JITTER_TICKS).to_u64()
+  if !rules.online.shown || rules.tick < start {
+    talk.script = .None
+    return
+  }
+  talk.script = GOSSIP_BEFORE[turn % GOSSIP_BEFORE.len()]
+  talk.start = start
+}
+
+pub fn talk_line(talk: Talk, rules: game.State) -> Option<Line> {
+  let lines = script_lines(talk.script)
+  let index = rules.tick.wrapping_sub(talk.start) / LINE_TICKS
+  if index >= lines.len() { return .None }
+  let line = lines[index]
+  if game.is_out(rules.actors[line.who].activity) { .None } else { .Some(line) }
+}
+
+pub fn talk_draw(
+  talk: Talk,
+  rules: game.State,
+  eye: Eye,
+  mut areas: Vec<atlas.Box>,
+  language: shared.Language,
+  mut frame: shared.Frame,
+) {
+  let .Some(line) = talk_line(talk, rules) else { return }
+  if eye.bent || !game.is_near_camera(rules, rules.actors[line.who].hex) { return }
+  let text = text_in(language, line.text)
+  label_draw(mut frame, mut areas, head_of(rules, eye, line.who), text, voice_color(line.who), Label { above: true })
+}
+
+priv fn talk_start(mut talk: Talk, rules: game.State, script: Script) {
+  talk.script = script
+  talk.start = rules.tick
+}
+
+priv fn nearest_villager(rules: game.State) -> u64 {
+  let player = rules.actors[game.PLAYER].hex
+  let tinker = game.hex_distance(player, rules.actors[game.TINKER].hex)
+  let keeper = game.hex_distance(player, rules.actors[game.KEEPER].hex)
+  if tinker <= keeper { game.TINKER } else { game.KEEPER }
+}

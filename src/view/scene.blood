@@ -1,0 +1,248 @@
+namespace view
+
+const SEE_THROUGH_RADIUS: shared.V2 = shared.V2 { x: 1.45, y: 1.9 }
+const CHEST_HEIGHT: f32 = 1.15
+const MAX_LAMPS: u64 = 12
+const EXHIBIT_CELL: shared.V2 = shared.V2 { x: 2.2, y: 5.6 }
+const FIRE_SINK: f32 = 0.10
+const CAT_STRIDES: i64 = 4
+const CAT_POSE_UNITS: i64 = 5
+const WHISPER_TICKS: u64 = 660
+
+struct ExhibitSheet {
+  person: str
+  clip: str
+  columns: u64
+  stride: i64
+}
+
+priv fn exhibit_sheet(exhibit: game.Exhibit) -> ExhibitSheet {
+  let person = match exhibit {
+    .TinkerWalk | .TinkerUse | .TinkerFidget => "tinker"
+    .KeeperWalk | .KeeperUse | .KeeperFidget => "keeper"
+    .RaiderFidget | .RaiderStalk | .RaiderShoot | .RaiderReload | .RaiderHurt | .RaiderFall => "raider"
+    _ => "drifter"
+  }
+  match exhibit {
+    .None => ExhibitSheet { person, clip: "", columns: 0, stride: 0 }
+    .DrifterWalk | .TinkerWalk | .KeeperWalk => ExhibitSheet { person, clip: "walk", columns: 8, stride: 3 }
+    .DrifterUse | .TinkerUse | .KeeperUse => ExhibitSheet { person, clip: "use", columns: 14, stride: 1 }
+    .DrifterFidget | .TinkerFidget | .KeeperFidget | .RaiderFidget => ExhibitSheet { person, clip: "fidget", columns: 12, stride: 2 }
+    .DrifterStalk | .RaiderStalk => ExhibitSheet { person, clip: "stalk", columns: 8, stride: 3 }
+    .DrifterShoot | .RaiderShoot => ExhibitSheet { person, clip: "shoot", columns: 12, stride: 1 }
+    .DrifterReload | .RaiderReload => ExhibitSheet { person, clip: "reload", columns: 16, stride: 1 }
+    .DrifterHurt | .RaiderHurt => ExhibitSheet { person, clip: "hurt", columns: 6, stride: 1 }
+    .DrifterFall | .RaiderFall => ExhibitSheet { person, clip: "fall", columns: 12, stride: 1 }
+  }
+}
+
+priv fn character_name(character: shared.Character) -> str {
+  match character {
+    .Drifter => "drifter"
+    .Diver => "diver"
+    .Lamplighter => "lamplighter"
+    .Courier => "courier"
+  }
+}
+
+pub fn scene_draw(c: Context, mut frame: shared.Frame, rules: game.State, lamps: f32, sway: SwayPoses) {
+  draw_nodes(c, mut frame, "ground", NodeDraw { flags: flag(.NoShadow), id: GROUND_ID })
+  draw_water(c, mut frame)
+  fireflies_draw(c, mut frame, rules)
+  draw_nodes(c, mut frame, "prop", NodeDraw {})
+  draw_nodes(c, mut frame, "tall", NodeDraw { flags: flag(.Cut), solid_below: FIGURE_HEIGHT })
+  draw_nodes(c, mut frame, "wall", NodeDraw { flags: flag(.Cut), id: WALL_ID })
+  let roof = flag(.Cut)
+  if game.roof_is_open(rules) && frame.picture.stage.perspective <= 0.5 {
+    roof = flag(.OnlyRain)
+    frame.picture.stage.room = shop_room(c)
+  }
+  draw_nodes(c, mut frame, "roof", NodeDraw { flags: roof, id: ROOF_ID })
+  let meshes = [[0u64; 14]; 4]
+  for id in 0..game.actor_count(rules) {
+    let actor = rules.actors[id]
+    if actor.activity is .Away { continue }
+    let place = game.actor_place(actor)
+    let armed = id == game.RAIDER || (id == game.PLAYER && !(rules.fight.phase is .Quiet))
+    let mesh: u64 = 0
+    if game.is_guest(id) {
+      let character = actor.character.index()
+      let activity = actor.activity.index()
+      if meshes[character][activity] == 0 {
+        meshes[character][activity] = 1 + mesh_index(c, actor_mesh(id, actor.character, actor.activity, armed))
+      }
+      mesh = meshes[character][activity] - 1
+    } else {
+      mesh = mesh_index(c, actor_mesh(id, actor.character, actor.activity, armed))
+    }
+    let pose = if id == game.CAT { cat_pose(actor, mesh_frames(c, mesh)) } else { game.pose_index(actor) }
+    draw_actor(c, mut frame, id, mesh, actor.facing, pose, place, no_flags())
+    if id == game.PLAYER { draw_actor(c, mut frame, id, mesh, actor.facing, pose, place, flag(.Outlined)) }
+  }
+  let player = game.actor_place(rules.actors[game.PLAYER])
+  frame.picture.stage.cut = shared.Cut {
+    on: !frame.picture.stage.turned
+    at: shared.v3(player.x, CHEST_HEIGHT, player.y)
+    radius: SEE_THROUGH_RADIUS
+  }
+  draw_fire(c, mut frame, rules, lamps)
+  shot_draw(c, mut frame, rules)
+  impact_draw(c, mut frame, rules)
+  draw_lamps(c, mut frame, rules, lamps, sway)
+  draw_whispers(c, mut frame, rules, lamps)
+  draw_named(c, mut frame, "radio", Draw {
+    at: node_place(c, "mark_radio")
+    turn: shared.v3(0.0, node_yaw(c, "mark_radio"), 0.0)
+    id: RADIO_ID
+  })
+}
+
+priv fn cat_pose(actor: game.Actor, frames: i64) -> i64 {
+  if actor.activity is .Walk { actor.stride * CAT_STRIDES * frames / game.WALK_UNITS } else { actor.units / CAT_POSE_UNITS }
+}
+
+priv fn shop_room(c: Context) -> shared.Room {
+  let mesh = mesh_index(c, "wall_right")
+  let low = c.pack.meshes[mesh].low
+  let high = c.pack.meshes[mesh].high
+  let rows = node_rows(c, "wall_right")
+  shared.Room {
+    open: true
+    center: shared.v2(rows[0].w, rows[2].w)
+    along: shared.v2(rows[0].x, rows[2].x)
+    half: shared.v2((low.x + high.x) / 2.0, high.z)
+    height: high.y
+  }
+}
+
+pub fn actor_mesh(id: u64, character: shared.Character, activity: game.Activity, armed: bool) -> str {
+  if id == game.CAT && activity is .Stand { return "cat_sit" }
+  let name = match id {
+    1 => "tinker"
+    2 => "keeper"
+    3 => "raider"
+    4 => "cat"
+    _ => character_name(character)
+  }
+  "${name}_${clip_name(activity, armed)}"
+}
+
+priv fn clip_name(activity: game.Activity, armed: bool) -> str {
+  match activity {
+    .Stand => if armed { "ready" } else { "fidget" }
+    .Walk => if armed { "stalk" } else { "walk" }
+    .Run => if armed { "charge" } else { "run" }
+    .Fidget => "fidget"
+    .Use => "use"
+    .Shoot => "shoot"
+    .Reload => "reload"
+    .Hurt => "hurt"
+    .Fall | .Down => "fall"
+    .Away => "ready"
+    .Sleep => "sleep"
+    .Play => "play"
+    .Love => "love"
+  }
+}
+
+priv fn actor_outline(id: u64) -> u64 {
+  if game.is_guest(id) { FIRST_GUEST_ID + (id - game.FIRST_GUEST) % GUEST_IDS } else { FIRST_ACTOR_ID + id }
+}
+
+priv fn draw_actor(
+  c: Context,
+  mut frame: shared.Frame,
+  id: u64,
+  mesh: u64,
+  facing: game.Direction,
+  pose: i64,
+  place: shared.V2,
+  flags: std.Flags32<shared.InstanceFlag>,
+) {
+  let step = game.direction_step(facing)
+  draw(c, mut frame, mesh, Draw {
+    at: shared.v3(place.x, 0.0, place.y)
+    turn: shared.v3(0.0, shared.atan2(step.x, step.y), 0.0)
+    frame: pose
+    id: actor_outline(id)
+    flags
+  })
+}
+
+priv fn draw_water(c: Context, mut frame: shared.Frame) {
+  let name = "water_pond"
+  draw_nodes(c, mut frame, name, NodeDraw { flags: flag(.NoShadow), id: WATER_ID })
+  let place = node_place(c, name)
+  let mesh = mesh_index(c, name)
+  frame.picture.stage.water = shared.Water {
+    on: true
+    low: place.add(c.pack.meshes[mesh].low)
+    high: place.add(c.pack.meshes[mesh].high)
+    sky: clouds_haze(frame, c.day.haze)
+  }
+}
+
+priv fn draw_fire(c: Context, mut frame: shared.Frame, rules: game.State, lamps: f32) {
+  let fire = fire_at(rules)
+  let place = node_place(c, "mark_fire")
+  let mesh = mesh_index(c, "flame")
+  let card = c.pack.meshes[mesh].high.sub(c.pack.meshes[mesh].low)
+  draw(c, mut frame, mesh, Draw {
+    at: place.sub(shared.v3(0.0, FIRE_SINK, 0.0))
+    scale: shared.v3(fire.size.x / card.x, fire.size.y / card.y, 1.0)
+    lean: fire.lean * fire.size.y / card.y
+    phase: fire.frame.to_f32()
+    id: FLAME_ID
+    flags: flag(.Billboard).with(.NoShadow)
+  })
+  let power = shared.limit(fire.glow, 0.6, 1.7) * 1.2 * lamps
+  light(mut frame, place.add(shared.v3(0.0, 0.9, 0.25)), 9.0, shared.v3(2.3, 0.95, 0.30).scale(power), true)
+}
+
+priv fn draw_lamps(c: Context, mut frame: shared.Frame, rules: game.State, lamps: f32, sway: SwayPoses) {
+  if rules.lamp_on {
+    let color = shared.v3(2.5, 1.65, 0.85).scale(shared.most(lamps, 0.8))
+    light(mut frame, node_place(c, "mark_shop_lamp"), 7.5, color, true)
+  }
+  let shop_glow: f32 = if rules.lamp_on { 0.9 } else { 0.0 }
+  draw_nodes(c, mut frame, "shoplamp", NodeDraw { flags: flag(.NoShadow), glow: shop_glow })
+  let hangers: u64 = 0
+  for index in 0..c.pack.nodes.len() {
+    if c.pack.nodes[index].mesh >= 0 && c.pack.nodes[index].name.starts_with("lantern") {
+      let rows = hang(c.pack.nodes[index].rows, sway.hangers[hangers])
+      draw_node(c, mut frame, index, rows, NodeDraw { flags: flag(.NoShadow), glow: 0.85 * c.day.lit })
+      hangers += 1
+    }
+  }
+  if c.day.lit <= 0.0 { return }
+  for index in 0..MAX_LAMPS {
+    let .Some(node) = shared.pack_node(c.pack, "mark_lamp_$index") else { break }
+    let place = hang_point(rows_place(c.pack.nodes[node].rows), node_place(c, "lantern_$index"), sway.hangers[index])
+    let color = shared.v3(1.1, 1.7, 1.4).scale(lamps).scale(c.day.lit)
+    light(mut frame, place, 6.5, color, index < 3 && c.day.lamp_shadows)
+  }
+}
+
+priv fn draw_whispers(c: Context, mut frame: shared.Frame, rules: game.State, lamps: f32) {
+  let breath = (rules.tick % WHISPER_TICKS).to_f32() / WHISPER_TICKS.to_f32()
+  let power = c.day.lit * (0.7 + 0.3 * shared.sin(breath * shared.TAU))
+  draw_nodes(c, mut frame, "whisper", NodeDraw { flags: flag(.NoShadow).with(.Cut), glow: 0.9 * power })
+  if c.day.lit <= 0.0 { return }
+  light(mut frame, node_place(c, "mark_hand"), 8.0, shared.v3(0.7, 1.5, 1.25).scale(lamps).scale(power), false)
+}
+
+pub fn exhibit_draw(c: Context, mut frame: shared.Frame, exhibit: game.Exhibit, character: shared.Character) {
+  let sheet = exhibit_sheet(exhibit)
+  let person = if sheet.person == "drifter" { character_name(character) } else { sheet.person.clone() }
+  let mesh = mesh_index(c, "${person}_${sheet.clip}")
+  draw_named(c, mut frame, "sheet_floor", Draw { id: GROUND_ID, flags: flag(.NoShadow) })
+  for direction in game.DIRECTIONS {
+    for column in 0..sheet.columns {
+      let place = shared.v2(
+        (column.to_f32() - (sheet.columns - 1).to_f32() / 2.0) * EXHIBIT_CELL.x - 0.4,
+        (direction.index().to_f32() - 2.5) * EXHIBIT_CELL.y + 2.4,
+      )
+      draw_actor(c, mut frame, game.PLAYER, mesh, direction, column.to_i64() * sheet.stride, place, no_flags())
+    }
+  }
+}

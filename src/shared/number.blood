@@ -31,6 +31,7 @@ pub fn asin(x: f32) -> f32 { std.f64.asin(x.to_f64()).to_f32() }
 pub fn atan2(y: f32, x: f32) -> f32 { std.f64.atan2(y.to_f64(), x.to_f64()).to_f32() }
 pub fn exp(x: f32) -> f32 { std.f64.exp(x.to_f64()).to_f32() }
 pub fn ln(x: f32) -> f32 { std.f64.ln(x.to_f64()).to_f32() }
+pub fn log2(x: f32) -> f32 { std.f64.log2(x.to_f64()).to_f32() }
 pub fn pow(x: f32, y: f32) -> f32 { std.f64.pow(x.to_f64(), y.to_f64()).to_f32() }
 pub fn rest(x: f32, y: f32) -> f32 { (x.to_f64() % y.to_f64()).to_f32() }
 

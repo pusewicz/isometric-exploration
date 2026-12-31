@@ -1,0 +1,178 @@
+namespace view
+
+const ABOVE_STEP: f32 = 8.0
+const LABEL_ROOM: f32 = 5.0
+pub const LABEL_HEIGHT: f32 = 11.0
+pub const LABEL_MARGIN: f32 = 9.0
+const LABEL_LINES: u64 = 8
+const LABEL_LINE: f32 = 10.0
+const LABEL_EDGE: f32 = 2.0
+const LABEL_WAYS: u64 = 5
+const RESULT_WAIT: u64 = 12
+const RESULT_TICKS: u64 = 90
+const FADE_WAIT: f32 = 60.0
+const FADE_OUT_TICKS: f32 = 60.0
+const FADE_IN_TICKS: f32 = 30.0
+const HEALTH_COLOR: shared.V4 = shared.V4 { x: 0.86, y: 0.42, z: 0.30, w: 1.0 }
+const SPENT_COLOR: shared.V4 = shared.V4 { x: 1.0, y: 1.0, z: 1.0, w: 0.16 }
+pub const BACK_COLOR: shared.V4 = shared.V4 { x: 0.09, y: 0.11, z: 0.19, w: 0.86 }
+
+pub fn refusal_text(refusal: game.Refusal) -> Text {
+  match refusal {
+    .None | .Busy | .Here => .YourTurn
+    .NoWay => .NoWay
+    .NoSight => .NoSight
+    .NoShells => .NoShells
+    .NoPoints => .NoPoints
+  }
+}
+
+@derive(Copy)
+pub struct Label {
+  pub health: Option<f32> = .None
+  pub above: bool = false
+  pub letters: u64 = 0
+}
+
+pub fn fight_draw(
+  rules: game.State,
+  eye: Eye,
+  offer: Option<game.Offer>,
+  mut areas: Vec<atlas.Box>,
+  input: shared.ViewInput,
+  language: shared.Language,
+  mut frame: shared.Frame,
+) {
+  let canvas = shared.world_canvas(frame.picture)
+  let fight = rules.fight
+  frame.picture.stage.fade = fade_of(rules)
+  if fight.phase is .Lost {
+    draw_centered(mut frame, text_in(language, .YouFell), std.f32.floor(canvas.y / 2.0) - 4.0, LIGHT)
+    return
+  }
+  if eye.bent { return }
+  let result = result_text(rules, language)
+  let target = game.fight_enemy(fight.shot.shooter)
+  if result != "" && (target == game.PLAYER || !(fight.phase is .Fighting)) {
+    label_draw(mut frame, mut areas, head_of(rules, eye, target), result, ACCENT, Label {})
+  }
+  if !(fight.phase is .Fighting) { return }
+  let aimed = false
+  if offer is .Some(chosen) {
+    let accepted = chosen.refusal is .None
+    aimed = accepted && chosen.kind is .Shoot
+    if accepted && chosen.kind is .Walk {
+      let text = text_with(text_in(language, .WalkCost), [chosen.cost])
+      let place = input.pointer.position.over(eye.scale).sub(shared.v2(0.0, 4.0))
+      label_draw(mut frame, mut areas, place, text, LIGHT, Label {})
+    }
+  }
+  let text = ""
+  if game.fight_may_act(rules, game.PLAYER) {
+    let shot = game.shot_offer(rules, game.PLAYER)
+    text = if aimed {
+      text_with(text_in(language, .ShotCost), [shot.chance, shot.cost])
+    } else {
+      text_with(text_in(language, .Chance), [shot.chance])
+    }
+  }
+  let color = LIGHT
+  if result != "" && target == game.RAIDER && !aimed {
+    text = result.clone()
+    color = ACCENT
+  }
+  let health = rules.actors[game.RAIDER].health.to_f32() / game.full_health(game.RAIDER).to_f32()
+  label_draw(mut frame, mut areas, head_of(rules, eye, game.RAIDER), text, color, Label { health: .Some(health) })
+}
+
+priv fn result_text(rules: game.State, language: shared.Language) -> str {
+  let shot = rules.fight.shot
+  let since = rules.tick.wrapping_sub(shot.tick)
+  if rules.fight.shots == 0 || since < RESULT_WAIT || since >= RESULT_TICKS { return "" }
+  if !shot.hit { return text_in(language, .Missed) }
+  text_with(text_in(language, .Damage), [shot.damage])
+}
+
+priv fn fade_of(rules: game.State) -> f32 {
+  let fight = rules.fight
+  if fight.losses == 0 || fight.phase is .Quiet { return 1.0 }
+  let since = rules.tick.wrapping_sub(fight.lost_at).to_f32()
+  if fight.phase is .Lost { return 1.0 - shared.limit((since - FADE_WAIT) / FADE_OUT_TICKS, 0.0, 1.0) }
+  shared.limit((since - game.LOST_TICKS.to_f32()) / FADE_IN_TICKS, 0.0, 1.0)
+}
+
+pub fn head_of(rules: game.State, eye: Eye, id: u64) -> shared.V2 {
+  let place = game.actor_place(rules.actors[id])
+  eye_canvas(eye, shared.v3(place.x, FIGURE_HEIGHT, place.y))
+}
+
+priv fn bar_draw(mut frame: shared.Frame, position: shared.V2, size: shared.V2, part: f32) {
+  draw_box(mut frame, position, size, SPENT_COLOR)
+  if part > 0.0 { draw_box(mut frame, position, shared.v2(std.f32.ceil(size.x * part), size.y), HEALTH_COLOR) }
+}
+
+pub fn label_draw(
+  mut frame: shared.Frame,
+  mut areas: Vec<atlas.Box>,
+  anchor: shared.V2,
+  text: str,
+  color: shared.V4,
+  label: Label,
+) {
+  let canvas = shared.world_canvas(frame.picture)
+  let lines: Vec<str> = []
+  if label.letters > 0 {
+    let rest = text.clone()
+    while next_line(mut rest, label.letters) is .Some(line) {
+      if lines.len() < LABEL_LINES { lines.push(line) }
+    }
+  } else if text_width(text) > canvas.x - LABEL_MARGIN {
+    let halves = text_halves(text)
+    lines.push(halves.first.clone())
+    if halves.second != "" { lines.push(halves.second.clone()) }
+  } else if text != "" {
+    lines.push(text.clone())
+  }
+  let size = shared.v2(LABEL_ROOM, 0.0)
+  for index in 0..lines.len() { size.x = shared.most(size.x, text_width(lines[index]) + LABEL_ROOM) }
+  if lines.len() > 0 { size.y = LABEL_HEIGHT + (lines.len() - 1).to_f32() * LABEL_LINE }
+  if label.health is .Some(_) {
+    size.x = shared.most(size.x, 28.0)
+    size.y += 4.0
+  }
+  let .Some(position) = label_place(areas, canvas, anchor, size, label.above) else { return }
+  areas.push(box_at(position, size))
+  draw_box(mut frame, position, size, BACK_COLOR)
+  for index in 0..lines.len() {
+    let left = std.f32.floor((size.x - text_width(lines[index])) / 2.0)
+    draw_text(mut frame, lines[index], position.add(shared.v2(left, 2.0 + index.to_f32() * LABEL_LINE)), color)
+  }
+  if label.health is .Some(part) {
+    bar_draw(mut frame, position.add(shared.v2(2.0, size.y - 3.0)), shared.v2(size.x - 4.0, 2.0), part)
+  }
+}
+
+priv fn label_way(index: u64, size: shared.V2, is_above: bool) -> shared.V2 {
+  if is_above { return shared.v2(0.0, -(index.to_f32() * ABOVE_STEP)) }
+  match index {
+    0 => shared.V2 {}
+    1 => shared.v2(0.0, -size.y - 1.0)
+    2 => shared.v2(size.x / 2.0 + 12.0, size.y)
+    3 => shared.v2(-size.x / 2.0 - 12.0, size.y)
+    _ => shared.v2(0.0, size.y + 24.0)
+  }
+}
+
+priv fn label_place(areas: [atlas.Box], canvas: shared.V2, anchor: shared.V2, size: shared.V2, is_above: bool) -> Option<shared.V2> {
+  let top = anchor.sub(shared.v2(size.x / 2.0, size.y))
+  let edge = shared.V2.all(LABEL_EDGE)
+  for index in 0..LABEL_WAYS {
+    let position = top.add(label_way(index, size, is_above)).clamp(edge, canvas.sub(size).sub(edge)).floor()
+    let free = true
+    for area in areas {
+      if boxes_overlap(area, box_at(position, size)) { free = false }
+    }
+    if free { return .Some(position) }
+  }
+  .None
+}

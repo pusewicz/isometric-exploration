@@ -1,0 +1,42 @@
+namespace view
+
+const FIRE_SHOWN_TICKS: u64 = 4
+const FIRE_SIZE: shared.V2 = shared.V2 { x: 1.5, y: 1.75 }
+const FLARE_SIZE: shared.V2 = shared.V2 { x: 1.15, y: 1.35 }
+const FLARE_RISE_SECONDS: f32 = 0.3
+const FLARE_FALL_SECONDS: f32 = 0.6
+const FIRE_RAIN_LOSS: f32 = 0.3
+const FIRE_SIDE_LEAN: f32 = -0.05
+const FIRE_STORM_LEAN: f32 = -0.35
+const FIRE_GUST_LEAN: f32 = -0.16
+
+@derive(Copy)
+pub struct Fire {
+  pub frame: u64 = 0
+  pub size: shared.V2 = shared.V2 {}
+  pub lean: f32 = 0.0
+  pub glow: f32 = 0.0
+}
+
+pub fn fire_at(rules: game.State) -> Fire {
+  let shown = rules.tick / FIRE_SHOWN_TICKS
+  let frame = shown % shared.FIRE_FRAMES
+  let flare = flare_strength(rules, shown * FIRE_SHOWN_TICKS)
+  let scale = shared.v2(shared.lerp(1.0, FLARE_SIZE.x, flare), shared.lerp(1.0, FLARE_SIZE.y, flare))
+  let place = game.hex_place(game.LEVEL_SPOTS[game.SpotKind.Brazier.index()].at)
+  let gust = gust_at_tick(rules, shown * FIRE_SHOWN_TICKS, place)
+  scale.y *= 1.0 - FIRE_RAIN_LOSS * rules.sky.rain
+  Fire {
+    frame
+    size: FIRE_SIZE.mul(scale)
+    lean: shared.lerp(FIRE_SIDE_LEAN, FIRE_STORM_LEAN, rules.sky.wind) + FIRE_GUST_LEAN * gust
+    glow: shared.FIRE_GLOW[frame] * scale.x * scale.y
+  }
+}
+
+priv fn flare_strength(rules: game.State, tick: u64) -> f32 {
+  if !game.is_flaring(rules) { return 0.0 }
+  let left = (rules.flare_until - tick).to_f32() * shared.TICK_SECONDS
+  let past = game.FLARE_TICKS.to_f32() * shared.TICK_SECONDS - left
+  shared.limit(shared.least(past / FLARE_RISE_SECONDS, left / FLARE_FALL_SECONDS), 0.0, 1.0)
+}

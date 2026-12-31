@@ -1,0 +1,77 @@
+namespace view
+
+pub const MAX_FOOTSTEPS: u64 = 24
+const FOOTSTEP_SHOWN_TICKS: u64 = 4
+const FOOTSTEP_SECONDS: f32 = 1.1
+pub const FOOTSTEP_LIFE_TICKS: u64 = 66
+const FOOTSTEP_PUFFS: u64 = 2
+const FOOTSTEP_SALT: u64 = 1409
+const FOOTSTEP_FIRST_AGE: f32 = 0.45
+const FOOT_SIDE: f32 = 0.12
+
+@derive(Copy)
+pub struct Footstep {
+  pub tick: u64 = 0
+  pub place: shared.V2 = shared.V2 {}
+  pub way: shared.V2 = shared.V2 {}
+}
+
+@derive(Copy)
+pub struct Footsteps {
+  pub count: u64 = 0
+  pub steps: [Footstep; 24] = [Footstep {}; 24]
+}
+
+pub fn foot_landed(state: State, actor: game.Actor, id: u64) -> Option<i64> {
+  let half = stride_half(actor)
+  if id != game.CAT && half >= 0 && half != state.strides[id] { .Some(half) } else { .None }
+}
+
+pub fn footsteps_update(mut state: State, rules: game.State) {
+  let dusty = dust_dry(rules.sky) > 0.0
+  for id in 0..game.actor_count(rules) {
+    let actor = rules.actors[id]
+    let .Some(half) = foot_landed(state, actor, id) else { continue }
+    let place = game.actor_place(actor)
+    if !dusty || game.level_is_indoor(game.hex_from_place(place)) { continue }
+    if game.is_guest(id) && (!game.is_near_camera(rules, actor.hex) || footsteps_full(state.footsteps, rules.tick)) {
+      continue
+    }
+    let way = game.direction_step(actor.facing).normalize()
+    let side = shared.v2(-way.y, way.x).scale(if half == 0 { FOOT_SIDE } else { -FOOT_SIDE })
+    let at = state.footsteps.count % MAX_FOOTSTEPS
+    state.footsteps.steps[at] = Footstep { tick: rules.tick, place: place.add(side), way }
+    state.footsteps.count += 1
+  }
+}
+
+priv fn footsteps_full(footsteps: Footsteps, tick: u64) -> bool {
+  let oldest = footsteps.steps[footsteps.count % MAX_FOOTSTEPS]
+  footsteps.count >= MAX_FOOTSTEPS && tick.wrapping_sub(oldest.tick) < FOOTSTEP_LIFE_TICKS
+}
+
+pub fn footsteps_draw(c: Context, mut frame: shared.Frame, footsteps: Footsteps, rules: game.State) {
+  let power = dust_dry(rules.sky).sqrt()
+  if power <= 0.0 { return }
+  let first = if footsteps.count > MAX_FOOTSTEPS { footsteps.count - MAX_FOOTSTEPS } else { 0 }
+  for number in first..footsteps.count {
+    let step = footsteps.steps[number % MAX_FOOTSTEPS]
+    if step.tick > rules.tick || rules.tick - step.tick >= FOOTSTEP_LIFE_TICKS { continue }
+    let passed = (rules.tick - step.tick) / FOOTSTEP_SHOWN_TICKS * FOOTSTEP_SHOWN_TICKS
+    let time = passed.to_f32() * shared.TICK_SECONDS
+    let drift = puff_drift(rules, step.tick, step.place)
+    for index in 0..FOOTSTEP_PUFFS {
+      let values = [0.0f32; 4]
+      for salt in 0..values.len() { values[salt] = random(index + number * FOOTSTEP_PUFFS, FOOTSTEP_SALT + salt) }
+      let age = shared.lerp(FOOTSTEP_FIRST_AGE, 1.0, time / (FOOTSTEP_SECONDS * (0.6 + 0.4 * values[0])))
+      if age >= PUFF_OLDEST { continue }
+      let spread = 1.0 - shared.exp(-4.0 * time)
+      let aside = shared.v2(-step.way.y, step.way.x).scale(values[1] - 0.5).scale(0.5)
+      let moved = aside.sub(step.way.scale(0.1 + 0.2 * values[2])).scale(spread)
+      let place = step.place.add(moved).add(drift.scale(time))
+      let size = (0.14 + 0.08 * values[3] + 0.26 * spread) * power
+      let at = shared.v3(place.x, size / 2.0 + 0.10 * spread, place.y)
+      puff_draw(c, mut frame, at, size, SMOKE_KIND + age, values[0], DUST_TINT)
+    }
+  }
+}

@@ -1,0 +1,27 @@
+namespace view
+
+pub const BATTLE_RISE_TICKS: u64 = 30
+pub const BATTLE_SETTLE_TICKS: u64 = 240
+pub const CALM_GAIN: f32 = 0.6
+pub const BATTLE_GAIN: f32 = 0.6
+pub const ALARM_GAIN: f32 = 0.7
+
+@derive(Copy)
+pub struct Score {
+  pub battle: f32 = 0.0
+  pub tick: u64 = 0
+}
+
+pub fn score_new(rules: game.State) -> Score {
+  Score { battle: if rules.fight.phase is .Quiet { 0.0 } else { 1.0 }, tick: rules.tick }
+}
+
+pub fn score_step(mut score: Score, rules: game.State) {
+  let ticks = (rules.tick - shared.least_size(score.tick, rules.tick)).to_f32()
+  score.tick = rules.tick
+  score.battle = if rules.fight.phase is .Quiet {
+    shared.most(score.battle - ticks / BATTLE_SETTLE_TICKS.to_f32(), 0.0)
+  } else {
+    shared.least(score.battle + ticks / BATTLE_RISE_TICKS.to_f32(), 1.0)
+  }
+}

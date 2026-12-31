@@ -49,5 +49,5 @@ pub service Physics {
 pub layer Physics.Still: Physics {
   fn start(scene: PhysicsScene) {}
   fn step(wind: PhysicsWind, seconds: f32) {}
-  fn poses(mut poses: PhysicsPoses) { poses = PhysicsPoses {} }
+  fn poses(mut poses: PhysicsPoses) { poses = PhysicsPoses { hangers: [V3 { y: -1.0 }; 8] } }
 }

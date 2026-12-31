@@ -1,0 +1,36 @@
+namespace view
+
+pub const CONSOLE_GLASS: shared.V2 = shared.V2 { x: 10.0, y: 150.0 }
+pub const CONSOLE_DIAL: shared.V2 = shared.V2 { x: 43.0, y: 45.0 }
+pub const CONSOLE_POINTS_LABEL: shared.V2 = shared.V2 { x: 84.0, y: 6.0 }
+pub const CONSOLE_SHELLS_LABEL: shared.V2 = shared.V2 { x: 84.0, y: 55.0 }
+pub const CONSOLE_SWEEP: shared.V2 = shared.V2 { x: 195.0, y: -15.0 }
+pub const CONSOLE_LIP: atlas.Box = atlas.Box { position: shared.V2 { x: 0.0, y: 90.0 }, size: shared.V2 { x: 160.0, y: 10.0 } }
+pub const CONSOLE_BOTTOM_LIP: atlas.Box = atlas.Box { position: shared.V2 { x: 0.0, y: 0.0 }, size: shared.V2 { x: 160.0, y: 6.0 } }
+
+pub const CONSOLE_BUTTONS: [shared.V2; 8] = [
+  shared.V2 { x: 8.0, y: 10.0 },
+  shared.V2 { x: 82.0, y: 10.0 },
+  shared.V2 { x: 8.0, y: 35.0 },
+  shared.V2 { x: 82.0, y: 35.0 },
+  shared.V2 { x: 8.0, y: 60.0 },
+  shared.V2 { x: 82.0, y: 60.0 },
+  shared.V2 { x: 8.0, y: 85.0 },
+  shared.V2 { x: 82.0, y: 85.0 },
+]
+
+pub const CONSOLE_LAMPS: [shared.V2; 8] = [
+  shared.V2 { x: 87.0, y: 20.0 },
+  shared.V2 { x: 104.0, y: 20.0 },
+  shared.V2 { x: 121.0, y: 20.0 },
+  shared.V2 { x: 138.0, y: 20.0 },
+  shared.V2 { x: 87.0, y: 36.0 },
+  shared.V2 { x: 104.0, y: 36.0 },
+  shared.V2 { x: 121.0, y: 36.0 },
+  shared.V2 { x: 138.0, y: 36.0 },
+]
+
+pub const CONSOLE_SHELLS: [shared.V2; 2] = [
+  shared.V2 { x: 88.0, y: 69.0 },
+  shared.V2 { x: 120.0, y: 69.0 },
+]

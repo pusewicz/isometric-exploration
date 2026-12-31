@@ -1,0 +1,234 @@
+namespace view
+
+const MAX_GUEST_STEPS: u64 = 8
+const STEP_GAIN: f32 = 0.35
+const RUN_STEP_GAIN: f32 = 0.5
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Sound {
+  Click
+  StepLeft
+  StepRight
+  Flare
+  Pump
+  Hammer
+  Switch
+  Bell
+  Wind
+  Fire
+  Shot
+  Reload
+  Hit
+  Fall
+  Rain
+  Downpour
+  RainMetal
+  Thunder
+  ThunderFar
+  Music
+  CatMeow
+  CatPurr
+  RadioStatic
+  RadioVoice
+  RadioTune
+  Hum
+  Alarm
+  Battle
+}
+
+pub fn sound_file(sound: Sound) -> str {
+  match sound {
+    .Click => "click.wav"
+    .StepLeft => "step_left.wav"
+    .StepRight => "step_right.wav"
+    .Flare => "flare.wav"
+    .Pump => "pump.wav"
+    .Hammer => "hammer.wav"
+    .Switch => "switch.wav"
+    .Bell => "bell.wav"
+    .Wind => "wind.wav"
+    .Fire => "fire.wav"
+    .Shot => "shot.wav"
+    .Reload => "reload.wav"
+    .Hit => "hit.wav"
+    .Fall => "fall.wav"
+    .Rain => "rain.wav"
+    .Downpour => "downpour.wav"
+    .RainMetal => "rain_metal.wav"
+    .Thunder => "thunder.wav"
+    .ThunderFar => "thunder_far.wav"
+    .Music => "music.flac"
+    .CatMeow => "cat_meow.wav"
+    .CatPurr => "cat_purr.wav"
+    .RadioStatic => "radio_static.wav"
+    .RadioVoice => "radio_voice.wav"
+    .RadioTune => "radio_tune.wav"
+    .Hum => "hum.wav"
+    .Alarm => "alarm.wav"
+    .Battle => "battle.flac"
+  }
+}
+
+const SPOT_SOUNDS: [Sound; 6] = [Sound.Flare, Sound.Pump, Sound.Hammer, Sound.Switch, Sound.Bell, Sound.Switch]
+
+const HEARING: f32 = 15.0
+const HEARING_WIDTH: f32 = 12.0
+const SHOT_LEAST_GAIN: f32 = 0.35
+const RADIO_LOOP: u64 = 6
+const HUM_LOOP: u64 = 10
+const BATTLE_LOOP: u64 = 11
+const THUNDER_NEAR: f32 = 0.35
+const LANDING_UNITS: i64 = 22
+
+@derive(Copy)
+struct Heard {
+  gain: f32 = 0.0
+  pan: f32 = 0.0
+}
+
+@inline priv fn sound_of(sound: Sound, gain: f32, pan: f32) -> shared.SoundRequest {
+  shared.SoundRequest { sound: sound.index(), gain, pan }
+}
+
+pub fn sound_click(mut frame: shared.Frame, gain: f32, pitch: f32) {
+  shared.frame_sound(mut frame, shared.SoundRequest { sound: Sound.Click.index(), group: .Interface, gain, pitch })
+}
+
+priv fn spot_heard(rules: game.State, spot: game.SpotKind) -> Heard {
+  hear(rules, game.hex_place(game.LEVEL_SPOTS[spot.index()].at))
+}
+
+pub fn sounds_update(mut state: State, rules: game.State, mut frame: shared.Frame) {
+  shared.frame_loop(mut frame, 0, sound_of(.Wind, 0.32 + 0.128 * rules.sky.wind, 0.0))
+  weather_sounds(state, rules, mut frame)
+  let fire = spot_heard(rules, .Brazier)
+  shared.frame_loop(mut frame, 1, sound_of(.Fire, fire.gain * 0.6, fire.pan))
+  let battle = score_sounds(mut state, rules, mut frame)
+  let hum = hear(rules, game.hex_place(game.LEVEL_HAND))
+  if hum.gain > 0.0 { shared.frame_loop(mut frame, HUM_LOOP, sound_of(.Hum, hum.gain * 0.7, hum.pan)) }
+  if rules.changes != state.changes || rules.orders != state.orders { sound_click(mut frame, 0.25, 1.0) }
+  for spot in 0..game.SPOTS {
+    if rules.uses[spot] != state.uses[spot] {
+      let heard = hear(rules, game.hex_place(game.LEVEL_SPOTS[spot].at))
+      shared.frame_sound(mut frame, sound_of(SPOT_SOUNDS[spot], heard.gain * 0.8, heard.pan))
+    }
+  }
+  fight_sounds(state, rules, mut frame)
+  radio_sounds(rules, mut frame, battle)
+  cat_sounds(state, rules, mut frame)
+  let guest_steps: u64 = 0
+  for id in 0..game.actor_count(rules) {
+    let actor = rules.actors[id]
+    let .Some(half) = foot_landed(state, actor, id) else { continue }
+    let heard = hear(rules, game.actor_place(actor))
+    if game.is_guest(id) {
+      if heard.gain == 0.0 || guest_steps == MAX_GUEST_STEPS { continue }
+      guest_steps += 1
+    }
+    let step = if half == 0 { Sound.StepLeft } else { Sound.StepRight }
+    let loud = if actor.activity is .Run { RUN_STEP_GAIN } else { STEP_GAIN }
+    shared.frame_sound(mut frame, sound_of(step, heard.gain * loud, heard.pan))
+  }
+}
+
+priv fn score_sounds(mut state: State, rules: game.State, mut frame: shared.Frame) -> f32 {
+  score_step(mut state.score, rules)
+  let battle = state.score.battle
+  shared.frame_loop(mut frame, 5, shared.SoundRequest {
+    sound: Sound.Music.index()
+    group: .Music
+    gain: CALM_GAIN * (1.0 - battle)
+  })
+  if battle > 0.0 {
+    shared.frame_loop(mut frame, BATTLE_LOOP, shared.SoundRequest {
+      sound: Sound.Battle.index()
+      group: .Music
+      gain: BATTLE_GAIN * battle
+    })
+  }
+  if rules.fight.phase is .Fighting && state.phase is .Quiet {
+    shared.frame_sound(mut frame, shared.SoundRequest { sound: Sound.Alarm.index(), group: .Music, gain: ALARM_GAIN })
+  }
+  battle
+}
+
+priv fn radio_sounds(rules: game.State, mut frame: shared.Frame, battle: f32) {
+  let sound = match rules.station {
+    .Off => return
+    .Static => Sound.RadioStatic
+    .Voice => Sound.RadioVoice
+    .Tune => Sound.RadioTune
+  }
+  let heard = spot_heard(rules, .Radio)
+  let gain = heard.gain * (0.4 * (1.0 - battle))
+  shared.frame_loop(mut frame, RADIO_LOOP + rules.station.index(), sound_of(sound, gain, heard.pan))
+}
+
+priv fn cat_sounds(state: State, rules: game.State, mut frame: shared.Frame) {
+  let cat = rules.actors[game.CAT]
+  let heard = hear(rules, game.actor_place(cat))
+  if rules.cat.pets > state.pets {
+    shared.frame_sound(mut frame, sound_of(.CatMeow, heard.gain * 0.6, heard.pan))
+    shared.frame_sound(mut frame, sound_of(.CatPurr, heard.gain * 0.7, heard.pan))
+  } else if state.asleep && !(cat.activity is .Sleep) {
+    shared.frame_sound(mut frame, shared.SoundRequest { pitch: 1.1, ..sound_of(.CatMeow, heard.gain * 0.25, heard.pan) })
+  }
+}
+
+priv fn weather_sounds(state: State, rules: game.State, mut frame: shared.Frame) {
+  let sky = rules.sky
+  if sky.rain > 0.0 {
+    let heavy = shared.smoothstep(0.4, 1.0, sky.rain)
+    let drizzle = shared.smoothstep(0.0, 0.5, sky.rain) * (1.0 - 0.6 * heavy)
+    let near = spot_heard(rules, .Lamp)
+    shared.frame_loop(mut frame, 2, sound_of(.Rain, drizzle * 0.45, 0.0))
+    shared.frame_loop(mut frame, 3, sound_of(.Downpour, heavy * 0.4, 0.0))
+    shared.frame_loop(mut frame, 4, sound_of(.RainMetal, near.gain * sky.rain.sqrt() * 0.6, near.pan))
+  }
+  if thunders(rules) > state.thunders {
+    let away = sky.strike.away
+    let sound = if away < THUNDER_NEAR { Sound.Thunder } else { Sound.ThunderFar }
+    shared.frame_sound(mut frame, shared.SoundRequest {
+      pitch: shared.lerp(1.05, 0.85, away)
+      ..sound_of(sound, shared.lerp(1.0, 0.75, away), sky.strike.side * 0.5)
+    })
+  }
+}
+
+priv fn fight_sounds(state: State, rules: game.State, mut frame: shared.Frame) {
+  let fight = rules.fight
+  if fight.shots != state.shots {
+    let heard = hear(rules, game.hex_place(fight.shot.from))
+    shared.frame_sound(mut frame, sound_of(.Shot, shared.most(heard.gain, SHOT_LEAST_GAIN), heard.pan))
+    if fight.shot.hit {
+      let hit = hear(rules, game.hex_place(fight.shot.target))
+      shared.frame_sound(mut frame, sound_of(.Hit, hit.gain * 0.7, hit.pan))
+    }
+  }
+  if fight.reloads != state.reloads {
+    let heard = hear(rules, game.actor_place(rules.actors[fight.turn]))
+    shared.frame_sound(mut frame, sound_of(.Reload, heard.gain * 0.6, heard.pan))
+  }
+  let down = fallen(rules)
+  for id in 0..game.PEOPLE {
+    if down[id] && !state.fallen[id] {
+      let heard = hear(rules, game.actor_place(rules.actors[id]))
+      shared.frame_sound(mut frame, sound_of(.Fall, heard.gain * 0.8, heard.pan))
+    }
+  }
+}
+
+pub fn fallen(rules: game.State) -> [bool; 5] {
+  let ids = [false; 5]
+  for id in 0..game.PEOPLE {
+    let actor = rules.actors[id]
+    ids[id] = actor.activity is .Down || (actor.activity is .Fall && actor.units >= LANDING_UNITS)
+  }
+  ids
+}
+
+priv fn hear(rules: game.State, place: shared.V2) -> Heard {
+  let offset = place.sub(rules.camera.value)
+  let near = shared.limit(1.0 - offset.length() / HEARING, 0.0, 1.0)
+  Heard { gain: near * near, pan: shared.limit(offset.x / HEARING_WIDTH, -0.9, 0.9) }
+}

@@ -1,0 +1,120 @@
+namespace view
+
+pub const GLYPH_WIDTH: f32 = 6.0
+pub const GLYPH_HEIGHT: f32 = 8.0
+pub const GLYPH_EXTENT: shared.V2 = shared.V2 { x: 6.0, y: 8.0 }
+const GLYPH_COLUMNS: u64 = 16
+const FONT_FIRST: u64 = 32
+const FONT_LAST: u64 = 126
+const FONT_UNKNOWN: u64 = 31
+pub const FONT_EXTRA: str = "äöüÄÖÜß×○□△ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
+const PROMPT_HEIGHT: f32 = 9.0
+pub const PROMPT_ROOM: f32 = 5.0
+const SHADE: shared.V4 = shared.V4 { x: 0.06, y: 0.07, z: 0.12, w: 1.0 }
+
+pub fn font_glyph(letter: u32) -> Option<u64> {
+  let code = letter.to_u64()
+  if code >= FONT_FIRST && code <= FONT_LAST { return .Some(code - FONT_FIRST) }
+  let index = FONT_LAST - FONT_FIRST + 1
+  for extra in std.text.chars(FONT_EXTRA) {
+    if extra == letter { return .Some(index) }
+    index += 1
+  }
+  .None
+}
+
+pub fn font_has(text: str) -> bool {
+  for letter in std.text.chars(text) {
+    if font_glyph(letter) is .None { return false }
+  }
+  true
+}
+
+pub fn letter_offset(text: str, letters: u64) -> u64 {
+  let at: u64 = 0
+  let count: u64 = 0
+  while at < text.len() {
+    if text.byte(at) & 0xc0 != 0x80 {
+      if count == letters { return at }
+      count += 1
+    }
+    at += 1
+  }
+  at
+}
+
+pub fn text_width(text: str) -> f32 { shared.text_letters(text).to_f32() * GLYPH_WIDTH }
+
+pub struct TextHalves {
+  pub first: str
+  pub second: str
+}
+
+pub fn text_halves(text: str) -> TextHalves {
+  let middle = (text.len() / 2).to_i64()
+  let split: i64 = -1
+  for index in 0..text.len() {
+    if text.byte(index) != ' ' { continue }
+    if split < 0 || (index.to_i64() - middle).abs() < (split - middle).abs() { split = index.to_i64() }
+  }
+  if split < 0 { return TextHalves { first: text.clone(), second: "" } }
+  let at = split.to_u64()
+  TextHalves { first: text[0..at].clone(), second: text[at + 1..text.len()].clone() }
+}
+
+pub fn draw_ink(mut frame: shared.Frame, text: str, position: shared.V2, color: shared.V4) {
+  draw_glyphs(mut frame, text, position, color)
+}
+
+pub fn draw_text(mut frame: shared.Frame, text: str, position: shared.V2, color: shared.V4) {
+  draw_glyphs(mut frame, text, position.add(shared.V2.all(1.0)), SHADE)
+  draw_glyphs(mut frame, text, position, color)
+}
+
+pub fn prompt_text(prompt: shared.Prompt) -> str {
+  if prompt.name.len() > 0 && font_has(prompt.name) { prompt.name.clone() } else { prompt.position_name.clone() }
+}
+
+pub fn prompt_fit(prompt: shared.Prompt, width: f32) -> str {
+  let name = prompt_text(prompt)
+  let letters = shared.most(width / GLYPH_WIDTH, 0.0).to_u64()
+  if shared.text_letters(name) <= letters { return name }
+  if letters < 2 { return "" }
+  let start = name[0..letter_offset(name, letters - 1)].clone()
+  "$start."
+}
+
+pub fn prompt_width(text: str) -> f32 { text_width(text) + PROMPT_ROOM }
+
+pub fn draw_prompt(mut frame: shared.Frame, text: str, position: shared.V2) {
+  let size = shared.v2(prompt_width(text), PROMPT_HEIGHT)
+  draw_box(mut frame, position.add(shared.v2(1.0, 0.0)), size.sub(shared.v2(2.0, 0.0)), SHADE)
+  draw_box(mut frame, position.add(shared.v2(0.0, 1.0)), size.sub(shared.v2(0.0, 2.0)), SHADE)
+  draw_box(mut frame, position.add(shared.V2.all(1.0)), size.sub(shared.V2.all(2.0)), LIGHT)
+  draw_glyphs(mut frame, text, position.add(shared.v2(3.0, 1.0)), SHADE)
+}
+
+pub fn draw_centered(mut frame: shared.Frame, text: str, top: f32, color: shared.V4) {
+  let left = std.f32.floor((shared.world_canvas(frame.picture).x - text_width(text)) / 2.0)
+  draw_text(mut frame, text, shared.v2(left, top), color)
+}
+
+pub fn draw_right(mut frame: shared.Frame, text: str, right: shared.V2, color: shared.V4) {
+  draw_text(mut frame, text, shared.v2(right.x - text_width(text), right.y), color)
+}
+
+priv fn draw_glyphs(mut frame: shared.Frame, text: str, position: shared.V2, color: shared.V4) {
+  let left = position.x
+  for letter in std.text.chars(text) {
+    let glyph = font_glyph(letter) ?? FONT_UNKNOWN
+    let cell = shared.v2((glyph % GLYPH_COLUMNS).to_f32(), (glyph / GLYPH_COLUMNS).to_f32())
+    shared.frame_sprite(mut frame, shared.Sprite {
+      position: shared.v2(left, position.y)
+      size: GLYPH_EXTENT
+      source: atlas.FONT.position.add(cell.mul(GLYPH_EXTENT))
+      extent: GLYPH_EXTENT
+      color
+    })
+    left += GLYPH_WIDTH
+  }
+}

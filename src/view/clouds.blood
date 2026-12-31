@@ -1,0 +1,28 @@
+namespace view
+
+const CLOUD_SPEED: f32 = 3.2
+const SKY_COLOR: shared.V3 = shared.V3 { x: 0.90, y: 1.0, z: 1.12 }
+
+pub fn clouds_prepare(c: Context, mut frame: shared.Frame, clouds: f32) -> f32 {
+  let group = "Weather"
+  let cover = knob(c, mut frame, group, "Clouds", clouds, 0.0, 1.0)
+  let sun = knob(c, mut frame, group, "Sun in clouds", 0.16, 0.0, 1.0)
+  frame.picture.stage.clouds = shared.Clouds {
+    cover
+    light: sun
+    drift: WIND.scale(CLOUD_SPEED).scale(frame.picture.stage.beat)
+  }
+  let soft = cover * knob(c, mut frame, group, "Sky light", 0.26, 0.0, 1.0)
+  let dark = 1.0 - frame.picture.stage.rain.amount * knob(c, mut frame, group, "Rain darkness", 0.3, 0.0, 1.0)
+  let scattered = SKY_COLOR.scale(brightness(frame.picture.stage.sun_color)).scale(soft)
+  frame.picture.stage.ambient_up = frame.picture.stage.ambient_up.add(scattered).scale(dark)
+  frame.picture.stage.ambient_down = frame.picture.stage.ambient_down.add(scattered.scale(0.6)).scale(dark)
+  cover
+}
+
+pub fn clouds_haze(frame: shared.Frame, haze: shared.V3) -> shared.V3 {
+  let gray = SKY_COLOR.scale(brightness(haze)).scale(0.75)
+  haze.lerp(gray, frame.picture.stage.clouds.cover * 0.8)
+}
+
+priv fn brightness(color: shared.V3) -> f32 { color.dot(shared.v3(0.299, 0.587, 0.114)) }

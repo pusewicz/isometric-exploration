@@ -1,0 +1,47 @@
+namespace view
+
+const LOOK_SAMPLES: f32 = 4.0
+const LOOK_FINE_SAMPLES: f32 = 2.0
+
+pub fn look_prepare(c: Context, mut frame: shared.Frame, rules: game.State) -> f32 {
+  let day = c.day
+  let look = "Look"
+  let sun = knob(c, mut frame, look, "Sun", 1.0, 0.0, 2.0)
+  let ambient = knob(c, mut frame, look, "Ambient", 1.0, 0.0, 2.0)
+  frame.picture.stage.sun = day.sun
+  frame.picture.stage.sun_color = day.sun_color.scale(sun)
+  frame.picture.stage.ambient_up = day.ambient_up.scale(ambient)
+  frame.picture.stage.ambient_down = day.ambient_down.scale(ambient)
+  rain_prepare(c, mut frame, rules)
+  let shadow = day.shadow * (1.0 - 0.65 * clouds_prepare(c, mut frame, rules.sky.clouds))
+  shadow = shared.most(shadow, lightning_prepare(c, mut frame, rules))
+  let beat = frame.picture.stage.beat
+  frame.picture.stage.wind = wind_at(beat, rules.sky.wind)
+  frame.picture.stage.wind.travelled = gust_travel(frame.picture.stage.time - beat)
+  let samples = if rules.resolution is .Fine { LOOK_FINE_SAMPLES } else { LOOK_SAMPLES }
+  let pairs = knob(c, mut frame, look, "Sample pairs", samples / 2.0, 1.0, (shared.MAX_SAMPLES / 2).to_f32())
+  frame.picture.stage.samples = 2 * (pairs + 0.5).to_u64()
+  frame.picture.stage.occlusion_radius = knob(c, mut frame, look, "Occlusion size", 1.1, 0.1, 3.0)
+  frame.picture.stage.occlusion = knob(c, mut frame, look, "Occlusion power", 1.5, 0.0, 4.0)
+  let values = [0.0f32; 16]
+  values[0] = knob(c, mut frame, look, "Shadow depth", shadow, 0.0, 1.0)
+  values[1] = knob(c, mut frame, look, "Metal shine", 1.0, 0.0, 2.0)
+  values[2] = knob(c, mut frame, look, "Contrast", 1.12, 0.5, 2.0)
+  values[3] = knob(c, mut frame, look, "Color", 1.0, 0.0, 2.0)
+  values[4] = knob(c, mut frame, look, "Brightness", 1.0, 0.5, 2.0)
+  values[5] = knob(c, mut frame, look, "Grain", 0.004, 0.0, 0.2)
+  values[6] = knob(c, mut frame, look, "Dither power", 0.012, 0.0, 0.3)
+  values[7] = knob(c, mut frame, look, "Relief", 1.0, 0.0, 4.0)
+  values[8] = knob(c, mut frame, look, "Worn edges", 0.6, 0.0, 2.0)
+  values[9] = knob(c, mut frame, look, "Figure light", 0.85, 0.0, 3.0)
+  values[10] = knob(c, mut frame, look, "Reflections", 1.0, 0.0, 2.0)
+  values[11] = knob(c, mut frame, look, "Ripples", 1.0, 0.0, 4.0) * (1.0 + 2.0 * rules.sky.rain)
+  values[12] = knob(c, mut frame, look, "Dust", 0.42, 0.0, 1.0)
+  values[13] = knob(c, mut frame, look, "Smooth edges", 1.0, 0.0, 1.0)
+  values[14] = knob(c, mut frame, look, "Dirt", 1.0, 0.0, 2.0)
+  frame.picture.stage.look = values
+  frame.picture.stage.features = rules.features
+  frame.picture.stage.resolution = rules.resolution
+  palette_fill(c, mut frame, rules.palette, fireflies_amount(day, rules.sky) > 0.0)
+  day.lamps * knob(c, mut frame, look, "Lamps", 1.0, 0.0, 3.0)
+}

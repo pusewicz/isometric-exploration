@@ -1,0 +1,86 @@
+namespace view
+
+pub const EVENT_LIMIT: u64 = 32
+
+pub struct Event {
+  pub text: Text = .CampIsQuiet
+  pub value: i64 = 0
+  pub name: str = ""
+  pub words: str = ""
+}
+
+pub struct Events {
+  pub entries: Vec<Event> = []
+  pub count: u64 = 0
+}
+
+priv fn station_text(station: game.Station) -> Text {
+  match station {
+    .Off => .RadioOff
+    .Static => .RadioStatic
+    .Voice => .RadioVoice
+    .Tune => .RadioTune
+  }
+}
+
+priv fn forecast_text(weather: shared.Weather) -> Text {
+  match weather {
+    .Clear => .NextClear
+    .Overcast => .NextOvercast
+    .Rain => .NextRain
+    .Storm => .NextStorm
+  }
+}
+
+pub fn events_update(mut state: State, rules: game.State, online: shared.OnlineStatus) {
+  let fight = rules.fight
+  if online.state != state.online.state {
+    match online.state {
+      .Playing => event_add(mut state.events, .TogetherJoined, 0)
+      .Lost => event_add(mut state.events, .TogetherLost, 0)
+      .Refused => event_add(mut state.events, refused_text(online.refusal), 0)
+      _ => {}
+    }
+  }
+  let guests = guests_of(rules)
+  let joins = false
+  let leaves = false
+  for index in 0..guests.len() {
+    if guests[index] && !state.guests[index] { joins = true }
+    if !guests[index] && state.guests[index] { leaves = true }
+  }
+  if joins { event_add(mut state.events, .PersonJoins, 0) }
+  if leaves { event_add(mut state.events, .PersonLeaves, 0) }
+  if fight.phase is .Fighting && state.phase is .Quiet { event_add(mut state.events, .FightStarts, 0) }
+  if fight.reloads != state.reloads {
+    event_add(mut state.events, if fight.turn == game.PLAYER { .YouReload } else { .RaiderReloads }, 0)
+  }
+  if fight.shots != state.shots {
+    let mine = fight.shot.shooter == game.PLAYER
+    if fight.shot.hit {
+      event_add(mut state.events, if mine { .YouHit } else { .RaiderHits }, fight.shot.damage)
+    } else {
+      event_add(mut state.events, if mine { .YouMiss } else { .RaiderMisses }, 0)
+    }
+  }
+  if fight.wins != state.wins { event_add(mut state.events, .RaiderFalls, 0) }
+  if fight.losses != state.losses { event_add(mut state.events, .YouFell, 0) }
+  let radio = game.SpotKind.Radio.index()
+  if rules.uses[radio] != state.uses[radio] {
+    event_add(mut state.events, station_text(rules.station), 0)
+    if rules.station is .Voice { event_add(mut state.events, forecast_text(game.weather_forecast(rules)), 0) }
+  }
+}
+
+pub fn event_add(mut events: Events, text: Text, value: i64) {
+  event_put(mut events, Event { text, value })
+}
+
+pub fn event_put(mut events: Events, move event: Event) {
+  if events.entries.len() < EVENT_LIMIT {
+    events.entries.push(move event)
+  } else {
+    events.entries[events.count % EVENT_LIMIT] = move event
+  }
+  events.count += 1
+}

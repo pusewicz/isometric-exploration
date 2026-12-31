@@ -1,0 +1,103 @@
+namespace view
+
+const CALM_SECONDS: f32 = 360.0
+const GUST_WEAR: f32 = 1.7
+const WASH_SECONDS: f32 = 30.0
+const TRACK_FULL_DEPTH: f32 = 0.65
+const TRACK_ROW_SECONDS: f32 = 1.3333334
+const TRACK_OLDEST_TICKS: u64 = 21600
+const TRACK_RIGHT_FOOT: u64 = 8
+const TRACK_PAW: u64 = 16
+const TRACK_VARIANT_SHIFT: u64 = 5
+const TRACK_VARIANTS: f32 = 8.0
+const TRACK_SALT: u64 = 2203
+
+@derive(Copy)
+pub struct Print {
+  pub mark: u8 = 0
+  pub left: f32 = 0.0
+}
+
+pub struct Tracks {
+  pub tick: u64 = 0
+  pub count: u64 = 0
+  pub prints: Vec<[Print; 4]> = []
+}
+
+pub fn tracks_new() -> Tracks { Tracks { prints: Vec.filled(shared.TRACK_HEXES, [Print {}; 4]) } }
+
+pub fn tracks_update(mut state: State, rules: game.State) {
+  tracks_wear(mut state.tracks, rules)
+  for id in 0..game.actor_count(rules) {
+    let actor = rules.actors[id]
+    let half = stride_half(actor)
+    if half < 0 || half == state.strides[id] { continue }
+    let hex = game.hex_from_place(game.actor_place(actor))
+    if game.hex_is_inside(hex) && !game.level_is_indoor(hex) {
+      track_add(mut state.tracks, hex, actor.facing, half, id == game.CAT)
+    }
+  }
+}
+
+priv fn track_add(mut tracks: Tracks, hex: game.Hex, facing: game.Direction, half: i64, paw: bool) {
+  let place = game.hex_index(hex)
+  let oldest: u64 = 0
+  for index in 0..shared.TRACK_PRINTS {
+    if tracks.prints[place][index].left < tracks.prints[place][oldest].left { oldest = index }
+  }
+  let variant = (random(tracks.count, TRACK_SALT) * TRACK_VARIANTS).to_u64()
+  let mark = facing.index() | variant << TRACK_VARIANT_SHIFT
+  if half > 0 { mark |= TRACK_RIGHT_FOOT }
+  if paw { mark |= TRACK_PAW }
+  tracks.prints[place][oldest] = Print { mark: mark.to_u8(), left: 1.0 }
+  tracks.count += 1
+}
+
+priv fn tracks_wear(mut tracks: Tracks, rules: game.State) {
+  let passed = if rules.tick > tracks.tick { rules.tick - tracks.tick } else { 0 }
+  if passed > TRACK_OLDEST_TICKS {
+    tracks.prints = Vec.filled(shared.TRACK_HEXES, [Print {}; 4])
+    passed = 0
+  }
+  tracks.tick = rules.tick - passed
+  while tracks.tick < rules.tick {
+    tracks.tick += 1
+    row_wear(mut tracks, rules, (tracks.tick % game.ROWS.to_u64()).to_i64())
+  }
+}
+
+priv fn row_wear(mut tracks: Tracks, rules: game.State, row: i64) {
+  let time = (tracks.tick % TIME_WRAP).to_f32() * shared.TICK_SECONDS
+  let wind = wind_at(time, rules.sky.wind)
+  let washed = rules.sky.rain / WASH_SECONDS
+  for column in 0..game.COLUMNS {
+    let hex = game.hex(column, row)
+    let place = game.hex_index(hex)
+    let prints = tracks.prints[place]
+    if prints[0].left <= 0.0 && prints[1].left <= 0.0 && prints[2].left <= 0.0 && prints[3].left <= 0.0 { continue }
+    let gust = gust_at(wind, game.hex_place(hex)) * wind.strength
+    let worn = ((1.0 + GUST_WEAR * gust) / CALM_SECONDS + washed) * TRACK_ROW_SECONDS
+    for index in 0..shared.TRACK_PRINTS {
+      prints[index].left -= worn
+      if prints[index].left <= 0.0 { prints[index] = Print {} }
+    }
+    tracks.prints[place] = prints
+  }
+}
+
+pub fn tracks_draw(c: Context, mut frame: shared.Frame, tracks: Tracks) {
+  let power = knob(c, mut frame, "Look", "Footprints", 1.0, 0.0, 2.0)
+  let deepest: u8 = 0
+  frame.picture.stage.tracks.prints.clear()
+  for place in 0..shared.TRACK_HEXES {
+    let shown = [shared.TrackPrint {}; 4]
+    let prints = tracks.prints[place]
+    for index in 0..shared.TRACK_PRINTS {
+      let depth = (shared.smoothstep(0.0, TRACK_FULL_DEPTH, prints[index].left) * 255.0 + 0.5).to_u8()
+      shown[index] = shared.TrackPrint { mark: prints[index].mark, depth }
+      if depth > deepest { deepest = depth }
+    }
+    frame.picture.stage.tracks.prints.push(shown)
+  }
+  frame.picture.stage.tracks.power = if deepest > 0 { power } else { 0.0 }
+}

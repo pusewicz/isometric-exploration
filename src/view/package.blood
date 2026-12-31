@@ -1,0 +1,10 @@
+Package {
+  name: "view"
+  caps: []
+  deps: [
+    Dep { name: "shared" },
+    Dep { name: "protocol" },
+    Dep { name: "game" },
+    Dep { name: "atlas" },
+  ]
+}

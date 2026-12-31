@@ -1,0 +1,38 @@
+namespace view
+
+const STRIKE_FLASH_TICKS: u64 = 4
+const STRIKE_COLOR: shared.V3 = shared.V3 { x: 1.75, y: 1.95, z: 2.35 }
+const STRIKE_SKY: f32 = 0.16
+const STRIKE_HEIGHT: f32 = 1.1
+const STRIKE_FAR_POWER: f32 = 0.4
+const STRIKE_SHADOW_DEPTH: f32 = 0.7
+pub const THUNDER_FIRST: f32 = 0.3
+pub const THUNDER_LAST: f32 = 5.0
+
+pub const STRIKE_POWER: [f32; 11] = [1.0, 0.6, 0.25, 0.1, 0.04, 0.7, 0.45, 0.25, 0.14, 0.07, 0.03]
+
+pub fn lightning_prepare(c: Context, mut frame: shared.Frame, rules: game.State) -> f32 {
+  let sky = rules.sky
+  let size = knob(c, mut frame, "Weather", "Lightning", 1.0, 0.0, 2.0)
+  if sky.strikes == 0 { return 0.0 }
+  let shown = rules.tick.wrapping_sub(sky.strike.tick) / STRIKE_FLASH_TICKS
+  if shown >= STRIKE_POWER.len() { return 0.0 }
+  let power = STRIKE_POWER[shown] * shared.lerp(1.0, STRIKE_FAR_POWER, sky.strike.away) * size
+  let turn = sky.strike.side * shared.PI / 2.0
+  let color = STRIKE_COLOR.scale(power)
+  let sky_color = STRIKE_COLOR.scale(STRIKE_SKY)
+  frame.picture.stage.sun = shared.v3(shared.sin(turn), STRIKE_HEIGHT, -shared.cos(turn))
+  frame.picture.stage.sun_color = frame.picture.stage.sun_color.scale(frame.picture.stage.clouds.light).add(color)
+  frame.picture.stage.clouds.light = 1.0
+  frame.picture.stage.ambient_up = frame.picture.stage.ambient_up.add(sky_color.scale(power))
+  frame.picture.stage.ambient_down = frame.picture.stage.ambient_down.add(sky_color.scale(0.5).scale(power))
+  STRIKE_SHADOW_DEPTH * shared.least(power, 1.0)
+}
+
+pub fn thunders(rules: game.State) -> i64 {
+  let sky = rules.sky
+  if sky.strikes == 0 { return 0 }
+  let delay = shared.lerp(THUNDER_FIRST, THUNDER_LAST, sky.strike.away)
+  let heard = rules.tick.wrapping_sub(sky.strike.tick) >= (delay * shared.TICKS_PER_SECOND.to_f32()).to_u64()
+  if heard { sky.strikes } else { sky.strikes - 1 }
+}

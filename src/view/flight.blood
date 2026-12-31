@@ -1,0 +1,80 @@
+namespace view
+
+const FAR_AWAY: f32 = 90.0
+const FLIGHT_FOCUS: f32 = 8.0
+const FLIGHT_HEIGHT: f32 = 3.7
+pub const FLIGHT_POINTS: u64 = 12
+
+@derive(Copy)
+pub struct FlightPoint {
+  pub eye: shared.V3 = shared.V3 {}
+  pub target: shared.V3 = shared.V3 {}
+}
+
+pub fn flight_point(index: u64) -> FlightPoint {
+  match index % FLIGHT_POINTS {
+    0 => FlightPoint { eye: shared.v3(-2.0, 5.5, 16.0), target: shared.v3(1.6, 1.0, 3.2) }
+    1 => FlightPoint { eye: shared.v3(2.6, 3.2, 10.0), target: shared.v3(1.6, 1.2, 2.5) }
+    2 => FlightPoint { eye: shared.v3(-2.5, 2.6, 5.2), target: shared.v3(-6.0, 1.4, 0.0) }
+    3 => FlightPoint { eye: shared.v3(-8.0, 3.8, 4.4), target: shared.v3(-13.0, 1.2, 1.5) }
+    4 => FlightPoint { eye: shared.v3(-14.0, 4.5, -2.0), target: shared.v3(-10.0, 1.5, -10.0) }
+    5 => FlightPoint { eye: shared.v3(-16.5, 5.6, -13.0), target: shared.v3(-6.0, 1.5, -15.0) }
+    6 => FlightPoint { eye: shared.v3(-7.0, 7.6, -19.0), target: shared.v3(2.0, 2.0, -9.0) }
+    7 => FlightPoint { eye: shared.v3(1.5, 5.0, -13.0), target: shared.v3(7.5, 2.2, -8.6) }
+    8 => FlightPoint { eye: shared.v3(2.6, 5.2, -5.0), target: shared.v3(3.0, 1.2, 4.0) }
+    9 => FlightPoint { eye: shared.v3(5.0, 4.0, 0.5), target: shared.v3(11.0, 1.4, 4.0) }
+    10 => FlightPoint { eye: shared.v3(15.5, 6.0, 7.5), target: shared.v3(6.0, 1.0, 7.0) }
+    _ => FlightPoint { eye: shared.v3(9.0, 6.5, 16.5), target: shared.v3(1.0, 1.0, 6.0) }
+  }
+}
+
+pub fn flight_draw(c: Context, mut frame: shared.Frame, rules: game.State, fraction: f32) {
+  let blend = shared.lerp(rules.flight_previous, rules.flight, fraction)
+  if blend <= 0.0 { return }
+  blend = shared.smoothstep(0.0, 1.0, blend)
+  let ticks = rules.flight_ticks
+  let at = flight_at(shared.lerp(ticks.to_f32(), (ticks + 1).to_f32(), fraction))
+  let forward = at.target.sub(at.eye).normalize()
+  let yaw = shared.atan2(-forward.x, -forward.z)
+  let tilt = shared.asin(-forward.y) - shared.asin(shared.PITCH_SINE)
+  let zoom = shared.log2(shared.VIEW_UNITS.to_f32() / 2.0 / FLIGHT_HEIGHT)
+  let turn = frame.picture.stage.turn
+  let way = yaw - turn.yaw
+  way -= std.f32.round(way / shared.TAU) * shared.TAU
+  let middle = frame.picture.stage.center
+  let center = shared.v3(middle.x, 0.0, middle.y)
+  frame.picture.stage.turned = true
+  frame.picture.stage.turn = shared.Turn {
+    yaw: turn.yaw + way * blend
+    tilt: shared.lerp(turn.tilt, tilt, blend)
+    zoom: shared.lerp(turn.zoom, zoom, blend)
+  }
+  frame.picture.stage.focus = center.lerp(at.eye.add(forward.scale(FLIGHT_FOCUS)), blend)
+  frame.picture.stage.distance = shared.pow(FAR_AWAY, 1.0 - blend) * shared.pow(FLIGHT_FOCUS, blend)
+  frame.picture.stage.perspective = blend
+  frame.picture.stage.outside = clouds_haze(frame, c.day.haze)
+  frame.picture.stage.haze = blend
+}
+
+pub fn flight_at(ticks: f32) -> FlightPoint {
+  let place = ticks / game.FLIGHT_POINT_TICKS
+  let floor = std.f32.floor(place)
+  let part = place - floor
+  let first = floor.to_u64()
+  let a = flight_point(first + FLIGHT_POINTS - 1)
+  let b = flight_point(first)
+  let c = flight_point(first + 1)
+  let d = flight_point(first + 2)
+  FlightPoint {
+    eye: curve(a.eye, b.eye, c.eye, d.eye, part)
+    target: curve(a.target, b.target, c.target, d.target, part)
+  }
+}
+
+priv fn curve(a: shared.V3, b: shared.V3, c: shared.V3, d: shared.V3, t: f32) -> shared.V3 {
+  let first = b.scale(2.0)
+  let second = c.sub(a).scale(t)
+  let third = a.scale(2.0).sub(b.scale(5.0)).add(c.scale(4.0)).sub(d).scale(t).scale(t)
+  let fourth = b.scale(3.0).sub(a).sub(c.scale(3.0)).add(d).scale(t).scale(t).scale(t)
+  first.add(second).add(third).add(fourth).scale(0.5)
+}

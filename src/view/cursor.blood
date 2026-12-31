@@ -1,0 +1,98 @@
+namespace view
+
+pub const CURSOR_EXTENT: shared.V2 = shared.V2 { x: 24.0, y: 12.0 }
+pub const ARROW_EXTENT: shared.V2 = shared.V2 { x: 14.0, y: 14.0 }
+const ARROW_DARK: shared.V4 = shared.V4 { x: 0.42, y: 0.42, z: 0.42, w: 1.0 }
+
+@derive(Copy, Eq, Show)
+pub enum CursorKind { Walk, Use }
+
+@derive(Copy)
+pub struct Cursor {
+  pub kind: CursorKind = .Walk
+  pub active: bool = false
+  pub hex: game.Hex = game.Hex {}
+}
+
+pub fn cursor_draw(rules: game.State, eye: Eye, hover: Option<game.Hex>, input: shared.ViewInput, mut frame: shared.Frame) {
+  if eye.bent || !(rules.exhibit is .None) || (input.touch && !input.pointer.down) { return }
+  if hover is .Some(hex) {
+    if cursor_at(rules, hex) is .Some(cursor) { cursor_place(eye, cursor, mut frame) }
+  }
+}
+
+pub fn cursor_at(rules: game.State, hex: game.Hex) -> Option<Cursor> {
+  if !game.hex_is_inside(hex) { return .None }
+  if !(rules.fight.phase is .Quiet) {
+    let offer = game.fight_offer(rules, hex)
+    if offer.refusal is .Busy | .Here { return .None }
+    return .Some(Cursor {
+      kind: if offer.kind is .Shoot { .Use } else { .Walk }
+      active: offer.refusal is .None
+      hex
+    })
+  }
+  let cursor = Cursor { active: game.order_is_possible(rules, hex), hex }
+  if game.cat_is_at(rules, hex) {
+    cursor.kind = .Use
+    return .Some(cursor)
+  }
+  if game.order_target(hex) is .Some(target) {
+    if target.spot is .Some(spot) {
+      cursor.kind = .Use
+      cursor.hex = game.LEVEL_SPOTS[spot.index()].hex
+    }
+  }
+  .Some(cursor)
+}
+
+pub fn cursor_source(kind: CursorKind, active: bool) -> shared.V2 {
+  match kind {
+    .Walk => if active { atlas.CURSOR_WALK.position } else { atlas.CURSOR_WALK_DARK.position }
+    .Use => if active { atlas.CURSOR_USE.position } else { atlas.CURSOR_USE_DARK.position }
+  }
+}
+
+pub fn arrow_source(pan: shared.V2) -> shared.V2 {
+  if pan.y < 0.0 {
+    if pan.x < 0.0 { atlas.ARROW_UP_LEFT.position } else if pan.x > 0.0 { atlas.ARROW_UP_RIGHT.position } else { atlas.ARROW_UP.position }
+  } else if pan.y > 0.0 {
+    if pan.x < 0.0 { atlas.ARROW_DOWN_LEFT.position } else if pan.x > 0.0 { atlas.ARROW_DOWN_RIGHT.position } else { atlas.ARROW_DOWN.position }
+  } else if pan.x < 0.0 {
+    atlas.ARROW_LEFT.position
+  } else {
+    atlas.ARROW_RIGHT.position
+  }
+}
+
+pub fn arrow_draw(rules: game.State, input: shared.ViewInput, mut frame: shared.Frame) {
+  if input.pan == shared.ZERO2 || frame.blocked || rules.turning || !(rules.exhibit is .None) { return }
+  let place = input.pointer.position.over(frame.picture.layout.scale.to_f32()).sub(ARROW_EXTENT.over(2.0))
+  let most = shared.picture_size(frame.picture).sub(ARROW_EXTENT)
+  shared.frame_sprite(mut frame, shared.Sprite {
+    position: place.floor().clamp(shared.V2 {}, most)
+    size: ARROW_EXTENT
+    source: arrow_source(input.pan)
+    extent: ARROW_EXTENT
+    color: if game.camera_can_pan(rules, input.pan) { shared.WHITE } else { ARROW_DARK }
+  })
+  frame.hides_pointer = true
+}
+
+priv fn cursor_place(eye: Eye, cursor: Cursor, mut frame: shared.Frame) {
+  let place = game.hex_place(cursor.hex)
+  let size = eye_hexagon(eye)
+  let corner = eye_canvas(eye, shared.v3(place.x, 0.0, place.y)).sub(size.over(2.0))
+  corner = corner.scale(eye.scale).add(shared.V2.all(0.5)).floor().over(eye.scale)
+  let low = corner.max(shared.V2 {})
+  let high = corner.add(size).min(shared.world_canvas(frame.picture))
+  if low.x >= high.x || low.y >= high.y { return }
+  let texels = CURSOR_EXTENT.div(size)
+  shared.frame_sprite(mut frame, shared.Sprite {
+    position: low
+    size: high.sub(low)
+    source: cursor_source(cursor.kind, cursor.active).add(low.sub(corner).mul(texels))
+    extent: high.sub(low).mul(texels)
+    color: shared.WHITE
+  })
+}

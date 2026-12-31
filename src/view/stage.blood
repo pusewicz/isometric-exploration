@@ -1,0 +1,169 @@
+namespace view
+
+pub const GROUND_ID: u64 = 1
+pub const FLAME_ID: u64 = 3
+pub const ROOF_ID: u64 = 4
+pub const WALL_ID: u64 = 5
+pub const FIRST_ACTOR_ID: u64 = 6
+pub const PUFF_ID: u64 = 12
+pub const DEBRIS_ID: u64 = 13
+pub const WATER_ID: u64 = 14
+pub const FIRST_GUEST_ID: u64 = 15
+pub const GUEST_IDS: u64 = 5
+pub const FIRST_PROP_ID: u64 = 20
+pub const PROP_IDS: u64 = 230
+pub const RADIO_ID: u64 = 250
+
+pub struct Context {
+  pub tweaks: shared.Tweaks = shared.Tweaks {}
+  pub pack: shared.Pack = shared.Pack {}
+  pub time: f32 = 0.0
+  pub tick: u64 = 0
+  pub day: Daylight = Daylight {}
+}
+
+@derive(Copy)
+pub struct Draw {
+  pub at: shared.V3 = shared.V3 {}
+  pub turn: shared.V3 = shared.V3 {}
+  pub scale: shared.V3 = shared.V3 { x: 1.0, y: 1.0, z: 1.0 }
+  pub lean: f32 = 0.0
+  pub tint: shared.V3 = shared.V3 { x: 1.0, y: 1.0, z: 1.0 }
+  pub glow: f32 = 0.0
+  pub id: u64 = 0
+  pub phase: f32 = 0.0
+  pub custom: f32 = 0.0
+  pub frame: i64 = 0
+  pub flags: std.Flags32<shared.InstanceFlag> = std.Flags32.empty()
+}
+
+@derive(Copy)
+pub struct NodeDraw {
+  pub flags: std.Flags32<shared.InstanceFlag> = std.Flags32.empty()
+  pub id: u64 = 0
+  pub glow: f32 = 0.0
+  pub solid_below: f32 = 0.0
+}
+
+@inline pub fn no_flags() -> std.Flags32<shared.InstanceFlag> { std.Flags32.empty() }
+@inline pub fn flag(value: shared.InstanceFlag) -> std.Flags32<shared.InstanceFlag> { std.Flags32.of(value) }
+
+pub fn rgb(code: u32) -> shared.V3 {
+  let bytes = bytes_of(code)
+  shared.v3(bytes[0].to_f32(), bytes[1].to_f32(), bytes[2].to_f32()).over(255.0)
+}
+
+pub fn knob(c: Context, mut frame: shared.Frame, group: str, name: str, initial: f32, low: f32, high: f32) -> f32 {
+  let key = shared.knob_key(group, name)
+  let value = shared.tweaks_find(c.tweaks, key) ?? initial
+  frame.knobs.push(shared.Knob { key, group: group.clone(), name: name.clone(), value, initial, low, high })
+  value
+}
+
+pub fn mesh_index(c: Context, name: str) -> u64 {
+  let found = shared.pack_mesh(c.pack, name)
+  assert found is .Some(_)
+  found ?? 0
+}
+
+pub fn mesh_frames(c: Context, mesh: u64) -> i64 { c.pack.meshes[mesh].frames.to_i64() }
+
+pub fn draw_named(c: Context, mut frame: shared.Frame, name: str, options: Draw) {
+  draw(c, mut frame, mesh_index(c, name), options)
+}
+
+pub fn draw(c: Context, mut frame: shared.Frame, mesh: u64, options: Draw) {
+  let frames = mesh_frames(c, mesh)
+  let rows = rows_of(options.at, options.turn, options.scale)
+  rows[0].y += options.lean
+  let tint = options.tint
+  push(mut frame, shared.Instance {
+    rows
+    tint: shared.v4(tint.x, tint.y, tint.z, 1.0 + options.glow)
+    id: (options.id & 255).to_f32()
+    phase: options.phase
+    custom: options.custom
+    flags: options.flags
+    mesh: (mesh.to_i64() + (options.frame % frames + frames) % frames).to_u32()
+  })
+}
+
+pub fn draw_nodes(c: Context, mut frame: shared.Frame, prefix: str, options: NodeDraw) {
+  for index in 0..c.pack.nodes.len() {
+    let mesh = c.pack.nodes[index].mesh
+    if mesh < 0 || !c.pack.nodes[index].name.starts_with(prefix) { continue }
+    let rows = c.pack.nodes[index].rows
+    let flags = options.flags
+    if options.solid_below > 0.0 && box_top(rows, c.pack.meshes[mesh.to_u64()]) < options.solid_below {
+      flags = flags.without(.Cut)
+    }
+    draw_node(c, mut frame, index, rows, NodeDraw { flags, ..options })
+  }
+}
+
+pub fn draw_node(c: Context, mut frame: shared.Frame, index: u64, rows: [shared.V4; 3], options: NodeDraw) {
+  push(mut frame, shared.Instance {
+    rows
+    tint: shared.v4(1.0, 1.0, 1.0, 1.0 + options.glow)
+    id: (if options.id > 0 { options.id } else { FIRST_PROP_ID + index % PROP_IDS }).to_f32()
+    phase: random(index, 0)
+    custom: cloth_custom(c.pack.nodes[index].name)
+    flags: options.flags
+    mesh: c.pack.nodes[index].mesh.to_u32()
+  })
+}
+
+pub fn box_top(rows: [shared.V4; 3], mesh: shared.PackMesh) -> f32 {
+  let up = rows[1]
+  let top = up.w
+  top += shared.most(up.x * mesh.low.x, up.x * mesh.high.x)
+  top += shared.most(up.y * mesh.low.y, up.y * mesh.high.y)
+  top += shared.most(up.z * mesh.low.z, up.z * mesh.high.z)
+  top
+}
+
+pub fn rows_place(rows: [shared.V4; 3]) -> shared.V3 { shared.v3(rows[0].w, rows[1].w, rows[2].w) }
+
+pub fn node_rows(c: Context, name: str) -> [shared.V4; 3] {
+  let found = shared.pack_node(c.pack, name)
+  assert found is .Some(_)
+  c.pack.nodes[found ?? 0].rows
+}
+
+pub fn node_place(c: Context, name: str) -> shared.V3 { rows_place(node_rows(c, name)) }
+
+pub fn node_yaw(c: Context, name: str) -> f32 {
+  let rows = node_rows(c, name)
+  shared.atan2(rows[0].z, rows[0].x)
+}
+
+pub fn light(mut frame: shared.Frame, position: shared.V3, radius: f32, color: shared.V3, shadow: bool) {
+  frame.picture.stage.lights.push(shared.Light { position, radius, color, shadow: if shadow { 1.0 } else { 0.0 } })
+}
+
+@overflow(wrap)
+pub fn random(index: u64, salt: u64) -> f32 {
+  let value: u64 = ((index & 0xffffffff) * 0x8da6b343 & 0xffffffff) ^ ((salt & 0xffffffff) * 0xd8163841 & 0xffffffff)
+  value = (value ^ (value >> 15)) * 0x2c1b3c6d & 0xffffffff
+  value = (value ^ (value >> 12)) * 0x297a2d39 & 0xffffffff
+  value ^= value >> 15
+  (value & 0xffffff).to_f32() / 16777216.0
+}
+
+pub fn rows_of(at: shared.V3, turn: shared.V3, scale: shared.V3) -> [shared.V4; 3] {
+  let around = matrix_multiply(matrix_turn(turn.y, shared.v3(0.0, 1.0, 0.0)), matrix_turn(turn.x, shared.v3(1.0, 0.0, 0.0)))
+  let turned = matrix_multiply(around, matrix_turn(turn.z, shared.v3(0.0, 0.0, 1.0)))
+  let first = turned.rows[0].mul(scale)
+  let second = turned.rows[1].mul(scale)
+  let third = turned.rows[2].mul(scale)
+  [
+    shared.v4(first.x, first.y, first.z, at.x),
+    shared.v4(second.x, second.y, second.z, at.y),
+    shared.v4(third.x, third.y, third.z, at.z),
+  ]
+}
+
+priv fn push(mut frame: shared.Frame, instance: shared.Instance) {
+  assert frame.picture.stage.instances.len() < shared.MAX_INSTANCES
+  frame.picture.stage.instances.push(instance)
+}

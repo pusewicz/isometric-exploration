@@ -1,0 +1,67 @@
+namespace view
+
+const QUATERNION_EPSILON: f32 = 0.00000023841858
+
+@derive(Copy)
+pub struct Matrix {
+  pub rows: [shared.V3; 3] = [shared.V3 {}; 3]
+}
+
+pub fn matrix_apply(m: Matrix, v: shared.V3) -> shared.V3 {
+  shared.v3(m.rows[0].dot(v), m.rows[1].dot(v), m.rows[2].dot(v))
+}
+
+pub fn matrix_multiply(a: Matrix, b: Matrix) -> Matrix {
+  Matrix { rows: [row_multiply(a.rows[0], b), row_multiply(a.rows[1], b), row_multiply(a.rows[2], b)] }
+}
+
+priv fn row_multiply(row: shared.V3, b: Matrix) -> shared.V3 {
+  b.rows[0].scale(row.x).add(b.rows[1].scale(row.y)).add(b.rows[2].scale(row.z))
+}
+
+pub fn matrix_turn(angle: f32, axis: shared.V3) -> Matrix {
+  let c = shared.cos(angle)
+  let s = shared.sin(angle)
+  let a = axis.normalize()
+  let t = a.scale(1.0 - c)
+  Matrix {
+    rows: [
+      shared.v3(c + t.x * a.x, t.y * a.x - s * a.z, t.z * a.x + s * a.y),
+      shared.v3(t.x * a.y + s * a.z, c + t.y * a.y, t.z * a.y - s * a.x),
+      shared.v3(t.x * a.z - s * a.y, t.y * a.z + s * a.x, c + t.z * a.z),
+    ]
+  }
+}
+
+pub fn matrix_between(from: shared.V3, to: shared.V3) -> Matrix {
+  let x = from.normalize()
+  let y = to.normalize()
+  let along = x.dot(y)
+  if (along + 1.0).abs() < QUATERNION_EPSILON {
+    let side = if x.x.abs() < 0.5 { x.cross(shared.v3(1.0, 0.0, 0.0)) } else { x.cross(shared.v3(0.0, 0.0, 1.0)) }
+    return matrix_of(side.normalize(), 0.0)
+  }
+  let v = x.cross(y)
+  let w = along + 1.0
+  let size = (v.dot(v) + w * w).sqrt()
+  matrix_of(v.over(size), w / size)
+}
+
+priv fn matrix_of(q: shared.V3, w: f32) -> Matrix {
+  let xx = q.x * q.x
+  let yy = q.y * q.y
+  let zz = q.z * q.z
+  let xz = q.x * q.z
+  let xy = q.x * q.y
+  let yz = q.y * q.z
+  let wx = w * q.x
+  let wy = w * q.y
+  let wz = w * q.z
+  Matrix {
+    rows: [
+      shared.v3(1.0 - 2.0 * (yy + zz), 2.0 * (xy - wz), 2.0 * (xz + wy)),
+      shared.v3(2.0 * (xy + wz), 1.0 - 2.0 * (xx + zz), 2.0 * (yz - wx)),
+      shared.v3(2.0 * (xz - wy), 2.0 * (yz + wx), 1.0 - 2.0 * (xx + yy)),
+    ]
+  }
+}

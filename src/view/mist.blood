@@ -1,0 +1,309 @@
+namespace view
+
+const MIST_STEPS_PER_SECOND: u64 = 10
+const MIST_STEP_TICKS: u64 = 6
+const MIST_STEP_SECONDS: f32 = 0.1
+const MIST_WARM_STEPS: u64 = 80
+const MIST_LATE_STEPS: u64 = 10
+const MAX_MIST_AREAS: u64 = 12
+const MIST_BORDER_HEXES: i64 = 2
+const MIST_GUST_STEPS: u64 = 600
+const MIST_DRAG: f32 = 0.7
+const MIST_SPREAD: f32 = 0.8
+const MIST_FASTEST: f32 = 2.5
+const MIST_FEED: f32 = 0.34
+const MIST_LOSS: f32 = 0.16
+const MIST_INDOOR_LOSS: f32 = 1.6
+const MIST_FIRE_LOSS: f32 = 4.0
+const MIST_FIRE_REACH: f32 = 4.2
+const MIST_FLARE_REACH: f32 = 6.5
+const STIR_REACH: f32 = 1.5
+const STIR_LOSS: f32 = 1.8
+const PERSON_FASTEST: f32 = 6.0
+const MIST_STORM_WIND: f32 = 1.6
+const MIST_RAIN_LOSS: f32 = 0.14
+const BLAST_PLACES: u64 = 3
+const BLAST_SPEED: f32 = 5.0
+const PUFF_CELLS: u64 = 5
+const PUFF_COLUMNS: u64 = 21
+const PUFF_ROWS: u64 = 30
+const PUFF_STEPS: u64 = 60
+const PUFF_SALT: u64 = 977
+
+@derive(Copy)
+pub struct MistCell {
+  pub flow: shared.V2 = shared.V2 {}
+  pub density: f32 = 0.0
+}
+
+pub struct Mist {
+  pub ready: bool = false
+  pub step: u64 = 0
+  pub cells: Vec<MistCell> = []
+  pub before: Vec<MistCell> = []
+  pub feed: Vec<f32> = []
+  pub loss: Vec<f32> = []
+  pub closed: Vec<bool> = []
+  pub fire: shared.V2 = shared.V2 {}
+  pub places: Vec<shared.V2> = []
+  pub puffs: Vec<f32> = []
+}
+
+@derive(Copy)
+priv struct CellBox {
+  low: shared.I2
+  high: shared.I2
+}
+
+pub fn mist_draw(c: Context, mut frame: shared.Frame, mut mist: Mist, rules: game.State) {
+  if c.day.mist <= 0.0 {
+    mist.ready = false
+    return
+  }
+  mist_follow(c, mut mist, rules)
+  frame.picture.stage.mist.amount = knob(c, mut frame, "Mist", "Amount", 1.0, 0.0, 3.0) * c.day.mist
+  frame.picture.stage.mist.height = knob(c, mut frame, "Mist", "Height", 1.9, 0.2, 5.0)
+  frame.picture.stage.mist.drift = WIND.scale(frame.picture.stage.beat)
+  frame.picture.stage.mist.cells.clear()
+  for index in 0..shared.MIST_CELLS {
+    let part = shared.limit(mist.cells[index].density / shared.MIST_DENSEST, 0.0, 1.0)
+    frame.picture.stage.mist.cells.push([(part * 255.0 + 0.5).to_u8(), 0, 0, 255])
+  }
+}
+
+pub fn mist_follow(c: Context, mut mist: Mist, rules: game.State) {
+  let step = rules.tick / MIST_STEP_TICKS
+  if !mist.ready || step < mist.step || step - mist.step > MIST_LATE_STEPS { mist_start(c, mut mist, rules, step) }
+  while mist.step < step {
+    mist.step += 1
+    mist_blast(mut mist, rules)
+    mist_step(mut mist, rules)
+  }
+}
+
+pub fn mist_at(mist: Mist, place: shared.V2) -> f32 {
+  mist_sample(mist.cells, place.sub(shared.mist_corner()).over(shared.MIST_CELL)).density
+}
+
+priv fn mist_start(c: Context, mut mist: Mist, rules: game.State, step: u64) {
+  mist = Mist {
+    ready: true
+    fire: node_place(c, "mark_fire").xz()
+    cells: Vec.with_capacity(shared.MIST_CELLS)
+    before: Vec.filled(shared.MIST_CELLS, MistCell {})
+    feed: Vec.with_capacity(shared.MIST_CELLS)
+    loss: Vec.with_capacity(shared.MIST_CELLS)
+    closed: Vec.with_capacity(shared.MIST_CELLS)
+    places: Vec.filled(game.ACTORS, shared.V2 {})
+    puffs: Vec.filled(PUFF_COLUMNS * PUFF_ROWS, 0.0)
+  }
+  for id in 0..game.actor_count(rules) { mist.places[id] = game.actor_place(rules.actors[id]) }
+  let areas: Vec<shared.V3> = []
+  for index in 0..MAX_MIST_AREAS {
+    let .Some(node) = shared.pack_node(c.pack, "zone_mist_$index") else { break }
+    let rows = c.pack.nodes[node].rows
+    areas.push(shared.v3(rows[0].w, rows[2].w, rows[0].xyz().length()))
+  }
+  for index in 0..shared.MIST_CELLS {
+    let place = cell_place(index)
+    let hex = game.hex_from_place(place)
+    let closed = mist_is_closed(hex)
+    let feed: f32 = 0.0
+    for area in areas {
+      let away = place.distance(shared.v2(area.x, area.y)) / area.z
+      feed = shared.most(feed, 1.0 - shared.smoothstep(0.35, 1.0, away))
+    }
+    mist.closed.push(closed)
+    mist.loss.push(if game.level_is_indoor(hex) { MIST_INDOOR_LOSS } else { MIST_LOSS })
+    mist.feed.push(feed)
+    mist.cells.push(MistCell { flow: WIND, density: if closed { 0.0 } else { feed } })
+  }
+  for warm in 0..MIST_WARM_STEPS {
+    mist.step = step + warm
+    mist_step(mut mist, rules)
+  }
+  mist.step = step
+}
+
+priv fn mist_is_closed(hex: game.Hex) -> bool {
+  let first = shared.least_int(hex.column, hex.row)
+  let last = shared.least_int(game.COLUMNS - 1 - hex.column, game.ROWS - 1 - hex.row)
+  shared.least_int(first, last) >= MIST_BORDER_HEXES && !game.level_is_open(hex) && !game.level_is_water(hex)
+}
+
+priv fn cell_place(index: u64) -> shared.V2 {
+  let cell = shared.v2((index % shared.MIST_COLUMNS).to_f32(), (index / shared.MIST_COLUMNS).to_f32())
+  shared.mist_corner().add(cell.add(shared.V2.all(0.5)).scale(shared.MIST_CELL))
+}
+
+priv fn mist_step(mut mist: Mist, rules: game.State) {
+  puffs_grow(mut mist)
+  mist_push(mut mist, 1.0 + MIST_STORM_WIND * rules.sky.wind)
+  for id in 0..game.actor_count(rules) {
+    let place = game.actor_place(rules.actors[id])
+    let speed = place.sub(mist.places[id]).over(MIST_STEP_SECONDS)
+    mist.places[id] = place
+    let fast = speed.length()
+    if fast > 0.0 && fast < PERSON_FASTEST { mist_stir(mut mist, place, speed) }
+  }
+  mist_move(mut mist, MIST_RAIN_LOSS * rules.sky.rain)
+  let reach = if game.is_flaring(rules) { MIST_FLARE_REACH } else { MIST_FIRE_REACH }
+  mist_dry(mut mist, mist.fire, reach, MIST_FIRE_LOSS)
+}
+
+priv fn puffs_grow(mut mist: Mist) {
+  let age = mist.step / PUFF_STEPS
+  let part = shared.smoothstep(0.0, 1.0, (mist.step % PUFF_STEPS).to_f32() / PUFF_STEPS.to_f32())
+  for index in 0..mist.puffs.len() {
+    mist.puffs[index] = shared.lerp(random(index, PUFF_SALT + age), random(index, PUFF_SALT + age + 1), part)
+  }
+}
+
+priv fn mist_push(mut mist: Mist, strong: f32) {
+  let turn = shared.TAU * (mist.step % MIST_GUST_STEPS).to_f32() / MIST_GUST_STEPS.to_f32()
+  let gust = 1.0 + 0.35 * shared.sin(3.0 * turn) + 0.2 * shared.sin(7.0 * turn)
+  let aside = shared.v2(-WIND.y, WIND.x).scale(0.5).scale(shared.sin(2.0 * turn))
+  let wind = WIND.scale(gust).add(aside).scale(strong)
+  let wide = shared.MIST_COLUMNS
+  for row in 0..shared.MIST_ROWS {
+    for column in 0..wide {
+      let index = row * wide + column
+      if mist.closed[index] {
+        mist.cells[index].flow = shared.V2 {}
+        continue
+      }
+      let left = if column > 0 { index - 1 } else { index }
+      let right = if column < wide - 1 { index + 1 } else { index }
+      let up = if row > 0 { index - wide } else { index }
+      let down = if row < shared.MIST_ROWS - 1 { index + wide } else { index }
+      let slope = shared.v2(
+        mist.cells[right].density - mist.cells[left].density,
+        mist.cells[down].density - mist.cells[up].density,
+      )
+      let flow = mist.cells[index].flow
+      let change = wind.sub(flow).scale(MIST_DRAG).sub(slope.scale(MIST_SPREAD / shared.MIST_CELL))
+      flow = flow.add(change.scale(MIST_STEP_SECONDS))
+      flow = flow.clamp(shared.V2.all(-MIST_FASTEST), shared.V2.all(MIST_FASTEST))
+      if mist.closed[left] { flow.x = shared.most(flow.x, 0.0) }
+      if mist.closed[right] { flow.x = shared.least(flow.x, 0.0) }
+      if mist.closed[up] { flow.y = shared.most(flow.y, 0.0) }
+      if mist.closed[down] { flow.y = shared.least(flow.y, 0.0) }
+      mist.cells[index].flow = flow
+    }
+  }
+}
+
+priv fn cells_around(place: shared.V2, reach: f32) -> CellBox {
+  let middle = place.sub(shared.mist_corner()).over(shared.MIST_CELL)
+  let wide = shared.V2.all(reach / shared.MIST_CELL)
+  let low = middle.sub(wide).floor()
+  let high = middle.add(wide).floor()
+  CellBox {
+    low: shared.i2(shared.most_int(low.x.to_i64(), 0), shared.most_int(low.y.to_i64(), 0))
+    high: shared.i2(
+      shared.least_int(high.x.to_i64(), shared.MIST_COLUMNS.to_i64() - 1),
+      shared.least_int(high.y.to_i64(), shared.MIST_ROWS.to_i64() - 1),
+    )
+  }
+}
+
+priv fn mist_stir(mut mist: Mist, place: shared.V2, speed: shared.V2) {
+  let fast = speed.length()
+  let around = cells_around(place, STIR_REACH)
+  for row in around.low.y..around.high.y + 1 {
+    for column in around.low.x..around.high.x + 1 {
+      let index = row.to_u64() * shared.MIST_COLUMNS + column.to_u64()
+      let offset = cell_place(index).sub(place)
+      let away = offset.length()
+      if away >= STIR_REACH || mist.closed[index] { continue }
+      let power = shared.smoothstep(0.0, 1.0, 1.0 - away / STIR_REACH)
+      let aside = offset.over(shared.most(away, shared.MIST_CELL / 2.0))
+      let wanted = speed.scale(0.6).add(aside.scale(fast).scale(0.7))
+      mist.cells[index].flow = mist.cells[index].flow.lerp(wanted, power)
+      mist.cells[index].density *= 1.0 - power * shared.least(fast * STIR_LOSS * MIST_STEP_SECONDS, 0.9)
+    }
+  }
+}
+
+priv fn mist_blast(mut mist: Mist, rules: game.State) {
+  let fight = rules.fight
+  if fight.shots == 0 || fight.shot.tick / MIST_STEP_TICKS + 1 != mist.step { return }
+  let from = game.hex_place(fight.shot.from)
+  let impact = impact_of(fight.shot, fight.shots.to_u64())
+  for index in 1..BLAST_PLACES + 1 {
+    mist_stir(mut mist, from.add(impact.ahead.scale(index.to_f32())), impact.ahead.scale(BLAST_SPEED))
+  }
+  mist_stir(mut mist, impact.at.xz(), impact.ahead.scale(BLAST_SPEED))
+}
+
+priv fn mist_dry(mut mist: Mist, place: shared.V2, reach: f32, loss: f32) {
+  let around = cells_around(place, reach)
+  for row in around.low.y..around.high.y + 1 {
+    for column in around.low.x..around.high.x + 1 {
+      let index = row.to_u64() * shared.MIST_COLUMNS + column.to_u64()
+      let power = shared.most(1.0 - cell_place(index).distance(place) / reach, 0.0)
+      mist.cells[index].density *= 1.0 - shared.least(power * loss * MIST_STEP_SECONDS, 1.0)
+    }
+  }
+}
+
+priv fn mist_move(mut mist: Mist, rain_loss: f32) {
+  std.mem.swap(mut mist.cells, mut mist.before)
+  let wide = shared.MIST_COLUMNS
+  for row in 0..shared.MIST_ROWS {
+    for column in 0..wide {
+      let index = row * wide + column
+      let left = mist.before[if column > 0 { index - 1 } else { index }]
+      let right = mist.before[if column < wide - 1 { index + 1 } else { index }]
+      let up = mist.before[if row > 0 { index - wide } else { index }]
+      let down = mist.before[if row < shared.MIST_ROWS - 1 { index + wide } else { index }]
+      if mist.closed[index] {
+        let around = left.density + right.density
+        around += up.density + down.density
+        mist.cells[index] = MistCell { density: around / 4.0 }
+        continue
+      }
+      let flow = mist.before[index].flow
+      let from = shared.v2(column.to_f32(), row.to_f32()).add(shared.V2.all(0.5))
+      let moved = mist_sample(mist.before, from.sub(flow.scale(MIST_STEP_SECONDS / shared.MIST_CELL)))
+      let growth = right.flow.x - left.flow.x + down.flow.y - up.flow.y
+      let thin = shared.limit(1.0 - growth * (MIST_STEP_SECONDS / shared.MIST_CELL / 2.0), 0.7, 1.3)
+      let feed = mist.feed[index] * puff_at(mist, column, row) * MIST_FEED
+      let density = moved.density * thin * (1.0 - (mist.loss[index] + rain_loss) * MIST_STEP_SECONDS) + feed * MIST_STEP_SECONDS
+      mist.cells[index] = MistCell { flow: moved.flow, density: shared.limit(density, 0.0, shared.MIST_DENSEST) }
+    }
+  }
+}
+
+priv fn puff_at(mist: Mist, column: u64, row: u64) -> f32 {
+  let part = shared.v2((column % PUFF_CELLS).to_f32(), (row % PUFF_CELLS).to_f32()).over(PUFF_CELLS.to_f32())
+  let index = row / PUFF_CELLS * PUFF_COLUMNS + column / PUFF_CELLS
+  let under = index + PUFF_COLUMNS
+  let top = shared.lerp(mist.puffs[index], mist.puffs[index + 1], part.x)
+  let bottom = shared.lerp(mist.puffs[under], mist.puffs[under + 1], part.x)
+  0.1 + 1.8 * shared.lerp(top, bottom, part.y)
+}
+
+priv fn mist_sample(cells: [MistCell], at: shared.V2) -> MistCell {
+  let wide = shared.MIST_COLUMNS
+  let deep = shared.MIST_ROWS
+  let x = shared.limit(at.x - 0.5, 0.0, (wide - 1).to_f32())
+  let y = shared.limit(at.y - 0.5, 0.0, (deep - 1).to_f32())
+  let column = shared.least_size(x.to_u64(), wide - 2)
+  let row = shared.least_size(y.to_u64(), deep - 2)
+  let right = x - column.to_f32()
+  let bottom = y - row.to_f32()
+  let left = 1.0 - right
+  let top = 1.0 - bottom
+  let index = row * wide + column
+  let a = cells[index]
+  let b = cells[index + 1]
+  let c = cells[index + wide]
+  let d = cells[index + wide + 1]
+  let upper = a.flow.scale(left).add(b.flow.scale(right)).scale(top)
+  let lower = c.flow.scale(left).add(d.flow.scale(right)).scale(bottom)
+  MistCell {
+    flow: upper.add(lower)
+    density: (a.density * left + b.density * right) * top + (c.density * left + d.density * right) * bottom
+  }
+}

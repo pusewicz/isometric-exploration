@@ -1,0 +1,167 @@
+namespace view
+
+const SWAY_GRAVITY: f32 = 12.3
+const SWAY_DOWN: shared.V3 = shared.V3 { x: 0.0, y: -1.0, z: 0.0 }
+const HOOK_HEIGHT: f32 = 0.35
+const LAMP_RADIUS: f32 = 0.21
+const LAMP_WIND: f32 = 6.5
+const CLOTH_LIFT: f32 = 5.5
+const CLOTH_HEIGHT: f32 = 2.4
+const SWAY_WARM_TICKS: i64 = 480
+const CATCH_UP_TICKS: u64 = 30
+
+struct ClothShape {
+  name: str
+  low: shared.V2
+  high: shared.V2
+  sag: f32
+  corners: bool
+}
+
+priv fn cloth_shape(index: u64) -> ClothShape {
+  if index == 0 {
+    ClothShape { name: "wall_canvas", low: shared.v2(-2.4, -1.35), high: shared.v2(2.4, 1.65), sag: 0.40, corners: true }
+  } else {
+    ClothShape { name: "wall_awning", low: shared.v2(-4.3, 3.1), high: shared.v2(-0.7, 4.8), sag: 0.16, corners: false }
+  }
+}
+
+pub struct Sway {
+  pub tick: u64 = 0
+  pub ready: bool = false
+  pub scene: shared.PhysicsScene = shared.PhysicsScene {}
+}
+
+@derive(Copy)
+pub struct SwayPoses {
+  pub hangers: [shared.V3; 8] = [shared.V3 { x: 0.0, y: -1.0, z: 0.0 }; 8]
+}
+
+pub fn sway_prepare(c: Context, mut frame: shared.Frame, mut state: Sway, rules: game.State) -> SwayPoses needs { shared.Physics } {
+  let power = knob(c, mut frame, "Wind", "Lamps and tent", 1.0, 0.0, 2.0)
+  let poses = SwayPoses {}
+  let moved = physics_follow(c, mut state, rules)
+  for index in 0..state.scene.hangers.len() {
+    poses.hangers[index] = SWAY_DOWN.lerp(moved.hangers[index], power).normalize()
+  }
+  for index in 0..shared.CLOTHS {
+    let shape = cloth_shape(index)
+    frame.picture.stage.cloths[index].low = shape.low
+    frame.picture.stage.cloths[index].size = shape.high.sub(shape.low)
+    for point in 0..shared.CLOTH_POINTS {
+      frame.picture.stage.cloths[index].offsets[point] = moved.cloths[index][point].scale(power)
+    }
+  }
+  poses
+}
+
+priv fn wind_push(wind: shared.Wind, place: shared.V2, time: f32) -> shared.V2 {
+  let gust = gust_at(wind, place)
+  let phase = place.dot(shared.v2(0.7, 0.9))
+  let along = 0.12 + gust * (0.70 + 0.30 * shared.sin(time * 5.1 + phase) + 0.22 * shared.sin(time * 7.3 + phase * 1.7))
+  let across = gust * (0.26 * shared.sin(time * 6.2 + phase * 2.3) + 0.12 * shared.sin(time * 3.7 + phase))
+  let side = shared.v2(-wind.way.y, wind.way.x)
+  wind.way.scale(along).add(side.scale(across)).scale(wind.strength)
+}
+
+priv fn cloth_uv(point: u64) -> shared.V2 {
+  shared.v2(
+    (point % shared.CLOTH_COLUMNS).to_f32() / (shared.CLOTH_COLUMNS - 1).to_f32(),
+    (point / shared.CLOTH_COLUMNS).to_f32() / (shared.CLOTH_ROWS - 1).to_f32(),
+  )
+}
+
+priv fn physics_scene(c: Context) -> shared.PhysicsScene {
+  let scene = shared.PhysicsScene { gravity: SWAY_GRAVITY }
+  for index in 0..shared.MAX_HANGERS {
+    let .Some(node) = shared.pack_node(c.pack, "lantern_$index") else { break }
+    let hook = rows_place(c.pack.nodes[node].rows).add(shared.v3(0.0, HOOK_HEIGHT, 0.0))
+    scene.hangers.push(shared.Hanger { hook, length: HOOK_HEIGHT, radius: LAMP_RADIUS })
+  }
+  for index in 0..shared.CLOTHS {
+    let shape = cloth_shape(index)
+    let rows = node_rows(c, shape.name)
+    let size = shape.high.sub(shape.low)
+    for point in 0..shared.CLOTH_POINTS {
+      let uv = cloth_uv(point)
+      let sag = shape.sag * shared.sin(shared.PI * uv.y)
+      if shape.corners { sag *= shared.sin(shared.PI * uv.x) }
+      let local = shared.v4(shape.low.x + size.x * uv.x, CLOTH_HEIGHT - sag, shape.low.y + size.y * uv.y, 1.0)
+      scene.cloths[index][point] = shared.v3(rows[0].dot(local), rows[1].dot(local), rows[2].dot(local))
+      let on_row = uv.y == 0.0 || uv.y == 1.0
+      let on_column = uv.x == 0.0 || uv.x == 1.0
+      if on_row && (on_column || !shape.corners) { scene.fastened[index] |= 1u64 << point }
+    }
+  }
+  scene
+}
+
+priv fn physics_follow(c: Context, mut state: Sway, rules: game.State) -> shared.PhysicsPoses needs { shared.Physics } {
+  if !state.ready {
+    state.ready = true
+    state.scene = physics_scene(c)
+    state.tick = rules.tick
+    shared.Physics.start(state.scene)
+    for passed in 0..SWAY_WARM_TICKS {
+      let back = SWAY_WARM_TICKS - passed
+      physics_tick(rules, state.scene, ((rules.tick % TIME_WRAP).to_i64() - back).to_f32())
+    }
+  }
+  let gap = if rules.tick > state.tick { rules.tick - state.tick } else { state.tick - rules.tick }
+  if gap > CATCH_UP_TICKS { state.tick = rules.tick }
+  while state.tick < rules.tick {
+    physics_tick(rules, state.scene, (state.tick % TIME_WRAP).to_f32())
+    state.tick += 1
+  }
+  let poses = shared.PhysicsPoses {}
+  shared.Physics.poses(mut poses)
+  poses
+}
+
+priv fn physics_tick(rules: game.State, scene: shared.PhysicsScene, tick: f32) needs { shared.Physics } {
+  let time = tick * shared.TICK_SECONDS
+  let wind = wind_at(time, rules.sky.wind)
+  let forces = shared.PhysicsWind {}
+  for index in 0..scene.hangers.len() {
+    let push = wind_push(wind, scene.hangers[index].hook.xz(), time)
+    let size = push.length()
+    forces.hangers[index] = shared.v3(push.x, 0.0, push.y).scale(LAMP_WIND / shared.most(size.sqrt(), 0.01))
+  }
+  for index in 0..shared.CLOTHS {
+    for point in 0..shared.CLOTH_POINTS {
+      let push = wind_push(wind, scene.cloths[index][point].xz(), time)
+      let along = push.dot(wind.way)
+      forces.cloths[index][point] = shared.v3(push.x * 3.0, along * CLOTH_LIFT, push.y * 3.0)
+    }
+  }
+  shared.Physics.step(forces, shared.TICK_SECONDS)
+}
+
+pub fn cloth_custom(name: str) -> f32 {
+  if name == "wall_canvas" {
+    shared.CLOTH_CUSTOM.to_f32()
+  } else if name == "wall_awning" {
+    (shared.CLOTH_CUSTOM + 1).to_f32()
+  } else {
+    0.0
+  }
+}
+
+priv fn hang_turn(down: shared.V3) -> Matrix { matrix_between(SWAY_DOWN, down) }
+
+pub fn hang_point(point: shared.V3, lantern: shared.V3, down: shared.V3) -> shared.V3 {
+  let hook = lantern.add(shared.v3(0.0, HOOK_HEIGHT, 0.0))
+  hook.add(matrix_apply(hang_turn(down), point.sub(hook)))
+}
+
+pub fn hang(rows: [shared.V4; 3], down: shared.V3) -> [shared.V4; 3] {
+  let turn = hang_turn(down)
+  let place = rows_place(rows)
+  let moved = hang_point(place, place, down)
+  let axes = matrix_multiply(turn, Matrix { rows: [rows[0].xyz(), rows[1].xyz(), rows[2].xyz()] })
+  [
+    shared.v4(axes.rows[0].x, axes.rows[0].y, axes.rows[0].z, moved.x),
+    shared.v4(axes.rows[1].x, axes.rows[1].y, axes.rows[1].z, moved.y),
+    shared.v4(axes.rows[2].x, axes.rows[2].y, axes.rows[2].z, moved.z),
+  ]
+}

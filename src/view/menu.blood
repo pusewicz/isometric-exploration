@@ -1,0 +1,416 @@
+namespace view
+
+const TITLE_HEIGHT: f32 = 12.0
+const LEAST_ROW_HEIGHT: f32 = 9.0
+const MOST_ROW_HEIGHT: f32 = 14.0
+pub const MOST_TOUCH_ROW_HEIGHT: f32 = 22.0
+const VOLUME_STEP: f32 = 6.0
+const VALUE_GAP: f32 = 6.0
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Page { Closed, Start, Main, Settings, Controls, Together }
+
+@derive(Copy, Eq, Show)
+pub struct Menu {
+  pub page: Page = .Closed
+  pub item: u64 = 0
+  pub waiting: bool = false
+  pub first: Page = .Closed
+}
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Item {
+  Continue
+  Settings
+  Controls
+  Together
+  Quit
+  Master
+  Effects
+  Music
+  Interface
+  FullScreen
+  Language
+  Up
+  Down
+  Left
+  Right
+  Primary
+  Menu
+  Center
+  Time
+  Turn
+  Reload
+  EndTurn
+  Say
+  ResetControls
+  Name
+  Character
+  Server
+  Join
+  Alone
+  Back
+}
+
+const START_ITEMS: [Item; 5] = [Item.Alone, Item.Together, Item.Settings, Item.Controls, Item.Quit]
+
+@inline pub fn is_browser() -> bool { std.os.target() is .Wasm }
+
+priv fn page_title(page: Page) -> Text {
+  match page {
+    .Closed | .Main => .Paused
+    .Start => .Title
+    .Settings => .Settings
+    .Controls => .Controls
+    .Together => .Together
+  }
+}
+
+priv fn plain_text(item: Item) -> Text {
+  match item {
+    .Continue => .Continue
+    .Alone => .Alone
+    .Together => .Together
+    .Settings => .Settings
+    .Controls => .Controls
+    .Quit => .Quit
+    .Master => .VolumeMaster
+    .Effects => .VolumeEffects
+    .Music => .VolumeMusic
+    .Interface => .VolumeInterface
+    .FullScreen => .FullScreen
+    .Language => .Language
+    .Up => .ActionUp
+    .Down => .ActionDown
+    .Left => .ActionLeft
+    .Right => .ActionRight
+    .Primary => .ActionPrimary
+    .Menu => .ActionMenu
+    .Center => .ActionCenter
+    .Time => .ActionTime
+    .Turn => .ActionTurn
+    .Reload => .ActionReload
+    .EndTurn => .ActionEndTurn
+    .Say => .ActionSay
+    .ResetControls => .ResetControls
+    .Name => .Name
+    .Character => .Character
+    .Server => .Server
+    .Join => .Join
+    .Back => .Back
+  }
+}
+
+priv fn character_text(character: u64) -> Text {
+  match shared.Listed.at<shared.Character>(character) {
+    .Drifter => .Drifter
+    .Diver => .Diver
+    .Lamplighter => .Lamplighter
+    .Courier => .Courier
+  }
+}
+
+pub fn refused_text(refusal: shared.OnlineRefusal) -> Text {
+  match refusal {
+    .None => .TogetherLost
+    .Version => .RefusedVersion
+    .Name => .RefusedName
+    .NameTaken => .RefusedTaken
+    .Character => .RefusedCharacter
+    .Full => .RefusedFull
+    .ServerOld => .RefusedServerOld
+  }
+}
+
+@derive(Copy)
+struct ItemRange {
+  first: Item
+  last: Item
+}
+
+priv fn page_items(page: Page) -> ItemRange {
+  match page {
+    .Closed | .Start | .Main => ItemRange { first: .Continue, last: if is_browser() { .Together } else { .Quit } }
+    .Settings => ItemRange { first: .Master, last: .Language }
+    .Controls => ItemRange { first: .Up, last: .ResetControls }
+    .Together => ItemRange { first: .Name, last: .Join }
+  }
+}
+
+pub fn item_count(page: Page) -> u64 {
+  if page is .Start { return if is_browser() { START_ITEMS.len() - 1 } else { START_ITEMS.len() } }
+  let range = page_items(page)
+  let count = range.last.index() - range.first.index() + 1
+  if page is .Main { count } else { count + 1 }
+}
+
+pub fn item_at(page: Page, index: u64) -> Item {
+  if page is .Start { return START_ITEMS[index] }
+  let range = page_items(page)
+  let item = range.first.index() + index
+  if item <= range.last.index() { shared.Listed.at<Item>(item) } else { .Back }
+}
+
+@inline priv fn is_volume(item: Item) -> bool { item is .Master | .Effects | .Music | .Interface }
+
+priv fn is_key(item: Item) -> bool { item.index() >= Item.Up.index() && item.index() <= Item.Say.index() }
+
+pub fn menu_update(
+  mut menu: Menu,
+  input: shared.ViewInput,
+  console: Console,
+  mut settings: shared.Settings,
+  mut frame: shared.Frame,
+) {
+  let before = menu
+  let previous = settings.clone()
+  if input.starting {
+    page_open(mut menu, .Start)
+  } else if menu.waiting {
+    menu.waiting = !input.captured
+  } else if menu.page is .Together | .Start && input.online.state is .Playing {
+    menu = Menu {}
+  } else if menu.page is .Closed {
+    if input.interrupted || input.pressed.contains(.Menu) { page_open(mut menu, .Main) }
+  } else if input.pressed.contains(.Menu) {
+    go_back(mut menu)
+  } else {
+    typing_update(menu, input, mut settings)
+    let count = item_count(menu.page)
+    if input.pressed.contains(.Up) { menu.item = (menu.item + count - 1) % count }
+    if input.pressed.contains(.Down) { menu.item = (menu.item + 1) % count }
+    if console.clicked {
+      if menu_row(menu, console) is .Some(row) { click_item(mut menu, row, input, console, mut settings, mut frame) }
+    }
+    let step = shared.bit_number(input.pressed.contains(.Right)) - shared.bit_number(input.pressed.contains(.Left))
+    let confirmed = input.pressed.contains(.Primary)
+    if menu == before && (step != 0 || confirmed) {
+      use_item(mut menu, step, confirmed, input, mut settings, mut frame)
+    }
+  }
+  let asking = input.asking || frame.online is .Join
+  frame.paused = (!(menu.page is .Closed) || asking) && !(input.online.state is .Playing)
+  frame.typing = is_typing(menu)
+  if menu.waiting {
+    let key = item_at(.Controls, menu.item).index() - Item.Up.index()
+    frame.capture = .Some(shared.Listed.at<shared.Action>(key))
+  }
+  if !input.interrupted && !input.starting && (menu != before || settings != previous) { sound_click(mut frame, 0.3, 1.0) }
+}
+
+priv fn is_typing(menu: Menu) -> bool {
+  menu.page is .Together && item_at(menu.page, menu.item) is .Name | .Server
+}
+
+priv fn typing_update(menu: Menu, input: shared.ViewInput, mut settings: shared.Settings) {
+  if !is_typing(menu) { return }
+  if item_at(menu.page, menu.item) is .Server {
+    text_type(mut settings.server, input, shared.TEXT_SETTING_BYTES)
+  } else {
+    text_type(mut settings.name, input, protocol.NAME_LETTERS)
+  }
+}
+
+priv fn text_type(mut setting: str, input: shared.ViewInput, letters: u64) {
+  for _ in 0..input.erased { shared.text_erase(mut setting) }
+  if input.pasted { setting = "" }
+  shared.text_add(mut setting, input.typed, letters)
+}
+
+priv fn click_item(
+  mut menu: Menu,
+  row: u64,
+  input: shared.ViewInput,
+  console: Console,
+  mut settings: shared.Settings,
+  mut frame: shared.Frame,
+) {
+  menu.item = row
+  let item = item_at(menu.page, row)
+  if !is_volume(item) {
+    use_item(mut menu, 0, true, input, mut settings, mut frame)
+    return
+  }
+  let place = console.pointer ?? shared.V2 {}
+  let left = console.glass.position.x + console.glass.size.x - shared.VOLUME_STEPS.to_f32() * VOLUME_STEP
+  if place.x < left { return }
+  let steps = std.f32.floor((place.x - left) / VOLUME_STEP).to_i64() + 1
+  settings.volumes[item.index() - Item.Master.index()] = shared.least_int(steps, shared.VOLUME_STEPS)
+}
+
+priv fn menu_row(menu: Menu, console: Console) -> Option<u64> {
+  for index in 0..item_count(menu.page) {
+    if console_points_at(console, item_box(menu.page, console, index)) { return .Some(index) }
+  }
+  .None
+}
+
+pub fn item_box(page: Page, console: Console, index: u64) -> atlas.Box {
+  let room = (console.glass.size.y - TITLE_HEIGHT) / item_count(page).to_f32()
+  let most = if console.touch { MOST_TOUCH_ROW_HEIGHT } else { MOST_ROW_HEIGHT }
+  let height = shared.limit(std.f32.floor(room), LEAST_ROW_HEIGHT, most)
+  box_at(
+    console.glass.position.add(shared.v2(-1.0, TITLE_HEIGHT + index.to_f32() * height)),
+    shared.v2(console.glass.size.x + 2.0, height),
+  )
+}
+
+priv fn page_open(mut menu: Menu, page: Page) {
+  let first = if page is .Start | .Main { page } else { menu.first }
+  menu = Menu { page, first }
+}
+
+priv fn go_back(mut menu: Menu) {
+  let item = match menu.page {
+    .Closed | .Start | .Main => {
+      menu = Menu {}
+      return
+    }
+    .Settings => Item.Settings
+    .Controls => Item.Controls
+    .Together => Item.Together
+  }
+  page_open(mut menu, if menu.first is .Start { .Start } else { .Main })
+  for index in 0..item_count(menu.page) {
+    if item_at(menu.page, index) == item { menu.item = index }
+  }
+}
+
+priv fn use_item(
+  mut menu: Menu,
+  step: i64,
+  confirmed: bool,
+  input: shared.ViewInput,
+  mut settings: shared.Settings,
+  mut frame: shared.Frame,
+) {
+  let item = item_at(menu.page, menu.item)
+  let change = if step != 0 { step } else { 1 }
+  match item {
+    .Continue | .Alone | .Back => { if confirmed { go_back(mut menu) } }
+    .Together => {
+      if !confirmed { return }
+      if input.online.state is .Playing {
+        frame.online = .Leave
+        menu = Menu {}
+      } else if is_browser() {
+        frame.online = .Join
+        menu = Menu {}
+      } else {
+        page_open(mut menu, .Together)
+      }
+    }
+    .Name | .Server => { if confirmed { menu.item += 1 } }
+    .Character => { settings.character = turn_choice(settings.character, change, shared.Listed.count<shared.Character>()) }
+    .Join => { if confirmed && !(input.online.state is .Joining) { frame.online = .Join } }
+    .Settings => { if confirmed { page_open(mut menu, .Settings) } }
+    .Controls => { if confirmed { page_open(mut menu, .Controls) } }
+    .Quit => { frame.quit = confirmed }
+    .Master | .Effects | .Music | .Interface => {
+      let volume = item.index() - Item.Master.index()
+      settings.volumes[volume] = shared.limit_int(settings.volumes[volume] + step, 0, shared.VOLUME_STEPS)
+    }
+    .FullScreen => { if !input.screen_fixed { settings.full_screen = !settings.full_screen } }
+    .Language => {
+      let next = turn_choice(settings.language.index(), change, shared.Listed.count<shared.Language>())
+      settings.language = shared.Listed.at<shared.Language>(next)
+    }
+    .ResetControls => {
+      if confirmed {
+        settings.keys = [0; 12]
+        settings.buttons = [0; 12]
+      }
+    }
+    _ => { menu.waiting = confirmed }
+  }
+}
+
+priv fn turn_choice(value: u64, step: i64, count: u64) -> u64 {
+  ((value.to_i64() + step + count.to_i64()) % count.to_i64()).to_u64()
+}
+
+pub fn menu_draw(
+  menu: Menu,
+  input: shared.ViewInput,
+  console: Console,
+  settings: shared.Settings,
+  mut frame: shared.Frame,
+) {
+  let language = settings.language
+  let corner = console.glass.position
+  draw_text(mut frame, text_in(language, page_title(menu.page)), corner, ACCENT)
+  let pointed = menu_row(menu, console)
+  for index in 0..item_count(menu.page) {
+    let item = item_at(menu.page, index)
+    let box = item_box(menu.page, console, index)
+    let selected = index == menu.item
+    if selected || pointed == .Some(index) { draw_box(mut frame, box.position, box.size, MARK_COLOR) }
+    let color = if selected { ACCENT } else { LIGHT }
+    let text = text_in(language, item_text(item, input))
+    let top = box.position.y + std.f32.floor((box.size.y - GLYPH_HEIGHT) / 2.0)
+    draw_text(mut frame, text, shared.v2(corner.x, top), color)
+    let room = GLASS_WIDTH - text_width(text) - VALUE_GAP
+    let right = shared.v2(corner.x + GLASS_WIDTH, top)
+    draw_value(item, selected && menu.waiting, right, room, color, input, settings, mut frame)
+  }
+}
+
+priv fn item_text(item: Item, input: shared.ViewInput) -> Text {
+  if item is .Together && input.online.state is .Playing { return .TogetherLeave }
+  if item is .Join {
+    match input.online.state {
+      .Joining => return .Joining
+      .Refused | .Lost => return refused_text(input.online.refusal)
+      _ => {}
+    }
+  }
+  plain_text(item)
+}
+
+pub fn text_end(text: str, room: f32) -> str {
+  let letters = shared.most(room / GLYPH_WIDTH, 0.0).to_u64()
+  let count = shared.text_letters(text)
+  if count <= letters { text.clone() } else { text[letter_offset(text, count - letters)..text.len()].clone() }
+}
+
+priv fn draw_value(
+  item: Item,
+  waiting: bool,
+  right: shared.V2,
+  room: f32,
+  color: shared.V4,
+  input: shared.ViewInput,
+  settings: shared.Settings,
+  mut frame: shared.Frame,
+) {
+  let language = settings.language
+  if is_volume(item) {
+    let volume = settings.volumes[item.index() - Item.Master.index()]
+    for step in 0..shared.VOLUME_STEPS {
+      let left = right.x - (shared.VOLUME_STEPS - step).to_f32() * VOLUME_STEP
+      let shade = if step < volume { color } else { shared.v4(1.0, 1.0, 1.0, 0.2) }
+      draw_box(mut frame, shared.v2(left, right.y), shared.v2(4.0, 7.0), shade)
+    }
+    return
+  }
+  if is_key(item) {
+    if waiting {
+      draw_right(mut frame, text_in(language, .PressNew), right, color)
+    } else {
+      let name = prompt_fit(input.prompts[item.index() - Item.Up.index()], room - PROMPT_ROOM)
+      draw_prompt(mut frame, name, shared.v2(right.x - prompt_width(name), right.y - 1.0))
+    }
+    return
+  }
+  match item {
+    .FullScreen => draw_right(mut frame, text_in(language, if settings.full_screen { .On } else { .Off }), right, color)
+    .Language => draw_right(mut frame, text_in(language, .LanguageName), right, color)
+    .Name | .Server => {
+      let value = if item is .Name { settings.name.clone() } else { settings.server.clone() }
+      let shown = if value == "" { text_in(language, .NameHint) } else { text_end(value, room) }
+      draw_right(mut frame, shown, right, color)
+    }
+    .Character => draw_right(mut frame, text_in(language, character_text(settings.character)), right, color)
+    _ => {}
+  }
+}
