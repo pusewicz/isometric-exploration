@@ -44,10 +44,14 @@ def look_choice
   choice
 end
 
+def potato_option
+  ENV["POTATO"] == "1" ? ["-potato"] : []
+end
+
 def look_shot(output, at: 1, width: 1280, height: 720, bot: true, **choice)
   directory = output.delete_suffix(".png")
   text, status = Open3.capture2e(FAST_BINARY, "-record:#{directory}", "-seed:#{pinned_seed(**choice)}", "-from:#{at}",
-                                 "-width:#{width}", "-height:#{height}", *("-bot" if bot))
+                                 "-width:#{width}", "-height:#{height}", *("-bot" if bot), *potato_option)
   abort text unless status.success?
   mv "#{directory}/picture.png", output, verbose: false
   rm_rf directory, verbose: false
@@ -58,7 +62,7 @@ def look_size
   %w[WIDTH HEIGHT AT].filter_map { |name| [name.downcase.to_sym, ENV[name]] if ENV[name] }.to_h
 end
 
-desc "Save one picture (MOOD, PALETTE, RATE, RESOLUTION, OFF, PLACE 0-10, TURN 0-18, WEATHER, CHARACTER, HOUR 0-23, DAY 0-365, AT, WIDTH, HEIGHT, OUT)"
+desc "Save one picture (MOOD, PALETTE, RATE, RESOLUTION, OFF, PLACE 0-10, TURN 0-18, WEATHER, CHARACTER, HOUR 0-23, DAY 0-365, AT, WIDTH, HEIGHT, OUT, POTATO=1)"
 task look: "build:fast" do
   mkdir_p LOOK_DIR, verbose: false
   puts look_shot(ENV.fetch("OUT", "#{LOOK_DIR}/look.png"), **look_size, **look_choice)
@@ -168,7 +172,7 @@ end
 desc "Measure frames in a row, as in the game (the variables of look, SECONDS, MOVING: units of the view in a second, POTATO=1: with Potato mode)"
 task "speed:frames": "build:release" do
   speed_moods.each do |mood|
-    text = speed_measure(mood, "-seconds:#{ENV.fetch("SECONDS", "2")}", "-moving:#{ENV.fetch("MOVING", "0")}", *("-potato" if ENV["POTATO"] == "1"))
+    text = speed_measure(mood, "-seconds:#{ENV.fetch("SECONDS", "2")}", "-moving:#{ENV.fetch("MOVING", "0")}", *potato_option)
     mean, middle, slowest = text.match(/mean ([\d.]+) ms, median ([\d.]+) ms, slowest ([\d.]+) ms/).captures.map(&:to_f)
     puts format("%-7s mean %.2f ms, median %.2f ms, slowest %.2f ms", mood, mean, middle, slowest)
     warn "WARNING: #{mood} has a frame above #{FRAME_TIME_LIMIT_MS} ms" if slowest > FRAME_TIME_LIMIT_MS

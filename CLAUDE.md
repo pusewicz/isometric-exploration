@@ -312,7 +312,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - "Potato mode" of the settings turns this on, for slow devices. It is off at the start: then each frame draws the whole world once, exactly as without this section, and only the view.
   `Stage.potato` has the setting. The second `Layers` and the copy of the lit picture exist only while it is on, because an iPad ends a page that uses too much memory.
   It also draws less: `resolution_seen` gives a quarter of the pixels of "Fine", and the shadow map has `POTATO_SHADOW_SIZE`. The rules keep their own resolution, so states and replays do not change.
-  The pictures of `references` and `rake look` have it off. `-potato` turns it on for a run, and `POTATO=1` for `rake speed:frames`.
+  The pictures of `references` and `rake look` have it off. `-potato` turns it on for a run, and `POTATO=1` for `rake look`, `flicker` and `speed:frames`.
 - People, grass, flags, clouds and gusts change only in each beat, 10 times a second. The fixed camera moves by whole pixels, and all patterns stay at a place in the world.
   So the lit world is drawn once for each beat, larger than the view, and "Present" moves it with the camera. `src/passes/still.odin` decides what each frame draws. It calls no graphics, so tests can use it.
 - The work of one picture is in five steps (`Still_Step`), one in each frame at 60 frames a second. The world shows after the third, so people and lightning come 2 frames late. With fewer frames in a beat, a frame takes more steps.
