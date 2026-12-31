@@ -1,6 +1,7 @@
 #+build !js
 package main
 
+import "core:fmt"
 import "core:log"
 import "core:os"
 import "core:slice"
@@ -41,6 +42,7 @@ record :: proc(app: ^App) -> bool {
   defer destroy_renderer(app)
   renderer.renderer_init(&app.renderer, nil) or_return
   passes.passes_init(&app.passes, &app.renderer) or_return
+  app.passes.stage.keep = options.keep
   audio.audio_init(&app.audio) or_return
   if options.data != "" {
     user_data_open(&app.user_data, options.data) or_return
@@ -70,6 +72,9 @@ record :: proc(app: ^App) -> bool {
         break
       }
       record_step(app, layout, &samples) or_return
+    }
+    if options.run > 0 {
+      return record_run(app, size, layout)
     }
     saved = record_picture(app, size) && record_sound(app, samples[:])
     if options.measure {
@@ -233,4 +238,109 @@ record_path :: proc(app: ^App, name: string) -> string {
 @(private = "file")
 record_sound :: proc(app: ^App, samples: [][2]f32) -> bool {
   return recorder.wave_save(record_path(app, "sound.wav"), samples, audio.SAMPLE_RATE)
+}
+
+@(private = "file")
+record_run :: proc(app: ^App, size: [2]int, layout: shared.Picture_Layout) -> bool {
+  target := renderer.capture_create(&app.renderer, size) or_return
+  defer renderer.capture_destroy(&app.renderer, &target)
+  count := app.options.run
+  steps: f32
+  moving :: proc(app: ^App, steps: ^f32) {
+    app.frame.picture.stage.center += {app.options.pan * steps^ / RECORD_RATE, 0}
+    steps^ += 1
+  }
+  one :: proc(app: ^App, target: ^renderer.Target) -> bool {
+    renderer.capture_begin(&app.renderer, target)
+    passes.passes_draw(
+      &app.passes,
+      &app.renderer,
+      target,
+      &app.frame.picture,
+      app.tweak.sprites[:],
+    ) or_return
+    return renderer.capture_discard(target)
+  }
+  if app.options.shots {
+    for index in 0 ..< count {
+      record_step(app, layout, nil) or_return
+      moving(app, &steps)
+      image := capture(app, size) or_return
+      name := fmt.tprintf("frame_%03d.png", index)
+      renderer.image_save(image, record_path(app, name)) or_return
+      delete(image.pixels)
+    }
+    return true
+  }
+  gpu.timings_enable(true)
+  totals := make([dynamic]f64)
+  defer delete(totals)
+  names: [dynamic]string
+  sums: [dynamic]f64
+  defer delete(names)
+  defer delete(sums)
+  for index in 0 ..< count {
+    record_step(app, layout, nil) or_return
+    moving(app, &steps)
+    gpu.timings_enable(true)
+    one(app, &target) or_return
+    renderer.renderer_wait()
+    passes_of := gpu.timings_take()
+    if index < 12 || len(passes_of) == 0 {
+      continue
+    }
+    total: f64
+    for pass in passes_of {
+      total += pass.milliseconds
+      found := false
+      for name, at in names {
+        if name == pass.name {
+          sums[at] += pass.milliseconds
+          found = true
+        }
+      }
+      if !found {
+        append(&names, pass.name)
+        append(&sums, pass.milliseconds)
+      }
+    }
+    append(&totals, total)
+  }
+  gpu.timings_enable(false)
+  start := time.tick_now()
+  for _ in 0 ..< count {
+    record_step(app, layout, nil) or_return
+    moving(app, &steps)
+    one(app, &target) or_return
+  }
+  renderer.renderer_wait()
+  wall := time.duration_milliseconds(time.tick_since(start)) / f64(count)
+  mean: f64
+  for total in totals {
+    mean += total / f64(len(totals))
+  }
+  sorted := slice.clone(totals[:], context.temp_allocator)
+  slice.sort(sorted)
+  last := len(sorted) - 1
+  log.infof(
+    "Run keep %d pan %.1f: %d frames, mean %.3f, median %.3f, 95%% %.3f, 99%% %.3f, highest %.3f, wall with processor %.3f",
+    app.options.keep,
+    app.options.pan,
+    len(sorted),
+    mean,
+    sorted[len(sorted) / 2],
+    sorted[last * 95 / 100],
+    sorted[last * 99 / 100],
+    sorted[last],
+    wall,
+  )
+  for name, at in names {
+    log.infof("  mean for each frame, %s: %.3f", name, sums[at] / f64(len(totals)))
+  }
+  for total, index in totals {
+    if index < 24 {
+      log.infof("  frame %d: %.3f", index, total)
+    }
+  }
+  return true
 }

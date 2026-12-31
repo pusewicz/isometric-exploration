@@ -1,5 +1,6 @@
 package passes
 
+import "core:math/linalg"
 import "core:slice"
 import sdl "vendor:sdl3"
 
@@ -58,6 +59,7 @@ Targets :: struct {
   occlusion: ^sdl.GPUTexture,
   whole:     ^sdl.GPUTexture,
   lit:       ^sdl.GPUTexture,
+  kept:      ^sdl.GPUTexture,
   finished:  ^sdl.GPUTexture,
 }
 
@@ -80,6 +82,7 @@ Stage_Pass :: struct {
   palette:          ^sdl.GPUGraphicsPipeline,
   finish:           ^sdl.GPUGraphicsPipeline,
   present:          ^sdl.GPUGraphicsPipeline,
+  copy:             ^sdl.GPUGraphicsPipeline,
   nearest:          ^sdl.GPUSampler,
   repeat:           ^sdl.GPUSampler,
   empty:            ^sdl.GPUTexture,
@@ -100,12 +103,36 @@ Stage_Pass :: struct {
   outlined_firsts:  [MAX_MESHES]u32,
   models:           [shared.Scene_Id]Model_Set,
   targets:          Targets,
+  keep:             int,
+  still:            Still,
   mist:             Cell_Map,
   tracks:           Cell_Map,
   sweep:            Sweep_Pass,
   fire:             ^sdl.GPUTexture,
   smooth:           ^sdl.GPUSampler,
   palette_table:    Palette_Table,
+}
+
+KEEP_MARGIN :: 24
+
+@(private = "file")
+Still :: struct {
+  other:     Targets,
+  ready:     bool,
+  step:      int,
+  beat:      f32,
+  anchor:    [2]f32,
+  next:      [2]f32,
+  frame:     Frame_Data,
+  sun:       [3]f32,
+  features:  shared.Features,
+  solid:     int,
+  sun_map:   matrix[4, 4]f32,
+  rain_map:  matrix[4, 4]f32,
+  sweep:     [4]f32,
+  plan:      [4]i32,
+  has_sweep: bool,
+  has_rain:  bool,
 }
 
 @(private = "file")
@@ -221,6 +248,7 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
   usage := sdl.GPUTextureUsageFlags{.SAMPLER, .COLOR_TARGET}
   pass.palette_table.texture = renderer.texture_create(base, table_size, usage) or_return
   pass.finish = screen_pipeline(base, FINISH_FRAGMENT, renderer.PICTURE_FORMAT) or_return
+  pass.copy = screen_pipeline(base, COPY_FRAGMENT, LIT_FORMAT) or_return
   pass.present = screen_pipeline(base, PRESENT_FRAGMENT, renderer.PICTURE_FORMAT) or_return
   return true
 }
@@ -291,6 +319,7 @@ stage_pass_ready :: proc(pass: ^Stage_Pass, scene: shared.Scene_Id) -> bool {
     pass.palette,
     pass.finish,
     pass.present,
+    pass.copy,
   }
   ready := sweep_pass_ready(&pass.sweep)
   for pipeline in pipelines {
@@ -307,7 +336,7 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
     gpu.ReleaseGraphicsPipeline(base.device, pass.opening[scene])
     gpu.ReleaseGraphicsPipeline(base.device, pass.hidden[scene])
   }
-  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.cover, pass.outline, pass.occlusion, pass.light, pass.light_whole, pass.light_spread, pass.light_edges, pass.rain, pass.dust, pass.puffs, pass.fireflies, pass.palette, pass.finish, pass.present}) {
+  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.cover, pass.outline, pass.occlusion, pass.light, pass.light_whole, pass.light_spread, pass.light_edges, pass.rain, pass.dust, pass.puffs, pass.fireflies, pass.palette, pass.finish, pass.present, pass.copy}) {
     gpu.ReleaseGraphicsPipeline(base.device, pipeline)
   }
   for sampler in ([?]^sdl.GPUSampler{pass.nearest, pass.repeat, pass.smooth}) {
@@ -322,6 +351,7 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
   height_map_destroy(&pass.shadow, base)
   height_map_destroy(&pass.rain_map, base)
   targets_destroy(&pass.targets, base)
+  targets_destroy(&pass.still.other, base)
   renderer.stream_destroy(base, &pass.instances)
 }
 
@@ -334,6 +364,10 @@ stage_pass_draw :: proc(
   stage: ^shared.Stage,
 ) -> bool {
   grid := shared.stage_grid(output_size, stage.resolution)
+  if pass.keep > 0 && !stage.turned {
+    return stage_pass_draw_kept(pass, base, commands, output, output_size, stage, grid)
+  }
+  pass.still.ready = false
   targets_resize(&pass.targets, base, grid.visible, stage.samples) or_return
   upload_instances(pass, base, commands, stage) or_return
   if stage.mist.amount > 0 {
@@ -437,9 +471,258 @@ stage_pass_draw :: proc(
   gpu.TimePass(commands, "Finish")
   draw_screen(pass, commands, pass.finish, targets.finished, textures[:], &frame)
   textures = screen_textures(pass, targets.finished)
+  frame.clock.yw = 0
   gpu.TimePass(commands, "Present")
   draw_screen(pass, commands, pass.present, output, textures[:], &frame)
   return true
+}
+
+@(private = "file")
+stage_pass_draw_kept :: proc(
+  pass: ^Stage_Pass,
+  base: ^renderer.Renderer,
+  commands: ^sdl.GPUCommandBuffer,
+  output: ^sdl.GPUTexture,
+  output_size: [2]int,
+  stage: ^shared.Stage,
+  grid: shared.Stage_Grid,
+) -> bool {
+  still := &pass.still
+  wide := grid
+  wide.visible += 2 * KEEP_MARGIN
+  center := stage.center
+  if pass.targets.native != wide.visible || pass.targets.size != wide.visible * stage.samples {
+    still.ready = false
+  }
+  targets_resize(&pass.targets, base, wide.visible, stage.samples) or_return
+  if pass.keep > 1 {
+    targets_resize(&still.other, base, wide.visible, stage.samples) or_return
+  }
+  upload_instances(pass, base, commands, stage) or_return
+  if stage.mist.amount > 0 {
+    cell_map_upload(&pass.mist, base, commands, stage.mist.cells[:]) or_return
+  }
+  if stage.tracks.power > 0 {
+    prints := slice.reinterpret([][4]u8, stage.tracks.prints[:])
+    cell_map_upload(&pass.tracks, base, commands, prints) or_return
+  }
+  solid := 0
+  for instance in stage.instances {
+    if instance.flags & {.Blended, .Glowing, .Outlined} == {} {
+      solid += 1
+    }
+  }
+  now := shared.grid_corner(grid, center)
+  drift := now - shared.grid_corner(grid, still.anchor)
+  away := max(abs(drift.x), abs(drift.y))
+  sun := linalg.normalize(stage.sun)
+  jumped :=
+    !still.ready ||
+    away > KEEP_MARGIN ||
+    linalg.dot(sun, still.sun) < 0.9999 ||
+    still.features != stage.features
+  changed := still.beat != stage.beat || away > KEEP_MARGIN / 2 || still.solid != solid
+  if jumped {
+    still.step = 0
+  }
+  if still.step == 0 && (jumped || changed) {
+    still.step = 1
+    still.beat = stage.beat
+    still.sun = sun
+    still.features = stage.features
+    still.solid = solid
+    still.next = center
+    stage.center = still.next
+    still.frame = {}
+    frame_data(&still.frame, stage, wide, output_size, SHADOW_SIZE)
+  }
+  if still.step > 0 && still.step <= 3 {
+    at_once := jumped || pass.keep == 1
+    if !at_once {
+      pass.targets, still.other = still.other, pass.targets
+    }
+    for {
+      still_step(pass, commands, stage, &still.frame, jumped)
+      still.step += 1
+      if !at_once || still.step > 3 {
+        break
+      }
+    }
+    if at_once || still.step > 3 {
+      still.anchor = still.next
+      still.ready = true
+      if jumped {
+        still.step = 0
+      }
+    } else {
+      pass.targets, still.other = still.other, pass.targets
+    }
+  } else if still.step > 0 {
+    still_maps(pass, commands, stage, &still.frame, still.step == 4, still.step == 5)
+    still.step = still.step == 5 ? 0 : still.step + 1
+  }
+  frame: Frame_Data
+  stage.center = still.anchor
+  frame_data(&frame, stage, wide, output_size, SHADOW_SIZE)
+  stage.center = center
+  still_maps_use(still, &frame)
+  targets := &pass.targets
+  textures := screen_textures(pass, targets.kept)
+  gpu.TimePass(commands, "Copy")
+  draw_screen(pass, commands, pass.copy, targets.lit, textures[:], &frame)
+  textures = screen_textures(pass, pass.empty)
+  draw_blended(pass, commands, stage, targets.lit, textures[:], &frame)
+  if stage.dust > 0 {
+    gpu.TimePass(commands, "Dust")
+    count := frame.dust_counts.x + frame.dust_counts.y
+    draw_particles(pass, commands, pass.dust, count, textures[:], &frame)
+  }
+  if rain_is_drawn(&stage.rain) {
+    gpu.TimePass(commands, "Rain")
+    count := frame.rain_counts.x + frame.rain_counts.y + frame.rain_counts.z
+    draw_particles(pass, commands, pass.rain, count, textures[:], &frame)
+  }
+  draw_outline(pass, commands, stage, &frame)
+  draw_palette_table(pass, commands, stage, &frame)
+  textures = screen_textures(pass, targets.lit)
+  gpu.TimePass(commands, "Finish")
+  draw_screen(pass, commands, pass.finish, targets.finished, textures[:], &frame)
+  textures = screen_textures(pass, targets.finished)
+  corner := now - linalg.floor([2]f32{f32(grid.visible.x), f32(grid.visible.y)} / 2)
+  frame.clock.yw = corner - frame.grid.xy
+  gpu.TimePass(commands, "Present")
+  draw_screen(pass, commands, pass.present, output, textures[:], &frame)
+  return true
+}
+
+@(private = "file")
+still_maps_use :: proc(still: ^Still, frame: ^Frame_Data) {
+  frame.sun_projection = still.sun_map
+  if still.has_rain {
+    frame.rain_projection = still.rain_map
+  }
+  if still.has_sweep {
+    frame.sweep.xyz = still.sweep.xyz
+    frame.sweep_plan = still.plan
+  }
+}
+
+@(private = "file")
+still_maps :: proc(
+  pass: ^Stage_Pass,
+  commands: ^sdl.GPUCommandBuffer,
+  stage: ^shared.Stage,
+  source: ^Frame_Data,
+  rain, sweep: bool,
+) {
+  still := &pass.still
+  frame := source^
+  if rain && rain_is_drawn(&stage.rain) {
+    from_rain := frame_data_from(&frame, frame.rain_projection)
+    gpu.TimePass(commands, "Rain map")
+    draw_height_map(pass, commands, stage, &pass.rain_map, &from_rain, &pass.shelters)
+    still.rain_map = frame.rain_projection
+    still.has_rain = true
+  }
+  if sweep && stage.sweep.power > 0 {
+    plan := pass.models[stage.scene].plan
+    sweep_pass_draw(&pass.sweep, commands, plan, pass.shadow.nearest, &frame)
+    still.sweep = frame.sweep
+    still.plan = frame.sweep_plan
+    still.has_sweep = true
+  }
+}
+
+@(private = "file")
+still_step :: proc(
+  pass: ^Stage_Pass,
+  commands: ^sdl.GPUCommandBuffer,
+  stage: ^shared.Stage,
+  source: ^Frame_Data,
+  at_once: bool,
+) {
+  still := &pass.still
+  targets := &pass.targets
+  if still.step == 1 {
+    if .Shadows in stage.features {
+      from_sun := frame_data_from(source, source.sun_projection)
+      gpu.TimePass(commands, "Shadow")
+      draw_height_map(pass, commands, stage, &pass.shadow, &from_sun, &pass.casters)
+    }
+    still.sun_map = source.sun_projection
+    if at_once {
+      still_maps(pass, commands, stage, source, true, true)
+    }
+  }
+  frame := source^
+  still_maps_use(still, &frame)
+  switch still.step {
+  case 1:
+    colors := [?]sdl.GPUColorTargetInfo {
+      {texture = targets.albedo, load_op = .CLEAR, store_op = .STORE, cycle = true},
+      {texture = targets.normal, load_op = .CLEAR, store_op = .STORE, cycle = true},
+      {texture = targets.material, load_op = .CLEAR, store_op = .STORE, cycle = true},
+      {
+        texture = targets.distance,
+        load_op = .CLEAR,
+        store_op = .STORE,
+        cycle = true,
+        clear_color = {FAR_DEPTH, 0, 0, 0},
+      },
+    }
+    pipeline := pass.scene_pipelines[stage.scene]
+    if stage.water.on {
+      if area, visible := water_area(&frame, &stage.water, targets.size); visible {
+        mirrored := frame_data_mirrored(&frame, &stage.water)
+        gpu.TimePass(commands, "Mirror")
+        draw_surfaces(
+          pass,
+          commands,
+          stage,
+          &mirrored,
+          pipeline,
+          colors[:],
+          targets.depth,
+          &pass.counts,
+          &pass.firsts,
+          area,
+        )
+        textures := screen_textures(pass, pass.empty)
+        gpu.TimePass(commands, "Mirror light")
+        draw_screen(pass, commands, pass.light, targets.mirror, textures[:], &mirrored, area)
+        draw_blended(pass, commands, stage, targets.mirror, textures[:], &mirrored, area)
+      }
+    }
+    gpu.TimePass(commands, "Scene")
+    draw_surfaces(
+      pass,
+      commands,
+      stage,
+      &frame,
+      pipeline,
+      colors[:],
+      targets.depth,
+      &pass.counts,
+      &pass.firsts,
+    )
+    if .Occlusion in stage.features {
+      textures := screen_textures(pass, pass.empty)
+      textures[OCCLUSION_SLOT].texture = pass.empty
+      gpu.TimePass(commands, "Occlusion")
+      draw_screen(pass, commands, pass.occlusion, targets.occlusion, textures[:], &frame)
+    }
+  case 2:
+    textures := screen_textures(pass, targets.mirror)
+    gpu.TimePass(commands, "Light")
+    draw_screen(pass, commands, pass.light_whole, targets.whole, textures[:], &frame)
+  case 3:
+    textures := screen_textures(pass, targets.mirror)
+    targets.lit, targets.kept = targets.kept, targets.lit
+    gpu.TimePass(commands, "Light edges")
+    draw_edges(pass, commands, textures[:], &frame)
+    draw_opening(pass, commands, stage, &frame)
+    targets.lit, targets.kept = targets.kept, targets.lit
+  }
 }
 
 @(private = "file")
@@ -1031,6 +1314,7 @@ targets_resize :: proc(
   targets.occlusion = renderer.texture_create(base, native, usage, OCCLUSION_FORMAT) or_return
   targets.whole = renderer.texture_create(base, native, usage, LIT_FORMAT) or_return
   targets.lit = renderer.texture_create(base, size, usage, LIT_FORMAT) or_return
+  targets.kept = renderer.texture_create(base, size, usage, LIT_FORMAT) or_return
   targets.mirror = renderer.texture_create(base, size, usage, LIT_FORMAT) or_return
   targets.depth = renderer.texture_create(
     base,
@@ -1055,6 +1339,7 @@ targets_destroy :: proc(targets: ^Targets, base: ^renderer.Renderer) {
     targets.occlusion,
     targets.whole,
     targets.lit,
+    targets.kept,
     targets.mirror,
     targets.finished,
   }
