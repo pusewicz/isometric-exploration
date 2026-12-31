@@ -1,0 +1,422 @@
+namespace passes
+
+const FAR_DEPTH: f32 = 100000.0
+const SHADOW_SIZE: i64 = 4096
+const RAIN_MAP_SIZE: i64 = 2048
+const MAP_DEPTH: f32 = 4.0
+const CAMERA_DISTANCE: f32 = 90.0
+const CAMERA_FAR: f32 = 200.0
+const CAMERA_NEAR: f32 = 0.25
+const RAIN_AREA: f32 = 48.0
+const RAIN_DROPS: f32 = 13000.0
+const RAIN_SPLASHES: f32 = 5000.0
+const RAIN_DRIPS: u32 = 14400
+const DUST_AREA: f32 = 48.0
+const DUST_GRAINS: u32 = 6000
+const DUST_WISPS: u32 = 260
+const SWAY_ROOM: f32 = 1.0
+const FRAME_WORDS: u64 = 1024
+
+@derive(Copy)
+struct Matrix { rows: [shared.V4; 4] = [shared.V4 {}; 4] }
+
+@derive(Copy)
+struct Counts {
+  x: u32 = 0
+  y: u32 = 0
+  z: u32 = 0
+  w: u32 = 0
+}
+
+struct FrameData {
+  view_projection: Matrix = Matrix {}
+  sun_projection: Matrix = Matrix {}
+  eye: shared.V4 = shared.V4 {}
+  forward: shared.V4 = shared.V4 {}
+  axis_x: shared.V4 = shared.V4 {}
+  axis_y: shared.V4 = shared.V4 {}
+  size: shared.V4 = shared.V4 {}
+  output: shared.V4 = shared.V4 {}
+  grid: shared.V4 = shared.V4 {}
+  clock: shared.V4 = shared.V4 {}
+  sun: shared.V4 = shared.V4 {}
+  sun_color: shared.V4 = shared.V4 {}
+  ambient_up: shared.V4 = shared.V4 {}
+  ambient_down: shared.V4 = shared.V4 {}
+  outside: shared.V4 = shared.V4 {}
+  occlusion: shared.V4 = shared.V4 {}
+  cut: shared.V4 = shared.V4 {}
+  cut_size: shared.V4 = shared.V4 {}
+  mist: shared.V4 = shared.V4 {}
+  mist_bounds: shared.V4 = shared.V4 {}
+  tracks: shared.V4 = shared.V4 {}
+  track_middle: shared.V4 = shared.V4 {}
+  clouds: shared.V4 = shared.V4 {}
+  rain_projection: Matrix = Matrix {}
+  rain: shared.V4 = shared.V4 {}
+  rain_area: shared.V4 = shared.V4 {}
+  rain_counts: Counts = Counts {}
+  room: shared.V4 = shared.V4 {}
+  room_size: shared.V4 = shared.V4 {}
+  wet: shared.V4 = shared.V4 {}
+  water: shared.V4 = shared.V4 {}
+  wind: shared.V4 = shared.V4 {}
+  gust_edges: shared.V4 = shared.V4 {}
+  gusts: [shared.GustWave; 4] = [shared.GustWave {}; 4]
+  dust: shared.V4 = shared.V4 {}
+  dust_counts: Counts = Counts {}
+  counts: Counts = Counts {}
+  cloths: Vec<u32> = []
+  tail: Vec<u32> = []
+}
+
+fn words_v2(mut words: Vec<u32>, value: shared.V2) {
+  words.push(value.x.to_bits())
+  words.push(value.y.to_bits())
+}
+
+fn words_v4(mut words: Vec<u32>, value: shared.V4) {
+  words.push(value.x.to_bits())
+  words.push(value.y.to_bits())
+  words.push(value.z.to_bits())
+  words.push(value.w.to_bits())
+}
+
+fn words_counts(mut words: Vec<u32>, value: Counts) {
+  words.push(value.x)
+  words.push(value.y)
+  words.push(value.z)
+  words.push(value.w)
+}
+
+fn words_matrix(mut words: Vec<u32>, value: Matrix) {
+  let r = value.rows
+  words_v4(mut words, shared.v4(r[0].x, r[1].x, r[2].x, r[3].x))
+  words_v4(mut words, shared.v4(r[0].y, r[1].y, r[2].y, r[3].y))
+  words_v4(mut words, shared.v4(r[0].z, r[1].z, r[2].z, r[3].z))
+  words_v4(mut words, shared.v4(r[0].w, r[1].w, r[2].w, r[3].w))
+}
+
+fn frame_words(frame: FrameData) -> Vec<u32> {
+  let words: Vec<u32> = Vec.with_capacity(FRAME_WORDS)
+  words_matrix(mut words, frame.view_projection)
+  words_matrix(mut words, frame.sun_projection)
+  let first = [
+    frame.eye, frame.forward, frame.axis_x, frame.axis_y, frame.size, frame.output, frame.grid, frame.clock,
+    frame.sun, frame.sun_color, frame.ambient_up, frame.ambient_down, frame.outside, frame.occlusion,
+    frame.cut, frame.cut_size, frame.mist, frame.mist_bounds, frame.tracks, frame.track_middle, frame.clouds,
+  ]
+  for i in 0..first.len() { words_v4(mut words, first[i]) }
+  words_matrix(mut words, frame.rain_projection)
+  words_v4(mut words, frame.rain)
+  words_v4(mut words, frame.rain_area)
+  words_counts(mut words, frame.rain_counts)
+  words_v4(mut words, frame.room)
+  words_v4(mut words, frame.room_size)
+  words_v4(mut words, frame.wet)
+  words_v4(mut words, frame.water)
+  words_v4(mut words, frame.wind)
+  words_v4(mut words, frame.gust_edges)
+  for i in 0..shared.GUST_WAVES {
+    let wave = frame.gusts[i]
+    words_v4(mut words, shared.v4(wave.along.x, wave.along.y, wave.phase, wave.power))
+  }
+  words_v4(mut words, frame.dust)
+  words_counts(mut words, frame.dust_counts)
+  words.append_copy(frame.cloths)
+  words_counts(mut words, frame.counts)
+  words.append_copy(frame.tail)
+  assert words.len() <= FRAME_WORDS
+  words
+}
+
+fn frame_data(stage: shared.Stage, start_grid: shared.StageGrid, output: shared.I2, shadow_size: f32) -> FrameData {
+  let data = FrameData {}
+  let grid = start_grid
+  let forward = shared.v3(0.0, -shared.PITCH_SINE, -shared.PITCH_COSINE)
+  let right = shared.v3(1.0, 0.0, 0.0)
+  let up = shared.v3(0.0, shared.PITCH_COSINE, -shared.PITCH_SINE)
+  let center = shared.v3(stage.center.x, 0.0, stage.center.y)
+  let distance = CAMERA_DISTANCE
+  let bend: f32 = 0.0
+  let near: f32 = 1.0
+  if stage.turned {
+    let axes = shared.turn_axes(stage.turn)
+    right = axes.right
+    up = axes.up
+    forward = axes.forward
+    grid.unit = shared.turn_unit(grid, stage.turn)
+    center = stage.focus
+    if stage.perspective > 0.0 {
+      distance = stage.distance
+      bend = stage.perspective / distance
+      near = shared.most(distance - 1.0 / bend, 0.0) + CAMERA_NEAR
+    }
+  }
+  let native = grid.visible.to_v2()
+  let samples = stage.samples.to_f32()
+  let pixels = native.scale(samples)
+  let corner = shared.grid_corner(grid, stage.center).sub(native.over(2.0).floor())
+  let middle = corner.add(native.over(2.0)).scale(grid.unit)
+  let eye = right.scale(middle.x).sub(up.scale(middle.y)).sub(forward.scale(CAMERA_DISTANCE))
+  if stage.turned {
+    corner = shared.V2 {}
+    eye = center.sub(forward.scale(distance))
+  }
+  let axis_x = right.scale(grid.unit).scale(native.x).over(2.0)
+  let axis_y = up.scale(grid.unit).scale(native.y).over(2.0)
+  data.view_projection = view_projection(eye, forward, axis_x, axis_y, near, CAMERA_FAR, distance, bend)
+  data.eye = extend(eye, 0.0)
+  data.forward = extend(forward, CAMERA_FAR)
+  data.axis_x = extend(axis_x, bend)
+  data.axis_y = extend(axis_y, distance)
+  data.size = shared.v4(pixels.x, pixels.y, 1.0 / pixels.x, 1.0 / pixels.y)
+  data.output = shared.v4(output.x.to_f32(), output.y.to_f32(), grid.step.to_f32(), shadow_size)
+  data.grid = shared.v4(corner.x, corner.y, samples, grid.unit)
+  data.clock = shared.v4(stage.time, stage.beat, stage.fade, shared.MIST_DENSEST)
+  let sun = stage.sun.normalize()
+  data.sun_projection = map_projection(sun, center, stage.shadow_radius, shadow_size)
+  data.sun = extend(sun, 0.0)
+  data.sun_color = extend(stage.sun_color, stage.shadow_radius * 2.0 / shadow_size)
+  data.ambient_up = extend(stage.ambient_up, 0.0)
+  data.ambient_down = extend(stage.ambient_down, 0.0)
+  data.outside = extend(stage.outside, stage.haze)
+  data.occlusion = shared.v4(stage.occlusion_radius, stage.occlusion, stage.shadow_radius * MAP_DEPTH, 0.0)
+  if stage.cut.on && stage.features.contains(.SeeThrough) {
+    let offset = stage.cut.at.sub(eye)
+    let place = shared.v2(offset.dot(right), -offset.dot(up)).over(grid.unit).add(native.over(2.0))
+    data.cut = shared.v4(place.x, place.y, offset.xz().dot(forward.xz()), 1.0)
+    let radius = stage.cut.radius.over(grid.unit)
+    data.cut_size = shared.v4(radius.x, radius.y, 0.0, 0.0)
+  }
+  data.mist = shared.v4(stage.mist.amount, stage.mist.height, stage.mist.drift.x, stage.mist.drift.y)
+  let mist_size = shared.v2(shared.MIST_COLUMNS.to_f32(), shared.MIST_ROWS.to_f32()).scale(shared.MIST_CELL)
+  let mist_start = shared.mist_corner().neg().div(mist_size)
+  data.mist_bounds = shared.v4(mist_start.x, mist_start.y, 1.0 / mist_size.x, 1.0 / mist_size.y)
+  data.tracks = shared.v4(shared.TRACK_COLUMNS.to_f32(), shared.TRACK_ROWS.to_f32(), shared.ROW_DEPTH, stage.tracks.power)
+  data.track_middle = shared.v4(shared.TRACK_MIDDLE.x.to_f32(), shared.TRACK_MIDDLE.y.to_f32(), 0.0, 0.0)
+  data.clouds = shared.v4(stage.clouds.cover, stage.clouds.light, stage.clouds.drift.x, stage.clouds.drift.y)
+  rain_data(mut data, stage.rain, center, stage.shadow_radius)
+  wind_data(mut data, stage.wind, stage.dust, center)
+  let room = stage.room
+  if room.open {
+    data.room = shared.v4(room.center.x, room.center.y, room.along.x, room.along.y)
+    data.room_size = shared.v4(room.half.x, room.half.y, room.height, 1.0)
+  }
+  data.cloths = cloth_words(stage)
+  data.counts = Counts {
+    x: stage.features.bits()
+    y: stage.lights.len().to_u32()
+    z: stage.palette.len().to_u32()
+    w: stage.palette_fixed.to_u32()
+  }
+  data.tail = tail_words(stage)
+  data
+}
+
+fn cloth_words(stage: shared.Stage) -> Vec<u32> {
+  let words: Vec<u32> = []
+  for i in 0..shared.CLOTHS {
+    let cloth = stage.cloths[i]
+    words_v4(mut words, shared.v4(cloth.low.x, cloth.low.y, cloth.size.x, cloth.size.y))
+  }
+  for i in 0..shared.CLOTHS {
+    let cloth = stage.cloths[i]
+    for point in 0..shared.CLOTH_POINTS { words_v4(mut words, extend(cloth.offsets[point], 0.0)) }
+  }
+  words
+}
+
+fn tail_words(stage: shared.Stage) -> Vec<u32> {
+  let words: Vec<u32> = Vec.with_capacity(shared.LOOK_VALUES + shared.MAX_PALETTE + shared.MAX_LIGHTS * 8)
+  for i in 0..shared.LOOK_VALUES { words.push(stage.look[i].to_bits()) }
+  for i in 0..shared.MAX_PALETTE {
+    if i < stage.palette.len() {
+      let color = stage.palette[i]
+      words.push(color[0].to_u32() | (color[1].to_u32() << 8) | (color[2].to_u32() << 16))
+    } else {
+      words.push(0)
+    }
+  }
+  for i in 0..shared.MAX_LIGHTS {
+    let light = if i < stage.lights.len() { stage.lights[i] } else { shared.Light {} }
+    words_v4(mut words, extend(light.position, light.radius))
+    words_v4(mut words, extend(light.color, light.shadow))
+  }
+  words
+}
+
+fn rain_data(mut data: FrameData, rain: shared.Rain, center: shared.V3, radius: f32) {
+  if !rain_is_drawn(rain) { return }
+  let map_size = RAIN_MAP_SIZE.to_f32()
+  let source = shared.v3(-rain.slant.x, 1.0, -rain.slant.y).normalize()
+  data.rain_projection = map_projection(source, center, radius, map_size)
+  data.rain = shared.v4(rain.slant.x, rain.slant.y, radius * 2.0 / map_size, radius * MAP_DEPTH)
+  data.rain_area = shared.v4(center.x, center.z, RAIN_AREA, rain.drips)
+  data.wet = shared.v4(rain.wetness, rain.darkness, rain.shine, rain.mirror)
+  data.rain_counts = Counts {
+    x: (RAIN_DROPS * rain.amount).to_u32()
+    y: (RAIN_SPLASHES * rain.amount).to_u32()
+    z: if rain.drips > 0.0 { RAIN_DRIPS } else { 0 }
+  }
+}
+
+fn wind_data(mut data: FrameData, wind: shared.Wind, dust: f32, center: shared.V3) {
+  data.wind = shared.v4(wind.way.x, wind.way.y, wind.strength, wind.travelled)
+  data.gust_edges = shared.v4(wind.edges.x, wind.edges.y, 0.0, 0.0)
+  data.gusts = wind.waves
+  data.dust = shared.v4(center.x, center.z, DUST_AREA, dust)
+  data.dust_counts = Counts {
+    x: (DUST_GRAINS.to_f32() * dust).to_u32()
+    y: (DUST_WISPS.to_f32() * dust).to_u32()
+    z: DUST_GRAINS
+    w: DUST_WISPS
+  }
+}
+
+fn frame_data_mirrored(source: FrameData, water: shared.Water) -> FrameData {
+  let height = water.high.y
+  let data = source.clone()
+  data.view_projection = matrix_mirrored(source.view_projection, height)
+  data.eye.y = 2.0 * height - source.eye.y
+  data.forward.y = -source.forward.y
+  data.axis_x.y = -source.axis_x.y
+  data.axis_y.y = -source.axis_y.y
+  data.outside = extend(water.sky, source.outside.w)
+  data.cut = shared.V4 {}
+  data.water = shared.v4(height, 1.0, 0.0, 0.0)
+  data.counts.x = std.Flags32.from_bits_truncate<shared.Feature>(source.counts.x).without(.Occlusion).bits()
+  data
+}
+
+fn frame_data_from(source: FrameData, projection: Matrix) -> FrameData {
+  let data = source.clone()
+  data.view_projection = projection
+  data.eye.w = 1.0
+  data
+}
+
+fn matrix_mirrored(value: Matrix, height: f32) -> Matrix {
+  let result = value
+  for i in 0..4 {
+    let row = value.rows[i]
+    result.rows[i] = shared.v4(row.x, -row.y, row.z, row.y * (2.0 * height) + row.w)
+  }
+  result
+}
+
+fn matrix_apply(value: Matrix, at: shared.V4) -> shared.V4 {
+  shared.v4(value.rows[0].dot(at), value.rows[1].dot(at), value.rows[2].dot(at), value.rows[3].dot(at))
+}
+
+fn area_between(first: shared.V2, last: shared.V2) -> gpu.Area {
+  gpu.Area {
+    x: first.x.to_i64()
+    y: first.y.to_i64()
+    width: (last.x - first.x).to_i64()
+    height: (last.y - first.y).to_i64()
+  }
+}
+
+fn water_area(frame: FrameData, water: shared.Water, size: shared.I2) -> Option<gpu.Area> {
+  let low = shared.v2(1.0, 1.0)
+  let high = shared.v2(-1.0, -1.0)
+  for corner in 0..4 {
+    let x = if corner % 2 == 0 { water.low.x } else { water.high.x }
+    let z = if corner < 2 { water.low.z } else { water.high.z }
+    let clip = matrix_apply(frame.view_projection, shared.v4(x, water.high.y, z, 1.0))
+    if clip.w <= 0.0 {
+      low = shared.v2(-1.0, -1.0)
+      high = shared.v2(1.0, 1.0)
+      break
+    }
+    let place = shared.v2(clip.x, clip.y).over(clip.w)
+    low = low.min(place)
+    high = high.max(place)
+  }
+  low = low.max(shared.v2(-1.0, -1.0))
+  high = high.min(shared.v2(1.0, 1.0))
+  if low.x >= high.x || low.y >= high.y { return .None }
+  let pixels = size.to_v2()
+  let first = shared.v2(low.x + 1.0, 1.0 - high.y).over(2.0).mul(pixels).floor()
+  let last = shared.v2(high.x + 1.0, 1.0 - low.y).over(2.0).mul(pixels).ceil()
+  .Some(area_between(first, last))
+}
+
+fn area_around(frame: FrameData, at: shared.V3, reach: shared.V2, size: shared.I2) -> Option<gpu.Area> {
+  let clip = matrix_apply(frame.view_projection, extend(at, 1.0))
+  if clip.w <= 0.0 { return .None }
+  let pixels = size.to_v2()
+  let middle = shared.v2(clip.x, -clip.y).over(clip.w).add(shared.V2.all(1.0)).over(2.0).mul(pixels)
+  let wide = reach.over(clip.w * frame.grid.w).scale(frame.grid.z)
+  let first = middle.sub(wide).clamp(shared.V2 {}, pixels).floor()
+  let last = middle.add(wide).clamp(shared.V2 {}, pixels).ceil()
+  if first.x >= last.x || first.y >= last.y { return .None }
+  .Some(area_between(first, last))
+}
+
+fn box_is_near_cut(frame: FrameData, rows: [shared.V4; 3], low: shared.V3, high: shared.V3) -> bool {
+  let middle = low.add(high).over(2.0)
+  let half = high.sub(low).over(2.0)
+  let center = shared.v3(
+    rows[0].xyz().dot(middle) + rows[0].w,
+    rows[1].xyz().dot(middle) + rows[1].w,
+    rows[2].xyz().dot(middle) + rows[2].w,
+  )
+  let reach = shared.v3(
+    rows[0].xyz().abs().dot(half) + SWAY_ROOM,
+    rows[1].xyz().abs().dot(half) + SWAY_ROOM,
+    rows[2].xyz().abs().dot(half) + SWAY_ROOM,
+  )
+  let offset = center.sub(frame.eye.xyz())
+  let forward = shared.v3(frame.forward.x, 0.0, frame.forward.z)
+  if offset.dot(forward) - reach.dot(forward.abs()) > frame.cut.z { return false }
+  let x = is_across(offset, reach, frame.axis_x.xyz(), 1.0, frame.size.x / frame.grid.z, frame.cut.x, frame.cut_size.x)
+  let y = is_across(offset, reach, frame.axis_y.xyz(), -1.0, frame.size.y / frame.grid.z, frame.cut.y, frame.cut_size.y)
+  x && y
+}
+
+fn is_across(offset: shared.V3, reach: shared.V3, axis: shared.V3, side: f32, size: f32, cut: f32, cut_size: f32) -> bool {
+  let unit = axis.scale(size).over(2.0).over(axis.dot(axis))
+  let place = offset.dot(unit) * side + size / 2.0
+  (place - cut).abs() <= cut_size + reach.dot(unit.abs())
+}
+
+fn rain_is_drawn(rain: shared.Rain) -> bool { rain.amount > 0.0 || rain.wetness > 0.0 }
+
+fn extend(value: shared.V3, last: f32) -> shared.V4 { shared.v4(value.x, value.y, value.z, last) }
+
+fn view_projection(
+  eye: shared.V3,
+  forward: shared.V3,
+  axis_x: shared.V3,
+  axis_y: shared.V3,
+  near: f32,
+  far: f32,
+  distance: f32,
+  bend: f32,
+) -> Matrix {
+  let x = axis_x.over(axis_x.dot(axis_x))
+  let y = axis_y.over(axis_y.dot(axis_y))
+  let z = forward.scale((1.0 + (far - distance) * bend) / (far - near))
+  let w = forward.scale(bend)
+  let depth = -z.dot(eye) - near * (1.0 + (far - distance) * bend) / (far - near)
+  Matrix { rows: [
+    extend(x, -x.dot(eye)),
+    extend(y, -y.dot(eye)),
+    extend(z, depth),
+    extend(w, 1.0 - distance * bend - w.dot(eye)),
+  ] }
+}
+
+fn map_projection(toward: shared.V3, center: shared.V3, radius: f32, size: f32) -> Matrix {
+  let forward = toward.neg()
+  let right = forward.cross(shared.v3(0.0, 1.0, 0.0)).normalize()
+  let up = right.cross(forward)
+  let texel = radius * 2.0 / size
+  let x = std.f32.floor(center.dot(right) / texel) * texel
+  let y = std.f32.floor(center.dot(up) / texel) * texel
+  let middle = right.scale(x).add(up.scale(y)).add(forward.scale(center.dot(forward)))
+  let eye = middle.sub(forward.scale(radius).scale(2.0))
+  view_projection(eye, forward, right.scale(radius), up.scale(radius), 0.0, radius * MAP_DEPTH, 0.0, 0.0)
+}

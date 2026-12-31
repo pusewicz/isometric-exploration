@@ -3,7 +3,7 @@ namespace gpu
 pub const UNIFORM_WINDOW: u64 = 4096
 pub const UNIFORM_STEP: u64 = 256
 pub const UNIFORM_CAPACITY: u64 = 262144
-pub const MAX_TIMINGS: u64 = 16
+pub const MAX_TIMINGS: u64 = 24
 
 @derive(Copy, Eq, Show)
 pub enum DeviceState { Waiting, Ready, Failed }

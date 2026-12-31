@@ -1,0 +1,45 @@
+namespace passes
+
+pub struct CellMap {
+  pub size: shared.I2 = shared.I2 {}
+  pub texture: gpu.Texture = gpu.Texture {}
+  pub sampler: gpu.Sampler = gpu.Sampler {}
+}
+
+fn cell_map_create(size: shared.I2) -> CellMap needs { gpu.Gpu } {
+  CellMap {
+    size
+    sampler: gpu.Gpu.sampler_create(.Linear, .Clamp)
+    texture: gpu.Gpu.texture_create(gpu.TextureInfo { size, use_: .Sampled })
+  }
+}
+
+fn cell_map_destroy(cells: CellMap) needs { gpu.Gpu } {
+  gpu.Gpu.texture_release(cells.texture)
+  gpu.Gpu.sampler_release(cells.sampler)
+}
+
+fn cell_map_upload(cells: CellMap, bytes: [u8]) needs { gpu.Gpu } {
+  gpu.Gpu.texture_write(cells.texture, 0, cells.size, bytes)
+}
+
+fn mist_bytes(mist: shared.Mist) -> Vec<u8> {
+  let bytes: Vec<u8> = Vec.with_capacity(shared.MIST_CELLS * 4)
+  for i in 0..mist.cells.len() {
+    let cell = mist.cells[i]
+    for k in 0..4 { bytes.push(cell[k]) }
+  }
+  bytes
+}
+
+fn track_bytes(tracks: shared.Tracks) -> Vec<u8> {
+  let bytes: Vec<u8> = Vec.with_capacity(shared.TRACK_HEXES * shared.TRACK_PRINTS * 2)
+  for i in 0..tracks.prints.len() {
+    let prints = tracks.prints[i]
+    for k in 0..shared.TRACK_PRINTS {
+      bytes.push(prints[k].mark)
+      bytes.push(prints[k].depth)
+    }
+  }
+  bytes
+}

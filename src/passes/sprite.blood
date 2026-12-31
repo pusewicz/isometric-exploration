@@ -1,0 +1,75 @@
+namespace passes
+
+const VERTICES_PER_SPRITE: u64 = 6
+const VERTEX_BYTES: u64 = 32
+
+pub struct SpritePass {
+  pub pipeline: gpu.Pipeline = gpu.Pipeline {}
+  pub sampler: gpu.Sampler = gpu.Sampler {}
+  pub atlas: gpu.Texture = gpu.Texture {}
+  pub vertices: gpu.Buffer = gpu.Buffer {}
+}
+
+fn sprite_pass_create() -> SpritePass needs { gpu.Gpu, shared.Assets } {
+  SpritePass {
+    vertices: gpu.Gpu.buffer_create(.Vertex, shared.MAX_SPRITES * VERTICES_PER_SPRITE * VERTEX_BYTES)
+    sampler: gpu.Gpu.sampler_create(.Nearest, .Clamp)
+    pipeline: gpu.Gpu.pipeline_create(gpu.PipelineInfo {
+      vertex: shader("sprite.vert")
+      fragment: shader("sprite.frag")
+      samplers: 1
+      inputs: [gpu.VertexInput {
+        pitch: VERTEX_BYTES
+        attributes: [
+          gpu.Attribute { location: 0, format: .Float2, offset: 0 },
+          gpu.Attribute { location: 1, format: .Float2, offset: 8 },
+          gpu.Attribute { location: 2, format: .Float4, offset: 16 },
+        ]
+      }]
+      colors: [gpu.ColorFormat { format: .Rgba8, blend: blend_of(.Cover) }]
+    })
+  }
+}
+
+fn sprite_pass_load(mut pass: SpritePass, atlas: [u8]) -> bool needs { gpu.Gpu, shared.Log } {
+  let .Some(loaded) = renderer.texture_load(atlas) else { return false }
+  gpu.Gpu.texture_release(pass.atlas)
+  pass.atlas = loaded
+  true
+}
+
+fn sprite_pass_destroy(pass: SpritePass) needs { gpu.Gpu } {
+  gpu.Gpu.pipeline_release(pass.pipeline)
+  gpu.Gpu.sampler_release(pass.sampler)
+  gpu.Gpu.texture_release(pass.atlas)
+  gpu.Gpu.buffer_release(pass.vertices)
+}
+
+fn sprite_pass_draw(pass: SpritePass, output: gpu.Texture, sprites: [shared.Sprite], view_size: shared.V2) needs { gpu.Gpu } {
+  if sprites.len() == 0 { return }
+  gpu.Gpu.buffer_write_words(pass.vertices, sprite_words(sprites))
+  gpu.Gpu.vertex_uniforms([view_size.x.to_bits(), view_size.y.to_bits()])
+  gpu.Gpu.pass_begin([gpu.ColorTarget { texture: output }], .None)
+  gpu.Gpu.bind_pipeline(pass.pipeline)
+  gpu.Gpu.bind_vertex_buffers([pass.vertices])
+  gpu.Gpu.bind_textures([gpu.TextureSampler { texture: pass.atlas, sampler: pass.sampler }])
+  gpu.Gpu.draw((sprites.len() * VERTICES_PER_SPRITE).to_u32(), 1)
+  gpu.Gpu.pass_end()
+}
+
+fn sprite_words(sprites: [shared.Sprite]) -> Vec<u32> {
+  let corners = [
+    shared.v2(0.0, 0.0), shared.v2(1.0, 0.0), shared.v2(1.0, 1.0),
+    shared.v2(0.0, 0.0), shared.v2(1.0, 1.0), shared.v2(0.0, 1.0),
+  ]
+  let words: Vec<u32> = Vec.with_capacity(sprites.len() * VERTICES_PER_SPRITE * VERTEX_BYTES / 4)
+  for i in 0..sprites.len() {
+    let sprite = sprites[i]
+    for vertex in 0..VERTICES_PER_SPRITE {
+      words_v2(mut words, sprite.position.add(sprite.size.mul(corners[vertex])))
+      words_v2(mut words, sprite.source.add(sprite.extent.mul(corners[vertex])))
+      words_v4(mut words, sprite.color)
+    }
+  }
+  words
+}

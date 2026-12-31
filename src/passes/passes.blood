@@ -1,0 +1,51 @@
+namespace passes
+
+pub struct Passes {
+  pub picture: gpu.Texture = gpu.Texture {}
+  pub stage: StagePass = StagePass {}
+  pub sprites: SpritePass = SpritePass {}
+}
+
+pub fn passes_create() -> Passes needs { gpu.Gpu, shared.Assets } {
+  Passes { stage: stage_pass_create(), sprites: sprite_pass_create() }
+}
+
+pub fn passes_load(mut passes: Passes) -> bool needs { gpu.Gpu, shared.Assets, shared.Log } {
+  if !stage_pass_load(mut passes.stage) { return false }
+  sprite_pass_load(mut passes.sprites, shared.Assets.asset("atlas.png"))
+}
+
+pub fn passes_load_scene(mut passes: Passes, base: renderer.Renderer, scene: shared.SceneId, assets: shared.SceneAssets) -> bool needs { gpu.Gpu, shared.Log } {
+  stage_pass_load_scene(mut passes.stage, base.blit, scene, assets)
+}
+
+pub fn passes_ready(passes: Passes) -> bool needs { gpu.Gpu } {
+  stage_pass_ready(passes.stage) && gpu.Gpu.pipeline_ready(passes.sprites.pipeline)
+}
+
+pub fn passes_destroy(mut passes: Passes) needs { gpu.Gpu } {
+  stage_pass_destroy(mut passes.stage)
+  sprite_pass_destroy(passes.sprites)
+  gpu.Gpu.texture_release(passes.picture)
+}
+
+pub fn passes_draw(mut passes: Passes, base: renderer.Renderer, target: renderer.Target, picture: shared.Picture) needs { gpu.Gpu } {
+  resize_picture(mut passes, picture.layout.pixels)
+  stage_pass_draw(mut passes.stage, passes.picture, picture.layout.world, picture.stage)
+  gpu.Gpu.time_pass("Sprites")
+  sprite_pass_draw(passes.sprites, passes.picture, picture.sprites, shared.picture_size(picture))
+  let fit = shared.fit_whole_steps(passes.picture.size, target.size)
+  gpu.Gpu.time_pass("Window")
+  let source = area_of(fit.source, fit.source_size)
+  renderer.target_show(base, target, passes.picture, source, area_of(fit.output, fit.output_size), picture.background)
+}
+
+fn area_of(position: shared.I2, size: shared.I2) -> gpu.Area {
+  gpu.Area { x: position.x, y: position.y, width: size.x, height: size.y }
+}
+
+fn resize_picture(mut passes: Passes, size: shared.I2) needs { gpu.Gpu } {
+  if passes.picture.size == size { return }
+  gpu.Gpu.texture_release(passes.picture)
+  passes.picture = renderer.texture_plain(size, .Rgba8)
+}

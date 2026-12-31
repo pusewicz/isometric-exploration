@@ -1,0 +1,694 @@
+namespace passes
+
+const SCREEN_TEXTURES: u64 = 10
+const SCENE_TEXTURES: u64 = 3
+const MATERIAL_SLOT: u64 = 3
+const DISTANCE_SLOT: u64 = 4
+const SHADOW_SLOT: u64 = 5
+const OCCLUSION_SLOT: u64 = 6
+const MIST_SLOT: u64 = 7
+const RAIN_SLOT: u64 = 8
+const PALETTE_SLOT: u64 = 9
+const SURFACE_SLOT: u64 = 10
+const PALETTE_TABLE_SIZE: i64 = 512
+const INSTANCE_WORDS: u64 = 21
+const OUTLINE_REACH: shared.V2 = shared.V2 { x: 2.2, y: 2.0 }
+
+@derive(Copy)
+struct Targets {
+  size: shared.I2 = shared.I2 {}
+  native: shared.I2 = shared.I2 {}
+  mirror: gpu.Texture = gpu.Texture {}
+  depth: gpu.Texture = gpu.Texture {}
+  albedo: gpu.Texture = gpu.Texture {}
+  normal: gpu.Texture = gpu.Texture {}
+  material: gpu.Texture = gpu.Texture {}
+  distance: gpu.Texture = gpu.Texture {}
+  occlusion: gpu.Texture = gpu.Texture {}
+  whole: gpu.Texture = gpu.Texture {}
+  lit: gpu.Texture = gpu.Texture {}
+  finished: gpu.Texture = gpu.Texture {}
+}
+
+@derive(Copy)
+struct HeightMap {
+  nearest: gpu.Texture = gpu.Texture {}
+  depth: gpu.Texture = gpu.Texture {}
+}
+
+struct PaletteTable {
+  texture: gpu.Texture = gpu.Texture {}
+  first: u64 = 0
+  colors: Vec<[u8; 3]> = []
+}
+
+@derive(Copy)
+struct ScenePipelines {
+  scene: gpu.Pipeline = gpu.Pipeline {}
+  shadow: gpu.Pipeline = gpu.Pipeline {}
+  opening: gpu.Pipeline = gpu.Pipeline {}
+  hidden: gpu.Pipeline = gpu.Pipeline {}
+}
+
+struct Crowd {
+  counts: Vec<u32> = []
+  firsts: Vec<u32> = []
+}
+
+struct Crowds {
+  shown: Crowd = Crowd {}
+  casters: Crowd = Crowd {}
+  shelters: Crowd = Crowd {}
+  blended: Crowd = Crowd {}
+  glowing: Crowd = Crowd {}
+  outlined: Crowd = Crowd {}
+}
+
+@derive(Copy)
+struct Places {
+  blocked: u32 = 0
+  both: u32 = 0
+  hidden: u32 = 0
+  rain: u32 = 0
+  blended: u32 = 0
+  glowing: u32 = 0
+  outlined: u32 = 0
+}
+
+@derive(Copy)
+enum BlendKind { None, Lit, Cover, Add }
+
+pub struct StagePass {
+  camp: ScenePipelines = ScenePipelines {}
+  cover: gpu.Pipeline = gpu.Pipeline {}
+  outline: gpu.Pipeline = gpu.Pipeline {}
+  occlusion: gpu.Pipeline = gpu.Pipeline {}
+  light: gpu.Pipeline = gpu.Pipeline {}
+  light_whole: gpu.Pipeline = gpu.Pipeline {}
+  light_spread: gpu.Pipeline = gpu.Pipeline {}
+  light_edges: gpu.Pipeline = gpu.Pipeline {}
+  rain: gpu.Pipeline = gpu.Pipeline {}
+  dust: gpu.Pipeline = gpu.Pipeline {}
+  puffs: gpu.Pipeline = gpu.Pipeline {}
+  fireflies: gpu.Pipeline = gpu.Pipeline {}
+  palette: gpu.Pipeline = gpu.Pipeline {}
+  finish: gpu.Pipeline = gpu.Pipeline {}
+  present: gpu.Pipeline = gpu.Pipeline {}
+  nearest: gpu.Sampler = gpu.Sampler {}
+  repeated: gpu.Sampler = gpu.Sampler {}
+  smooth: gpu.Sampler = gpu.Sampler {}
+  empty: gpu.Texture = gpu.Texture {}
+  shadow: HeightMap = HeightMap {}
+  rain_map: HeightMap = HeightMap {}
+  instances: gpu.Buffer = gpu.Buffer {}
+  crowds: Crowds = Crowds {}
+  camp_models: ModelSet = ModelSet {}
+  targets: Targets = Targets {}
+  mist: CellMap = CellMap {}
+  tracks: CellMap = CellMap {}
+  fire: gpu.Texture = gpu.Texture {}
+  palette_table: PaletteTable = PaletteTable {}
+}
+
+fn shader(name: str) -> str needs { shared.Assets } {
+  std.text.from_utf8_lossy(shared.Assets.asset("shaders/$name.wgsl"))
+}
+
+fn stage_pass_create() -> StagePass needs { gpu.Gpu, shared.Assets } {
+  let table = shared.i2(PALETTE_TABLE_SIZE, PALETTE_TABLE_SIZE)
+  StagePass {
+    instances: gpu.Gpu.buffer_create(.Vertex, shared.MAX_INSTANCES * INSTANCE_WORDS * 4)
+    nearest: gpu.Gpu.sampler_create(.Nearest, .Clamp)
+    repeated: gpu.Gpu.sampler_create(.Linear, .Repeat)
+    smooth: gpu.Gpu.sampler_create(.Linear, .Clamp)
+    mist: cell_map_create(shared.i2(shared.MIST_COLUMNS.to_i64(), shared.MIST_ROWS.to_i64()))
+    tracks: cell_map_create(shared.i2((shared.TRACK_COLUMNS * shared.TRACK_TEXELS).to_i64(), shared.TRACK_ROWS.to_i64()))
+    empty: renderer.texture_plain(shared.i2(1, 1), .Rgba8)
+    shadow: height_map_create(SHADOW_SIZE)
+    rain_map: height_map_create(RAIN_MAP_SIZE)
+    camp: scene_pipelines("camp")
+    cover: screen_pipeline("cover", .Rgba16Float, false, .Cover)
+    outline: screen_pipeline("outline", .Rgba16Float, false, .Cover)
+    occlusion: screen_pipeline("occlusion", .Rg16Float, false, .None)
+    light: screen_pipeline("light", .Rgba16Float, false, .None)
+    light_whole: screen_pipeline("light_whole", .Rgba16Float, false, .None)
+    light_spread: screen_pipeline("light_spread", .Rgba16Float, true, .None)
+    light_edges: screen_pipeline("light", .Rgba16Float, true, .None)
+    rain: particle_pipeline("rain", [], .Lit)
+    dust: particle_pipeline("dust", [], .Lit)
+    puffs: particle_pipeline("puff", surface_input(), .Cover)
+    fireflies: particle_pipeline("firefly", surface_input(), .Add)
+    palette: screen_pipeline("palette", .Rgba8, false, .None)
+    finish: screen_pipeline("finish", .Rgba8, false, .None)
+    present: screen_pipeline("present", .Rgba8, false, .None)
+    palette_table: PaletteTable { texture: renderer.texture_plain(table, .Rgba8) }
+  }
+}
+
+fn height_map_create(size: i64) -> HeightMap needs { gpu.Gpu } {
+  HeightMap {
+    nearest: renderer.texture_plain(shared.i2(size, size), .R32Float)
+    depth: renderer.texture_plain(shared.i2(size, size), .Depth32)
+  }
+}
+
+fn stage_pass_load(mut pass: StagePass) -> bool needs { gpu.Gpu, shared.Assets, shared.Log } {
+  let .Some(loaded) = renderer.texture_load(shared.Assets.asset("fire.png")) else { return false }
+  gpu.Gpu.texture_release(pass.fire)
+  pass.fire = loaded
+  true
+}
+
+fn stage_pass_load_scene(mut pass: StagePass, blit: gpu.Blit, scene: shared.SceneId, assets: shared.SceneAssets) -> bool needs { gpu.Gpu, shared.Log } {
+  match scene { .Camp => model_set_load(mut pass.camp_models, blit, assets) }
+}
+
+fn stage_pipelines(pass: StagePass) -> Vec<gpu.Pipeline> {
+  [
+    pass.camp.scene, pass.camp.shadow, pass.camp.opening, pass.camp.hidden, pass.cover, pass.outline, pass.occlusion,
+    pass.light, pass.light_whole, pass.light_spread, pass.light_edges, pass.rain, pass.dust, pass.puffs, pass.fireflies,
+    pass.palette, pass.finish, pass.present,
+  ]
+}
+
+fn stage_pass_ready(pass: StagePass) -> bool needs { gpu.Gpu } {
+  let ready = true
+  let pipelines = stage_pipelines(pass)
+  for i in 0..pipelines.len() {
+    if !gpu.Gpu.pipeline_ready(pipelines[i]) { ready = false }
+  }
+  ready
+}
+
+fn stage_pass_destroy(mut pass: StagePass) needs { gpu.Gpu } {
+  model_set_destroy(mut pass.camp_models)
+  let pipelines = stage_pipelines(pass)
+  for i in 0..pipelines.len() { gpu.Gpu.pipeline_release(pipelines[i]) }
+  gpu.Gpu.sampler_release(pass.nearest)
+  gpu.Gpu.sampler_release(pass.repeated)
+  gpu.Gpu.sampler_release(pass.smooth)
+  gpu.Gpu.texture_release(pass.empty)
+  gpu.Gpu.texture_release(pass.palette_table.texture)
+  gpu.Gpu.texture_release(pass.fire)
+  gpu.Gpu.texture_release(pass.shadow.nearest)
+  gpu.Gpu.texture_release(pass.shadow.depth)
+  gpu.Gpu.texture_release(pass.rain_map.nearest)
+  gpu.Gpu.texture_release(pass.rain_map.depth)
+  cell_map_destroy(pass.mist)
+  cell_map_destroy(pass.tracks)
+  targets_destroy(pass.targets)
+  gpu.Gpu.buffer_release(pass.instances)
+}
+
+fn stage_pass_draw(mut pass: StagePass, output: gpu.Texture, output_size: shared.I2, stage: shared.Stage) needs { gpu.Gpu } {
+  let grid = shared.stage_grid(output_size, stage.resolution)
+  targets_resize(mut pass.targets, grid.visible, stage.samples.to_i64())
+  upload_instances(mut pass, stage)
+  if stage.mist.amount > 0.0 { cell_map_upload(pass.mist, mist_bytes(stage.mist)) }
+  if stage.tracks.power > 0.0 { cell_map_upload(pass.tracks, track_bytes(stage.tracks)) }
+  let frame = frame_data(stage, grid, output_size, SHADOW_SIZE.to_f32())
+  let words = frame_words(frame)
+  if stage.features.contains(.Shadows) {
+    let from_sun = frame_words(frame_data_from(frame, frame.sun_projection))
+    gpu.Gpu.time_pass("Shadow")
+    draw_height_map(pass, stage.scene, pass.shadow, from_sun, pass.crowds.casters)
+  }
+  if rain_is_drawn(stage.rain) {
+    let from_rain = frame_words(frame_data_from(frame, frame.rain_projection))
+    gpu.Gpu.time_pass("Rain map")
+    draw_height_map(pass, stage.scene, pass.rain_map, from_rain, pass.crowds.shelters)
+  }
+  let targets = pass.targets
+  let mirror = pass.empty
+  let colors = [
+    cleared(targets.albedo),
+    cleared(targets.normal),
+    cleared(targets.material),
+    gpu.ColorTarget { texture: targets.distance, clear: .Some(shared.v4(FAR_DEPTH, 0.0, 0.0, 0.0)) },
+  ]
+  let scene = scene_of(pass, stage.scene)
+  if stage.water.on {
+    let water = water_area(frame, stage.water, targets.size)
+    if water is .Some(_) {
+      let mirrored = frame_words(frame_data_mirrored(frame, stage.water))
+      gpu.Gpu.time_pass("Mirror")
+      draw_surfaces(pass, stage.scene, mirrored, scene.scene, colors, targets.depth, pass.crowds.shown, water)
+      let textures = screen_textures(pass, pass.empty)
+      gpu.Gpu.time_pass("Mirror light")
+      draw_screen(pass.light, targets.mirror, textures, mirrored, water)
+      draw_blended(pass, stage.scene, targets.mirror, textures, mirrored, water)
+      mirror = targets.mirror
+    }
+  }
+  gpu.Gpu.time_pass("Scene")
+  draw_surfaces(pass, stage.scene, words, scene.scene, colors, targets.depth, pass.crowds.shown, .None)
+  if stage.features.contains(.Occlusion) {
+    let textures = screen_textures(pass, pass.empty)
+    textures[OCCLUSION_SLOT].texture = pass.empty
+    gpu.Gpu.time_pass("Occlusion")
+    draw_screen(pass.occlusion, targets.occlusion, textures, words, .None)
+  }
+  let textures = screen_textures(pass, mirror)
+  gpu.Gpu.time_pass("Light")
+  draw_screen(pass.light_whole, targets.whole, textures, words, .None)
+  gpu.Gpu.time_pass("Light edges")
+  draw_edges(pass, textures, words)
+  draw_opening(pass, stage, frame, words)
+  draw_blended(pass, stage.scene, targets.lit, textures, words, .None)
+  if stage.dust > 0.0 {
+    gpu.Gpu.time_pass("Dust")
+    draw_particles(pass, pass.dust, frame.dust_counts.x + frame.dust_counts.y, textures, words)
+  }
+  if rain_is_drawn(stage.rain) {
+    gpu.Gpu.time_pass("Rain")
+    draw_particles(pass, pass.rain, frame.rain_counts.x + frame.rain_counts.y + frame.rain_counts.z, textures, words)
+  }
+  draw_outline(pass, stage, frame, words)
+  draw_palette_table(mut pass, stage, words)
+  gpu.Gpu.time_pass("Finish")
+  draw_screen(pass.finish, targets.finished, screen_textures(pass, targets.lit), words, .None)
+  gpu.Gpu.time_pass("Present")
+  draw_screen(pass.present, output, screen_textures(pass, targets.finished), words, .None)
+}
+
+fn cleared(texture: gpu.Texture) -> gpu.ColorTarget { gpu.ColorTarget { texture, clear: .Some(shared.V4 {}) } }
+
+fn scene_of(pass: StagePass, scene: shared.SceneId) -> ScenePipelines { match scene { .Camp => pass.camp } }
+
+fn draw_palette_table(mut pass: StagePass, stage: shared.Stage, words: [u32]) needs { gpu.Gpu } {
+  let first = stage.palette_fixed
+  if stage.palette.len() <= first { return }
+  let colors = stage.palette[first..]
+  if pass.palette_table.first == first && pass.palette_table.colors == colors { return }
+  pass.palette_table.first = first
+  pass.palette_table.colors.clear()
+  for i in 0..colors.len() { pass.palette_table.colors.push(colors[i]) }
+  let textures = screen_textures(pass, pass.empty)
+  textures[PALETTE_SLOT].texture = pass.empty
+  gpu.Gpu.time_pass("Palette")
+  draw_screen(pass.palette, pass.palette_table.texture, textures, words, .None)
+}
+
+fn draw_height_map(pass: StagePass, scene: shared.SceneId, target: HeightMap, words: [u32], crowd: Crowd) needs { gpu.Gpu } {
+  let colors = [gpu.ColorTarget { texture: target.nearest, clear: .Some(shared.v4(1.0, 0.0, 0.0, 0.0)) }]
+  draw_surfaces(pass, scene, words, scene_of(pass, scene).shadow, colors, target.depth, crowd, .None)
+}
+
+fn draw_surfaces(
+  pass: StagePass,
+  scene: shared.SceneId,
+  words: [u32],
+  pipeline: gpu.Pipeline,
+  colors: [gpu.ColorTarget],
+  depth: gpu.Texture,
+  crowd: Crowd,
+  area: Option<gpu.Area>,
+) needs { gpu.Gpu } {
+  gpu.Gpu.vertex_uniforms(words)
+  gpu.Gpu.fragment_uniforms(words)
+  gpu.Gpu.pass_begin(colors, .Some(depth))
+  gpu.Gpu.bind_pipeline(pipeline)
+  if area is .Some(limited) { gpu.Gpu.scissor(limited) }
+  gpu.Gpu.bind_textures(scene_textures(pass, scene))
+  draw_meshes(pass, scene, crowd)
+  gpu.Gpu.pass_end()
+}
+
+fn scene_textures(pass: StagePass, scene: shared.SceneId) -> Vec<gpu.TextureSampler> {
+  let tiles = match scene { .Camp => pass.camp_models.tiles }
+  [
+    gpu.TextureSampler { texture: tiles, sampler: pass.repeated },
+    gpu.TextureSampler { texture: pass.fire, sampler: pass.smooth },
+    gpu.TextureSampler { texture: pass.tracks.texture, sampler: pass.nearest },
+  ]
+}
+
+fn draw_meshes(pass: StagePass, scene: shared.SceneId, crowd: Crowd) needs { gpu.Gpu } {
+  match scene { .Camp => draw_model_set(pass.camp_models, pass.instances, crowd) }
+}
+
+fn draw_model_set(models: ModelSet, instances: gpu.Buffer, crowd: Crowd) needs { gpu.Gpu } {
+  gpu.Gpu.bind_vertex_buffers([models.vertices, instances])
+  gpu.Gpu.bind_index_buffer(models.indices)
+  for i in 0..models.order.len() {
+    let index = models.order[i]
+    let count = crowd.counts[index]
+    if count > 0 {
+      let mesh = models.meshes[index]
+      gpu.Gpu.draw_indexed(mesh.index_count, count, mesh.first_index, mesh.first_vertex, crowd.firsts[index])
+    }
+  }
+}
+
+fn screen_textures(pass: StagePass, color: gpu.Texture) -> Vec<gpu.TextureSampler> {
+  let targets = pass.targets
+  let textures = [
+    color, targets.albedo, targets.normal, targets.material, targets.distance, pass.shadow.nearest,
+    targets.occlusion, pass.mist.texture, pass.rain_map.nearest, pass.palette_table.texture,
+  ]
+  let bindings: Vec<gpu.TextureSampler> = Vec.with_capacity(SCREEN_TEXTURES + SCENE_TEXTURES)
+  for i in 0..SCREEN_TEXTURES {
+    bindings.push(gpu.TextureSampler { texture: textures[i], sampler: if i == MIST_SLOT { pass.mist.sampler } else { pass.nearest } })
+  }
+  bindings
+}
+
+fn draw_screen(pipeline: gpu.Pipeline, output: gpu.Texture, textures: [gpu.TextureSampler], words: [u32], area: Option<gpu.Area>) needs { gpu.Gpu } {
+  gpu.Gpu.fragment_uniforms(words)
+  gpu.Gpu.pass_begin([cleared(output)], .None)
+  gpu.Gpu.bind_pipeline(pipeline)
+  if area is .Some(limited) { gpu.Gpu.scissor(limited) }
+  gpu.Gpu.bind_textures(textures)
+  gpu.Gpu.draw(3, 1)
+  gpu.Gpu.pass_end()
+}
+
+fn draw_edges(pass: StagePass, textures: [gpu.TextureSampler], words: [u32]) needs { gpu.Gpu } {
+  gpu.Gpu.fragment_uniforms(words)
+  gpu.Gpu.pass_begin([cleared(pass.targets.lit)], .Some(pass.targets.depth))
+  gpu.Gpu.bind_pipeline(pass.light_spread)
+  gpu.Gpu.bind_textures(screen_textures(pass, pass.targets.whole))
+  gpu.Gpu.draw(3, 1)
+  gpu.Gpu.bind_pipeline(pass.light_edges)
+  gpu.Gpu.bind_textures(textures)
+  gpu.Gpu.draw(3, 1)
+  gpu.Gpu.pass_end()
+}
+
+fn draw_opening(pass: StagePass, stage: shared.Stage, frame: FrameData, words: [u32]) needs { gpu.Gpu } {
+  if frame.cut.w <= 0.0 { return }
+  let .Some(area) = area_around(frame, stage.cut.at, stage.cut.radius, pass.targets.size) else { return }
+  let .Some(cuts) = find_cuts(pass, stage, frame) else { return }
+  let textures = screen_textures(pass, pass.empty)
+  textures.append_copy(scene_textures(pass, stage.scene))
+  gpu.Gpu.time_pass("Opening")
+  draw_layer(pass, stage.scene, scene_of(pass, stage.scene).opening, textures, words, area, cuts)
+  draw_over(pass, pass.cover, words, area)
+}
+
+fn find_cuts(pass: StagePass, stage: shared.Stage, frame: FrameData) -> Option<Crowd> {
+  let cuts = Crowd { counts: Vec.filled(MAX_MESHES, 0u32), firsts: pass.crowds.shown.firsts.clone() }
+  let found = false
+  for i in 0..stage.instances.len() {
+    let mesh = stage.instances[i].mesh.to_u64()
+    if stage.instances[i].flags.contains(.Cut) && cuts.counts[mesh] == 0 {
+      let range = match stage.scene { .Camp => pass.camp_models.meshes[mesh] }
+      if box_is_near_cut(frame, stage.instances[i].rows, range.low, range.high) {
+        cuts.counts[mesh] = pass.crowds.shown.counts[mesh]
+        found = true
+      }
+    }
+  }
+  if found { .Some(cuts) } else { .None }
+}
+
+fn draw_outline(pass: StagePass, stage: shared.Stage, frame: FrameData, words: [u32]) needs { gpu.Gpu } {
+  if crowd_is_empty(pass.crowds.outlined) { return }
+  let .Some(area) = area_around(frame, stage.cut.at, OUTLINE_REACH, pass.targets.size) else { return }
+  gpu.Gpu.time_pass("Outline")
+  draw_layer(
+    pass, stage.scene, scene_of(pass, stage.scene).hidden, screen_textures(pass, pass.empty), words, area, pass.crowds.outlined,
+  )
+  draw_over(pass, pass.outline, words, area)
+}
+
+fn draw_layer(
+  pass: StagePass,
+  scene: shared.SceneId,
+  pipeline: gpu.Pipeline,
+  textures: [gpu.TextureSampler],
+  words: [u32],
+  area: gpu.Area,
+  crowd: Crowd,
+) needs { gpu.Gpu } {
+  gpu.Gpu.vertex_uniforms(words)
+  gpu.Gpu.fragment_uniforms(words)
+  gpu.Gpu.pass_begin([cleared(pass.targets.mirror)], .Some(pass.targets.depth))
+  gpu.Gpu.bind_pipeline(pipeline)
+  gpu.Gpu.scissor(area)
+  gpu.Gpu.bind_textures(textures)
+  draw_meshes(pass, scene, crowd)
+  gpu.Gpu.pass_end()
+}
+
+fn draw_over(pass: StagePass, pipeline: gpu.Pipeline, words: [u32], area: gpu.Area) needs { gpu.Gpu } {
+  gpu.Gpu.fragment_uniforms(words)
+  gpu.Gpu.pass_begin([gpu.ColorTarget { texture: pass.targets.lit }], .None)
+  gpu.Gpu.bind_pipeline(pipeline)
+  gpu.Gpu.scissor(area)
+  gpu.Gpu.bind_textures(screen_textures(pass, pass.targets.mirror))
+  gpu.Gpu.draw(3, 1)
+  gpu.Gpu.pass_end()
+}
+
+fn draw_blended(
+  pass: StagePass,
+  scene: shared.SceneId,
+  output: gpu.Texture,
+  textures: [gpu.TextureSampler],
+  words: [u32],
+  area: Option<gpu.Area>,
+) needs { gpu.Gpu } {
+  draw_cards(pass, scene, output, textures, words, area, "Puffs", pass.puffs, pass.crowds.blended)
+  draw_cards(pass, scene, output, textures, words, area, "Fireflies", pass.fireflies, pass.crowds.glowing)
+}
+
+fn draw_cards(
+  pass: StagePass,
+  scene: shared.SceneId,
+  output: gpu.Texture,
+  textures: [gpu.TextureSampler],
+  words: [u32],
+  area: Option<gpu.Area>,
+  name: str,
+  pipeline: gpu.Pipeline,
+  crowd: Crowd,
+) needs { gpu.Gpu } {
+  if crowd_is_empty(crowd) { return }
+  gpu.Gpu.time_pass(name)
+  gpu.Gpu.vertex_uniforms(words)
+  gpu.Gpu.fragment_uniforms(words)
+  gpu.Gpu.pass_begin([gpu.ColorTarget { texture: output }], .None)
+  gpu.Gpu.bind_pipeline(pipeline)
+  if area is .Some(limited) { gpu.Gpu.scissor(limited) }
+  gpu.Gpu.bind_textures(textures)
+  draw_meshes(pass, scene, crowd)
+  gpu.Gpu.pass_end()
+}
+
+fn draw_particles(pass: StagePass, pipeline: gpu.Pipeline, count: u32, textures: [gpu.TextureSampler], words: [u32]) needs { gpu.Gpu } {
+  if count == 0 { return }
+  gpu.Gpu.vertex_uniforms(words)
+  gpu.Gpu.fragment_uniforms(words)
+  gpu.Gpu.pass_begin([gpu.ColorTarget { texture: pass.targets.lit }], .None)
+  gpu.Gpu.bind_pipeline(pipeline)
+  gpu.Gpu.bind_textures(textures)
+  gpu.Gpu.draw(count * 6, 1)
+  gpu.Gpu.pass_end()
+}
+
+fn crowd_create() -> Crowd { Crowd { counts: Vec.filled(MAX_MESHES, 0u32), firsts: Vec.filled(MAX_MESHES, 0u32) } }
+
+fn crowd_is_empty(crowd: Crowd) -> bool {
+  for i in 0..crowd.counts.len() {
+    if crowd.counts[i] > 0 { return false }
+  }
+  true
+}
+
+fn upload_instances(mut pass: StagePass, stage: shared.Stage) needs { gpu.Gpu } {
+  let crowds = Crowds {
+    shown: crowd_create()
+    casters: crowd_create()
+    shelters: crowd_create()
+    blended: crowd_create()
+    glowing: crowd_create()
+    outlined: crowd_create()
+  }
+  let hidden = Vec.filled(MAX_MESHES, 0u32)
+  for i in 0..stage.instances.len() {
+    let mesh = stage.instances[i].mesh.to_u64()
+    let flags = stage.instances[i].flags
+    if flags.contains(.OnlyRain) {
+      crowds.shelters.counts[mesh] += 1
+    } else if flags.contains(.Blended) {
+      crowds.blended.counts[mesh] += 1
+    } else if flags.contains(.Glowing) {
+      crowds.glowing.counts[mesh] += 1
+    } else if flags.contains(.Outlined) {
+      crowds.outlined.counts[mesh] += 1
+    } else {
+      if flags.contains(.OnlyShadow) { hidden[mesh] += 1 } else { crowds.shown.counts[mesh] += 1 }
+      if !flags.contains(.NoShadow) { crowds.casters.counts[mesh] += 1 }
+    }
+  }
+  let places = Vec.filled(MAX_MESHES, Places {})
+  let next: u32 = 0
+  for i in 0..MAX_MESHES {
+    let total = crowds.shown.counts[i] + hidden[i]
+    let blocked = total - crowds.casters.counts[i]
+    let place = Places { blocked: next, both: next + blocked, hidden: next + crowds.shown.counts[i], rain: next + total }
+    crowds.shown.firsts[i] = next
+    crowds.casters.firsts[i] = next + blocked
+    crowds.shelters.firsts[i] = next + blocked
+    next += total + crowds.shelters.counts[i]
+    crowds.blended.firsts[i] = next
+    place.blended = next
+    next += crowds.blended.counts[i]
+    crowds.glowing.firsts[i] = next
+    place.glowing = next
+    next += crowds.glowing.counts[i]
+    crowds.outlined.firsts[i] = next
+    place.outlined = next
+    next += crowds.outlined.counts[i]
+    crowds.shelters.counts[i] += crowds.casters.counts[i]
+    places[i] = place
+  }
+  if stage.instances.len() > 0 { gpu.Gpu.buffer_write_words(pass.instances, instance_words(stage, mut places)) }
+  pass.crowds = move crowds
+}
+
+fn place_take(mut places: Places, flags: std.Flags32<shared.InstanceFlag>) -> u32 {
+  if flags.contains(.OnlyRain) { return next_of(mut places.rain) }
+  if flags.contains(.Blended) { return next_of(mut places.blended) }
+  if flags.contains(.Glowing) { return next_of(mut places.glowing) }
+  if flags.contains(.Outlined) { return next_of(mut places.outlined) }
+  if flags.contains(.OnlyShadow) { return next_of(mut places.hidden) }
+  if flags.contains(.NoShadow) { return next_of(mut places.blocked) }
+  next_of(mut places.both)
+}
+
+fn next_of(mut place: u32) -> u32 {
+  let taken = place
+  place += 1
+  taken
+}
+
+fn instance_words(stage: shared.Stage, mut places: Vec<Places>) -> Vec<u32> {
+  let words = Vec.filled(stage.instances.len() * INSTANCE_WORDS, 0u32)
+  for i in 0..stage.instances.len() {
+    let instance = stage.instances[i]
+    let at = place_take(mut places[instance.mesh.to_u64()], instance.flags).to_u64() * INSTANCE_WORDS
+    for row in 0..3 { put_v4(mut words, at + row * 4, instance.rows[row]) }
+    put_v4(mut words, at + 12, instance.tint)
+    put_v4(mut words, at + 16, shared.v4(instance.id, instance.phase, instance.custom, 0.0))
+    words[at + 20] = instance.flags.bits()
+  }
+  words
+}
+
+fn put_v4(mut words: Vec<u32>, at: u64, value: shared.V4) {
+  words[at] = value.x.to_bits()
+  words[at + 1] = value.y.to_bits()
+  words[at + 2] = value.z.to_bits()
+  words[at + 3] = value.w.to_bits()
+}
+
+fn targets_resize(mut targets: Targets, native: shared.I2, samples: i64) needs { gpu.Gpu } {
+  let size = native.scale(samples)
+  if targets.size == size && targets.native == native { return }
+  targets_destroy(targets)
+  targets = Targets {
+    size
+    native
+    albedo: renderer.texture_plain(size, .Rgba8)
+    normal: renderer.texture_plain(size, .Rgba16Float)
+    material: renderer.texture_plain(size, .Rgba8)
+    distance: renderer.texture_plain(size, .R32Float)
+    occlusion: renderer.texture_plain(native, .Rg16Float)
+    whole: renderer.texture_plain(native, .Rgba16Float)
+    lit: renderer.texture_plain(size, .Rgba16Float)
+    mirror: renderer.texture_plain(size, .Rgba16Float)
+    depth: renderer.texture_plain(size, .Depth32)
+    finished: renderer.texture_plain(native, .Rgba8)
+  }
+}
+
+fn targets_destroy(targets: Targets) needs { gpu.Gpu } {
+  let textures = [
+    targets.depth, targets.albedo, targets.normal, targets.material, targets.distance,
+    targets.occlusion, targets.whole, targets.lit, targets.mirror, targets.finished,
+  ]
+  for i in 0..textures.len() { gpu.Gpu.texture_release(textures[i]) }
+}
+
+fn surface_input() -> Vec<gpu.VertexInput> {
+  [
+    gpu.VertexInput {
+      pitch: shared.PACK_VERTEX_BYTES
+      attributes: [
+        gpu.Attribute { location: 0, format: .Float3, offset: 0 },
+        gpu.Attribute { location: 1, format: .Byte4Norm, offset: 12 },
+        gpu.Attribute { location: 2, format: .Float2, offset: 16 },
+        gpu.Attribute { location: 3, format: .Ubyte4Norm, offset: 24 },
+        gpu.Attribute { location: 4, format: .Ubyte4Norm, offset: 28 },
+      ]
+    },
+    gpu.VertexInput {
+      pitch: INSTANCE_WORDS * 4
+      instance: true
+      attributes: [
+        gpu.Attribute { location: 5, format: .Float4, offset: 0 },
+        gpu.Attribute { location: 6, format: .Float4, offset: 16 },
+        gpu.Attribute { location: 7, format: .Float4, offset: 32 },
+        gpu.Attribute { location: 8, format: .Float4, offset: 48 },
+        gpu.Attribute { location: 9, format: .Float4, offset: 64 },
+        gpu.Attribute { location: 10, format: .Uint, offset: 80 },
+      ]
+    },
+  ]
+}
+
+fn slot(index: u64) -> u32 { 1u32 << index.to_u32() }
+
+fn scene_pipelines(name: str) -> ScenePipelines needs { gpu.Gpu, shared.Assets } {
+  let surface = gpu.Slots { arrays: slot(0), linear: slot(0) | slot(1) }
+  let opening = gpu.Slots { arrays: slot(SURFACE_SLOT), linear: slot(MIST_SLOT) | slot(SURFACE_SLOT) | slot(SURFACE_SLOT + 1) }
+  let vertex = shader("scene_$name.vert")
+  ScenePipelines {
+    scene: solid_pipeline(vertex, shader("scene_$name.frag"), SCENE_TEXTURES, surface, [.Rgba8, .Rgba16Float, .Rgba8, .R32Float])
+    shadow: solid_pipeline(vertex, shader("shadow_$name.frag"), SCENE_TEXTURES, surface, [.R32Float])
+    opening: solid_pipeline(vertex, shader("opening_$name.frag"), SCREEN_TEXTURES + SCENE_TEXTURES, opening, [.Rgba16Float])
+    hidden: solid_pipeline(vertex, shader("hidden.frag"), SCREEN_TEXTURES, gpu.Slots { linear: slot(MIST_SLOT) }, [.Rgba16Float])
+  }
+}
+
+fn solid_pipeline(vertex: str, fragment: str, samplers: u64, slots: gpu.Slots, formats: [gpu.Format]) -> gpu.Pipeline needs { gpu.Gpu } {
+  let colors: Vec<gpu.ColorFormat> = []
+  for i in 0..formats.len() { colors.push(gpu.ColorFormat { format: formats[i] }) }
+  gpu.Gpu.pipeline_create(gpu.PipelineInfo { vertex: vertex.clone(), fragment: fragment.clone(), samplers, slots, inputs: surface_input(), colors, depth: true })
+}
+
+fn screen_pipeline(name: str, format: gpu.Format, once: bool, blend: BlendKind) -> gpu.Pipeline needs { gpu.Gpu, shared.Assets } {
+  gpu.Gpu.pipeline_create(gpu.PipelineInfo {
+    vertex: shader("screen.vert")
+    fragment: shader("$name.frag")
+    samplers: SCREEN_TEXTURES
+    slots: gpu.Slots { linear: slot(MIST_SLOT) }
+    colors: [gpu.ColorFormat { format, blend: blend_of(blend) }]
+    depth: once
+  })
+}
+
+fn particle_pipeline(name: str, move inputs: Vec<gpu.VertexInput>, blend: BlendKind) -> gpu.Pipeline needs { gpu.Gpu, shared.Assets } {
+  gpu.Gpu.pipeline_create(gpu.PipelineInfo {
+    vertex: shader("$name.vert")
+    fragment: shader("$name.frag")
+    samplers: SCREEN_TEXTURES
+    slots: gpu.Slots {
+      linear: slot(MIST_SLOT)
+      vertex: slot(MATERIAL_SLOT) | slot(DISTANCE_SLOT) | slot(SHADOW_SLOT) | slot(RAIN_SLOT)
+    }
+    inputs: move inputs
+    colors: [gpu.ColorFormat { format: .Rgba16Float, blend: blend_of(blend) }]
+  })
+}
+
+fn blend_of(kind: BlendKind) -> Option<gpu.Blend> {
+  match kind {
+    .None => .None
+    .Lit => .Some(gpu.Blend { color_source: .SourceAlpha, color_target: .OneMinusSourceAlpha, alpha_source: .Zero, alpha_target: .One })
+    .Cover => .Some(gpu.Blend { color_source: .SourceAlpha, color_target: .OneMinusSourceAlpha, alpha_source: .One, alpha_target: .OneMinusSourceAlpha })
+    .Add => .Some(gpu.Blend { color_source: .One, color_target: .One, alpha_source: .Zero, alpha_target: .One })
+  }
+}

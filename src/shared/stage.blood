@@ -18,7 +18,7 @@ pub struct Light {
 }
 
 @derive(Copy, Eq, Show, std.BitFlags, shared.Listed)
-pub enum InstanceFlag { Billboard, NoShadow, OnlyShadow, Cut, OnlyRain, Blended, Glowing }
+pub enum InstanceFlag { Billboard, NoShadow, OnlyShadow, Cut, OnlyRain, Blended, Glowing, Outlined }
 
 @derive(Copy)
 pub struct Instance {

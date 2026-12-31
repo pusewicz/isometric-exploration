@@ -1,0 +1,107 @@
+namespace passes
+
+const MAX_MESHES: u64 = 1024
+
+pub struct ModelSet {
+  pub vertices: gpu.Buffer = gpu.Buffer {}
+  pub indices: gpu.Buffer = gpu.Buffer {}
+  pub tiles: gpu.Texture = gpu.Texture {}
+  pub meshes: Vec<MeshRange> = []
+  pub order: Vec<u64> = []
+}
+
+@derive(Copy)
+pub struct MeshRange {
+  pub first_index: u32
+  pub index_count: u32
+  pub first_vertex: i32
+  pub low: shared.V3
+  pub high: shared.V3
+}
+
+fn model_set_load(mut set: ModelSet, blit: gpu.Blit, assets: shared.SceneAssets) -> bool needs { gpu.Gpu, shared.Log } {
+  let .Some(pack) = shared.pack_open(assets.models) else {
+    shared.log_error("A model file is damaged")
+    return false
+  }
+  if pack.meshes.len() > MAX_MESHES {
+    shared.log_error("A model file has too many meshes")
+    return false
+  }
+  let .Some(tiles) = tiles_load(blit, assets.textures) else { return false }
+  model_set_destroy(mut set)
+  set.tiles = tiles
+  set.vertices = buffer_load(.Vertex, assets.models[pack.vertices_at..pack.indices_at])
+  set.indices = buffer_load(.Index, assets.models[pack.indices_at..pack.indices_at + pack.indices * 4])
+  set.meshes = mesh_ranges(pack)
+  set.order = order_meshes(pack)
+  true
+}
+
+fn model_set_destroy(mut set: ModelSet) needs { gpu.Gpu } {
+  gpu.Gpu.buffer_release(set.vertices)
+  gpu.Gpu.buffer_release(set.indices)
+  gpu.Gpu.texture_release(set.tiles)
+  set = ModelSet {}
+}
+
+fn mesh_ranges(pack: shared.Pack) -> Vec<MeshRange> {
+  let ranges: Vec<MeshRange> = []
+  for i in 0..pack.meshes.len() {
+    ranges.push(MeshRange {
+      first_index: pack.meshes[i].first_index
+      index_count: pack.meshes[i].index_count
+      first_vertex: pack.meshes[i].first_vertex.to_i32()
+      low: pack.meshes[i].low
+      high: pack.meshes[i].high
+    })
+  }
+  ranges
+}
+
+fn order_meshes(pack: shared.Pack) -> Vec<u64> {
+  let is_ground = Vec.filled<bool>(pack.meshes.len(), false)
+  for i in 0..pack.nodes.len() {
+    if pack.nodes[i].mesh >= 0 && pack.nodes[i].name.starts_with("ground") {
+      is_ground[pack.nodes[i].mesh.to_u64()] = true
+    }
+  }
+  let order: Vec<u64> = []
+  for i in 0..is_ground.len() {
+    if !is_ground[i] { order.push(i) }
+  }
+  for i in 0..is_ground.len() {
+    if is_ground[i] { order.push(i) }
+  }
+  order
+}
+
+fn buffer_load(kind: gpu.BufferKind, bytes: [u8]) -> gpu.Buffer needs { gpu.Gpu } {
+  let buffer = gpu.Gpu.buffer_create(kind, if bytes.len() < 16 { 16 } else { bytes.len() })
+  if bytes.len() > 0 { gpu.Gpu.buffer_write(buffer, bytes) }
+  buffer
+}
+
+fn tiles_load(blit: gpu.Blit, png: [u8]) -> Option<gpu.Texture> needs { gpu.Gpu, shared.Log } {
+  let .Some(strip) = renderer.image_decode(png) else { return .None }
+  let side = strip.w.to_u64()
+  if side == 0 || strip.h.to_u64() % side != 0 {
+    shared.log_error("A texture strip of ${strip.w} x ${strip.h} has no square tiles")
+    return .None
+  }
+  let layers = strip.h.to_u64() / side
+  let levels: u64 = 1
+  while (side >> levels) > 0 { levels += 1 }
+  let size = shared.i2(side.to_i64(), side.to_i64())
+  let texture = gpu.Gpu.texture_create(gpu.TextureInfo { size, layers: if layers < 2 { 2 } else { layers }, levels, array: true })
+  let bytes = side * side * 4
+  for i in 0..layers {
+    gpu.Gpu.texture_write(texture, i, size, strip.pixels[i * bytes..(i + 1) * bytes])
+  }
+  if levels > 1 {
+    gpu.Gpu.begin()
+    gpu.mipmaps_draw(blit, texture)
+    gpu.Gpu.submit()
+  }
+  .Some(texture)
+}

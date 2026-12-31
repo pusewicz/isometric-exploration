@@ -69,6 +69,7 @@ pub fn V2.normalize(a: V2) -> V2 {
 @inline pub fn V3.neg(a: V3) -> V3 { V3 { x: -a.x, y: -a.y, z: -a.z } }
 @inline pub fn V3.dot(a: V3, b: V3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
 @inline pub fn V3.length(a: V3) -> f32 { a.dot(a).sqrt() }
+@inline pub fn V3.abs(a: V3) -> V3 { V3 { x: a.x.abs(), y: a.y.abs(), z: a.z.abs() } }
 @inline pub fn V3.distance(a: V3, b: V3) -> f32 { a.sub(b).length() }
 @inline pub fn V3.min(a: V3, b: V3) -> V3 { V3 { x: least(a.x, b.x), y: least(a.y, b.y), z: least(a.z, b.z) } }
 @inline pub fn V3.max(a: V3, b: V3) -> V3 { V3 { x: most(a.x, b.x), y: most(a.y, b.y), z: most(a.z, b.z) } }

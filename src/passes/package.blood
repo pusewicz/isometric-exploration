@@ -1,0 +1,4 @@
+Package {
+  name: "passes"
+  deps: [Dep { name: "shared" }, Dep { name: "gpu", allow_ffi: true }, Dep { name: "renderer", allow_ffi: true }]
+}
