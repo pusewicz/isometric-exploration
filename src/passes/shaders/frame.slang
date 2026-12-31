@@ -52,6 +52,8 @@ struct Frame {
   float4 cut_size;
   float4 mist;
   float4 mist_bounds;
+  float4 mist_area;
+  float4 mist_color;
   float4 tracks;
   float4 track_middle;
   float4 clouds;

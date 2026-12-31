@@ -273,6 +273,11 @@ def _vertices(made, graph, matrix):
         values = np.empty(len(bent.data), np.float32)
         bent.data.foreach_get("value", values)
         result["bend"] = np.round(values[corners[loops]] * 255)
+    lit = data.attributes.get("Glow")
+    if lit:
+        values = np.empty(len(lit.data), np.float32)
+        lit.data.foreach_get("value", values)
+        glow = np.round(values[corners[loops]] * 255)
     slots = np.repeat(slots, 3)
     for index, slot in enumerate(made.material_slots):
         look = _materials[slot.material.name]
@@ -282,7 +287,7 @@ def _vertices(made, graph, matrix):
         result["color"][mask, 3] = round(look["shine"] * 255)
         result["layer"][mask] = look["layer"]
         result["kind"][mask] = look["kind"]
-        result["glow"][mask] = round(look["glow"] * 255)
+        result["glow"][mask] = glow[mask] if lit else round(look["glow"] * 255)
     evaluated.to_mesh_clear()
     return result
 

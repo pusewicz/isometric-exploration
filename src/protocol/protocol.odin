@@ -3,7 +3,7 @@ package protocol
 import "core:strings"
 import "core:unicode/utf8"
 
-VERSION :: 7
+VERSION :: 8
 MAX_PLAYERS :: 256
 MAX_ACTORS :: 8 + MAX_PLAYERS
 MAX_USES :: 16
@@ -116,7 +116,7 @@ Snapshot :: struct {
   sky:    Maybe(Sky),
 }
 
-MAX_HEXES :: 1 << 12
+MAX_HEXES :: 1 << 13
 MAX_FACINGS :: 1 << 3
 MAX_ACTIVITIES :: 1 << 4
 MAX_UNITS :: 1 << 7
@@ -127,12 +127,12 @@ MAX_STRIDES :: 1 << 5
 @(private = "file")
 Actor_Bits :: bit_field u64 {
   id:            u32 | 9,
-  hex:           u32 | 12,
+  hex:           u32 | 13,
   facing:        u32 | 3,
   activity:      u32 | 4,
   units:         u32 | 7,
   stride:        u32 | 5,
-  goal_plus_one: u32 | 12,
+  goal_plus_one: u32 | 13,
 }
 
 @(private = "file")
@@ -621,7 +621,7 @@ number_add :: proc(snapshot: ^Snapshot, value: u64, actors: bool) -> bool {
     turn := Turn_Bits(u32(value))
     return append(&snapshot.turns, Turn{turn.id, turn.facing}) == 1
   }
-  if value >= 1 << 52 {
+  if value >= 1 << 54 {
     return false
   }
   bits := Actor_Bits(value)

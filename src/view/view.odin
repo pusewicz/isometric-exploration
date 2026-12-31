@@ -21,6 +21,7 @@ State :: struct {
   orders:    int,
   uses:      [game.Spot_Kind]int,
   pets:      int,
+  laughs:    u64,
   asleep:    bool,
   strides:   [game.ACTORS]int,
   shots:     int,
@@ -113,6 +114,7 @@ state_update :: proc(
     balloons_draw(rules, &eye, &areas, frame)
     names_draw(rules, &eye, &areas, frame)
     talk_draw(&state.talk, rules, &eye, &areas, language, frame)
+    ghost_speak(rules, &eye, &areas, language, frame)
   }
   if console.box.size.x <= 0 {
     return
@@ -144,6 +146,7 @@ remember :: proc(state: ^State, rules: ^game.State) {
   state.orders = rules.orders
   state.uses = rules.uses
   state.pets = rules.cat.pets
+  state.laughs = ghost_laughs(rules.tick)
   state.hears = rules.online.hears
   state.asleep = rules.actors[.Cat].activity == .Sleep
   state.shots = rules.fight.shots

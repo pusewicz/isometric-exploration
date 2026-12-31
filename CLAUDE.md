@@ -288,11 +288,29 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 - `tools/blender/camp/north.py` makes the monoliths, the hand and what lies around them. `HAND`, `SOCKET` and the ways to them are in `world.py`, because the ground uses them.
   The game does not explain this place: do not add a text, a label or a task for it.
-- The map has `NORTH_ROWS` more rows in the north than in the south of the origin, so the camp keeps its places in the world. Row 0 is in the north. `MIDDLE_ROW` is the row of the origin.
+- The camp has 64 rows. The map has `NORTH_ROWS` more in the north and `SOUTH_ROWS` more in the south, and the camp keeps its places in the world. Row 0 is in the north. `MIDDLE_ROW` is the row of the origin.
   `hex.odin`, `world.py`, `TRACK_MIDDLE` and `MIST_NORTH` must agree: `#assert` compares the numbers in Odin.
 - `tall_far_*` stand outside the map. A person sees their feet, but cannot go there.
 - Nodes with the name `whisper` are the lines that glow at night, see `draw_whispers`. The name comes after `wall`, so it does not change the sway of older things.
 - The hum plays near `LEVEL_HAND`, and only when a person can hear it.
+
+## Cemetery
+
+- `tools/blender/camp/cemetery.py` makes the graves, the crypt, the fence and the dead trees, and `ghost.py` the ghost. `YARD` and its paths are in `world.py`, because the ground uses them.
+  The whole place has the turn of the shop. `cemetery.py` places all things from the middle of the yard, before this turn: use `put`, `stand`, `close_box` and `yard_place` there.
+  Its nodes are `yard_*`: the name comes after `whisper`, so it does not change the sway of older things. They open around the player as `tall` does.
+  `yard_draw` leaves out the nodes that are too far away to be seen or to cast a shadow into the view.
+- The attribute `Glow` of the ground tells how gray it is. Ground does not glow, so `ground_surface` can use the value.
+- The fog is the mist, see `src/view/mist.odin`. The areas `yard_fog_*` have it all day: `Mist.stays` keeps them when `Daylight.mist` is 0. Then only the rows of the cemetery move,
+  `mist_area` is a turned box around the areas and skips all other pixels, and `mist_color` takes most of the color out of the sun, so the fog is gray at dusk too. It runs only while `yard_is_near`.
+- The ghost has no state: `ghost_at` in `src/view/ghost.odin` calculates his place, mood and joke from `rules.tick`, so all players see and hear the same. The rules do not know him,
+  and people walk through him. A new joke needs two texts next to each other, `Joke_<n>_Setup` and `Joke_<n>_End`, and a new value of `JOKES`.
+- In a pinned seed he moves, but has no text and no sound. In a fight he is silent.
+- An instance with `Ghostly` is only in the pass "Ghost". It draws him into the mirror target with his own depth, so only his nearest surface counts, and then blends it over the lit picture.
+  `Stage.ghost` is his middle: the pass covers only `GHOST_REACH` around it. It also adds how much he covers to the fourth value of the lit picture, above 1.
+  `finish` then shows him in front of most of the fog. Without this, he is white in thick fog.
+- While he is near, `palette_fill` puts `GHOST_COLORS` in the place of the warmest colors, because the palette has almost no blue. A test counts them, also after `look:palette`.
+  Do not add dark, dull blues: the stones take them at night and get blue spots.
 
 ## Hot reload
 

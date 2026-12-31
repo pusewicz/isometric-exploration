@@ -52,8 +52,9 @@ float4 fragment_main(float4 position : SV_Position) : SV_Target0 {
   float through = 1.0;
   if (!empty && frame.mist.x > 0.0) {
     Mist mist = mist_along(world_at(middle, depth_at(middle)), bayer4(cell));
-    color = color * mist.through + mist.light;
-    through = mist.through;
+    float ghost = saturate(lit.a - 1.0) * GHOST_CLEAR;
+    color = lerp(color * mist.through + mist.light, color, ghost);
+    through = lerp(mist.through, 1.0, ghost);
   }
   color = sqrt(color);
   color = lerp(luma(color).xxx, color, look(3));
