@@ -9,6 +9,7 @@ static const int SHADE_TAPS = 6;
 static const float SEARCH_REACH = 0.08;
 static const float SUN_WIDTH = 0.022;
 static const float SHADOW_LEAN = 0.006;
+static const float WEAK_LAMP = 0.05;
 
 float2 tap_place(int index, int count, float turn) {
   float angle = (float(index) + turn) * 2.399963;
@@ -66,14 +67,14 @@ float sun_visibility(Pixel p) {
   return (first + second + sun_part(p, pattern_in(p.at, 1)) + sun_part(p, pattern_in(p.at, 3))) * 0.25;
 }
 
-float lamp_shadow(Pixel p, float3 lamp) {
+float lamp_shadow(Pixel p, float3 lamp, float amount) {
   float3 start = p.world + p.normal * 0.06;
   if (!p.whole) {
     return lamp_visibility(start, lamp, pattern_at(p.at));
   }
   float first = lamp_visibility(start, lamp, pattern_in(p.at, 0));
   float second = lamp_visibility(start, lamp, pattern_in(p.at, 2));
-  if (first == second) {
+  if (first == second && amount < WEAK_LAMP) {
     return first;
   }
   return (first + second + lamp_visibility(start, lamp, pattern_in(p.at, 1)) + lamp_visibility(start, lamp, pattern_in(p.at, 3))) * 0.25;
@@ -108,7 +109,7 @@ float3 lamp_light(Pixel p, Wet wet, float4 position_radius, float4 color_shadow,
   float facing = saturate(dot(p.normal, offset / max(distance, 0.001)) * 0.8 + 0.2);
   float amount = reach * reach * facing;
   if (amount > 0.004 && color_shadow.w > 0.5 && has(SHADOWS)) {
-    amount *= lamp_shadow(p, position_radius.xyz);
+    amount *= lamp_shadow(p, position_radius.xyz, amount);
   }
   if (wet.film > 0.0) {
     mirrored += color_shadow.rgb * wet_mirror(p, wet, offset / max(distance, 0.001)) * amount / max(facing, 0.05);
