@@ -268,6 +268,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The light goes through two sweeps: the first has the lamps and the sun, and the second also has what the ground and the walls give back.
   A first sweep with cells of twice the size saves no time on a GTX 1080 Ti.
 - `swept_at` in `swept.slang` reads it. It replaces `bounce_light`, and the lamps without a shadow. The sun, and the lamps with a shadow, stay as they are.
+  The map has no height. So a low thing such as a crate stops the light of lamps but not the light of the sky, and a surface above about 1.5 units reads the map `SWEPT_STEP_ABOVE` in front of it.
+  Without both, the wall above a pile of crates is black.
 - The group "Swept light" of F1 changes it. "Amount" at 0 gives the old light and skips the passes.
 - `src/engine/gpu/compute.odin` has the compute passes. A shader with the name `*.comp.slang` reads textures from slot 0 on, and writes one texture in the slot after them.
 
