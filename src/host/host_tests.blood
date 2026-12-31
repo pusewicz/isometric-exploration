@@ -145,10 +145,10 @@ test "timings keep the newest frames" {
 }
 
 test "numbers have three digits after the point" {
-  assert thousandths(0.0) == "0.000"
-  assert thousandths(1.0625) == "1.063"
-  assert thousandths(-0.05) == "-0.050"
-  assert thousandths(12.9996) == "13.000"
+  assert shared.thousandths(0.0) == "0.000"
+  assert shared.thousandths(1.0625) == "1.063"
+  assert shared.thousandths(-0.05) == "-0.050"
+  assert shared.thousandths(12.9996) == "13.000"
 }
 
 fn pointer_step(mut app: App, pointer: platform.Pointer) needs { shared.Physics, gpu.Gpu, audio.Mix, std.sys.Fs, std.sys.Clock, shared.Log } {
@@ -383,5 +383,63 @@ test "the replay files have a limit in size and number" {
     let .Some(replay) = replay_parse(std.sys.Fs.read("/data/$name")?) else { assert false; return }
     assert replay.entries.len() == 5
     assert replay.entries[4].kind == .End
+  }
+}
+
+struct SaveFormat {
+  version: u32
+  name: str
+}
+
+fn save_samples_fault(format: SaveFormat, folder: str, loads: |u32, Vec<u8>| -> bool) -> str needs { std.sys.Fs, shared.Log } fails { std.sys.IoError } {
+  let files = if storage.exists(folder) { std.sys.Fs.list(folder)? } else { [] }
+  for version in 1..=format.version {
+    let newest = version == format.version
+    let found: u64 = 0
+    for file in files {
+      if !file.name.starts_with("$version-") { continue }
+      found += 1
+      if newest && file.name != format.name { return "The type Save changed after its sample ${file.name}. Increase SAVE_VERSION and add an upgrade step" }
+      let stored = storage.save_load("$folder/${file.name}", format.version)
+      if stored.status != .Loaded || stored.version != version || !loads(version, stored.data) { return "The sample ${file.name} does not load" }
+    }
+    if found > 1 || found == 0 && !newest {
+      return "Save version $version has $found samples, not 1. Make it with `rake save:sample` in a commit that has this version"
+    }
+  }
+  ""
+}
+
+fn save_fits(version: u32, data: Vec<u8>) -> bool { data.len() == version.to_u64() }
+
+test "each released save still loads" {
+  provide { std.sys.Host, shared.Log.Quiet } {
+    let state = game.state_new(1)
+    let format = SaveFormat { version: game.SAVE_VERSION, name: game.save_sample_name() }
+    let fault = save_samples_fault(format, "src/game/saves", |version: u32, data: Vec<u8>| -> bool { game.save_read(mut state, version, data) })?
+    assert fault == ""
+  }
+}
+
+test "the check of the save samples finds each fault" {
+  provide { shared.Log.Quiet, std.sys.MemFs() } {
+    std.sys.Fs.make_dir_all("/saves")?
+    let format = SaveFormat { version: 2, name: "2-00000000000000ab.save" }
+    let one: Vec<u8> = [1]
+    let two: Vec<u8> = [1, 2]
+    let three: Vec<u8> = [1, 2, 3]
+    assert save_samples_fault(format, "/saves", save_fits)?.contains("Save version 1 has 0 samples")
+    assert storage.save_store("/saves/1-01.save", 1, one)
+    assert save_samples_fault(format, "/saves", save_fits)? == ""
+    assert storage.save_store("/saves/${format.name}", 2, two)
+    assert save_samples_fault(format, "/saves", save_fits)? == ""
+    let changed = SaveFormat { version: 2, name: "2-00000000000000cd.save" }
+    assert save_samples_fault(changed, "/saves", save_fits)?.contains("The type Save changed after its sample")
+    assert storage.save_store("/saves/1-02.save", 1, one)
+    assert save_samples_fault(format, "/saves", save_fits)?.contains("Save version 1 has 2 samples")
+    std.sys.Fs.remove("/saves/1-02.save")?
+    std.sys.Fs.remove("/saves/1-01.save")?
+    assert storage.save_store("/saves/1-01.save", 1, three)
+    assert save_samples_fault(format, "/saves", save_fits)?.contains("does not load")
   }
 }

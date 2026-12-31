@@ -1,0 +1,11 @@
+Package {
+  name: "crowd"
+  entry: "crowd.main"
+  caps: [.Stdio, .Env, .Fs, .Clock]
+  deps: [
+    Dep { name: "shared" }
+    Dep { name: "protocol" }
+    Dep { name: "game" }
+    Dep { name: "view" }
+  ]
+}

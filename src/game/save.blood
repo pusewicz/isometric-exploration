@@ -33,3 +33,12 @@ pub fn save_read(mut state: State, version: u32, data: [u8]) -> bool {
   }
   true
 }
+
+@overflow(wrap)
+pub fn save_layout() -> u64 {
+  let hash: u64 = 0xcbf29ce484222325
+  for byte in std.bytes.of_str("${Save {}}, $SAVE_BYTES bytes") { hash = (hash ^ byte.to_u64()) * 0x100000001b3 }
+  hash
+}
+
+pub fn save_sample_name() -> str { "$SAVE_VERSION-${shared.hex_text(save_layout())}.save" }

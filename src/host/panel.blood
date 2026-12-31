@@ -154,7 +154,7 @@ fn knob_row(mut panel: Panel, mut tweaks: shared.Tweaks, mut frame: shared.Frame
 }
 
 fn hundredths(value: f32) -> str {
-  let text = thousandths(value.to_f64())
+  let text = shared.thousandths(value.to_f64())
   text[0..text.len() - 1].clone()
 }
 
@@ -162,7 +162,7 @@ fn tweaks_log(tweaks: shared.Tweaks, knobs: [shared.Knob]) needs { shared.Log } 
   let text = "Tweaked values:"
   for knob in knobs {
     if shared.tweaks_find(tweaks, knob.key) is .Some(value) {
-      text.push("\n  ${knob.group}, ${knob.name}: ${thousandths(value.to_f64())}, was ${thousandths(knob.initial.to_f64())}")
+      text.push("\n  ${knob.group}, ${knob.name}: ${shared.thousandths(value.to_f64())}, was ${shared.thousandths(knob.initial.to_f64())}")
     }
   }
   shared.log_info(text)
@@ -201,7 +201,7 @@ fn timing_window(mut table: TimingTable, mut frame: shared.Frame, area: Region, 
     for row in table.rows {
       if row.group != group { continue }
       let summary = timing_summary(row)
-      timing_line(mut frame, shared.v2(left, y), row.name, thousandths(summary.middle), thousandths(summary.highest))
+      timing_line(mut frame, shared.v2(left, y), row.name, shared.thousandths(summary.middle), shared.thousandths(summary.highest))
       y += PANEL_ROW
     }
   }

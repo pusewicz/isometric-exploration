@@ -16,12 +16,12 @@ pub const FAR: f32 = std.f32.MAX
 @inline pub fn most_size(a: u64, b: u64) -> u64 { if a > b { a } else { b } }
 
 pub fn sign(x: f32) -> f32 {
-    if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { 0.0 }
+  if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { 0.0 }
 }
 
 pub fn smoothstep(low: f32, high: f32, x: f32) -> f32 {
-    let t = limit((x - low) / (high - low), 0.0, 1.0)
-    t * t * (3.0 - 2.0 * t)
+  let t = limit((x - low) / (high - low), 0.0, 1.0)
+  t * t * (3.0 - 2.0 * t)
 }
 
 pub fn sin(x: f32) -> f32 { std.f64.sin(x.to_f64()).to_f32() }

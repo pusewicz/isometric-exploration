@@ -1,0 +1,44 @@
+namespace reference
+
+const TOLERANCE: u8 = 2
+const CHANNELS: u64 = 4
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std.sys.IoError, image.Error } {
+  let arguments = std.os.args()
+  if arguments.len() != 3 {
+    std.sys.Stdio.write_out("Give the expected picture, the actual picture and the file for the difference\n")?
+    return 1
+  }
+  let expected = image.decode(std.sys.Fs.read(arguments[0])?, image.Caps.default())?
+  let actual = image.decode(std.sys.Fs.read(arguments[1])?, image.Caps.default())?
+  if expected.w != actual.w || expected.h != actual.h {
+    std.sys.Stdio.write_out("The size is ${actual.w}x${actual.h}, not ${expected.w}x${expected.h}\n")?
+    return 1
+  }
+  let different: u64 = 0
+  let count = actual.pixels.len() / CHANNELS
+  for pixel in 0..count {
+    let at = pixel * CHANNELS
+    if is_near(expected.pixels, actual.pixels, at) {
+      for channel in 0..CHANNELS - 1 { actual.pixels[at + channel] /= 4 }
+    } else {
+      different += 1
+      actual.pixels[at] = 255
+      actual.pixels[at + 1] = 0
+      actual.pixels[at + 2] = 255
+    }
+    actual.pixels[at + CHANNELS - 1] = 255
+  }
+  if different == 0 { return 0 }
+  std.sys.Stdio.write_out("$different of $count pixels are different\n")?
+  std.sys.Fs.write(arguments[2], image.png_encode(actual)?)?
+  1
+}
+
+fn is_near(expected: Vec<u8>, actual: Vec<u8>, at: u64) -> bool {
+  for channel in at..at + CHANNELS {
+    let (low, high) = if expected[channel] < actual[channel] { (expected[channel], actual[channel]) } else { (actual[channel], expected[channel]) }
+    if high - low > TOLERANCE { return false }
+  }
+  true
+}

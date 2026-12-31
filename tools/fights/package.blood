@@ -1,0 +1,6 @@
+Package {
+  name: "fights"
+  entry: "fights.main"
+  caps: [.Stdio, .Env]
+  deps: [Dep { name: "shared" }, Dep { name: "game" }]
+}

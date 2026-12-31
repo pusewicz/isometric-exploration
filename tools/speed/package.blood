@@ -1,0 +1,12 @@
+Package {
+  name: "speed"
+  entry: "speed.main"
+  caps: [.Stdio, .Env, .Fs, .Clock]
+  ffi: Ffi {}
+  deps: [
+    Dep { name: "shared" }
+    Dep { name: "game" }
+    Dep { name: "view" }
+    Dep { name: "physics", allow_ffi: true }
+  ]
+}

@@ -211,10 +211,7 @@ fn game_shot(mut play: Game) needs { Page, gpu.Gpu, shared.Physics, std.sys.Cloc
   }
   present(mut play, size)
   Page.show_loading(false)
-  let digits = std.bytes.Bytes.new()
-  digits.push_hex(game.state_hash(play.app.rules), 16, .Lower)
-  let hash = std.text.from_utf8_lossy(digits.view_of())
-  Page.report(letters("tick ${play.app.rules.tick}, hash $hash, errors ${gpu.Gpu.faults()}"))
+  Page.report(letters("tick ${play.app.rules.tick}, hash ${shared.hex_text(game.state_hash(play.app.rules))}, errors ${gpu.Gpu.faults()}"))
   play.stopped = true
 }
 

@@ -1,0 +1,158 @@
+namespace crowd
+
+const WARM_TICKS: u64 = 10 * shared.TICKS_PER_SECOND
+const TICKS: u64 = 120 * shared.TICKS_PER_SECOND
+const ORDER_TICKS: u64 = 210
+const PATHS: u64 = 20000
+const FRAMES: u64 = 2000
+const COLUMN_WIDTH: u64 = 24
+const HASH_START: u64 = 0xcbf29ce484222325
+const HASH_PRIME: u64 = 0x100000001b3
+const MODELS: str = "build/assets/scenes/camp/models.pack"
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+  let .Some(pack) = shared.pack_open(std.sys.Fs.read(MODELS)?) else {
+    std.sys.Stdio.write_out("Cannot read the models\n")?
+    return 1
+  }
+  let server = game.server_new(3)
+  let me: u64 = 0
+  for index in 0..protocol.MAX_PLAYERS {
+    let hello = protocol.Hello { version: protocol.VERSION, name: "Bot $index", character: (index % shared.Listed.count<shared.Character>()).to_u32() }
+    match game.guest_add(mut server, hello) {
+      .Ok(id) => { me = id }
+      .Err(_) => {
+        std.sys.Stdio.write_out("The server refused player $index\n")?
+        return 1
+      }
+    }
+  }
+  let client = game.state_new(1)
+  game.online_join(mut client, "Bot", 0)
+  deliver(mut client, .Welcome(protocol.Welcome { version: protocol.VERSION, you: me.to_u32() }))
+  deliver(mut client, .Roster(game.roster_take(server)))
+  deliver(mut client, .Snapshot(game.snapshot_full(server)))
+  let random = game.Random { state: 7 }
+  crowd_play(mut server, mut client, mut random)?
+  paths_report(server, mut random)?
+  frames_report(mut client, move pack)?
+  line("hash of the people", shared.hex_text(people_hash(server)))?
+  0
+}
+
+fn crowd_play(mut server: game.State, mut client: game.State, mut random: game.Random) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+  let rules: Vec<u64> = []
+  let takes: Vec<u64> = []
+  let encodes: Vec<u64> = []
+  let shows: Vec<u64> = []
+  let bytes: u64 = 0
+  let largest: u64 = 0
+  for tick in 0..WARM_TICKS + TICKS {
+    let start = std.sys.Clock.now()
+    let index = tick % ORDER_TICKS
+    while index < protocol.MAX_PLAYERS {
+      let id = game.FIRST_GUEST + index
+      let place = near_place(server, id, mut random)
+      game.guest_order(mut server, id, place.to_u32(), false)
+      index += ORDER_TICKS
+    }
+    game.state_step(mut server, shared.Input {})
+    let stepped = std.sys.Clock.now()
+    if !game.is_people_step(server) { continue }
+    let message = protocol.ServerMessage.Snapshot(game.snapshot_take(mut server))
+    let taken = std.sys.Clock.now()
+    let data = protocol.server_encode(message)
+    let encoded = std.sys.Clock.now()
+    receive(mut client, data)
+    while client.online.moments.len() > 0 { game.state_step(mut client, shared.Input {}) }
+    let shown = std.sys.Clock.now()
+    if tick < WARM_TICKS { continue }
+    rules.push(stepped - start)
+    takes.push(taken - stepped)
+    encodes.push(encoded - taken)
+    shows.push(shown - encoded)
+    bytes += data.len()
+    largest = shared.most_size(largest, data.len())
+  }
+  report("rules with 256 players", mut rules)?
+  report("snapshot", mut takes)?
+  report("encode", mut encodes)?
+  report("client", mut shows)?
+  line("message", "${shared.thousandths(bytes.to_f64() / rules.len().to_f64())} bytes, largest $largest")?
+}
+
+@overflow(wrap)
+fn people_hash(server: game.State) -> u64 {
+  let hash = HASH_START
+  for id in 0..game.actor_count(server) {
+    let actor = server.actors[id]
+    for value in [game.hex_index(actor.hex), actor.facing.index(), actor.activity.index(), actor.units.to_u64(), actor.stride.to_u64()] {
+      hash = (hash ^ value) * HASH_PRIME
+    }
+  }
+  hash
+}
+
+fn near_place(server: game.State, id: u64, mut random: game.Random) -> u64 {
+  let start = game.hex_index(server.actors[id].hex).to_i64()
+  loop {
+    let rows = game.random_below(mut random, 25) - 12
+    let index = start + rows * game.COLUMNS + game.random_below(mut random, 25) - 12
+    if index >= 0 && index < game.COLUMNS * game.ROWS && game.level_is_open(game.hex_at(index.to_u64())) { return index.to_u64() }
+  }
+}
+
+fn deliver(mut client: game.State, message: protocol.ServerMessage) { receive(mut client, protocol.server_encode(message)) }
+
+fn receive(mut client: game.State, data: Vec<u8>) {
+  let received = game.online_receive(mut client, data)
+  assert received
+}
+
+fn paths_report(server: game.State, mut random: game.Random) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+  let times: Vec<u64> = []
+  let steps: u64 = 0
+  for _ in 0..PATHS {
+    let id = game.FIRST_GUEST + game.random_below(mut random, protocol.MAX_PLAYERS.to_i64()).to_u64()
+    let goal = game.hex_at(game.random_below(mut random, game.COLUMNS * game.ROWS).to_u64())
+    let start = std.sys.Clock.now()
+    let path = game.path_find(server, server.actors[id].hex, goal, id)
+    times.push(std.sys.Clock.now() - start)
+    if path is .Some(found) { steps += found.len() }
+  }
+  report("one path", mut times)?
+  line("steps of all paths", "$steps")?
+}
+
+fn frames_report(mut client: game.State, move pack: shared.Pack) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+  let state = view.state_new(client)
+  let context = view.Context {}
+  context.pack = pack
+  let settings = shared.Settings {}
+  let frame = shared.Frame {}
+  let times: Vec<u64> = []
+  provide { shared.Physics.Still } {
+    for _ in 0..FRAMES {
+      game.state_step(mut client, shared.Input {})
+      let start = std.sys.Clock.now()
+      shared.frame_clear(mut frame, shared.picture_layout(shared.CANVAS_SMALLEST, .Fixed, 0.0))
+      let input = shared.ViewInput { seconds: shared.TICK_SECONDS, prompts: Vec.filled(shared.ACTIONS, shared.Prompt {}) }
+      view.state_update(mut state, mut context, client, mut input, mut settings, mut frame)
+      times.push(std.sys.Clock.now() - start)
+    }
+  }
+  report("frame", mut times)?
+}
+
+fn line(name: str, text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+  let start = name.clone()
+  while start.len() < COLUMN_WIDTH { start = "$start " }
+  std.sys.Stdio.write_out("$start $text\n")?
+}
+
+fn report(name: str, mut times: Vec<u64>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+  times.sort()
+  let total: u64 = 0
+  for spent in times { total += spent }
+  line(name, "${shared.microseconds(total / times.len())} us, slowest 1 % above ${shared.microseconds(times[times.len() * 99 / 100])} us")?
+}

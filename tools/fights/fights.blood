@@ -1,0 +1,40 @@
+namespace fights
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+  let arguments = std.os.args()
+  let seeds: u64 = if arguments.len() > 0 { std.num.parse_u64(arguments[0]) ?? 500 } else { 500 }
+  let seconds: Vec<u64> = []
+  let losses: Vec<u64> = []
+  let shots: u64 = 0
+  let hits: u64 = 0
+  for seed in 1..=seeds {
+    let state = game.state_new(seed)
+    let ticks: u64 = 0
+    while !game.bot_finished(state) && state.tick < shared.BOT_LIMIT_SECONDS * shared.TICKS_PER_SECOND {
+      let before = state.fight.shots
+      let input = game.bot_input(state)
+      game.state_step(mut state, input)
+      if state.fight.phase != .Quiet { ticks += 1 }
+      if state.fight.shots > before {
+        shots += 1
+        if state.fight.shot.hit { hits += 1 }
+      }
+    }
+    seconds.push(ticks / shared.TICKS_PER_SECOND)
+    losses.push(state.fight.losses.to_u64())
+  }
+  if seeds == 0 || shots == 0 {
+    std.sys.Stdio.write_out("No shots\n")?
+    return
+  }
+  seconds.sort()
+  losses.sort()
+  let middle = seeds / 2
+  let high = seeds * 9 / 10
+  let last = seeds - 1
+  let total: u64 = 0
+  for count in losses { total += count }
+  std.sys.Stdio.write_out("Seconds in fights: median ${seconds[middle]}, 90 % below ${seconds[high]}, longest ${seconds[last]}\n")?
+  std.sys.Stdio.write_out("Losses before the win: median ${losses[middle]}, 90 % below ${losses[high]}, most ${losses[last]}, total $total in $seeds games\n")?
+  std.sys.Stdio.write_out("Shots: $shots, hits ${hits * 100 / shots} %\n")?
+}

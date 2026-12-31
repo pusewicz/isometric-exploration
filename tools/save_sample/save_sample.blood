@@ -1,0 +1,32 @@
+namespace save_sample
+
+const SEED: u64 = 7
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+  let arguments = std.os.args()
+  if arguments.len() == 0 {
+    std.sys.Stdio.write_out("Give the folder of the samples, and --check to only look for the newest one\n")?
+    return 1
+  }
+  let folder = arguments[0]
+  let path = "$folder/${game.save_sample_name()}"
+  let found = storage.exists(path)
+  if arguments.len() > 1 && arguments[1] == "--check" {
+    if found { return 0 }
+    std.sys.Stdio.write_out("Save version ${game.SAVE_VERSION} has no sample. Run `rake save:sample`\n")?
+    return 1
+  }
+  if found {
+    std.sys.Stdio.write_out("$path exists already. A released sample must not change\n")?
+    return 0
+  }
+  std.sys.Fs.make_dir_all(folder)?
+  let state = game.state_new(SEED)
+  while state.save_revision == 0 && state.tick < shared.BOT_LIMIT_SECONDS * shared.TICKS_PER_SECOND {
+    let input = game.bot_input(state)
+    game.state_step(mut state, input)
+  }
+  let stored = provide { shared.Log.Quiet } { storage.save_store(path, game.SAVE_VERSION, game.save_write(state)) }
+  std.sys.Stdio.write_out(if stored { "$path\n" } else { "Cannot write $path\n" })?
+  if stored { 0 } else { 1 }
+}

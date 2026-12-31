@@ -1,0 +1,10 @@
+Package {
+  name: "save_sample"
+  entry: "save_sample.main"
+  caps: [.Stdio, .Env, .Fs]
+  deps: [
+    Dep { name: "shared" }
+    Dep { name: "game" }
+    Dep { name: "storage", caps: [.Env, .Fs] }
+  ]
+}

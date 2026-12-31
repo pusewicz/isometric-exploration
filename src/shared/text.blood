@@ -1,0 +1,17 @@
+namespace shared
+
+pub fn thousandths(value: f64) -> str {
+  let whole = (value.abs() * 1000.0 + 0.5).to_i64()
+  let rest = "${whole % 1000}"
+  while rest.len() < 3 { rest = "0$rest" }
+  let sign = if value < 0.0 && whole > 0 { "-" } else { "" }
+  "$sign${whole / 1000}.$rest"
+}
+
+pub fn microseconds(nanoseconds: u64) -> str { thousandths(nanoseconds.to_f64() / 1000.0) }
+
+pub fn hex_text(value: u64) -> str {
+  let digits = std.bytes.Bytes.new()
+  digits.push_hex(value, 16, .Lower)
+  digits.to_str() ?? ""
+}

@@ -72,19 +72,11 @@ pub fn timing_at(row: TimingRow, age: u64) -> Option<f64> {
   .Some(row.values[(row.next + count - 1 - age) % count])
 }
 
-pub fn thousandths(value: f64) -> str {
-  let whole = (value.abs() * 1000.0 + 0.5).to_i64()
-  let rest = "${whole % 1000}"
-  while rest.len() < 3 { rest = "0$rest" }
-  let sign = if value < 0.0 && whole > 0 { "-" } else { "" }
-  "$sign${whole / 1000}.$rest"
-}
-
 pub fn timing_log(table: TimingTable) needs { shared.Log } {
   let text = "Timings:"
   for row in table.rows {
     let summary = timing_summary(row)
-    text.push("\n  ${shared.Listed.name(row.group)}, ${row.name}: median ${thousandths(summary.middle)} ms, highest ${thousandths(summary.highest)} ms")
+    text.push("\n  ${shared.Listed.name(row.group)}, ${row.name}: median ${shared.thousandths(summary.middle)} ms, highest ${shared.thousandths(summary.highest)} ms")
   }
   shared.log_info(text)
 }

@@ -1,0 +1,6 @@
+Package {
+  name: "reference"
+  entry: "reference.main"
+  caps: [.Stdio, .Env, .Fs]
+  deps: [Dep { name: "image", source: .Blood }]
+}

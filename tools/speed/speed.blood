@@ -1,0 +1,77 @@
+namespace speed
+
+const SAMPLES: u64 = 5000
+const TICKS_PER_SAMPLE: u64 = 10
+const MORNING_HOUR: i64 = 7
+const MODELS: str = "build/assets/scenes/camp/models.pack"
+
+struct Bench {
+  rules: game.State
+  state: view.State
+  context: view.Context = view.Context {}
+  settings: shared.Settings = shared.Settings {}
+  frame: shared.Frame = shared.Frame {}
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+  let .Some(pack) = shared.pack_open(std.sys.Fs.read(MODELS)?) else {
+    std.sys.Stdio.write_out("Cannot read the models\n")?
+    return 1
+  }
+  provide { physics.Box3d, physics.Solver() } { measure(move pack)? }
+  0
+}
+
+fn measure(move pack: shared.Pack) needs { shared.Physics, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+  let seed: u64 = 1
+  let rules = game.state_new(seed)
+  let state = view.state_new(rules)
+  let bench = Bench { rules, state }
+  bench.context.pack = pack
+  let rules_times: Vec<u64> = []
+  let frame_times: Vec<u64> = []
+  for _ in 0..SAMPLES {
+    if game.bot_finished(bench.rules) {
+      seed += 1
+      bench.rules = game.state_new(seed)
+    }
+    let start = std.sys.Clock.now()
+    for _ in 0..TICKS_PER_SAMPLE { bot_step(mut bench) }
+    rules_times.push((std.sys.Clock.now() - start) / TICKS_PER_SAMPLE)
+    let _ = frame_time(mut bench)
+    bot_step(mut bench)
+    frame_times.push(frame_time(mut bench))
+  }
+  report("rules", mut rules_times)?
+  report("frame", mut frame_times)?
+  bench.rules = game.state_new(seed)
+  for _ in 0..(game.DAY_HOURS + MORNING_HOUR - game.START_HOUR).to_u64() {
+    game.state_step(mut bench.rules, shared.Input { pressed: std.Flags32.of(.Time) })
+  }
+  frame_times.clear()
+  for _ in 0..SAMPLES {
+    for _ in 0..TICKS_PER_SAMPLE { game.state_step(mut bench.rules, shared.Input {}) }
+    let _ = frame_time(mut bench)
+    game.state_step(mut bench.rules, shared.Input {})
+    frame_times.push(frame_time(mut bench))
+  }
+  report("morning", mut frame_times)?
+}
+
+fn bot_step(mut bench: Bench) {
+  let input = game.bot_input(bench.rules)
+  game.state_step(mut bench.rules, input)
+}
+
+fn frame_time(mut bench: Bench) -> u64 needs { shared.Physics, std.sys.Clock } {
+  let start = std.sys.Clock.now()
+  shared.frame_clear(mut bench.frame, shared.picture_layout(shared.CANVAS_SMALLEST, .Fixed, 0.0))
+  let input = shared.ViewInput { seconds: shared.TICK_SECONDS, prompts: Vec.filled(shared.ACTIONS, shared.Prompt {}) }
+  view.state_update(mut bench.state, mut bench.context, bench.rules, mut input, mut bench.settings, mut bench.frame)
+  std.sys.Clock.now() - start
+}
+
+fn report(name: str, mut times: Vec<u64>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+  times.sort()
+  std.sys.Stdio.write_out("$name ${shared.microseconds(times[times.len() / 2])} ${shared.microseconds(times[times.len() * 99 / 100])}\n")?
+}
