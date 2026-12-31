@@ -7,7 +7,7 @@ import "core:sync"
 import "../../shared"
 
 @(private = "file")
-SUBSTEPS :: 4
+SUBSTEPS :: 2
 @(private = "file")
 SETTLE_STEPS :: 240
 @(private = "file")

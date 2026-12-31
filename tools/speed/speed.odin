@@ -40,6 +40,8 @@ main :: proc() {
     }
     middle := time.tick_now()
     rules_times[sample] = time.tick_diff(start, middle) / TICKS_PER_SAMPLE
+    frame_time(&api, view, game, world, &settings, frame)
+    api.game_step(game, api.game_bot(game))
     frame_times[sample] = frame_time(&api, view, game, world, &settings, frame)
   }
   report("rules", rules_times)
@@ -52,6 +54,8 @@ main :: proc() {
     for _ in 0 ..< TICKS_PER_SAMPLE {
       api.game_step(game, {})
     }
+    frame_time(&api, view, game, world, &settings, frame)
+    api.game_step(game, {})
     spent = frame_time(&api, view, game, world, &settings, frame)
   }
   report("morning", frame_times)
