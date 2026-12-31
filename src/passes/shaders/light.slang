@@ -73,6 +73,9 @@ float sun_visibility(Pixel p, float shade) {
   if (first == second && (first == 0.0 || first == 1.0)) {
     return first;
   }
+  if (shade > CLOUDED) {
+    return (first + second) * 0.5;
+  }
   return (first + second + sun_part(p, pattern_in(p.at, 1), shade) + sun_part(p, pattern_in(p.at, 3), shade)) * 0.25;
 }
 
