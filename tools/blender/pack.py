@@ -16,7 +16,7 @@ assert VERTEX.itemsize == 32 and LOOK.itemsize == 16
 
 PARTS = ("camp", "tinker", "keeper", "fight", "cat", "north", "east", "cemetery", "ghost", "drifter", "diver", "lamplighter", "courier")
 FIGHT_CLIPS = {"ready", "stalk", "shoot", "reload", "hurt", "fall", "charge"}
-NORTH_END, EAST_START, SOUTH_START = -18.0, 22.0, 17.0
+NORTH_END, SOUTH_START = -18.0, 17.0
 
 
 class Model:
@@ -32,11 +32,13 @@ def _part(model, places):
         return person
     if not places:
         return "camp"
+    if all(name.startswith("yonder") for name, _ in places):
+        return "east"
     if all(z < NORTH_END for _, z in places):
         return "north"
     if all(z > SOUTH_START for _, z in places):
         return "cemetery"
-    return "east" if all(x > EAST_START for x, _ in places) else "camp"
+    return "camp"
 
 
 def encode_name(text):
@@ -82,8 +84,8 @@ def _tones(bits):
 def write(folder, looks, models, nodes):
     os.makedirs(folder, exist_ok=True)
     places = {}
-    for _, mesh, rows in nodes:
-        places.setdefault(mesh, []).append((rows[3], rows[11]))
+    for name, mesh, rows in nodes:
+        places.setdefault(mesh, []).append((name, rows[11]))
     homes = [PARTS.index(_part(model, places.get(index))) for index, model in enumerate(models)]
     files = [[b"PRT4"] for _ in PARTS]
     entries = [b""] * len(models)

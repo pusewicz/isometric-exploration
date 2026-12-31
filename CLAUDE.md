@@ -271,7 +271,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 - `assets/scenes/camp/models` has one file for each `Model_Part`, and `index.pack` with all meshes, boxes, nodes and names. `tools/blender/pack.py` writes them, and `src/shared/pack.odin` reads them.
   Each has its own copy of the format: after a change, increase the number in both magics. `PARTS` and `Model_Part` need the same order, and a test compares them.
-- `_part` in `pack.py` selects the part: a clip by the name of the person, the clips with a gun to `fight`, and any other mesh by its places. A mesh with a place in the camp stays in `camp`.
+- `_part` in `pack.py` selects the part: a clip by the name of the person, the clips with a gun to `fight`, a mesh that only `yonder_*` nodes use to `east`, and any other mesh by its places. A mesh with a place in the camp stays in `camp`.
 - A clip stores texture places, tone, material, glow and bend once. Each pose stores only the change of position (14 bits in the box of the clip) and normal since the pose before it.
   Texture places that move, as on a coat that stretches, are stored for each pose. `part_open` makes full vertices of all this for the graphics card.
 - A mesh has at most 65536 vertices. No file may come near 100 MB, because GitHub refuses it.
@@ -315,8 +315,9 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 - `tools/blender/camp/north.py` makes the monoliths, the hand and what lies around them. `HAND`, `SOCKET` and the ways to them are in `world.py`, because the ground uses them.
   The game does not explain this place: do not add a text, a label or a task for it.
-- The camp has 64 rows. The map has `NORTH_ROWS` more in the north and `SOUTH_ROWS` more in the south, and the camp keeps its places in the world. Row 0 is in the north. `MIDDLE_ROW` is the row of the origin.
-  `hex.odin`, `world.py`, `TRACK_MIDDLE` and `MIST_NORTH` must agree: `#assert` compares the numbers in Odin.
+- The camp has 64 rows and 48 columns. The map has `NORTH_ROWS` more in the north, `SOUTH_ROWS` more in the south and `EAST_COLUMNS` more in the east, and the camp keeps its places in the world.
+  Row 0 is in the north. `MIDDLE_ROW` and `MIDDLE_COLUMN` are the row and the column of the origin. 63 columns are the most that a `Board` can hold.
+  `hex.odin`, `world.py`, `TRACK_MIDDLE`, `MIST_NORTH` and `MIST_WEST` must agree: `#assert` compares the numbers in Odin.
 - `tall_far_*` stand outside the map. A person sees their feet, but cannot go there.
 - Nodes with the name `whisper` are the lines that glow at night, see `draw_whispers`. The name comes after `wall`, so it does not change the sway of older things.
 - The hum plays near `LEVEL_HAND`, and only when a person can hear it.
@@ -338,6 +339,18 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   `finish` then shows him in front of most of the fog. Without this, he is white in thick fog.
 - While he is near, `palette_fill` puts `GHOST_COLORS` in the place of the warmest colors, because the palette has almost no blue. A test counts them, also after `look:palette`.
   Do not add dark, dull blues: the stones take them at night and get blue spots.
+
+## East
+
+- `tools/blender/camp/east.py` makes the mountains, the bunker, the road and what stands at it. `BUNKER`, `EAST_WAY` and the foot of the mountains are in `world.py`, because the ground uses them.
+  The bunker stands at the east edge and has the angle of the shop, but its door faces the camp: `BUNKER_TURN`. Use `put`, `close_box` and `bunker_place` there. They multiply by `BUNKER_SCALE`. Its door stays closed until there is a place behind it. `LEVEL_BUNKER` is the hexagon in front of the door.
+- `range_depth` tells how far a place is inside the mountains. `LEDGES` cuts this into steps, and `buttress` turns the cliffs to the camera, also at the angle of the shop.
+  Without it, the long west side shows only its flat tops.
+  In the south the mountains get lower, so that the picture never shows their end.
+- The nodes are `yonder_*`: the name comes after `yard`, so it does not change the sway of older things. `yonder_draw` in `src/view/yonder.odin` leaves out the nodes that are not in the view and cast no shadow into it.
+- The sun rises behind the mountains. Their shadows to the west have at most `LONGEST_SHADOW_ON_CAMP` units: a lower copy casts them, so the camp keeps its morning light, and no shadow appears in one frame.
+- The letters on the door are a mesh of thin strips, see `make_sign`. The door is seen from the side, so `BRUSH_SHAPE` makes the lines thinner across than up. The lamp over it is lit when the lanterns are.
+- `yonder_beacon_0` and `yonder_beacon_1` are the two rotating emergency lights. They are off. They must turn on when a person tries to open the door, but this is not built yet.
 
 ## Hot reload
 

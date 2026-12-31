@@ -11,7 +11,7 @@ import "engine:gpu"
 import "engine:renderer"
 
 PLAN_CELL :: 0.15
-PLAN_SIZE :: [2]int{384, 704}
+PLAN_SIZE :: [2]int{512, 704}
 PLAN_MIDDLE :: [2]int{192, 368}
 @(private = "file")
 COVER_HEIGHT :: 1.6
@@ -30,7 +30,7 @@ Slice :: struct {
 SLICES := [?]Slice{{0.35, 0.12}, {0.8, 0.3}, {1.3, 0.6}, {1.9, 1}}
 
 @(private = "file", rodata)
-SOLID_NODES := [?]string{"prop", "tall", "wall", "roof", "yard"}
+SOLID_NODES := [?]string{"prop", "tall", "wall", "roof", "yard", "yonder"}
 
 Plan_Cell :: struct {
   color:   [3]f32,

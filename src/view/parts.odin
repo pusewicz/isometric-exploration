@@ -80,24 +80,11 @@ parts_near :: proc(
     if part not_in missing || part in near {
       continue
     }
-    low, high := box_ends(shared.pack_rows(&node), mesh)
+    low, high := box_sides(shared.pack_rows(&node), mesh)
     away := linalg.max(low - middle, middle - high)
     if away.x < reach.x && away.y < reach.y {
       near += {part}
     }
   }
   return near
-}
-
-@(private = "file")
-box_ends :: proc(rows: [3][4]f32, mesh: ^shared.Pack_Mesh) -> (low, high: [2]f32) {
-  for row, end in ([2]int{0, 2}) {
-    low[end], high[end] = rows[row].w, rows[row].w
-    for axis in 0 ..< 3 {
-      a, b := rows[row][axis] * f32(mesh.low[axis]), rows[row][axis] * f32(mesh.high[axis])
-      low[end] += min(a, b)
-      high[end] += max(a, b)
-    }
-  }
-  return low, high
 }

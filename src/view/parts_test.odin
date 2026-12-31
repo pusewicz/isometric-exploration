@@ -75,9 +75,10 @@ the_game_waits_for_an_area_only_when_the_camera_is_there :: proc(t: ^testing.T) 
   yard := (game.hex_place(game.LEVEL_YARD_LOW) + game.hex_place(game.LEVEL_YARD_HIGH)) / 2
   places := #partial [shared.Model_Part][2]f32 {
     .North    = area_place("mark_hand"),
+    .East     = game.hex_place(game.LEVEL_BUNKER),
     .Cemetery = yard,
   }
-  for part in ([?]shared.Model_Part{.North, .Cemetery}) {
+  for part in ([?]shared.Model_Part{.North, .East, .Cemetery}) {
     fixture := fixture_create()
     defer free(fixture)
     fixture.scenes[.Camp].loaded -= {.North, .East, .Cemetery}
