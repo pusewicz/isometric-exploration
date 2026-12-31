@@ -296,6 +296,30 @@ the_edge_pans_to_the_limit_and_an_order_brings_the_view_back :: proc(t: ^testing
 }
 
 @(test)
+a_drag_moves_the_view_at_once_and_ends_the_following :: proc(t: ^testing.T) {
+  state := new(State, context.temp_allocator)
+  state_init(state, 3)
+  start := state.camera.value
+  drag := [2]f32{0.5, -0.25}
+  wanted := start + drag * {1, 1 / shared.PITCH_SINE}
+  testing.expect_value(t, camera_between(state, 0.5, drag), wanted)
+  state_step(state, {drag = drag})
+  for fraction in ([?]f32{0, 0.5, 1}) {
+    testing.expect(t, linalg.distance(camera_between(state, fraction, {}), wanted) < 0.0001)
+  }
+  testing.expect(t, !state.camera.follows)
+  state_step(state, {drag = {1000, 0}})
+  testing.expect_value(t, camera_between(state, 1, {5, 0}).x, CAMERA_LIMIT.x)
+  state.camera.follows = true
+  state.panel = true
+  center := state.camera.value
+  state_step(state, {drag = {-1, 0}})
+  testing.expect(t, state.camera.follows)
+  testing.expect(t, camera_between(state, 1, {-1, 0}).x >= state.camera.value.x)
+  testing.expect(t, state.camera.value.x <= center.x)
+}
+
+@(test)
 the_edge_does_not_move_the_free_camera :: proc(t: ^testing.T) {
   state := new(State, context.temp_allocator)
   state_init(state, 3)
