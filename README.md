@@ -105,7 +105,8 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 | `src/view/tracks.odin` | footprints, and how fast they go |
 | `src/view/talk.odin` | who says which lines and when. The texts are in `src/view/text.odin` |
 | `src/game/clock.odin` | the time of day, and how fast it passes |
-| `src/view/daylight.odin` | light of each time of day |
+| `src/view/daylight.odin` | light of the sun and the moon at each moment |
+| `src/game/calendar.odin` | date, phase of the moon, places of the sun and the moon |
 | `src/view/look.odin` | all look values |
 | `src/game/weather.odin` | kinds of weather, and how they change |
 | `src/view/clouds.odin` | light under clouds |

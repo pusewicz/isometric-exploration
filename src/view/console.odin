@@ -42,6 +42,16 @@ CLOCK_HOUR :: 2
 CLOCK_EDGE :: shared.Color{0.36, 0.55, 0.52, 0.7}
 @(private = "file")
 CLOCK_GROUND :: shared.Color{0.05, 0.07, 0.12, 1}
+@(private = "file")
+MOON_PLACE :: [2]f32{4, 3}
+@(private = "file")
+MOON_SIZE :: 9
+@(private = "file")
+MOON_LIT :: shared.Color{0.93, 0.92, 0.80, 1}
+@(private = "file")
+MOON_DARK :: shared.Color{0.17, 0.21, 0.31, 1}
+@(private = "file", rodata)
+MOON_WIDTHS := [MOON_SIZE]int{3, 7, 7, 9, 9, 9, 7, 7, 3}
 @(private = "file", rodata)
 MOOD_COLORS := [shared.Mood]shared.Color {
   .Day     = {0.90, 0.80, 0.52, 1},
@@ -277,6 +287,11 @@ glass_draw :: proc(
   chosen, _ := offer.?
   switch rules.fight.phase {
   case .Quiet:
+    date := game.date_at(game.day_now(rules))
+    month := texts[Text(int(Text.Month_January) + date.month - 1)]
+    buffer: [16]u8
+    text := fmt.bprintf(buffer[:], "%d %s", date.day, month)
+    draw_right(frame, text, glass.at + {GLASS_WIDTH, 0}, LOG_COLOR)
     glass_write(&glass, texts[MOOD_TEXTS[game.time_mood(rules)]], ACCENT)
   case .Fighting:
     if rules.fight.turn == game.PLAYER {
@@ -571,19 +586,39 @@ clock_draw :: proc(frame: ^shared.Frame, box: Box, rules: ^game.State) {
   draw_box(frame, box.position, box.size, CLOCK_EDGE)
   draw_box(frame, box.position + 1, box.size - 2, CLOCK_GROUND)
   time := game.time_of_day(rules)
+  midnight := game.moment_now(rules) - time
   minute := time * 60 / game.HOUR_TICKS
   buffer: [8]u8
   text := fmt.bprintf(buffer[:], "%02d:%02d", minute / 60, minute % 60)
   left := math.floor((box.size.x - text_width(text)) / 2)
   draw_text(frame, text, box.position + {left, 3}, LIGHT)
+  moon_draw(frame, box.position + MOON_PLACE, game.moon_age(midnight + time))
   start := box.position + {math.floor((box.size.x - game.DAY_HOURS * CLOCK_HOUR) / 2), 15}
   for hour in 0 ..< game.DAY_HOURS {
-    color := MOOD_COLORS[game.mood_at(hour * game.HOUR_TICKS)]
+    color := MOOD_COLORS[game.mood_at(midnight + hour * game.HOUR_TICKS)]
     draw_box(frame, start + {f32(hour) * CLOCK_HOUR, 0}, {CLOCK_HOUR, 3}, color)
   }
   mark := math.floor(f32(time) * CLOCK_HOUR / game.HOUR_TICKS)
   draw_box(frame, start + {mark - 1, -1}, {3, 5}, CLOCK_GROUND)
   draw_box(frame, start + {mark, -1}, {1, 5}, LIGHT)
+}
+
+@(private = "file")
+moon_draw :: proc(frame: ^shared.Frame, position: [2]f32, age: f32) {
+  edge := math.cos(age * math.TAU)
+  for width, row in MOON_WIDTHS {
+    half := f32(width) / 2
+    start := position + {MOON_SIZE / 2.0 - half, f32(row)}
+    draw_box(frame, start, {f32(width), 1}, MOON_DARK)
+    dark := math.round((edge + 1) * half)
+    lit := f32(width) - dark
+    if age < 0.5 {
+      start.x += dark
+    }
+    if lit > 0 {
+      draw_box(frame, start, {lit, 1}, MOON_LIT)
+    }
+  }
 }
 
 @(private = "file")
