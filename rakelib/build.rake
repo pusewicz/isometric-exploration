@@ -17,7 +17,7 @@ CONFIG_FLAGS = {
 FAST_BUILD_FLAGS = %w[-use-separate-modules].freeze
 FAST_BINARY = "#{HOST_BUILD_DIR}/fast/#{GAME.fetch(:id)}#{EXECUTABLE}".freeze
 BUILD_SOURCES = ["src", "assets", "packaging/windows", ATLAS_DIR, MATERIALS_DIR, "#{BUILD_DIR}/shaders", File.dirname(GAME_INFO)].freeze
-TOOL_FILES = "#{TOOLS_DIR}/*/**/*.{a,lib,odin}".freeze
+TOOL_FILES = "#{TOOLS_DIR}/*-#{HOST_PLATFORM}/**/*.{a,lib,odin}".freeze
 LIBRARY_EXTENSION = { macos: ".dylib", linux: ".so", windows: ".dll" }.fetch(HOST_OS)
 MODULE_LIBRARY = "#{HOST_BUILD_DIR}/debug/module#{LIBRARY_EXTENSION}".freeze
 MODULE_INPUTS = %w[src/module src/game src/view src/shared assets].freeze
@@ -90,10 +90,9 @@ end
 def build_stamp(command)
   digest = Digest::SHA256.new
   digest << `odin version` << command.join("\n")
-  FileList[*BUILD_SOURCES.map { |directory| "#{directory}/**/*" }].sort.each do |path|
+  FileList[*BUILD_SOURCES.map { |directory| "#{directory}/**/*" }, TOOL_FILES].sort.each do |path|
     digest << path << Digest::SHA256.file(path).digest if File.file?(path)
   end
-  FileList[TOOL_FILES].sort.each { |path| digest << "#{path} #{File.size(path)} #{File.mtime(path).to_f}" }
   digest.hexdigest
 end
 
