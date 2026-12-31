@@ -7,17 +7,22 @@ FIRE_URL = "https://unity3d.com/files/labs/downloads/vfx/assets01/SmallFlame01-s
 FIRE_CHECKSUM = "baf3715f31bfce41c051fac67f211ac78da862ece0ec7662f9cc70f2f20b9734"
 FIRE_SOURCE_DIR = "#{TOOLS_DIR}/unity-small-flame".freeze
 CONSOLE_RAW = "#{BUILD_DIR}/look/console.png".freeze
+CONSOLE_SHEET = "#{BUILD_DIR}/look/console_sheet.png".freeze
 
-def join_atlas
-  sh "magick", "assets/font.png", "assets/console.png", "-append", "-strip", "PNG32:assets/atlas.png", verbose: false
+def pack_atlas
+  ruby "tools/atlas.rb", verbose: false
+end
+
+desc "Pack the pictures of assets/sprites to one atlas, and write the place of each one for Odin"
+task :atlas do
+  pack_atlas
 end
 
 if File.exist?(ASSET_SCRIPT)
   namespace :assets do
-    desc "Draw the font again, and join it with the console to the atlas"
+    desc "Draw the font, the cursors and the arrows again"
     task :draw do
       ruby ASSET_SCRIPT
-      join_atlas
     end
   end
 end
@@ -48,15 +53,17 @@ namespace :assets do
     sh "odinfmt", "-w", "src/shared/fire_data.odin", verbose: false
   end
 
-  desc "Build the console of the interface with Blender, and join it with the font to the atlas"
+  desc "Build the console of the interface with Blender, and cut it into sprites"
   task :console do
     mkdir_p File.dirname(CONSOLE_RAW), verbose: false
     environment = { "PYTHONDONTWRITEBYTECODE" => "1", "CONSOLE_RAW" => File.expand_path(CONSOLE_RAW) }
     output, status = Open3.capture2e(environment, "blender", "-b", "--factory-startup", "--python-exit-code", "1", "-P", CONSOLE_SCRIPT)
     abort output unless status.success?
-    sh "magick", CONSOLE_RAW, "-filter", "box", "-resize", "25%", "-unsharp", "0x0.6+0.5+0", "-strip", "PNG32:assets/console.png", verbose: false
+    sh "magick", CONSOLE_RAW, "-filter", "box", "-resize", "25%", "-unsharp", "0x0.6+0.5+0", CONSOLE_SHEET, verbose: false
+    output.scan(/^CUT (\w+) (\S+)$/) do |name, place|
+      sh "magick", CONSOLE_SHEET, "-crop", place, "+repage", "-strip", "PNG32:assets/sprites/#{name}.png", verbose: false
+    end
     sh "odinfmt", "-w", "src/view/console_data.odin", verbose: false
-    join_atlas
   end
 
   desc "Make the music again; needs flac"

@@ -34,6 +34,7 @@ ODIN_DIR = "#{TOOLS_DIR}/odin".freeze
 ODINFMT_DIR = "#{TOOLS_DIR}/odinfmt".freeze
 HOST_PACKAGE = "src/host"
 MODULE_PACKAGE = "src/module"
+ATLAS_DIR = "#{BUILD_DIR}/atlas".freeze
 GAME_INFO = "#{BUILD_DIR}/game_info/game_info.odin".freeze
 ODIN_SOURCES = FileList["src/**/*.odin", "tools/**/*.odin"]
 

@@ -6,6 +6,7 @@ import "core:mem"
 import "core:strings"
 import "core:testing"
 
+import "../../build/atlas"
 import "../game"
 import "../shared"
 
@@ -73,10 +74,10 @@ the_whole_font_draws_inside_the_atlas :: proc(t: ^testing.T) {
   defer free(fixture)
   draw_text(&fixture.frame, " ~", {}, shared.WHITE)
   last := fixture.frame.sprites[len(fixture.frame.sprites) - 1]
-  testing.expect_value(t, last.source, [2]f32{84, 56})
+  testing.expect_value(t, last.source - atlas.FONT.position, [2]f32{84, 40})
   draw_text(&fixture.frame, "Ż", {}, shared.WHITE)
   last = fixture.frame.sprites[len(fixture.frame.sprites) - 1]
-  testing.expect_value(t, last.source, [2]f32{66, 72})
+  testing.expect_value(t, last.source - atlas.FONT.position, [2]f32{66, 56})
   testing.expect_value(t, text_width("aßc"), 18)
 }
 

@@ -2,26 +2,22 @@
 
 require "zlib"
 
-DIRECTORY = __dir__
-ATLAS_SIZE = [160, 80].freeze
-SQUARE_SIZE = 16
-SOLID_CORNER = [98, 18].freeze
-SOLID_SIZE = 4
+SPRITE_DIR = "#{__dir__}/sprites".freeze
+SOLID_SIZE = [4, 4].freeze
 GLYPH_SIZE = [6, 8].freeze
 GLYPH_COLUMNS = 16
 CLEAR = [0, 0, 0, 0].freeze
 WHITE = [255, 255, 255, 255].freeze
 DARK = [23, 28, 48, 255].freeze
-ACCENT = [255, 204, 77, 255].freeze
-CURSOR_CORNER = [16, 0].freeze
 CURSOR_SIZE = [24, 12].freeze
-CURSOR_COLORS = [[169, 214, 196], [240, 197, 102]].freeze
+CURSOR_COLORS = { "walk" => [169, 214, 196], "use" => [240, 197, 102] }.freeze
 CURSOR_DARKER = 0.42
 CURSOR_FILL = 56
 CURSOR_DOT = 3
-ARROW_CORNER = [112, 16].freeze
 ARROW_SIZE = 14
-ARROW_COLOR = CURSOR_COLORS[0]
+ARROW_COLOR = CURSOR_COLORS.fetch("walk")
+ARROW_SIDES = { "left" => -1, nil => 0, "right" => 1 }.freeze
+ARROW_HEIGHTS = { "up" => -1, nil => 0, "down" => 1 }.freeze
 
 GLYPHS = %w[
   0000000000 00005F0000 0007000700 147F147F14 242A7F2A12 2313086462 3649562050 0008070300
@@ -42,19 +38,15 @@ GLYPHS = %w[
   7C121192FC 3C42424325 7F4949C9C1 107F444040 7E0409117E 3C4242433D 444A4A4B32 6252534B46 6252534A46
 ].freeze
 
-def write_png(name, width, height, pixels)
+def write_sprite(name, width, height)
   chunk = ->(type, data) { [data.bytesize, type, data, Zlib.crc32(type + data)].pack("Na4a*N") }
-  rows = pixels.each_slice(width).map { |row| "\0".b + row.flatten.pack("C*") }.join
-  File.binwrite("#{DIRECTORY}/#{name}", [
+  rows = Array.new(height) { |y| "\0".b + Array.new(width) { |x| yield x, y }.flatten.pack("C*") }.join
+  File.binwrite("#{SPRITE_DIR}/#{name}.png", [
     "\x89PNG\r\n\x1A\n".b,
     chunk.call("IHDR", [width, height, 8, 6, 0, 0, 0].pack("NNC5")),
     chunk.call("IDAT", Zlib.deflate(rows, 9)),
     chunk.call("IEND", "")
   ].join)
-end
-
-def fill(pixels, corner, size)
-  size.times { |y| size.times { |x| pixels[(corner[1] + y) * ATLAS_SIZE[0] + corner[0] + x] = WHITE } }
 end
 
 def in_cursor?(x, y)
@@ -81,23 +73,15 @@ def cursor_depth(x, y)
   beside(x, y).any? { |place| on_cursor_edge?(*place) } ? 2 : 3
 end
 
-def draw_cursor(pixels, place, color, active, dot)
-  color = color.map { |value| (value * CURSOR_DARKER).round } unless active
-  CURSOR_SIZE[1].times do |y|
-    CURSOR_SIZE[0].times do |x|
-      depth = cursor_depth(x, y)
-      next if depth.zero?
+def cursor_pixel(x, y, color, active, dot)
+  depth = cursor_depth(x, y)
+  return CLEAR if depth.zero?
 
-      away = (x + 0.5 - CURSOR_SIZE[0] / 2.0).abs / 2 + (y + 0.5 - CURSOR_SIZE[1] / 2.0).abs
-      pixel = case depth
-              when 1 then [*color, 255]
-              when 2 then [*DARK.first(3), 150]
-              else active ? [*color, CURSOR_FILL] : CLEAR
-              end
-      pixel = [*color, 255] if dot && away < CURSOR_DOT
-      pixels[(CURSOR_CORNER[1] + y) * ATLAS_SIZE[0] + CURSOR_CORNER[0] + place * CURSOR_SIZE[0] + x] = pixel
-    end
-  end
+  away = (x + 0.5 - CURSOR_SIZE[0] / 2.0).abs / 2 + (y + 0.5 - CURSOR_SIZE[1] / 2.0).abs
+  return [*color, 255] if depth == 1 || (dot && away < CURSOR_DOT)
+  return [*DARK.first(3), 150] if depth == 2
+
+  active ? [*color, CURSOR_FILL] : CLEAR
 end
 
 def in_arrow?(x, y, side, down)
@@ -109,35 +93,29 @@ def in_arrow?(x, y, side, down)
   ahead.between?(-0.5, 5.5) ? beside <= 5.5 - ahead : ahead.between?(-5, 0) && beside <= 1.5
 end
 
-def draw_arrow(pixels, side, down)
-  left = ARROW_CORNER[0] + (side + 1) * ARROW_SIZE
-  top = ARROW_CORNER[1] + (down + 1) * ARROW_SIZE
-  ARROW_SIZE.times do |y|
-    ARROW_SIZE.times do |x|
-      inside = in_arrow?(x, y, side, down)
-      next unless inside || beside(x, y).any? { |place| in_arrow?(*place, side, down) }
+def arrow_pixel(x, y, side, down)
+  return [*ARROW_COLOR, 255] if in_arrow?(x, y, side, down)
 
-      pixels[(top + y) * ATLAS_SIZE[0] + left + x] = inside ? [*ARROW_COLOR, 255] : DARK
-    end
-  end
+  beside(x, y).any? { |place| in_arrow?(*place, side, down) } ? DARK : CLEAR
 end
 
-def draw_atlas
-  pixels = Array.new(ATLAS_SIZE[0] * ATLAS_SIZE[1]) { CLEAR }
-  fill(pixels, [0, 0], SQUARE_SIZE)
-  fill(pixels, SOLID_CORNER, SOLID_SIZE)
-  CURSOR_COLORS.each_with_index do |color, kind|
-    [false, true].each_with_index { |active, version| draw_cursor(pixels, kind * 2 + version, color, active, kind == 1) }
-  end
-  [-1, 0, 1].product([-1, 0, 1]).each { |side, down| draw_arrow(pixels, side, down) unless side.zero? && down.zero? }
-  GLYPHS.each_with_index do |columns, index|
-    left = index % GLYPH_COLUMNS * GLYPH_SIZE[0]
-    top = SQUARE_SIZE + index / GLYPH_COLUMNS * GLYPH_SIZE[1]
-    [columns].pack("H*").bytes.each_with_index do |bits, x|
-      GLYPH_SIZE[1].times { |y| pixels[(top + y) * ATLAS_SIZE[0] + left + x] = WHITE if bits[y] == 1 }
-    end
-  end
-  write_png("font.png", *ATLAS_SIZE, pixels)
+def font_pixel(x, y)
+  columns = GLYPHS[y / GLYPH_SIZE[1] * GLYPH_COLUMNS + x / GLYPH_SIZE[0]]
+  bits = columns && [columns].pack("H*").bytes[x % GLYPH_SIZE[0]]
+  bits && bits[y % GLYPH_SIZE[1]] == 1 ? WHITE : CLEAR
 end
 
-draw_atlas
+write_sprite("solid", *SOLID_SIZE) { WHITE }
+write_sprite("font", GLYPH_COLUMNS * GLYPH_SIZE[0], GLYPHS.size.fdiv(GLYPH_COLUMNS).ceil * GLYPH_SIZE[1]) { |x, y| font_pixel(x, y) }
+CURSOR_COLORS.each do |kind, color|
+  dark = color.map { |value| (value * CURSOR_DARKER).round }
+  write_sprite("cursor_#{kind}", *CURSOR_SIZE) { |x, y| cursor_pixel(x, y, color, true, kind == "use") }
+  write_sprite("cursor_#{kind}_dark", *CURSOR_SIZE) { |x, y| cursor_pixel(x, y, dark, false, kind == "use") }
+end
+ARROW_HEIGHTS.each do |height, down|
+  ARROW_SIDES.each do |width, side|
+    next if side.zero? && down.zero?
+
+    write_sprite(["arrow", height, width].compact.join("_"), ARROW_SIZE, ARROW_SIZE) { |x, y| arrow_pixel(x, y, side, down) }
+  end
+end

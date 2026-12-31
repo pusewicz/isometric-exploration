@@ -96,7 +96,7 @@ ensure
 end
 
 namespace :web do
-  task program: %i[game_info shaders] do
+  task program: %i[game_info shaders atlas] do
     mkdir_p File.dirname(WEB_PROGRAM), verbose: false
     copy_wgpu_bindings "#{wgpu_directory("web")}/wgpu"
     sh "odin", "build", HOST_PACKAGE, "-target:js_wasm32", "-out:#{WEB_PROGRAM}", *CONFIG_FLAGS.fetch(:release),

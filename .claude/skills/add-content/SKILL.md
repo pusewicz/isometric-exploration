@@ -14,6 +14,11 @@ description: Lists the files that change together for a new sprite, sound, loop,
 3. A place to use is a value in `Spot_Kind` in `src/game/level.odin`, a line in `spots` of `write_level`, and a sound in `src/view/sounds.odin`.
 4. Look at `rake look:places`.
 
+## Sprite
+
+1. Add a PNG file in `assets/sprites`, with 8 bits for each of red, green, blue and alpha. Use small letters, digits and `_` in the name. Rake packs it into the atlas.
+2. Draw it with `shared.frame_sprite`. `atlas.<NAME>` from `build/atlas` has its place and size. A missing file is found by the compiler. No check finds a sprite that is never drawn.
+
 ## Sound or loop
 
 1. Add a WAV file in `assets/sounds`.
@@ -25,7 +30,7 @@ description: Lists the files that change together for a new sprite, sound, loop,
 
 - Text: add a value in `Text` and a line for each language in `src/view/text.odin`. `@` shows the key or button of an action. A missing language is found by the
   compiler. A letter that the font lacks, a wrong number of `%` or `@`, and a text that is too wide are found by a test.
-- Language: add it in `Language` and `LANGUAGE_CODES` in `src/shared/settings.odin`, and a table in `src/view/text.odin`. Draw new letters in the atlas, and add them in `FONT_EXTRA`
+- Language: add it in `Language` and `LANGUAGE_CODES` in `src/shared/settings.odin`, and a table in `src/view/text.odin`. Draw new letters with `GLYPHS` in `assets/draw.rb` and `rake assets:draw`, and add them in `FONT_EXTRA`
   in `src/view/font.odin`.
 
 ## Action, key or button

@@ -172,8 +172,11 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The interface is one console on the right, 160 of 640 canvas pixels. With 16:9, the world keeps a 4:3 picture. `src/view/console.odin` draws it, and also the text
   in its glass: hints, events, the look panel and the menu. Only labels of persons stay over the world.
 - One canvas pixel is one Classic pixel. The buttons keep their size, and the glass takes the rest of the height.
-- `rake assets:console` renders `tools/blender/console/console.py`, writes all places to `src/view/console_data.odin`, and joins `assets/console.png` with the
-  font to `assets/atlas.png`. Do not edit these files.
+- `rake assets:console` renders `tools/blender/console/console.py`, writes the places of the dial, lamps and buttons to `src/view/console_data.odin`, and cuts the
+  picture into `console_*`, `button_*`, `lamp_*` and `shell_*` in `assets/sprites`. Do not edit these files.
+- Each sprite of the interface is one PNG file in `assets/sprites`. `rake assets:draw` draws the font, the cursors, the arrows and `solid` there. You can add other files by hand.
+  `tools/atlas.rb` packs them before each build into `build/atlas`: the picture, and a constant with the place and size of each file. `lamp_lit.png` is `atlas.LAMP_LIT`,
+  so a missing sprite is a compile error. Never write a place in the atlas into the code. The same files give the same bytes.
 - A pinned seed has no console, so the pictures of `rake look` show only the world.
 - A button sends its action in `Frame.pressed`, as a key does. A click on a row of the look panel is an `Order`, see `order_of_row`.
 - On a touch screen, `picture_layout` gets the density and makes one canvas pixel at least `TOUCH_PIXEL_POINTS` high, if `CANVAS_SMALLEST_TOUCH` still fits.
