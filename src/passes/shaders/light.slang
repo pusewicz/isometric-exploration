@@ -9,6 +9,8 @@ static const int SEARCH_TAPS = 4;
 static const int SHADE_TAPS = 6;
 static const float SEARCH_REACH = 0.08;
 static const float SUN_WIDTH = 0.022;
+static const float CLOUD_REACH = 0.6;
+static const float CLOUD_WIDTH = 0.4;
 static const float SHADOW_LEAN = 0.006;
 static const float WEAK_LAMP = 0.05;
 
@@ -17,7 +19,7 @@ float2 tap_place(int index, int count, float turn) {
   return float2(cos(angle), sin(angle)) * sqrt((float(index) + 0.5) / float(count));
 }
 
-float sun_part(Pixel p, float pattern) {
+float sun_part(Pixel p, float pattern, float shade) {
   if (!has(SHADOWS)) {
     return 1.0;
   }
@@ -30,19 +32,20 @@ float sun_part(Pixel p, float pattern) {
   }
   float size = 1.0 / (texel * frame.output.w);
   float turn = pattern * 16.0;
+  float widest = lerp(SEARCH_REACH, CLOUD_REACH, shade);
   float lean = SHADOW_LEAN;
   float blocked = 0.0;
   float gap = 0.0;
   for (int i = 0; i < SEARCH_TAPS; i++) {
     float2 offset = tap_place(i, SEARCH_TAPS, turn);
-    float before = clip.z - shadow_texture.SampleLevel(place + offset * SEARCH_REACH * size, 0.0);
-    if (before > SEARCH_REACH * lean) {
+    float before = clip.z - shadow_texture.SampleLevel(place + offset * widest * size, 0.0);
+    if (before > widest * lean) {
       blocked += 1.0;
       gap += before;
     }
   }
   float far = gap / max(blocked, 1.0) * frame.occlusion.z;
-  float reach = clamp(far * SUN_WIDTH, texel * 0.7, SEARCH_REACH);
+  float reach = clamp(far * lerp(SUN_WIDTH, CLOUD_WIDTH, shade), texel * 0.7, widest);
   float open = 0.0;
   for (int i = 0; i < SHADE_TAPS; i++) {
     float2 offset = tap_place(i, SHADE_TAPS, turn);
@@ -56,16 +59,16 @@ float pattern_in(int2 at, int index) {
   return bayer4((native_of(at) + int2(frame.grid.xy)) * 2 + int2(index & 1, index >> 1));
 }
 
-float sun_visibility(Pixel p) {
+float sun_visibility(Pixel p, float shade) {
   if (!p.whole) {
-    return sun_part(p, pattern_at(p.at));
+    return sun_part(p, pattern_at(p.at), shade);
   }
-  float first = sun_part(p, pattern_in(p.at, 0));
-  float second = sun_part(p, pattern_in(p.at, 2));
+  float first = sun_part(p, pattern_in(p.at, 0), shade);
+  float second = sun_part(p, pattern_in(p.at, 2), shade);
   if (first == second && (first == 0.0 || first == 1.0)) {
     return first;
   }
-  return (first + second + sun_part(p, pattern_in(p.at, 1)) + sun_part(p, pattern_in(p.at, 3))) * 0.25;
+  return (first + second + sun_part(p, pattern_in(p.at, 1), shade) + sun_part(p, pattern_in(p.at, 3), shade)) * 0.25;
 }
 
 float lamp_shadow(Pixel p, float3 lamp, float amount) {
@@ -148,8 +151,9 @@ float4 light_with(Pixel p, float hidden) {
   }
   float3 toward = -normalize(view_direction(p.world));
   float facing = dot(p.normal, frame.sun.xyz);
-  float visible = facing > 0.0 ? sun_visibility(p) : 0.0;
-  float cloud = cloud_light(p.world);
+  float shade = cloud_shade(p.world);
+  float visible = facing > 0.0 ? sun_visibility(p, shade) : 0.0;
+  float cloud = lerp(1.0, frame.clouds.y, shade);
   float3 sun_color = frame.sun_color.rgb * cloud;
   Swept swept = swept_at(p);
   float3 bounce = bounce_light() * cloud * (1.0 - swept.part);
