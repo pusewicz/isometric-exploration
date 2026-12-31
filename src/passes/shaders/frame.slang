@@ -84,6 +84,9 @@ struct Frame {
   uint4 palette[PALETTE_WORDS];
   Light lights[MAX_LIGHTS];
   uint4 materials[MAX_MATERIALS / 2];
+#ifdef RAY_STAGE
+  float4 rays;
+#endif
 }
 
 #ifdef VERTEX_STAGE

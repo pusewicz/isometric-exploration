@@ -11,7 +11,9 @@ import "engine:gpu"
 
 TIMING_FRAMES :: 120
 @(private = "file")
-MAX_TIMING_ROWS :: 24
+PROCESSOR_ROWS :: 16
+@(private = "file")
+MAX_TIMING_ROWS :: PROCESSOR_ROWS + gpu.MAX_TIMINGS + gpu.MAX_RAY_TIMINGS + 1
 @(private = "file")
 TIMING_WIDTH :: 400
 TIMING_TITLE :: "Timing (F2)"

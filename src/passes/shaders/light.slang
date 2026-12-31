@@ -4,6 +4,7 @@
 #include "material.slang"
 #include "water.slang"
 #include "swept.slang"
+#include "lamps.slang"
 
 static const int SEARCH_TAPS = 4;
 static const int SHADE_TAPS = 6;
@@ -14,7 +15,6 @@ static const float CLOUD_WIDTH = 0.4;
 static const float CLOUDED = 0.5;
 static const float SHADOW_LEAN = 0.006;
 static const float WEAK_LAMP = 0.05;
-static const float FAINT_LAMP = 0.02;
 
 float2 tap_place(int index, int count, float turn) {
   float angle = (float(index) + turn) * 2.399963;
@@ -111,17 +111,58 @@ float occlusion_here(Pixel p) {
   return pow(sum / weight, frame.occlusion.y);
 }
 
-float3 lamp_light(Pixel p, Wet wet, float4 position_radius, float4 color_shadow, float swept, inout float3 mirrored) {
+#ifdef TRACED_STAGE
+[[vk::binding(TEXTURE_SLOT(11), 2)]]
+Sampler2D<float4> lamps_texture;
+
+static const float SAME_PLACE = 0.15;
+
+uint traced_at(int2 native, int lamp) {
+  float2 step = frame.size.zw * float(samples());
+  float4 texel = lamps_texture.SampleLevel((float2(native) + 0.5) * step, 0.0);
+  uint pair = uint(texel[lamp >> 1] * 255.0 + 0.5);
+  return (lamp & 1) == 0 ? pair & 15u : pair >> 4;
+}
+
+float lamp_traced(Pixel p, int lamp) {
+  if (lamp >= TRACED_LAMPS) {
+    return -1.0;
+  }
+  int2 native = native_of(p.at);
+  uint here = traced_at(native, lamp);
+  if (here > 0u && (p.whole || abs(depth_at(middle_of(p.at)) - p.depth) < SAME_PLACE)) {
+    return float(here - 1u) / float(TRACED_STEPS);
+  }
+  float sum = 0.0;
+  float count = 0.0;
+  for (int i = 0; i < 9; i++) {
+    int2 beside = native + int2(i % 3, i / 3) - 1;
+    uint found = traced_at(beside, lamp);
+    if (found > 0u && abs(depth_at(beside * samples() + samples() / 2) - p.depth) < SAME_PLACE) {
+      sum += float(found - 1u);
+      count += 1.0;
+    }
+  }
+  return count > 0.0 ? sum / (count * float(TRACED_STEPS)) : -1.0;
+}
+#else
+float lamp_traced(Pixel p, int lamp) {
+  return -1.0;
+}
+#endif
+
+float3 lamp_light(Pixel p, Wet wet, float4 position_radius, float4 color_shadow, float swept, int lamp, inout float3 mirrored) {
   float3 offset = position_radius.xyz - p.world;
   float distance = length(offset);
-  float reach = saturate(1.0 - distance / position_radius.w);
+  float reach = lamp_reach(distance, position_radius.w);
   if (reach <= 0.0) {
     return 0.0;
   }
-  float facing = saturate(dot(p.normal, offset / max(distance, 0.001)) * 0.8 + 0.2);
+  float facing = lamp_facing(p.normal, offset, distance);
   float amount = reach * reach * facing;
   if (amount > FAINT_LAMP && color_shadow.w > 0.5 && has(SHADOWS)) {
-    amount *= lamp_shadow(p, position_radius.xyz, amount);
+    float traced = lamp_traced(p, lamp);
+    amount *= traced >= 0.0 ? traced : lamp_shadow(p, position_radius.xyz, amount);
   }
   if (color_shadow.w < 0.5) {
     amount *= 1.0 - swept;
@@ -174,8 +215,10 @@ float4 light_with(Pixel p, float hidden) {
     light += figure_light(p, saturate(facing) * visible);
   }
   float3 mirrored = 0.0;
+  int lamp = 0;
   for (int i = 0; i < int(frame.counts.y); i++) {
-    light += lamp_light(p, wet, frame.lights[i].position_radius, frame.lights[i].color_shadow, swept.part, mirrored) * lerp(1.0, hidden, 0.7);
+    light += lamp_light(p, wet, frame.lights[i].position_radius, frame.lights[i].color_shadow, swept.part, lamp, mirrored) * lerp(1.0, hidden, 0.7);
+    lamp += frame.lights[i].color_shadow.w > 0.5 ? 1 : 0;
   }
   float3 color = m.albedo * light;
   if (p.kind == WATER) {

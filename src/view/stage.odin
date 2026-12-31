@@ -21,6 +21,7 @@ FIRST_PROP_ID :: 20
 PROP_IDS :: 230
 RADIO_ID :: FIRST_PROP_ID + PROP_IDS
 DEGREE :: math.PI / 180
+LAMP_ROOM :: 0.35
 
 Context :: struct {
   stage:  ^shared.Stage,
@@ -169,8 +170,15 @@ node_yaw :: proc(c: ^Context, name: string) -> f32 {
   return math.atan2(rows[0].z, rows[0].x)
 }
 
-light :: proc(c: ^Context, at: [3]f32, radius: f32, color: [3]f32, shadow := false) {
-  append(&c.stage.lights, shared.Light{at, radius, color, 1 if shadow else 0})
+light :: proc(
+  c: ^Context,
+  at: [3]f32,
+  radius: f32,
+  color: [3]f32,
+  shadow := false,
+  room: f32 = LAMP_ROOM,
+) {
+  append(&c.stage.lights, shared.Light{at, radius, color, 1 + room if shadow else 0})
 }
 
 random :: proc(index: int, salt := 0) -> f32 {
