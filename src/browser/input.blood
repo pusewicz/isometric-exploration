@@ -1,0 +1,223 @@
+namespace browser
+
+struct Key {
+  code: str
+  scan: u32
+  name: str
+}
+
+const KEYS: [Key; 65] = [
+  Key { code: "KeyA", scan: sdl.SCANCODE_A, name: "A" }
+  Key { code: "KeyB", scan: sdl.SCANCODE_B, name: "B" }
+  Key { code: "KeyC", scan: sdl.SCANCODE_C, name: "C" }
+  Key { code: "KeyD", scan: sdl.SCANCODE_D, name: "D" }
+  Key { code: "KeyE", scan: sdl.SCANCODE_E, name: "E" }
+  Key { code: "KeyF", scan: sdl.SCANCODE_F, name: "F" }
+  Key { code: "KeyG", scan: sdl.SCANCODE_G, name: "G" }
+  Key { code: "KeyH", scan: sdl.SCANCODE_H, name: "H" }
+  Key { code: "KeyI", scan: sdl.SCANCODE_I, name: "I" }
+  Key { code: "KeyJ", scan: sdl.SCANCODE_J, name: "J" }
+  Key { code: "KeyK", scan: sdl.SCANCODE_K, name: "K" }
+  Key { code: "KeyL", scan: sdl.SCANCODE_L, name: "L" }
+  Key { code: "KeyM", scan: sdl.SCANCODE_M, name: "M" }
+  Key { code: "KeyN", scan: sdl.SCANCODE_N, name: "N" }
+  Key { code: "KeyO", scan: sdl.SCANCODE_O, name: "O" }
+  Key { code: "KeyP", scan: sdl.SCANCODE_P, name: "P" }
+  Key { code: "KeyQ", scan: sdl.SCANCODE_Q, name: "Q" }
+  Key { code: "KeyR", scan: sdl.SCANCODE_R, name: "R" }
+  Key { code: "KeyS", scan: sdl.SCANCODE_S, name: "S" }
+  Key { code: "KeyT", scan: sdl.SCANCODE_T, name: "T" }
+  Key { code: "KeyU", scan: sdl.SCANCODE_U, name: "U" }
+  Key { code: "KeyV", scan: sdl.SCANCODE_V, name: "V" }
+  Key { code: "KeyW", scan: sdl.SCANCODE_W, name: "W" }
+  Key { code: "KeyX", scan: sdl.SCANCODE_X, name: "X" }
+  Key { code: "KeyY", scan: sdl.SCANCODE_Y, name: "Y" }
+  Key { code: "KeyZ", scan: sdl.SCANCODE_Z, name: "Z" }
+  Key { code: "Digit1", scan: sdl.SCANCODE_1, name: "1" }
+  Key { code: "Digit2", scan: sdl.SCANCODE_2, name: "2" }
+  Key { code: "Digit3", scan: sdl.SCANCODE_3, name: "3" }
+  Key { code: "Digit4", scan: sdl.SCANCODE_4, name: "4" }
+  Key { code: "Digit5", scan: sdl.SCANCODE_5, name: "5" }
+  Key { code: "Digit6", scan: sdl.SCANCODE_6, name: "6" }
+  Key { code: "Digit7", scan: sdl.SCANCODE_7, name: "7" }
+  Key { code: "Digit8", scan: sdl.SCANCODE_8, name: "8" }
+  Key { code: "Digit9", scan: sdl.SCANCODE_9, name: "9" }
+  Key { code: "Digit0", scan: sdl.SCANCODE_0, name: "0" }
+  Key { code: "Space", scan: sdl.SCANCODE_SPACE, name: "Space" }
+  Key { code: "Escape", scan: sdl.SCANCODE_ESCAPE, name: "Escape" }
+  Key { code: "Enter", scan: sdl.SCANCODE_RETURN, name: "Return" }
+  Key { code: "Tab", scan: sdl.SCANCODE_TAB, name: "Tab" }
+  Key { code: "Backspace", scan: sdl.SCANCODE_BACKSPACE, name: "Backspace" }
+  Key { code: "ArrowUp", scan: sdl.SCANCODE_UP, name: "Up" }
+  Key { code: "ArrowDown", scan: sdl.SCANCODE_DOWN, name: "Down" }
+  Key { code: "ArrowLeft", scan: sdl.SCANCODE_LEFT, name: "Left" }
+  Key { code: "ArrowRight", scan: sdl.SCANCODE_RIGHT, name: "Right" }
+  Key { code: "ShiftLeft", scan: sdl.SCANCODE_LSHIFT, name: "Left Shift" }
+  Key { code: "ShiftRight", scan: sdl.SCANCODE_RSHIFT, name: "Right Shift" }
+  Key { code: "ControlLeft", scan: sdl.SCANCODE_LCTRL, name: "Left Ctrl" }
+  Key { code: "ControlRight", scan: sdl.SCANCODE_RCTRL, name: "Right Ctrl" }
+  Key { code: "AltLeft", scan: sdl.SCANCODE_LALT, name: "Left Alt" }
+  Key { code: "AltRight", scan: sdl.SCANCODE_RALT, name: "Right Alt" }
+  Key { code: "Minus", scan: sdl.SCANCODE_MINUS, name: "-" }
+  Key { code: "Equal", scan: sdl.SCANCODE_EQUALS, name: "=" }
+  Key { code: "BracketLeft", scan: sdl.SCANCODE_LEFTBRACKET, name: "[" }
+  Key { code: "BracketRight", scan: sdl.SCANCODE_RIGHTBRACKET, name: "]" }
+  Key { code: "Semicolon", scan: sdl.SCANCODE_SEMICOLON, name: ";" }
+  Key { code: "Quote", scan: sdl.SCANCODE_APOSTROPHE, name: "'" }
+  Key { code: "Comma", scan: sdl.SCANCODE_COMMA, name: "," }
+  Key { code: "Period", scan: sdl.SCANCODE_PERIOD, name: "." }
+  Key { code: "Slash", scan: sdl.SCANCODE_SLASH, name: "/" }
+  Key { code: "Backslash", scan: sdl.SCANCODE_BACKSLASH, name: "\\" }
+  Key { code: "Backquote", scan: sdl.SCANCODE_GRAVE, name: "`" }
+  Key { code: "F1", scan: sdl.SCANCODE_F1, name: "F1" }
+  Key { code: "F2", scan: sdl.SCANCODE_F2, name: "F2" }
+  Key { code: "F3", scan: sdl.SCANCODE_F3, name: "F3" }
+]
+
+const BUTTONS: [u32; 17] = [
+  sdl.GAMEPAD_BUTTON_SOUTH, sdl.GAMEPAD_BUTTON_EAST, sdl.GAMEPAD_BUTTON_WEST, sdl.GAMEPAD_BUTTON_NORTH
+  sdl.GAMEPAD_BUTTON_LEFT_SHOULDER, sdl.GAMEPAD_BUTTON_RIGHT_SHOULDER, NO_BUTTON, NO_BUTTON
+  sdl.GAMEPAD_BUTTON_BACK, sdl.GAMEPAD_BUTTON_START, sdl.GAMEPAD_BUTTON_LEFT_STICK, sdl.GAMEPAD_BUTTON_RIGHT_STICK
+  sdl.GAMEPAD_BUTTON_DPAD_UP, sdl.GAMEPAD_BUTTON_DPAD_DOWN, sdl.GAMEPAD_BUTTON_DPAD_LEFT, sdl.GAMEPAD_BUTTON_DPAD_RIGHT
+  sdl.GAMEPAD_BUTTON_GUIDE
+]
+const NO_BUTTON: u32 = 255
+const WHEEL_STEP: f64 = 100.0
+const CONTROLS_NONE: i32 = -1
+
+@derive(Copy)
+struct Pad {
+  buttons: i32 = 0
+  seen: bool = false
+}
+
+fn button_name(button: u32) -> str {
+  if button == sdl.GAMEPAD_BUTTON_SOUTH { return "A" }
+  if button == sdl.GAMEPAD_BUTTON_EAST { return "B" }
+  if button == sdl.GAMEPAD_BUTTON_WEST { return "X" }
+  if button == sdl.GAMEPAD_BUTTON_NORTH { return "Y" }
+  if button == sdl.GAMEPAD_BUTTON_BACK { return "View" }
+  if button == sdl.GAMEPAD_BUTTON_START { return "Menu" }
+  if button == sdl.GAMEPAD_BUTTON_GUIDE { return "Guide" }
+  if button == sdl.GAMEPAD_BUTTON_LEFT_STICK { return "LS" }
+  if button == sdl.GAMEPAD_BUTTON_RIGHT_STICK { return "RS" }
+  if button == sdl.GAMEPAD_BUTTON_LEFT_SHOULDER { return "LB" }
+  if button == sdl.GAMEPAD_BUTTON_RIGHT_SHOULDER { return "RB" }
+  if button == sdl.GAMEPAD_BUTTON_DPAD_UP { return "Up" }
+  if button == sdl.GAMEPAD_BUTTON_DPAD_DOWN { return "Down" }
+  if button == sdl.GAMEPAD_BUTTON_DPAD_LEFT { return "Left" }
+  if button == sdl.GAMEPAD_BUTTON_DPAD_RIGHT { return "Right" }
+  ""
+}
+
+fn key_name(scan: u32) -> str {
+  for i in 0..KEYS.len() {
+    if KEYS[i].scan == scan { return KEYS[i].name.clone() }
+  }
+  ""
+}
+
+fn prompts_make(window: platform.Window) -> Vec<shared.Prompt> {
+  let prompts: Vec<shared.Prompt> = []
+  for i in 0..shared.ACTIONS {
+    let name = if window.input.device == .Gamepad { button_name((window.buttons[i] - platform.BUTTON_OFFSET).to_u32()) } else { key_name(window.keys[i].to_u32()) }
+    prompts.push(shared.Prompt { name: name.clone(), position_name: name })
+  }
+  prompts
+}
+
+fn keys_tell() needs { Page } {
+  let codes = ""
+  for i in 0..KEYS.len() { codes.push("${KEYS[i].code} ") }
+  Page.keys(letters(codes))
+}
+
+fn window_send(mut window: platform.Window, event: sdl.SdlEvent) { platform.input_handle_event(mut window, event, "") }
+
+fn event_handle(mut play: Game, kind: u32, numbers: [f64], text: str) needs { Page, host.Link, shared.Log } {
+  if kind == 1 {
+    for i in 0..KEYS.len() {
+      if KEYS[i].code == text {
+        let down = numbers[0] != 0.0
+        window_send(mut play.window, sdl.SdlEvent {
+          kind: if down { sdl.EVENT_KEY_DOWN } else { sdl.EVENT_KEY_UP }
+          code: KEYS[i].scan.to_i32()
+          down
+          repeats: numbers[1] != 0.0
+        })
+        return
+      }
+    }
+  } else if kind == 2 {
+    window_send(mut play.window, sdl.SdlEvent {
+      kind: sdl.EVENT_MOUSE_MOTION
+      x: numbers[0].to_f32()
+      y: numbers[1].to_f32()
+      dx: numbers[2].to_f32()
+      dy: numbers[3].to_f32()
+    })
+  } else if kind == 3 {
+    let down = numbers[2] != 0.0
+    play.window.shift = numbers[4] != 0.0
+    window_send(mut play.window, sdl.SdlEvent {
+      kind: if down { sdl.EVENT_MOUSE_BUTTON_DOWN } else { sdl.EVENT_MOUSE_BUTTON_UP }
+      code: numbers[3].to_i32() + sdl.BUTTON_LEFT
+      x: numbers[0].to_f32()
+      y: numbers[1].to_f32()
+      down
+    })
+  } else if kind == 4 {
+    window_send(mut play.window, sdl.SdlEvent { kind: sdl.EVENT_WINDOW_MOUSE_LEAVE })
+  } else if kind == 5 {
+    window_send(mut play.window, sdl.SdlEvent { kind: sdl.EVENT_MOUSE_WHEEL, y: (-numbers[0] / WHEEL_STEP).to_f32() })
+  } else if kind == 6 {
+    window_send(mut play.window, sdl.SdlEvent { kind: if numbers[0] != 0.0 { sdl.EVENT_WINDOW_FOCUS_GAINED } else { sdl.EVENT_WINDOW_FOCUS_LOST } })
+  } else if kind == 7 {
+    window_send(mut play.window, sdl.SdlEvent { kind: if numbers[0] != 0.0 { sdl.EVENT_WINDOW_RESTORED } else { sdl.EVENT_WINDOW_MINIMIZED } })
+  } else if kind == 8 {
+    window_send(mut play.window, sdl.SdlEvent { kind: if numbers[0] != 0.0 { sdl.EVENT_WINDOW_ENTER_FULLSCREEN } else { sdl.EVENT_WINDOW_LEAVE_FULLSCREEN } })
+  } else if kind == 9 {
+    game_join(mut play, numbers[0].to_u32(), text)
+  } else if kind == 10 {
+    host.online_leave(mut play.app, shared.OnlineStatus {})
+  } else if kind == 11 {
+    Page.say_result(game.online_say(mut play.app.rules, text))
+  }
+}
+
+fn events_take(mut play: Game) needs { Page, host.Link, shared.Log } {
+  play.window.density = Page.density()
+  let numbers: [f64; 6] = [0.0; 6]
+  let bytes: Vec<u8> = Vec.filled(TEXT_LIMIT, 0u8)
+  loop {
+    let kind = Page.event(mut numbers, mut bytes[..])
+    if kind == 0 { break }
+    event_handle(mut play, kind, numbers, std.text.from_utf8_lossy(bytes[0..numbers[5].to_i64().to_u64()]))
+  }
+}
+
+fn gamepad_take(mut play: Game) needs { Page } {
+  if play.window.unfocused { return }
+  let axes: [f64; 2] = [0.0; 2]
+  let down = Page.gamepad(mut axes)
+  if down == CONTROLS_NONE {
+    if play.pad.seen {
+      play.pad = Pad {}
+      play.window.input.interrupted = play.window.input.interrupted || play.window.input.device == .Gamepad
+      play.window.devices = platform.Devices {}
+    }
+    return
+  }
+  play.pad.seen = true
+  for i in 0..BUTTONS.len() {
+    let now = down >> i.to_i32() & 1 == 1
+    if BUTTONS[i] == NO_BUTTON || now == (play.pad.buttons >> i.to_i32() & 1 == 1) { continue }
+    window_send(mut play.window, sdl.SdlEvent {
+      kind: if now { sdl.EVENT_GAMEPAD_BUTTON_DOWN } else { sdl.EVENT_GAMEPAD_BUTTON_UP }
+      code: BUTTONS[i].to_i32()
+      down: now
+    })
+  }
+  play.pad.buttons = down
+  platform.input_move_stick(mut play.window, shared.v2(axes[0].to_f32(), axes[1].to_f32()))
+}

@@ -5,3 +5,4 @@
 __pycache__/
 /.serena/
 /src/engine/*/vendor/
+/src/browser/vendor/

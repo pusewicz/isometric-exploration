@@ -6,38 +6,39 @@ const DISPLAY_LOG_DELAY: u64 = SECOND / 2
 const DISPLAY_OPTION_TIME: u64 = SECOND
 
 pub struct App {
-  options: Options
-  seed: u64 = 0
-  folder: str = ""
-  save_locked: bool = false
-  facts: diagnostics.Facts = diagnostics.Facts {}
-  base: renderer.Renderer = renderer.Renderer {}
-  passes: passes.Passes = passes.Passes {}
-  sounding: bool = false
-  mixer: audio.Audio = audio.Audio {}
-  rules: game.State
-  view_: view.State
-  context: view.Context = view.Context {}
-  clock: Clock = Clock {}
-  frame: shared.Frame = shared.Frame {}
-  settings: shared.Settings = shared.Settings {}
-  session: Session = Session {}
-  replaying: bool = false
-  replay: Replay = Replay {}
-  save_revision: u64 = 0
-  restoring: bool = false
-  menu_opened: bool = false
-  starting: bool = false
-  started: u64 = 0
-  last_frame: u64 = 0
-  presented_frames: u64 = 0
-  panel: Panel = Panel {}
-  drag: Drag = Drag {}
-  online: Online = Online {}
-  display: DisplayLog = DisplayLog {}
+  pub options: Options
+  pub seed: u64 = 0
+  pub folder: str = ""
+  pub save_locked: bool = false
+  pub facts: diagnostics.Facts = diagnostics.Facts {}
+  pub base: renderer.Renderer = renderer.Renderer {}
+  pub passes: passes.Passes = passes.Passes {}
+  pub sounding: bool = false
+  pub mixer: audio.Audio = audio.Audio {}
+  pub rules: game.State
+  pub view_: view.State
+  pub context: view.Context = view.Context {}
+  pub clock: Clock = Clock {}
+  pub frame: shared.Frame = shared.Frame {}
+  pub settings: shared.Settings = shared.Settings {}
+  pub session: Session = Session {}
+  pub replaying: bool = false
+  pub replay: Replay = Replay {}
+  pub save_revision: u64 = 0
+  pub restoring: bool = false
+  pub menu_opened: bool = false
+  pub starting: bool = false
+  pub asking: bool = false
+  pub started: u64 = 0
+  pub last_frame: u64 = 0
+  pub presented_frames: u64 = 0
+  pub panel: Panel = Panel {}
+  pub drag: Drag = Drag {}
+  pub online: Online = Online {}
+  pub display: DisplayLog = DisplayLog {}
 }
 
-struct DisplayLog {
+pub struct DisplayLog {
   scale: platform.WindowScale = platform.WindowScale {}
   changed: u64 = 0
   written: bool = false
@@ -184,6 +185,7 @@ pub fn app_update(mut app: App, input: platform.WindowInput, move prompts: Vec<s
     interrupted: input.interrupted && !playing
     online: app.online.status
     starting: app.starting
+    asking: app.asking
     typed: input.typed.clone()
     erased: input.erased
     pasted: input.pasted

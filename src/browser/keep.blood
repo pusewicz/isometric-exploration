@@ -1,0 +1,91 @@
+namespace browser
+
+fn stored(name: str) -> Vec<u8> needs { Page } {
+  let bytes: Vec<u8> = Vec.filled(STORAGE_LIMIT, 0u8)
+  let size = Page.stored(letters(name), mut bytes[..])
+  bytes.truncate(if size > 0 { size.to_u64() } else { 0 })
+  bytes
+}
+
+fn preferred_language() -> shared.Language needs { Page } {
+  let bytes: [u8; 256] = [0; 256]
+  let size = Page.languages(mut bytes)
+  for locale in std.text.from_utf8_lossy(bytes[0..size.to_u64()]).split(",") {
+    if shared.language_from_locale(locale) is .Some(language) { return language }
+  }
+  .English
+}
+
+fn settings_load(shot: bool) -> shared.Settings needs { Page, shared.Log } {
+  host.settings_parse(std.text.from_utf8_lossy(stored(SETTINGS_NAME)), if shot { shared.Language.English } else { preferred_language() })
+}
+
+fn settings_store(game: Game) needs { Page } {
+  Page.store(letters(SETTINGS_NAME), letters(host.settings_format(game.app.settings)))
+}
+
+fn settings_apply(mut game: Game) needs { Page } {
+  let levels: [f32; 4] = [0.0; 4]
+  for i in 0..levels.len() {
+    let level = game.app.settings.volumes[i].to_f32() / shared.VOLUME_STEPS.to_f32()
+    levels[i] = level * level
+  }
+  Page.sound_volume(if game.app.options.mute { 0.0 } else { levels[0] }, levels[1], levels[2], levels[3])
+  platform.window_set_bindings(mut game.window, game.app.settings)
+}
+
+fn game_restore(mut play: Game) needs { Page, shared.Log } {
+  let bytes = stored(SAVE_NAME)
+  if bytes.len() > SAVE_HEADER {
+    let version = std.bytes.load_u32_le(bytes, 0)
+    if version != game.SAVE_VERSION || !game.save_read(mut play.app.rules, version, bytes[SAVE_HEADER..bytes.len()]) {
+      shared.log_warning("The saved game is not usable")
+    } else {
+      play.app.view_ = view.state_new(play.app.rules)
+    }
+  }
+  play.app.save_revision = play.app.rules.save_revision
+}
+
+fn save_store(play: Game) needs { Page } {
+  let bytes = std.bytes.Bytes.new()
+  bytes.push_u32_le(game.SAVE_VERSION)
+  bytes.push_bytes(game.save_write(play.app.rules))
+  Page.store(letters(SAVE_NAME), bytes.view_of())
+}
+
+fn online_settle(mut play: Game) needs { Page, shared.Log } {
+  if play.app.restoring {
+    play.app.restoring = false
+    game_restore(mut play)
+  }
+  let status = play.app.online.status
+  if play.told != status {
+    play.told = status
+    Page.join_result(status.state.index().to_u32(), status.refusal.index().to_u32())
+  }
+}
+
+fn join_ask(play: Game) needs { Page } {
+  let settings = play.app.settings
+  Page.join_ask(letters(settings.name), settings.character.to_u32(), letters(settings.server))
+}
+
+fn online_ask(mut play: Game) needs { Page, host.Link } {
+  match play.app.frame.online {
+    .None => {}
+    .Join => join_ask(play)
+    .Leave => host.online_leave(mut play.app, shared.OnlineStatus {})
+    .Say => Page.say_ask(protocol.WORDS_LETTERS.to_u32())
+  }
+}
+
+fn game_join(mut play: Game, character: u32, text: str) needs { Page, host.Link, shared.Log } {
+  let at = text.find("\n") ?? text.len()
+  shared.text_set(mut play.app.settings.name, text[0..at])
+  shared.text_set(mut play.app.settings.server, if at < text.len() { text[at + 1..] } else { "" })
+  play.app.settings.character = std.num.min(character.to_u64(), shared.Listed.count<shared.Character>() - 1)
+  settings_store(play)
+  play.told = shared.OnlineStatus {}
+  host.online_join(mut play.app)
+}

@@ -1,6 +1,5 @@
 Package {
   name: "host"
-  entry: "host.main"
   caps: [.Net, .Clock, .Random, .Fs, .Stdio, .Env, .Process, .Scheduler]
   ffi: Ffi {}
   deps: [

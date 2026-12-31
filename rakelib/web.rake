@@ -7,7 +7,7 @@ require "zlib"
 
 WEB_DIR = "#{BUILD_DIR}/web".freeze
 WEB_PROGRAM = "#{BUILD_DIR}/web_program/game.wasm".freeze
-WEB_PAGE_FILES = FileList["web/*"]
+WEB_PAGE_FILES = FileList["web/*.*"]
 WEB_STACK = 4 * 1024 * 1024
 WEB_LINK_FLAGS = "--export-table -z stack-size=#{WEB_STACK}".freeze
 WEB_PORT = Integer(ENV.fetch("PORT", "8010"))
@@ -20,10 +20,10 @@ WEB_TYPES = {
   ".wasm" => "application/wasm", ".png" => "image/png", ".flac" => "audio/flac", ".wav" => "audio/wav"
 }.freeze
 
-def web_store(name, extension, bytes)
+def web_store(name, extension, bytes, directory = WEB_DIR)
   path = "#{name}-#{Digest::SHA256.hexdigest(bytes)[0, 12]}#{extension}"
-  mkdir_p File.dirname("#{WEB_DIR}/#{path}"), verbose: false
-  File.binwrite("#{WEB_DIR}/#{path}", bytes)
+  mkdir_p File.dirname("#{directory}/#{path}"), verbose: false
+  File.binwrite("#{directory}/#{path}", bytes)
   path
 end
 
@@ -36,19 +36,19 @@ def web_pack(path)
   output.string
 end
 
-def web_scenes
+def web_scenes(directory = WEB_DIR)
   FileList["assets/scenes/*/models.pack"].to_h do |models|
     folder = File.dirname(models)
     name = File.basename(folder)
-    [name, { models: web_store("scenes/#{name}", ".pack.gz", web_pack(models)),
-             textures: web_store("scenes/#{name}", ".png", File.binread("#{folder}/textures.png")) }]
+    [name, { models: web_store("scenes/#{name}", ".pack.gz", web_pack(models), directory),
+             textures: web_store("scenes/#{name}", ".png", File.binread("#{folder}/textures.png"), directory) }]
   end
 end
 
-def web_sounds
+def web_sounds(directory = WEB_DIR)
   FileList["assets/sounds/*"].to_h do |path|
     name = File.basename(path, ".*")
-    [name, web_store("sounds/#{name}", File.extname(path), File.binread(path))]
+    [name, web_store("sounds/#{name}", File.extname(path), File.binread(path), directory)]
   end
 end
 
@@ -72,7 +72,7 @@ ensure
   server&.close
 end
 
-def web_answer(client, server_port = SERVER_DEFAULT_PORT)
+def web_answer(client, server_port = SERVER_DEFAULT_PORT, directory = WEB_DIR)
   request = client.gets
   head = request.to_s.dup
   while (line = client.gets) && line != "\r\n"
@@ -83,8 +83,8 @@ def web_answer(client, server_port = SERVER_DEFAULT_PORT)
 
   path = request.split[1].to_s.split("?").first.to_s
   path = "/index.html" if path == "/"
-  file = File.expand_path("#{WEB_DIR}#{path}")
-  found = file.start_with?("#{File.expand_path(WEB_DIR)}/") && File.file?(file)
+  file = File.expand_path("#{directory}#{path}")
+  found = file.start_with?("#{File.expand_path(directory)}/") && File.file?(file)
   body = found ? File.binread(file) : "missing"
   client.write "HTTP/1.1 #{found ? "200 OK" : "404 Not Found"}\r\nContent-Type: #{WEB_TYPES.fetch(File.extname(file), "application/octet-stream")}\r\n" \
                "Content-Length: #{body.bytesize}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"

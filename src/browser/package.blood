@@ -1,0 +1,21 @@
+Package {
+  name: "browser"
+  caps: [.Net, .Clock, .Random, .Fs, .Stdio, .Env, .Process, .Scheduler]
+  ffi: Ffi {
+    symbols: ["page_*", "card_*", "web_*"]
+    common: Link { c_sources: ["library.c"], lib_dirs: ["vendor/lib"], libs: ["box3d"], ld_flags: ["--allow-undefined"] }
+  }
+  deps: [
+    Dep { name: "shared" }
+    Dep { name: "protocol" }
+    Dep { name: "game" }
+    Dep { name: "view" }
+    Dep { name: "host", allow_ffi: true, caps: [.Net, .Clock, .Random, .Fs, .Stdio, .Env, .Process, .Scheduler] }
+    Dep { name: "passes", allow_ffi: true }
+    Dep { name: "gpu", allow_ffi: true }
+    Dep { name: "physics", allow_ffi: true }
+    Dep { name: "platform", allow_ffi: true }
+    Dep { name: "renderer", allow_ffi: true }
+    Dep { name: "sdl", allow_ffi: true }
+  ]
+}

@@ -1,0 +1,250 @@
+namespace browser
+
+const SETTINGS_NAME: str = "settings"
+const SAVE_NAME: str = "save"
+const SAVE_HEADER: u64 = 4
+const STORAGE_LIMIT: u64 = 65536
+const RECORD_RATE: f64 = 60.0
+const CAMP: str = "camp"
+
+struct Game {
+  app: host.App
+  window: platform.Window = platform.Window {}
+  pad: Pad = Pad {}
+  world: physics.World = physics.World {}
+  bot: bool = false
+  shot: bool = false
+  from: f64 = 0.0
+  started: bool = false
+  stopped: bool = false
+  scene_loaded: bool = false
+  waiting: bool = false
+  loading_shown: bool = false
+  away: bool = true
+  told: shared.OnlineStatus = shared.OnlineStatus {}
+  paused: std.Flags32<shared.SoundGroup> = std.Flags32.empty()
+}
+
+fn options_read() -> host.Options needs { Page } {
+  host.Options {
+    seed: option_of("seed", 1.0).to_i64().to_u64()
+    bot: option_of("bot", 0.0) != 0.0
+    mute: option_of("mute", 0.0) != 0.0
+    frames: 0
+    record: .None
+    from: option_of("from", 0.0)
+    seconds: 0.0
+    measure: false
+    width: 0
+    height: 0
+    paused: false
+    tweaks: option_of("tweaks", 0.0) != 0.0
+    timings: false
+    replay: .None
+    display: false
+    alone: option_of("alone", 0.0) != 0.0
+    join: .None
+    name: ""
+    person: ""
+    data: ""
+    assets: ""
+    crash: ""
+  }
+}
+
+@export("web_start")
+pub fn web_start() -> u64 {
+  provide { Page } {
+    let options = options_read()
+    let seed = options.seed
+    let play = Game { bot: options.bot, shot: option_of("shot", 0.0) != 0.0, from: options.from, app: host.app_new(options, seed, "") }
+    keys_tell()
+    Page.scene_load(letters(CAMP))
+    std.hot.box_new<Game>(move play)
+  }
+}
+
+@export("web_step")
+pub fn web_step(handle: u64, seconds: f64) -> bool {
+  let play = std.hot.box_take<Game>(handle)
+  let world = Shared.new_mutex(std.mem.replace(mut play.world, physics.World {}))
+  provide { Page, Card, physics.Box3d, PageClock, PageLog, PageAssets, PageLink, Canvas, physics.Kept(world) } {
+    game_step(mut play, seconds)
+  }
+  play.world = world.with_mutex { mut w => std.mem.replace(mut w, physics.World {}) }
+  Shared.release_mutex(move world)
+  let going = !play.stopped
+  std.hot.box_put<Game>(handle, move play)
+  going
+}
+
+fn game_fail(mut play: Game, message: str) needs { Page } {
+  play.stopped = true
+  Page.fail(letters(message))
+}
+
+fn game_step(mut play: Game, seconds: f64) needs { Page, Card, gpu.Gpu, shared.Physics, std.sys.Clock, shared.Log, shared.Assets, host.Link } {
+  match gpu.Gpu.state() {
+    .Waiting => return
+    .Failed => {
+      game_fail(mut play, gpu.Gpu.failure())
+      return
+    }
+    .Ready => {}
+  }
+  if !play.started {
+    play.started = true
+    if !game_start(mut play) {
+      game_fail(mut play, "The game cannot start in this browser.")
+      return
+    }
+  }
+  if !game_load_scene(mut play) { return }
+  if play.shot { game_shot(mut play) } else { game_frame(mut play, seconds) }
+}
+
+fn game_start(mut play: Game) -> bool needs { Page, gpu.Gpu, shared.Log, shared.Assets } {
+  play.app.base = renderer.renderer_create()
+  play.app.passes = passes.passes_create()
+  if !passes.passes_load(mut play.app.passes) { return false }
+  for i in 0..shared.Listed.count<view.Sound>() {
+    let file = view.sound_file(shared.Listed.at<view.Sound>(i))
+    Page.sound_name(i.to_u32(), letters(file[0..file.find(".") ?? file.len()]))
+  }
+  play.app.settings = settings_load(play.shot)
+  play.app.settings.full_screen = false
+  if !play.shot {
+    game_restore(mut play)
+    if !play.bot && !play.app.options.alone {
+      if Page.invited() { join_ask(play) } else { play.app.starting = true }
+    }
+  }
+  settings_apply(mut play)
+  shared.log_info("GPU: ${gpu.Gpu.describe().gpu}")
+  true
+}
+
+fn game_load_scene(mut play: Game) -> bool needs { Page, gpu.Gpu, shared.Log, shared.Assets } {
+  if play.scene_loaded || !renderer.renderer_ready(play.app.base) || !Page.scene_ready(letters(CAMP)) { return true }
+  let scene = shared.SceneAssets { models: shared.Assets.asset("scenes/camp/models.pack"), textures: shared.Assets.asset("scenes/camp/textures.png") }
+  let opened = false
+  if shared.pack_open(scene.models) is .Some(pack) {
+    play.app.context.pack = pack
+    opened = true
+  }
+  if !opened || !passes.passes_load_scene(mut play.app.passes, play.app.base, .Camp, scene) {
+    game_fail(mut play, "The scene is damaged. Load the page again.")
+    return false
+  }
+  play.scene_loaded = true
+  true
+}
+
+fn is_waiting(play: Game) -> bool needs { gpu.Gpu } {
+  !play.scene_loaded || play.app.frame.picture.stage.waiting || !passes.passes_ready(play.app.passes)
+}
+
+fn canvas_size() -> shared.I2 needs { Page } { shared.i2(Page.canvas_width().to_i64(), Page.canvas_height().to_i64()) }
+
+fn canvas_layout(size: shared.I2) -> shared.PictureLayout needs { Page } {
+  shared.picture_layout(size, .Window, if Page.touch() { Page.density() } else { 0.0 })
+}
+
+fn game_frame(mut play: Game, seconds: f64) needs { Page, gpu.Gpu, shared.Physics, std.sys.Clock, shared.Log, host.Link } {
+  events_take(mut play)
+  gamepad_take(mut play)
+  let input = platform.window_take_input(mut play.window)
+  input.touch = Page.touch()
+  input.screen_fixed = Page.screen_fixed()
+  let before = play.app.settings.clone()
+  if input.captured is .Some(captured) { platform.bindings_assign(mut play.app.settings, captured) }
+  if input.full_screen is .Some(full_screen) { play.app.settings.full_screen = full_screen }
+  if play.app.settings != before {
+    platform.window_set_bindings(mut play.window, play.app.settings)
+    settings_store(play)
+  }
+  if input.tweak { play.app.panel.open = !play.app.panel.open }
+  if input.timing { play.app.panel.timing.open = !play.app.panel.timing.open }
+  host.drag_update(mut play.app.drag, play.app.panel.hovered, host.is_on_console(play.app.frame.picture.layout, input.pointer), mut input)
+  let upright = Page.upright()
+  if upright { input.input.pressed = std.Flags32.empty() }
+  let size = canvas_size()
+  if size.x <= 0 || size.y <= 0 { return }
+  host.online_update(mut play.app)
+  online_settle(mut play)
+  play.app.asking = Page.join_asking()
+  let previous = play.app.settings.clone()
+  let prompts = prompts_make(play.window)
+  host.app_update(mut play.app, input, move prompts, if play.waiting || upright { 0.0 } else { seconds }, canvas_layout(size))
+  if play.app.settings != previous {
+    settings_apply(mut play)
+    if play.app.settings.full_screen != previous.full_screen { Page.full_screen(play.app.settings.full_screen) }
+    settings_store(play)
+  }
+  online_ask(mut play)
+  online_settle(mut play)
+  play.window.capture = play.app.frame.capture
+  play.window.enter_says = play.app.frame.enter_says
+  if play.app.frame.hides_pointer != play.window.pointer_hidden {
+    play.window.pointer_hidden = play.app.frame.hides_pointer
+    Page.hide_pointer(play.window.pointer_hidden)
+  }
+  sound_update(mut play, platform.window_is_away(play.window) || upright)
+  if play.app.rules.save_revision != play.app.save_revision {
+    play.app.save_revision = play.app.rules.save_revision
+    save_store(play)
+  }
+  play.waiting = is_waiting(play)
+  if play.waiting != play.loading_shown {
+    play.loading_shown = play.waiting
+    Page.show_loading(play.waiting)
+  }
+  if !play.waiting && !upright { present(mut play, size) }
+}
+
+fn game_shot(mut play: Game) needs { Page, gpu.Gpu, shared.Physics, std.sys.Clock, shared.Log } {
+  if !play.scene_loaded || !passes.passes_ready(play.app.passes) { return }
+  let size = canvas_size()
+  let layout = canvas_layout(size)
+  for _ in 0..(play.from * RECORD_RATE + 0.5).to_i64().to_u64() + 1 {
+    host.app_update(mut play.app, platform.WindowInput {}, prompts_make(play.window), 1.0 / RECORD_RATE, layout)
+  }
+  present(mut play, size)
+  Page.show_loading(false)
+  let digits = std.bytes.Bytes.new()
+  digits.push_hex(game.state_hash(play.app.rules), 16, .Lower)
+  let hash = std.text.from_utf8_lossy(digits.view_of())
+  Page.report(letters("tick ${play.app.rules.tick}, hash $hash, errors ${gpu.Gpu.faults()}"))
+  play.stopped = true
+}
+
+fn present(mut play: Game, size: shared.I2) needs { Page, gpu.Gpu, std.sys.Clock } {
+  match renderer.window_begin(size) {
+    .Ok(target) => {
+      passes.passes_draw(mut play.app.passes, play.app.base, target, play.app.frame.picture)
+      let _ = renderer.window_end()
+    }
+    .Err(result) => if result is .Failed { game_fail(mut play, "The game cannot draw in this browser.") }
+  }
+}
+
+fn sound_update(mut play: Game, away: bool) needs { Page } {
+  let paused = host.paused_groups(play.app.frame)
+  if paused != play.paused {
+    for i in 0..shared.Listed.count<shared.SoundGroup>() { Page.sound_paused(i.to_u32(), paused.contains(shared.Listed.at<shared.SoundGroup>(i))) }
+    play.paused = paused
+  }
+  if away != play.away {
+    play.away = away
+    Page.sound_active(!away)
+  }
+  for request in play.app.frame.sounds {
+    Page.sound_play(request.sound.to_u32(), request.group.index().to_u32(), request.gain, request.pan, request.pitch)
+  }
+  Page.loops_begin()
+  for item in play.app.frame.loops {
+    let request = item.request
+    Page.sound_loop(item.handle.to_f64(), request.sound.to_u32(), request.group.index().to_u32(), request.gain, request.pan, request.pitch)
+  }
+  Page.loops_end()
+}

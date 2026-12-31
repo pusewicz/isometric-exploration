@@ -6,11 +6,11 @@ const SLEEP_GAP: u64 = 3 * SECOND
 
 @derive(Copy)
 pub struct Clock {
-  left: f64 = 0.0
-  pressed: std.Flags32<shared.Action> = std.Flags32.empty()
-  order: shared.Order = shared.NO_ORDER
-  zoom: f32 = 0.0
-  wall: u64 = 0
+  pub left: f64 = 0.0
+  pub pressed: std.Flags32<shared.Action> = std.Flags32.empty()
+  pub order: shared.Order = shared.NO_ORDER
+  pub zoom: f32 = 0.0
+  pub wall: u64 = 0
 }
 
 pub fn clock_advance(mut clock: Clock, seconds: f64, pressed: std.Flags32<shared.Action>) -> u64 {

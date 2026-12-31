@@ -1,0 +1,191 @@
+namespace browser
+
+extern service Card {
+  fn state() -> u32 = "card_state"
+  fn failure(mut text: [u8]) -> u32 = "card_failure"
+  fn faults() -> u32 = "card_faults"
+  fn name(mut text: [u8]) -> u32 = "card_name"
+  fn texture_create(width: u32, height: u32, layers: u32, levels: u32, format: u32, use_: u32) -> u32 = "card_texture_create"
+  fn texture_view(texture: u32, array: bool, layer_: u32, layers: u32, level: u32, levels: u32) -> u32 = "card_texture_view"
+  fn texture_write(texture: u32, layer_: u32, width: u32, height: u32, bytes: [u8]) = "card_texture_write"
+  fn buffer_create(indices: bool, size: u32) -> u32 = "card_buffer_create"
+  fn buffer_write(buffer: u32, bytes: [u8]) = "card_buffer_write"
+  fn buffer_write_words(buffer: u32, words: [u32]) = "card_buffer_write_words"
+  fn sampler_create(linear: bool, repeats: bool) -> u32 = "card_sampler_create"
+  fn pipeline_create(vertex: [u8], fragment: [u8], plan: [u32]) -> u32 = "card_pipeline_create"
+  fn pipeline_ready(pipeline: u32) -> bool = "card_pipeline_ready"
+  fn drop(thing: u32) = "card_drop"
+  fn begin() = "card_begin"
+  fn submit() = "card_submit"
+  fn uniforms(fragment: bool, words: [u32]) = "card_uniforms"
+  fn pass_begin(colors: [f64], depth: u32) = "card_pass_begin"
+  fn pass_end() = "card_pass_end"
+  fn bind_pipeline(pipeline: u32) = "card_bind_pipeline"
+  fn bind_vertex_buffer(slot: u32, buffer: u32) = "card_bind_vertex_buffer"
+  fn bind_index_buffer(buffer: u32) = "card_bind_index_buffer"
+  fn bind_textures(pairs: [u32]) = "card_bind_textures"
+  fn scissor(x: i32, y: i32, width: i32, height: i32) = "card_scissor"
+  fn viewport(x: i32, y: i32, width: i32, height: i32) = "card_viewport"
+  fn draw(vertices: u32, instances: u32) = "card_draw"
+  fn draw_indexed(indices: u32, instances: u32, first_index: u32, first_vertex: i32, first_instance: u32) = "card_draw_indexed"
+  fn surface_acquire(width: u32, height: u32) -> u32 = "card_surface_acquire"
+  fn surface_view() -> u32 = "card_surface_view"
+  fn surface_format() -> u32 = "card_surface_format"
+}
+
+fn format_code(format: gpu.Format) -> u32 {
+  match format { .Rgba8 => 0, .Bgra8 => 1, .Rgba16Float => 2, .R32Float => 3, .Rg16Float => 4, .Depth32 => 5 }
+}
+
+fn use_code(kind: gpu.Use) -> u32 { match kind { .Sampled => 0, .Target => 1, .Depth => 2, .Copied => 3 } }
+
+fn factor_code(factor: gpu.Factor) -> u32 {
+  match factor { .Zero => 0, .One => 1, .SourceAlpha => 2, .OneMinusSourceAlpha => 3 }
+}
+
+fn vertex_code(format: gpu.VertexFormat) -> u32 {
+  match format { .Float2 => 0, .Float3 => 1, .Float4 => 2, .Byte4Norm => 3, .Ubyte4Norm => 4, .Uint => 5 }
+}
+
+fn pipeline_plan(info: gpu.PipelineInfo) -> Vec<u32> {
+  let plan: Vec<u32> = [
+    info.samplers.to_u32(), info.slots.linear, info.slots.arrays, info.slots.vertex, if info.depth { 1 } else { 0 }
+    info.inputs.len().to_u32(), info.colors.len().to_u32()
+  ]
+  for input in info.inputs {
+    plan.push(input.pitch.to_u32())
+    plan.push(if input.instance { 1 } else { 0 })
+    plan.push(input.attributes.len().to_u32())
+    for attribute in input.attributes {
+      plan.push(attribute.location)
+      plan.push(vertex_code(attribute.format))
+      plan.push(attribute.offset.to_u32())
+    }
+  }
+  for color in info.colors {
+    plan.push(format_code(color.format))
+    if color.blend is .Some(blend) {
+      plan.push(1)
+      for factor in [blend.color_source, blend.color_target, blend.alpha_source, blend.alpha_target] { plan.push(factor_code(factor)) }
+    } else {
+      plan.push(0)
+    }
+  }
+  plan
+}
+
+fn card_text(kind: u32) -> str needs { Card } {
+  let bytes: [u8; 256] = [0; 256]
+  let size = if kind == 0 { Card.failure(mut bytes) } else { Card.name(mut bytes) }
+  std.text.from_utf8_lossy(bytes[0..size.to_u64()])
+}
+
+fn texture_create(info: gpu.TextureInfo) -> gpu.Texture needs { Card } {
+  let layers = info.layers.to_u32()
+  let levels = info.levels.to_u32()
+  let handle = Card.texture_create(info.size.x.to_u32(), info.size.y.to_u32(), layers, levels, format_code(info.format), use_code(info.use_))
+  gpu.Texture {
+    handle: handle.to_u64()
+    view_: Card.texture_view(handle, info.array, 0, layers, 0, levels).to_u64()
+    format: info.format
+    size: info.size
+    layers: info.layers
+    levels: info.levels
+  }
+}
+
+fn pass_begin(colors: [gpu.ColorTarget], depth: Option<gpu.Texture>) needs { Card } {
+  let numbers: Vec<f64> = []
+  for color in colors {
+    let clear = color.clear ?? shared.V4 {}
+    numbers.push(color.texture.view_.to_f64())
+    numbers.push(if color.clear is .None { 0.0 } else { 1.0 })
+    for value in [clear.x, clear.y, clear.z, clear.w] { numbers.push(value.to_f64()) }
+  }
+  Card.pass_begin(numbers, (depth ?? gpu.Texture {}).view_.to_u32())
+}
+
+fn drop_thing(handle: u64) needs { Card } {
+  if handle != 0 { Card.drop(handle.to_u32()) }
+}
+
+layer Canvas: gpu.Gpu needs { Card } {
+  fn state() -> gpu.DeviceState { match Card.state() { 0 => .Waiting, 1 => .Ready, _ => .Failed } }
+  fn failure() -> str { card_text(0) }
+  fn faults() -> u64 { Card.faults().to_u64() }
+  fn describe() -> gpu.DeviceText { gpu.DeviceText { gpu: card_text(1), driver: "WebGPU" } }
+  fn wait() {}
+
+  fn texture_create(info: gpu.TextureInfo) -> gpu.Texture { texture_create(info) }
+  fn texture_view(texture: gpu.Texture, layer: u64, level: u64) -> gpu.Texture {
+    let shown = Card.texture_view(texture.handle.to_u32(), false, layer.to_u32(), 1, level.to_u32(), 1)
+    gpu.Texture { view_: shown.to_u64(), ..texture }
+  }
+  fn texture_view_release(texture: gpu.Texture) { drop_thing(texture.view_) }
+  fn texture_release(texture: gpu.Texture) {
+    drop_thing(texture.view_)
+    drop_thing(texture.handle)
+  }
+  fn texture_write(texture: gpu.Texture, layer: u64, size: shared.I2, bytes: [u8]) {
+    Card.texture_write(texture.handle.to_u32(), layer.to_u32(), size.x.to_u32(), size.y.to_u32(), bytes)
+  }
+  fn texture_read(texture: gpu.Texture) -> Option<Vec<u8>> { .None }
+
+  fn buffer_create(kind: gpu.BufferKind, size: u64) -> gpu.Buffer {
+    let rounded = shared.round_up(size, 4)
+    gpu.Buffer { handle: Card.buffer_create(kind is .Index, rounded.to_u32()).to_u64(), size: rounded }
+  }
+  fn buffer_release(buffer: gpu.Buffer) { drop_thing(buffer.handle) }
+  fn buffer_write(buffer: gpu.Buffer, bytes: [u8]) { Card.buffer_write(buffer.handle.to_u32(), bytes) }
+  fn buffer_write_words(buffer: gpu.Buffer, words: [u32]) { Card.buffer_write_words(buffer.handle.to_u32(), words) }
+
+  fn sampler_create(filter: gpu.Filter, address: gpu.Address) -> gpu.Sampler {
+    gpu.Sampler { handle: Card.sampler_create(filter is .Linear, address is .Repeat).to_u64() }
+  }
+  fn sampler_release(sampler: gpu.Sampler) { drop_thing(sampler.handle) }
+
+  fn pipeline_create(info: gpu.PipelineInfo) -> gpu.Pipeline {
+    gpu.Pipeline { handle: Card.pipeline_create(letters(info.vertex), letters(info.fragment), pipeline_plan(info)).to_u64() }
+  }
+  fn pipeline_ready(pipeline: gpu.Pipeline) -> bool { Card.pipeline_ready(pipeline.handle.to_u32()) }
+  fn pipeline_release(pipeline: gpu.Pipeline) { drop_thing(pipeline.handle) }
+
+  fn begin() { Card.begin() }
+  fn submit() { Card.submit() }
+  fn time_pass(name: str) {}
+  fn vertex_uniforms(words: [u32]) { Card.uniforms(false, words) }
+  fn fragment_uniforms(words: [u32]) { Card.uniforms(true, words) }
+  fn pass_begin(colors: [gpu.ColorTarget], depth: Option<gpu.Texture>) { pass_begin(colors, depth) }
+  fn pass_end() { Card.pass_end() }
+  fn bind_pipeline(pipeline: gpu.Pipeline) { Card.bind_pipeline(pipeline.handle.to_u32()) }
+  fn bind_vertex_buffers(buffers: [gpu.Buffer]) {
+    for slot in 0..buffers.len() { Card.bind_vertex_buffer(slot.to_u32(), buffers[slot].handle.to_u32()) }
+  }
+  fn bind_index_buffer(buffer: gpu.Buffer) { Card.bind_index_buffer(buffer.handle.to_u32()) }
+  fn bind_textures(textures: [gpu.TextureSampler]) {
+    let pairs: Vec<u32> = []
+    for item in textures {
+      pairs.push(item.texture.view_.to_u32())
+      pairs.push(item.sampler.handle.to_u32())
+    }
+    Card.bind_textures(pairs)
+  }
+  fn scissor(area: gpu.Area) { Card.scissor(area.x.to_i32(), area.y.to_i32(), area.width.to_i32(), area.height.to_i32()) }
+  fn viewport(area: gpu.Area) { Card.viewport(area.x.to_i32(), area.y.to_i32(), area.width.to_i32(), area.height.to_i32()) }
+  fn draw(vertices: u32, instances: u32) { Card.draw(vertices, instances) }
+  fn draw_indexed(indices: u32, instances: u32, first_index: u32, first_vertex: i32, first_instance: u32) {
+    Card.draw_indexed(indices, instances, first_index, first_vertex, first_instance)
+  }
+
+  fn surface_acquire(size: shared.I2) -> gpu.SurfaceResult {
+    match Card.surface_acquire(size.x.to_u32(), size.y.to_u32()) { 0 => .Ready, 1 => .Skipped, _ => .Failed }
+  }
+  fn surface_texture() -> gpu.Texture {
+    gpu.Texture { view_: Card.surface_view().to_u64(), format: if Card.surface_format() == 1 { gpu.Format.Bgra8 } else { gpu.Format.Rgba8 } }
+  }
+  fn surface_present() -> bool { true }
+
+  fn timings_supported() -> bool { false }
+  fn timings_enable(on: bool) {}
+  fn timings_take() -> Vec<gpu.Timing> { [] }
+}

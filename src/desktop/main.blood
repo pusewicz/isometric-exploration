@@ -1,0 +1,5 @@
+namespace desktop
+
+pub fn main() -> u8 needs { std.sys.Net, std.sys.Dns, std.sys.TlsRoots, std.sys.Threads, std.sys.Process, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+  provide { std.os.Libc, diagnostics.Crash, sdl.Sdl, sdl.SdlSystem, audio.Mix, gpu.Wgpu, gpu.Glue, physics.Box3d } { host.start() }
+}

@@ -12,7 +12,7 @@ priv const CLOTH_STRETCH: f32 = 1.03
 priv const WIND_LIMIT: f32 = 20.0
 priv const DYNAMIC_BODY: u32 = 2
 
-struct World {
+pub struct World {
   id: Option<B3WorldId> = .None
   hangers: Vec<shared.Hanger> = []
   fastened: [u64; 2] = [0; 2]
@@ -26,15 +26,15 @@ pub layer Solver(): shared.Physics needs { Box3d } {
   let world: Shared<Mutex<World>> = Shared.new_mutex(World {})
   defer world_close(world)
 
-  fn start(scene: shared.PhysicsScene) {
-    world.with_mutex { mut w => world_start(mut w, scene) }
-  }
-  fn step(wind: shared.PhysicsWind, seconds: f32) {
-    world.with_mutex { mut w => world_step(w, wind, seconds) }
-  }
-  fn poses(mut poses: shared.PhysicsPoses) {
-    world.with_mutex { mut w => world_poses(w, mut poses) }
-  }
+  fn start(scene: shared.PhysicsScene) { world.with_mutex { mut w => world_start(mut w, scene) } }
+  fn step(wind: shared.PhysicsWind, seconds: f32) { world.with_mutex { mut w => world_step(w, wind, seconds) } }
+  fn poses(mut poses: shared.PhysicsPoses) { world.with_mutex { mut w => world_poses(w, mut poses) } }
+}
+
+pub layer Kept(world: Shared<Mutex<World>>): shared.Physics needs { Box3d } {
+  fn start(scene: shared.PhysicsScene) { world.with_mutex { mut w => world_start(mut w, scene) } }
+  fn step(wind: shared.PhysicsWind, seconds: f32) { world.with_mutex { mut w => world_step(w, wind, seconds) } }
+  fn poses(mut poses: shared.PhysicsPoses) { world.with_mutex { mut w => world_poses(w, mut poses) } }
 }
 
 priv fn world_close(world: Shared<Mutex<World>>) needs { Box3d } {

@@ -104,7 +104,7 @@ def blood_program(name, entry = "#{name}.main")
 end
 
 def blood_game
-  program = blood_program("dry-fathom", "host.main")
+  program = blood_program("dry-fathom", "desktop.main")
   ln_sf File.expand_path(BLOOD_ASSETS_DIR), "#{BLOOD_BUILD_DIR}/assets", verbose: false unless File.exist?("#{BLOOD_BUILD_DIR}/assets")
   program
 end

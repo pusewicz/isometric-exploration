@@ -2,9 +2,9 @@ namespace host
 
 @derive(Copy)
 pub struct Online {
-  status: shared.OnlineStatus = shared.OnlineStatus {}
-  asked: bool = false
-  joined: bool = false
+  pub status: shared.OnlineStatus = shared.OnlineStatus {}
+  pub asked: bool = false
+  pub joined: bool = false
 }
 
 pub fn online_is_playing(app: App) -> bool { app.online.status.state is .Playing }

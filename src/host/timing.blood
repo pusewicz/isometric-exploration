@@ -15,8 +15,8 @@ pub struct TimingRow {
 }
 
 pub struct TimingTable {
-  open: bool = false
-  rows: Vec<TimingRow> = []
+  pub open: bool = false
+  pub rows: Vec<TimingRow> = []
 }
 
 @derive(Copy)

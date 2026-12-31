@@ -20,12 +20,12 @@ const PANEL_FILL: shared.V4 = shared.V4 { x: 0.43, y: 0.7, z: 0.59, w: 1.0 }
 const PANEL_LATE: shared.V4 = shared.V4 { x: 0.9, y: 0.47, z: 0.24, w: 1.0 }
 
 pub struct Panel {
-  open: bool = false
-  hovered: bool = false
-  scroll: f32 = 0.0
-  closed: Vec<str> = []
-  held: Option<u64> = .None
-  timing: TimingTable = TimingTable {}
+  pub open: bool = false
+  pub hovered: bool = false
+  pub scroll: f32 = 0.0
+  pub closed: Vec<str> = []
+  pub held: Option<u64> = .None
+  pub timing: TimingTable = TimingTable {}
 }
 
 struct Region {

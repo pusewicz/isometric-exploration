@@ -1,0 +1,94 @@
+namespace browser
+
+const TEXT_LIMIT: u64 = 4096
+
+pub shareable extern service Page {
+  fn now() -> f64 = "page_now"
+  fn wall() -> f64 = "page_wall"
+  fn log(level: u32, text: [u8]) = "page_log"
+  fn option(name: [u8], missing: f64) -> f64 = "page_option"
+  fn asset_size(name: [u8]) -> u32 = "page_asset_size"
+  fn asset_take(name: [u8], mut bytes: [u8]) = "page_asset_take"
+  fn canvas_width() -> u32 = "page_canvas_width"
+  fn canvas_height() -> u32 = "page_canvas_height"
+  fn density() -> f32 = "page_density"
+  fn keys(codes: [u8]) = "page_keys"
+  fn event(mut numbers: [f64], mut text: [u8]) -> u32 = "page_event"
+  fn gamepad(mut axes: [f64]) -> i32 = "page_gamepad"
+  fn full_screen(on: bool) = "page_full_screen"
+  fn scene_load(name: [u8]) = "page_scene_load"
+  fn scene_ready(name: [u8]) -> bool = "page_scene_ready"
+  fn show_loading(on: bool) = "page_show_loading"
+  fn hide_pointer(hidden: bool) = "page_hide_pointer"
+  fn touch() -> bool = "page_touch"
+  fn upright() -> bool = "page_upright"
+  fn screen_fixed() -> bool = "page_screen_fixed"
+  fn languages(mut text: [u8]) -> u32 = "page_languages"
+  fn fail(message: [u8]) = "page_fail"
+  fn report(message: [u8]) = "page_report"
+  fn store(name: [u8], bytes: [u8]) = "page_store"
+  fn stored(name: [u8], mut bytes: [u8]) -> i32 = "page_stored"
+  fn sound_name(sound: u32, name: [u8]) = "page_sound_name"
+  fn sound_volume(master: f32, effects: f32, music: f32, interface_: f32) = "page_sound_volume"
+  fn sound_paused(group: u32, paused: bool) = "page_sound_paused"
+  fn sound_active(active: bool) = "page_sound_active"
+  fn sound_play(sound: u32, group: u32, gain: f32, pan: f32, pitch: f32) = "page_sound_play"
+  fn loops_begin() = "page_loops_begin"
+  fn sound_loop(handle: f64, sound: u32, group: u32, gain: f32, pan: f32, pitch: f32) = "page_loop"
+  fn loops_end() = "page_loops_end"
+  fn socket_open(server: [u8]) -> bool = "page_socket_open"
+  fn socket_state() -> u32 = "page_socket_state"
+  fn socket_size() -> i32 = "page_socket_size"
+  fn socket_take(mut bytes: [u8]) = "page_socket_take"
+  fn socket_send(bytes: [u8]) = "page_socket_send"
+  fn socket_close() = "page_socket_close"
+  fn join_ask(name: [u8], character: u32, server: [u8]) = "page_join_ask"
+  fn join_asking() -> bool = "page_join_asking"
+  fn invited() -> bool = "page_invited"
+  fn join_result(state: u32, refusal: u32) = "page_join_result"
+  fn say_ask(letters: u32) = "page_say_ask"
+  fn say_result(sent: bool) = "page_say_result"
+}
+
+fn letters(text: str) -> Vec<u8> { std.bytes.of_str(text) }
+
+fn option_of(name: str, missing: f64) -> f64 needs { Page } { Page.option(letters(name), missing) }
+
+layer PageClock: std.sys.Clock needs { Page } {
+  fn now() -> u64 { (Page.now() * 1000000.0).to_u64() }
+  fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: (Page.wall() * 1000000.0).to_i64() } }
+  fn zone_offset(_t: std.time.Timestamp) -> i64 fails { std.sys.IoError } { 0 }
+  fn sleep(_d: std.time.Duration) {}
+}
+
+layer PageLog: shared.Log needs { Page } {
+  fn write(level: shared.LogLevel, text: str) {
+    Page.log(match level { .Info => 0, .Warning => 1, .Error => 2 }, letters(text))
+  }
+}
+
+layer PageAssets: shared.Assets needs { Page } {
+  fn asset(name: str) -> Vec<u8> {
+    let bytes = Vec.filled<u8>(Page.asset_size(letters(name)).to_u64(), 0)
+    Page.asset_take(letters(name), mut bytes)
+    bytes
+  }
+}
+
+layer PageLink: host.Link needs { Page } {
+  fn open(server: str) -> bool { Page.socket_open(letters(server)) }
+  fn state() -> host.LinkState { match Page.socket_state() { 1 => .Opening, 2 => .Open, _ => .Closed } }
+  fn fault() -> str { "" }
+  fn next() -> Option<Vec<u8>> {
+    let size = Page.socket_size()
+    if size < 0 {
+      .None
+    } else {
+      let bytes = Vec.filled<u8>(size.to_u64(), 0)
+      Page.socket_take(mut bytes)
+      .Some(bytes)
+    }
+  }
+  fn send(message: [u8]) { Page.socket_send(message) }
+  fn close() { Page.socket_close() }
+}
