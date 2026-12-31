@@ -10,10 +10,17 @@ static const int MIST_STEPS = 8;
 static const float MIST_LONGEST = 18.0;
 static const float MIST_THICKNESS = 0.55;
 static const float MIST_WHITE = 0.62;
+static const float GHOST_CLEAR = 0.85;
 
 struct Mist {
   float3 light;
   float through;
+}
+
+float2 mist_side(float2 place) {
+  float2 turn = frame.mist_color.zw;
+  float2 away = place - frame.mist_area.xy;
+  return float2(dot(away, turn), dot(away, float2(-turn.y, turn.x)));
 }
 
 float mist_density(float3 at) {
@@ -42,8 +49,9 @@ Mist mist_along(float3 world, float jitter) {
   if (frame.mist.x <= 0.0 || path <= 0.0) {
     return mist;
   }
-  float2 end = world.xz + back.xz * path;
-  if (any(max(world.xz, end) < frame.mist_area.xy) || any(min(world.xz, end) > frame.mist_area.zw)) {
+  float2 start = mist_side(world.xz);
+  float2 end = mist_side(world.xz + back.xz * path);
+  if (any(max(start, end) < -frame.mist_area.zw) || any(min(start, end) > frame.mist_area.zw)) {
     return mist;
   }
   float stride = path / float(MIST_STEPS);

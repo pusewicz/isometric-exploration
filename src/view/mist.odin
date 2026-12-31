@@ -24,7 +24,7 @@ YARD_MIST :: 0.8
 @(private = "file")
 YARD_COLOR :: 0.25
 @(private = "file")
-EVERYWHERE :: [4]f32{-1000, -1000, 1000, 1000}
+EVERYWHERE :: [4]f32{0, 0, 1000, 1000}
 @(private = "file")
 BORDER_HEXES :: 2
 
@@ -102,6 +102,8 @@ Mist :: struct {
   closed: [shared.MIST_CELLS]bool,
   fire:   [2]f32,
   yard:   [4]f32,
+  box:    [4]f32,
+  turn:   [2]f32,
   rows:   [2]int,
   places: [game.ACTORS][2]f32,
   puffs:  [PUFF_COLUMNS * PUFF_ROWS]f32,
@@ -118,7 +120,8 @@ mist_draw :: proc(c: ^Context, mist: ^Mist, rules: ^game.State) {
   target.amount = knob(c, "Mist", "Amount", 1, 0, 3)
   target.height = knob(c, "Mist", "Height", 1.9, 0.2, 5)
   target.drift = WIND * c.stage.beat
-  target.area = mist.yard if c.day.mist <= 0 else EVERYWHERE
+  target.area = mist.box if c.day.mist <= 0 else EVERYWHERE
+  target.turn = mist.turn
   target.color = c.day.mist + (1 - c.day.mist) * YARD_COLOR
   for &cell, index in mist.cells[mist.now] {
     part := clamp(cell.density / shared.MIST_DENSEST, 0, 1)
@@ -158,11 +161,22 @@ mist_start :: proc(c: ^Context, mist: ^Mist, rules: ^game.State, step: u64) {
   areas, yards: [dynamic; MAX_AREAS][3]f32
   areas_find(c, "zone_mist_%d", &areas)
   areas_find(c, "yard_fog_%d", &yards)
+  mist.turn = {1, 0}
+  if len(yards) > 1 {
+    mist.turn = linalg.normalize(yards[1].xy - yards[0].xy)
+  }
+  side := [2]f32{-mist.turn.y, mist.turn.x}
   mist.yard = {max(f32), max(f32), min(f32), min(f32)}
+  low, high := mist.yard.xy, mist.yard.zw
   for area in yards {
     mist.yard.xy = linalg.min(mist.yard.xy, area.xy - area.z)
     mist.yard.zw = linalg.max(mist.yard.zw, area.xy + area.z)
+    at := [2]f32{linalg.dot(area.xy, mist.turn), linalg.dot(area.xy, side)}
+    low, high = linalg.min(low, at - area.z), linalg.max(high, at + area.z)
   }
+  middle := (low + high) / 2
+  mist.box.xy = middle.x * mist.turn + middle.y * side
+  mist.box.zw = (high - low) / 2
   for index in 0 ..< shared.MIST_CELLS {
     place := cell_place(index)
     hex := game.hex_from_place(place)

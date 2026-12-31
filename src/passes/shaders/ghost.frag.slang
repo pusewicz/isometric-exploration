@@ -4,7 +4,7 @@
 static const float3 DEEP = float3(0.012, 0.075, 0.46);
 static const float3 PALE = float3(0.16, 0.50, 1.10);
 static const float3 HOLLOW = float3(0.004, 0.012, 0.05);
-static const float THIN = 0.42;
+static const float THIN = 0.52;
 static const float THICK = 0.92;
 
 [shader("fragment")]

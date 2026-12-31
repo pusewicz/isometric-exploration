@@ -154,7 +154,7 @@ frame_data :: proc(
   data.mist_bounds.xy = -shared.mist_corner() / mist_size
   data.mist_bounds.zw = 1 / mist_size
   data.mist_area = mist.area
-  data.mist_color.x = mist.color
+  data.mist_color = {mist.color, 0, mist.turn.x, mist.turn.y}
   data.tracks = {shared.TRACK_COLUMNS, shared.TRACK_ROWS, shared.ROW_DEPTH, stage.tracks.power}
   data.track_middle.xy = {f32(shared.TRACK_MIDDLE.x), f32(shared.TRACK_MIDDLE.y)}
   clouds := &stage.clouds

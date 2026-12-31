@@ -70,6 +70,7 @@ Stage_Pass :: struct {
   hidden:           [shared.Scene_Id]^sdl.GPUGraphicsPipeline,
   ghost:            [shared.Scene_Id]^sdl.GPUGraphicsPipeline,
   cover:            ^sdl.GPUGraphicsPipeline,
+  haunt:            ^sdl.GPUGraphicsPipeline,
   outline:          ^sdl.GPUGraphicsPipeline,
   occlusion:        ^sdl.GPUGraphicsPipeline,
   light:            ^sdl.GPUGraphicsPipeline,
@@ -212,6 +213,7 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
     ) or_return
   }
   pass.cover = screen_pipeline(base, COVER_FRAGMENT, LIT_FORMAT, blend = .Cover) or_return
+  pass.haunt = screen_pipeline(base, COVER_FRAGMENT, LIT_FORMAT, blend = .Mark) or_return
   pass.outline = screen_pipeline(base, OUTLINE_FRAGMENT, LIT_FORMAT, blend = .Cover) or_return
   pass.occlusion = screen_pipeline(base, OCCLUSION_FRAGMENT, OCCLUSION_FORMAT) or_return
   pass.light = screen_pipeline(base, LIGHT_FRAGMENT, LIT_FORMAT) or_return
@@ -297,6 +299,7 @@ stage_pass_ready :: proc(pass: ^Stage_Pass, scene: shared.Scene_Id) -> bool {
     pass.hidden[scene],
     pass.ghost[scene],
     pass.cover,
+    pass.haunt,
     pass.outline,
     pass.occlusion,
     pass.light,
@@ -327,7 +330,7 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
     gpu.ReleaseGraphicsPipeline(base.device, pass.hidden[scene])
     gpu.ReleaseGraphicsPipeline(base.device, pass.ghost[scene])
   }
-  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.cover, pass.outline, pass.occlusion, pass.light, pass.light_whole, pass.light_spread, pass.light_edges, pass.rain, pass.dust, pass.puffs, pass.fireflies, pass.palette, pass.finish, pass.present}) {
+  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.cover, pass.haunt, pass.outline, pass.occlusion, pass.light, pass.light_whole, pass.light_spread, pass.light_edges, pass.rain, pass.dust, pass.puffs, pass.fireflies, pass.palette, pass.finish, pass.present}) {
     gpu.ReleaseGraphicsPipeline(base.device, pipeline)
   }
   for sampler in ([?]^sdl.GPUSampler{pass.nearest, pass.repeat, pass.smooth}) {
@@ -782,7 +785,7 @@ draw_ghost :: proc(
     &pass.ghostly,
     &pass.ghostly_firsts,
   )
-  draw_over(pass, commands, pass.cover, frame, area)
+  draw_over(pass, commands, pass.haunt, frame, area)
 }
 
 @(private = "file")
@@ -1070,6 +1073,7 @@ Blend :: enum {
   None,
   Lit,
   Cover,
+  Mark,
   Add,
 }
 
@@ -1296,7 +1300,7 @@ color_target :: proc(format: sdl.GPUTextureFormat, blend: Blend) -> sdl.GPUColor
       src_color_blendfactor = .ONE if blend == .Add else .SRC_ALPHA,
       dst_color_blendfactor = .ONE if blend == .Add else .ONE_MINUS_SRC_ALPHA,
       color_blend_op = .ADD,
-      src_alpha_blendfactor = .ONE if blend == .Cover else .ZERO,
+      src_alpha_blendfactor = .ONE if blend == .Cover || blend == .Mark else .ZERO,
       dst_alpha_blendfactor = .ONE_MINUS_SRC_ALPHA if blend == .Cover else .ONE,
       alpha_blend_op = .ADD,
     },

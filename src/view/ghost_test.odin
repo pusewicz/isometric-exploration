@@ -110,3 +110,25 @@ ghost_brings_his_colors_and_takes_them_away :: proc(t: ^testing.T) {
   fixture_update(fixture)
   testing.expect_value(t, blues(fixture), 0)
 }
+
+@(test)
+yard_draws_only_what_is_near :: proc(t: ^testing.T) {
+  count :: proc(fixture: ^Fixture, place: [2]f32) -> int {
+    fixture.rules.camera.value = place
+    fixture_update(fixture)
+    return len(fixture.frame.stage.instances)
+  }
+  fixture := fixture_create()
+  defer free(fixture)
+  far := count(fixture, {0, -30})
+  camp := count(fixture, {0, 0})
+  yard := count(fixture, game.hex_place(game.LEVEL_VIEWS[len(game.LEVEL_VIEWS) - 1]))
+  testing.expectf(
+    t,
+    camp < yard && far < yard - 150,
+    "far %v, camp %v, cemetery %v",
+    far,
+    camp,
+    yard,
+  )
+}

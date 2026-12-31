@@ -13,6 +13,7 @@ Mist :: struct {
   height: f32,
   drift:  [2]f32,
   area:   [4]f32,
+  turn:   [2]f32,
   color:  f32,
   cells:  [MIST_CELLS][4]u8,
 }
