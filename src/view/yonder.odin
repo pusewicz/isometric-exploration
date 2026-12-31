@@ -74,7 +74,7 @@ yonder_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
   }
 }
 
-@(private = "file")
+@(private)
 box_sides :: proc(rows: [3][4]f32, mesh: ^shared.Pack_Mesh) -> (low, high: [2]f32) {
   low = {rows[0].w, rows[2].w}
   high = low

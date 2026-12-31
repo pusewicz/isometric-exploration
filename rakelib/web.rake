@@ -37,10 +37,14 @@ def web_pack(path)
 end
 
 def web_scenes
-  FileList["assets/scenes/*/models.pack"].to_h do |models|
-    folder = File.dirname(models)
+  FileList["assets/scenes/*"].to_h do |folder|
     name = File.basename(folder)
-    [name, { models: web_store("scenes/#{name}", ".pack.gz", web_pack(models)),
+    index, parts = FileList["#{folder}/models/*.pack"].partition { |path| File.basename(path) == "index.pack" }
+    stored = parts.to_h do |path|
+      part = File.basename(path, ".pack")
+      [part, web_store("scenes/#{name}-#{part}", ".pack.gz", web_pack(path))]
+    end
+    [name, { models: web_store("scenes/#{name}-index", ".pack.gz", web_pack(index.first)), parts: stored,
              textures: web_store("scenes/#{name}", ".png", File.binread("#{folder}/textures.png")) }]
   end
 end

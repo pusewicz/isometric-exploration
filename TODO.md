@@ -43,13 +43,6 @@
 
 - Add a Rake task that compares the pictures of all times of day before and after a change.
 
-## Size
-
-- `models.pack` has 49 MB, and about 20 MB after compression. The browser must load it. The 350 poses of the people use about 37 MB of this.
-  Each pose stores all values of its vertices. If a clip stores the color, the layer and the texture coordinates once, and a pose stores only a 16-bit position
-  and the normal, the file has about 27 MB, and about 12 MB after compression. This is an estimate.
-  It needs a second vertex buffer and new references: the texture coordinates of some vertices now change with the pose.
-
 ## Speed
 
 - A storm adds about 0.2 ms: rain map 0.11 ms, rain 0.07 ms. Wet surfaces add about 0.25 ms to `Light`.
