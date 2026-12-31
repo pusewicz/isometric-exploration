@@ -59,10 +59,11 @@ the_panel_starts_with_the_values_of_the_file :: proc(t: ^testing.T) {
 @(test)
 each_vertex_has_a_material_of_the_file :: proc(t: ^testing.T) {
   assets := scene_assets()
-  pack, opened := shared.pack_open(assets[.Camp].models)
-  testing.expect(t, opened)
+  shapes := shapes_create(t)
+  defer shapes_delete(shapes)
+  pack := &shapes.pack
   used: [shared.MAX_MATERIALS]bool
-  for vertex in pack.vertices {
+  for vertex in shapes.vertices {
     used[vertex.material] = true
   }
   for is_used, index in used {

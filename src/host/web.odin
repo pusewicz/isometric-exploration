@@ -21,6 +21,7 @@ import "engine:platform"
 import "engine:renderer"
 
 CANVAS :: "picture"
+MOST_DOWNLOADS :: 3
 SETTINGS_NAME :: "settings"
 SAVE_NAME :: "save"
 SAVE_HEADER :: size_of(u32)
@@ -62,6 +63,7 @@ App :: struct {
   tweak:         Tweak_Panel,
   drag:          Drag,
   loading:       [shared.Scene_Id]Loading,
+  parts:         [shared.Scene_Id][shared.Model_Part]Loading,
   loading_shown: bool,
   waiting:       bool,
   save_revision: int,
@@ -215,6 +217,7 @@ app_frame :: proc(seconds: f64) {
   store_game()
   scene := app.frame.stage.scene
   request_scene(scene)
+  request_parts(scene, app.frame.stage.needed, app.frame.stage.wanted)
   app.waiting = app.frame.stage.waiting
   app.waiting |= !passes.passes_ready(&app.passes, scene)
   if app.waiting != app.loading_shown {
@@ -235,8 +238,10 @@ app_shot :: proc() -> bool {
   scene := app.frame.stage.scene
   waiting := app.frame.stage.waiting
   waiting |= !passes.passes_ready(&app.passes, scene)
+  waiting |= app.module.api.assets.picture.scenes[scene].loaded != ~{}
   if waiting && !app.options.bot {
     request_scene(scene)
+    request_parts(scene, ~{}, {})
     return true
   }
   m := &app.module
@@ -299,9 +304,42 @@ step_game :: proc(app: ^App, input: shared.Input) -> bool {
 request_scene :: proc(scene: shared.Scene_Id) {
   if app.loading[scene] == .Missing {
     app.loading[scene] = .Requested
-    name := strings.to_lower(fmt.tprint(scene), context.temp_allocator)
-    page.page_load_scene(i32(scene), name)
+    page.page_load_scene(i32(scene), scene_name(scene))
   }
+}
+
+@(private = "file")
+request_parts :: proc(scene: shared.Scene_Id, needed, wanted: shared.Model_Parts) {
+  parts := &app.parts[scene]
+  running := 0
+  for state in parts {
+    running += 1 if state == .Requested else 0
+  }
+  for group in ([?]shared.Model_Parts{needed, wanted, ~{}}) {
+    for part in group {
+      if running >= MOST_DOWNLOADS {
+        return
+      }
+      if parts[part] == .Missing {
+        parts[part] = .Requested
+        running += 1
+        page.page_load_part(i32(scene), scene_name(scene), i32(part), part_name(part))
+      }
+    }
+    if needed - app.module.api.assets.picture.scenes[scene].loaded != {} {
+      return
+    }
+  }
+}
+
+@(private = "file")
+scene_name :: proc(scene: shared.Scene_Id) -> string {
+  return strings.to_lower(fmt.tprint(scene), context.temp_allocator)
+}
+
+@(private = "file")
+part_name :: proc(part: shared.Model_Part) -> string {
+  return strings.to_lower(fmt.tprint(part), context.temp_allocator)
 }
 
 @(export)
@@ -332,8 +370,42 @@ web_scene_loaded :: proc "c" (
   }
   mem.free(textures)
   assets.textures = nil
+  for &bytes, part in assets.parts {
+    if len(bytes) > 0 {
+      mem.free(raw_data(bytes))
+      bytes = nil
+      assets.loaded += {part}
+    }
+  }
   app.module.api.assets.picture.scenes[id] = assets
   app.loading[id] = .Ready
+}
+
+@(export)
+web_part_loaded :: proc "c" (scene, part: i32, models: [^]u8, models_size: int) {
+  context = app.ctx
+  defer free_all(context.temp_allocator)
+  id, loaded := shared.Scene_Id(scene), shared.Model_Part(part)
+  assets := &app.module.api.assets.picture.scenes[id]
+  assets.parts[loaded] = models[:models_size]
+  app.parts[id][loaded] = .Ready
+  if app.loading[id] != .Ready {
+    return
+  }
+  if !passes.passes_load_part(&app.passes, &app.renderer, id, loaded, assets^) {
+    app.stopped = true
+    page.page_fail("The scene is damaged. Load the page again.")
+    return
+  }
+  mem.free(models)
+  assets.parts[loaded] = nil
+  assets.loaded += {loaded}
+}
+
+@(export)
+web_part_failed :: proc "c" (scene, part: i32) {
+  context = app.ctx
+  app.parts[shared.Scene_Id(scene)][shared.Model_Part(part)] = .Missing
 }
 
 @(export)

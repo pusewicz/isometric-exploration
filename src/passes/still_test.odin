@@ -160,12 +160,32 @@ change_of_the_light_does_not_wait_for_a_beat :: proc(t: ^testing.T) {
 }
 
 @(test)
+late_models_show_also_when_the_time_stops :: proc(t: ^testing.T) {
+  still: Still
+  view := Still_View {
+    margin = 14,
+    parts  = {.Camp},
+  }
+  for _ in 0 ..< 10 {
+    still_plan(&still, &view, false)
+  }
+  testing.expect_value(t, still_plan(&still, &view, false).steps, Still_Steps{})
+  view.parts += {.East}
+  testing.expect(t, still_plan(&still, &view, false).starts)
+  for _ in 0 ..< 10 {
+    still_plan(&still, &view, false)
+  }
+  testing.expect_value(t, still.drawn.parts, view.parts)
+  testing.expect_value(t, still_plan(&still, &view, false).steps, Still_Steps{})
+}
+
+@(test)
 all_values_fit_in_the_view :: proc(t: ^testing.T) {
   stage := new(shared.Stage)
   defer free(stage)
   shared.stage_clear(stage)
   append(&stage.instances, shared.Instance{}, shared.Instance{flags = {.Glowing}})
-  view := still_view(stage, {3, 4}, 28)
+  view := still_view(stage, {3, 4}, 28, {})
   testing.expect_value(t, view.solid, 1)
   testing.expect_value(t, view.place, [2]f32{3, 4})
 }

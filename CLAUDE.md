@@ -267,6 +267,19 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   The texture of the occlusion has one value and its depth for each pixel. Its pattern repeats after two pixels, so the blur over three pixels removes it. A wider blur takes the ridges from corrugated metal. The mirror passes light each sample.
 - In the mirror passes, `is_mirror()` is true: all below the water, the water and the cursors are discarded, and flames get their palette color.
 
+## Model files
+
+- `assets/scenes/camp/models` has one file for each `Model_Part`, and `index.pack` with all meshes, boxes, nodes and names. `tools/blender/pack.py` writes them, and `src/shared/pack.odin` reads them.
+  Each has its own copy of the format: after a change, increase the number in both magics. `PARTS` and `Model_Part` need the same order, and a test compares them.
+- `_part` in `pack.py` selects the part: a clip by the name of the person, the clips with a gun to `fight`, a mesh that only `yonder_*` nodes use to `east`, and any other mesh by its places. A mesh with a place in the camp stays in `camp`.
+- A clip stores texture places, tone, material, glow and bend once. Each pose stores only the change of position (14 bits in the box of the clip) and normal since the pose before it.
+  Texture places that move, as on a coat that stretches, are stored for each pose. `part_open` makes full vertices of all this for the graphics card.
+- A mesh has at most 65536 vertices. No file may come near 100 MB, because GitHub refuses it.
+- The desktop has all parts in the program. The browser loads them while the game runs, at most three at a time: first `Stage.needed`, then `Stage.wanted`, then the rest in the order of `Model_Part`.
+  `parts_select` in `src/view/parts.odin` fills both. The game waits only for `needed`: the camp, the own character, the fight while there is a raider, and an area in the picture. All others appear when they are there.
+- The view must never read vertices: it has only the index. The host frees a part after the upload. A new area needs its own part, and a line in `SCENE_ASSETS` and in `_part`.
+- `Plan` in `src/passes/plan.odin` keeps its cells, so a part that comes later adds its walls to the map of the swept light.
+
 ## Swept light
 
 - `src/passes/sweep.odin` calculates the light that comes from the side: lamps, fire, sunlit ground, light from walls, and sky light under a roof. The method is radiance sweeping,
@@ -298,6 +311,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The ghost moves in beats, so "Ghost" is one of the kept passes.
 - A pass that must be new in each frame costs its full time in each frame. Put what moves in beats into the kept picture.
 - `is_changed` starts a new picture before the next beat, for example for lightning. A new value of `Stage` that can jump between two beats belongs in `still_view`.
+  A model file that arrives late also starts one, so it shows while the game is paused too.
 - The turned camera draws all steps in each frame, without the part around the view.
 - A saved picture and each frame of `rake speed:gpu` have all steps. A video keeps parts, as the game does.
 
@@ -307,7 +321,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   one, and `materials:change NAME=moss SHINE=0.2` changes one. Each build checks the file and writes `build/materials`. `rake run` reloads it when you save it.
 - `scale` (hexagons for one texture) and `smooth` are in the shape: after a change, run `rake assets:models`. All other columns show without an export.
 - `textures.txt` has the names of the textures in the order of the layers. `tiles.py` draws one for each name. The first four are for the ground, and `scene_camp.slang` has their numbers.
-- A vertex in `models.pack` has the number of its material, and a tone: the color of the material times the tone is the color of the vertex. The pack has the names for the numbers,
+- A vertex of the models has the number of its material, and a tone: the color of the material times the tone is the color of the vertex. `index.pack` has the names for the numbers,
   so a new line in the file does not change it. A material that the models use must stay in the file: the game stops without it, and a test finds it.
 - `materials_prepare` in `src/view/material.odin` writes the table into the frame in each frame, and `surface_vertex.slang` reads it. In F1, "Materials" > "Number" selects a material:
   0 is none, and 1 is the first line. The panel also keeps each one that you changed, and "Log values" writes them to the log. It does not change the file.

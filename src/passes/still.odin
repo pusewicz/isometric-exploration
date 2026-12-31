@@ -38,6 +38,7 @@ Still_View :: struct {
   time:     f32,
   beat:     f32,
   solid:    int,
+  parts:    shared.Model_Parts,
   scene:    shared.Scene_Id,
   features: shared.Features,
   values:   [STILL_VALUES]f32,
@@ -73,12 +74,20 @@ still_margin :: proc(grid: shared.Stage_Grid) -> int {
 }
 
 @(private)
-still_view :: proc(stage: ^shared.Stage, place: [2]f32, margin: int) -> (view: Still_View) {
+still_view :: proc(
+  stage: ^shared.Stage,
+  place: [2]f32,
+  margin: int,
+  parts: shared.Model_Parts,
+) -> (
+  view: Still_View,
+) {
   view.place = place
   view.margin = f32(margin)
   view.time = stage.time
   view.beat = stage.beat
   view.scene = stage.scene
+  view.parts = parts
   view.features = stage.features
   for instance in stage.instances {
     if instance.flags & {.Blended, .Glowing, .Outlined} == {} {
@@ -244,7 +253,8 @@ is_changed :: proc(drawn, view: ^Still_View, finished: bool) -> bool {
       return true
     }
   }
-  return finished && (drawn.beat != view.beat || drawn.solid != view.solid)
+  changed := drawn.beat != view.beat || drawn.solid != view.solid || drawn.parts != view.parts
+  return finished && changed
 }
 
 @(private = "file")

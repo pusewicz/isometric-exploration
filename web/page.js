@@ -232,6 +232,16 @@ async function loadScene(scene, name) {
   }
 }
 
+async function loadPart(scene, name, part, partName) {
+  try {
+    const models = await fetchBytes(files.scenes[name].parts[partName], true);
+    memory.exports.web_part_loaded(scene, part, copyIn(models), models.length);
+  } catch (error) {
+    console.error(error);
+    setTimeout(() => memory.exports.web_part_failed(scene, part), 2000);
+  }
+}
+
 const page = {
   page_canvas_size(pointer) {
     const width = Math.round(canvas.clientWidth * devicePixelRatio);
@@ -274,6 +284,9 @@ const page = {
   },
   page_load_scene(scene, name, length) {
     loadScene(scene, memory.loadString(name, length));
+  },
+  page_load_part(scene, name, nameLength, part, partName, partNameLength) {
+    loadPart(scene, memory.loadString(name, nameLength), part, memory.loadString(partName, partNameLength));
   },
   page_show_loading(on) {
     loading.hidden = !on;

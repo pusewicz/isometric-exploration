@@ -9,7 +9,9 @@ import "core:testing"
 import "../shared"
 
 @(private = "file")
-CAMP :: #load("../../assets/scenes/camp/models.pack")
+LIST :: #load("../../assets/scenes/camp/models/index.pack")
+@(private = "file")
+CAMP :: #load("../../assets/scenes/camp/models/camp.pack")
 @(private = "file")
 PLAN_SHADER :: #load("shaders/plan.slang", string)
 @(private = "file")
@@ -35,11 +37,20 @@ way_is_open :: proc(cells: []Plan_Cell, from, to: [2]f32) -> bool {
 
 @(test)
 plan_has_the_walls_of_the_shop :: proc(t: ^testing.T) {
-  pack, opened := shared.pack_open(CAMP)
+  pack, opened := shared.pack_open(LIST)
   testing.expect(t, opened)
+  range := shared.pack_range(&pack, .Camp)
+  vertices := make([]shared.Pack_Vertex, range.vertices)
+  defer delete(vertices)
+  indices := make([]u32le, range.indices)
+  defer delete(indices)
+  testing.expect(t, shared.part_open(&pack, .Camp, CAMP, vertices, indices))
   cells := make([]Plan_Cell, PLAN_SIZE.x * PLAN_SIZE.y)
   defer delete(cells)
-  plan_fill(cells, &pack, nil, nil)
+  plan := Plan {
+    cells = cells,
+  }
+  plan_fill(&plan, &pack, .Camp, vertices, indices, nil)
   lamp := place_named(&pack, "mark_shop_lamp")
   fire := place_named(&pack, "mark_fire")
   testing.expect(t, cell_of(cells, lamp).covered)

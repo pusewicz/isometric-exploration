@@ -29,7 +29,7 @@ morning_run :: proc(fixture: ^Fixture, frames, ticks: int, order := shared.NO_OR
   }
 }
 
-@(private = "file")
+@(private)
 area_place :: proc(name: string) -> [2]f32 {
   assets := SCENE_ASSETS
   pack, opened := shared.pack_open(assets[.Camp].models)

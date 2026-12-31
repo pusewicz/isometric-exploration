@@ -17,9 +17,10 @@ Model_Set :: struct {
   vertices: ^sdl.GPUBuffer,
   indices:  ^sdl.GPUBuffer,
   tiles:    ^sdl.GPUTexture,
-  plan:     ^sdl.GPUTexture,
+  plan:     Plan,
   meshes:   [dynamic; MAX_MESHES]Mesh_Range,
   order:    [dynamic; MAX_MESHES]int,
+  parts:    shared.Model_Parts,
 }
 
 @(private)
@@ -61,7 +62,7 @@ model_set_destroy :: proc(set: ^Model_Set, base: ^renderer.Renderer) {
   gpu.ReleaseBuffer(base.device, set.vertices)
   gpu.ReleaseBuffer(base.device, set.indices)
   gpu.ReleaseTexture(base.device, set.tiles)
-  gpu.ReleaseTexture(base.device, set.plan)
+  plan_destroy(&set.plan, base)
   set^ = {}
 }
 
@@ -75,7 +76,6 @@ model_set_create :: proc(
   for mesh in pack.meshes {
     range := Mesh_Range {
       first_index  = u32(mesh.first_index),
-      index_count  = u32(mesh.index_count),
       first_vertex = i32(mesh.first_vertex),
     }
     for axis in 0 ..< 3 {
@@ -85,11 +85,103 @@ model_set_create :: proc(
     append(&set.meshes, range)
   }
   order_meshes(set, pack)
-  set.vertices = buffer_load(base, {.VERTEX}, slice.to_bytes(pack.vertices)) or_return
-  set.indices = buffer_load(base, {.INDEX}, pack.indices) or_return
+  set.vertices = buffer_create(
+    base,
+    {.VERTEX},
+    pack.vertices * size_of(shared.Pack_Vertex),
+  ) or_return
+  set.indices = buffer_create(base, {.INDEX}, pack.indices * size_of(u32le)) or_return
   image := renderer.image_decode(assets.textures, context.temp_allocator) or_return
   set.tiles = tiles_load(base, image) or_return
-  set.plan = plan_load(base, pack, assets.materials, image) or_return
+  plan_create(&set.plan, base, image) or_return
+  for part in shared.Model_Part {
+    if len(assets.parts[part]) > 0 {
+      part_load(set, base, pack, assets, part) or_return
+    }
+  }
+  return plan_upload(&set.plan, base)
+}
+
+@(private)
+model_part_load :: proc(
+  set: ^Model_Set,
+  base: ^renderer.Renderer,
+  assets: shared.Scene_Assets,
+  part: shared.Model_Part,
+) -> bool {
+  pack, opened := shared.pack_open(assets.models)
+  if !opened || set.vertices == nil {
+    log.error("A part of the models came before its list")
+    return false
+  }
+  part_load(set, base, &pack, assets, part) or_return
+  return plan_upload(&set.plan, base)
+}
+
+@(private = "file")
+part_load :: proc(
+  set: ^Model_Set,
+  base: ^renderer.Renderer,
+  pack: ^shared.Pack,
+  assets: shared.Scene_Assets,
+  part: shared.Model_Part,
+) -> bool {
+  range := shared.pack_range(pack, part)
+  if range.vertices > 0 {
+    vertex_size := range.vertices * size_of(shared.Pack_Vertex)
+    size := vertex_size + range.indices * size_of(u32le)
+    transfer := renderer.transfer_create(base, .UPLOAD, size) or_return
+    defer gpu.ReleaseTransferBuffer(base.device, transfer)
+    mapped := ([^]u8)(gpu.MapTransferBuffer(base.device, transfer, false))
+    commands := gpu.AcquireCommandBuffer(base.device) if mapped != nil else nil
+    if commands == nil {
+      return renderer.report("Cannot upload the models")
+    }
+    vertices := slice.reinterpret([]shared.Pack_Vertex, mapped[:vertex_size])
+    indices := slice.reinterpret([]u32le, mapped[vertex_size:size])
+    opened := shared.part_open(pack, part, assets.parts[part], vertices, indices)
+    if opened {
+      plan_fill(&set.plan, pack, part, vertices, indices, assets.materials)
+    }
+    gpu.UnmapTransferBuffer(base.device, transfer)
+    pass := gpu.BeginCopyPass(commands)
+    if opened {
+      gpu.UploadToBuffer(
+        pass,
+        {transfer_buffer = transfer},
+        {
+          buffer = set.vertices,
+          offset = u32(range.first_vertex * size_of(shared.Pack_Vertex)),
+          size = u32(vertex_size),
+        },
+        false,
+      )
+      gpu.UploadToBuffer(
+        pass,
+        {transfer_buffer = transfer, offset = u32(vertex_size)},
+        {
+          buffer = set.indices,
+          offset = u32(range.first_index * size_of(u32le)),
+          size = u32(size - vertex_size),
+        },
+        false,
+      )
+    }
+    gpu.EndCopyPass(pass)
+    if !gpu.SubmitCommandBuffer(commands) {
+      return renderer.report("Cannot upload the models")
+    }
+    if !opened {
+      log.errorf("The models of %v are damaged", part)
+      return false
+    }
+  }
+  for &mesh, index in pack.meshes {
+    if int(mesh.part) == int(part) {
+      set.meshes[index].index_count = u32(mesh.index_count)
+    }
+  }
+  set.parts += {part}
   return true
 }
 
@@ -111,29 +203,19 @@ order_meshes :: proc(set: ^Model_Set, pack: ^shared.Pack) {
 }
 
 @(private = "file")
-buffer_load :: proc(
+buffer_create :: proc(
   base: ^renderer.Renderer,
   usage: sdl.GPUBufferUsageFlags,
-  bytes: []u8,
+  size: int,
 ) -> (
   buffer: ^sdl.GPUBuffer,
   ok: bool,
 ) {
-  stream := renderer.stream_create(base, usage, max(len(bytes), 16)) or_return
-  mapped, mapped_ok := renderer.stream_map(base, &stream)
-  commands := gpu.AcquireCommandBuffer(base.device) if mapped_ok else nil
-  if commands == nil {
-    renderer.stream_destroy(base, &stream)
-    return nil, renderer.report("Cannot upload the models")
+  buffer = gpu.CreateBuffer(base.device, {usage = usage, size = u32(max(size, 16))})
+  if buffer == nil {
+    return nil, renderer.report("Cannot create a buffer")
   }
-  copy(mapped, bytes)
-  renderer.stream_upload(base, commands, &stream, stream.size)
-  if !gpu.SubmitCommandBuffer(commands) {
-    renderer.stream_destroy(base, &stream)
-    return nil, renderer.report("Cannot upload the models")
-  }
-  gpu.ReleaseTransferBuffer(base.device, stream.transfer)
-  return stream.buffer, true
+  return buffer, true
 }
 
 @(private = "file")

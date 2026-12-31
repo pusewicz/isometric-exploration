@@ -322,6 +322,16 @@ stage_pass_forget :: proc(pass: ^Stage_Pass) {
   pass.maps = {}
 }
 
+stage_pass_load_part :: proc(
+  pass: ^Stage_Pass,
+  base: ^renderer.Renderer,
+  scene: shared.Scene_Id,
+  part: shared.Model_Part,
+  assets: shared.Scene_Assets,
+) -> bool {
+  return model_part_load(&pass.models[scene], base, assets, part)
+}
+
 stage_pass_ready :: proc(pass: ^Stage_Pass, scene: shared.Scene_Id) -> bool {
   pipelines := [?]^sdl.GPUGraphicsPipeline {
     pass.scene_pipelines[scene],
@@ -406,7 +416,7 @@ stage_pass_draw :: proc(
     prints := slice.reinterpret([][4]u8, stage.tracks.prints[:])
     cell_map_upload(&pass.tracks, base, commands, prints) or_return
   }
-  view := still_view(stage, corner, margin)
+  view := still_view(stage, corner, margin, pass.models[stage.scene].parts)
   plan := still_plan(&pass.still, &view, stage.turned)
   if plan.starts {
     frame_data(&pass.drawn, stage, grid, output_size, SHADOW_SIZE, plan.lead)
@@ -543,7 +553,7 @@ draw_sweep :: proc(pass: ^Stage_Pass, commands: ^sdl.GPUCommandBuffer, stage: ^s
   pass.maps.sweep = frame.sweep.xyz
   pass.maps.plan = frame.sweep_plan
   frame.sun_projection = pass.maps.sun
-  plan := pass.models[stage.scene].plan
+  plan := pass.models[stage.scene].plan.texture
   sweep_pass_draw(&pass.sweep, commands, plan, pass.shadow.nearest, &frame)
 }
 
@@ -721,7 +731,7 @@ draw_meshes :: proc(
   gpu.BindIndexBuffer(render, {buffer = models.indices}, ._32BIT)
   for index in models.order {
     mesh := models.meshes[index]
-    if counts[index] > 0 {
+    if counts[index] > 0 && mesh.index_count > 0 {
       gpu.DrawIndexedPrimitives(
         render,
         mesh.index_count,
