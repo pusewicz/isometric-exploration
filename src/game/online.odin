@@ -360,9 +360,9 @@ known_predict :: proc(state: ^State) {
   for &known in state.online.known {
     switch Activity(known.activity) {
     case .Stand, .Down, .Away:
-    case .Sleep, .Play, .Love:
+    case .Sleep, .Play, .Love, .Talk:
       known.units = (known.units + units) % FIDGET_UNITS
-    case .Fidget, .Use, .Shoot, .Reload, .Hurt, .Fall:
+    case .Fidget, .Work, .Use, .Shoot, .Reload, .Hurt, .Fall:
       known.units = min(known.units + units, FIDGET_UNITS)
     case .Walk, .Run:
       known.units += units * u32(activity_pace(Activity(known.activity)))

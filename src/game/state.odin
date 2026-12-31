@@ -112,6 +112,8 @@ State :: struct {
   lamp_on:         bool,
   uses:            [Spot_Kind]int,
   cat:             Cat,
+  strangers:       Strangers,
+  dialog:          Dialog,
   station:         Station,
   idle_ticks:      int,
   fight:           Fight,
@@ -147,10 +149,13 @@ state_init :: proc(state: ^State, seed: u64) {
   fight_init(state)
   weather_init(state)
   cat_init(state)
+  strangers_init(state)
 }
 
 state_step :: proc(state: ^State, input: shared.Input) {
   state.tick += 1
+  input := input
+  dialog_take(state, &input)
   if .Primary in input.pressed {
     state.panel = !state.panel
     state.changes += 1
@@ -198,6 +203,7 @@ state_step :: proc(state: ^State, input: shared.Input) {
   } else {
     people_step(state)
   }
+  dialog_step(state)
   if player_is_idle(state) {
     state.idle_ticks += 1
   } else {
@@ -220,8 +226,12 @@ people_step :: proc(state: ^State) {
     }
     fidget_step(state)
     cat_step(state)
+    strangers_step(state)
+  } else {
+    strangers_hush(state)
   }
   fight_step(state)
+  cart_follow(state, state.actors[.Peddler].hex)
 }
 
 player_is_idle :: proc(state: ^State) -> bool {
@@ -242,6 +252,10 @@ order_target :: proc(state: ^State, hex: Hex) -> (wanted: Hex, spot: Maybe(Spot_
 
 order_is_possible :: proc(state: ^State, hex: Hex) -> bool {
   path: Path
+  if friend, found := stranger_at(state, hex); found {
+    _, reached := actor_way(state, PLAYER, state.actors[friend].hex, nil, &path)
+    return reached
+  }
   if cat_is_at(state, hex) {
     _, reached := actor_way(state, PLAYER, state.actors[.Cat].hex, nil, &path)
     return reached
@@ -259,6 +273,7 @@ order :: proc(state: ^State, hex: Hex, runs: bool) {
   if state.online.role == .Client {
     if order_is_possible(state, hex) {
       state.online.wanted = protocol.Walk{u32(hex_index(hex)), runs}
+      state.actors[PLAYER].talks = stranger_wanted(state, hex)
       order_accept(state, hex)
     }
     return
@@ -285,6 +300,10 @@ Order_Result :: enum u8 {
 
 @(private)
 order_send :: proc(state: ^State, id: Actor_Id, hex: Hex, runs: bool) -> Order_Result {
+  if friend, found := stranger_at(state, hex); found {
+    sent := actor_send(state, id, state.actors[friend].hex, nil, runs = runs, talks = friend)
+    return .Sent if sent else .Refused
+  }
   if cat_is_at(state, hex) {
     sent := actor_send(state, id, state.actors[.Cat].hex, nil, pets = true, runs = runs)
     return .Sent if sent else .Refused
@@ -337,7 +356,7 @@ spot_use :: proc(state: ^State, spot: Spot_Kind) {
 step_camera :: proc(state: ^State, input: shared.Input) {
   camera := &state.camera
   camera.previous = camera.value
-  move := [2]f32{} if state.panel || state.turning else input.move
+  move := [2]f32{} if state.panel || state.turning || state.dialog.open else input.move
   if input.pan != {} && !state.turning {
     move = linalg.clamp(move + input.pan, -1, 1)
   }

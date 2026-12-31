@@ -3,9 +3,9 @@ package protocol
 import "core:strings"
 import "core:unicode/utf8"
 
-VERSION :: 9
+VERSION :: 11
 MAX_PLAYERS :: 256
-MAX_ACTORS :: 8 + MAX_PLAYERS
+MAX_ACTORS :: 16 + MAX_PLAYERS
 MAX_USES :: 16
 NAME_LETTERS :: 16
 NAME_BYTES :: NAME_LETTERS * 2
@@ -118,7 +118,7 @@ Snapshot :: struct {
 
 MAX_HEXES :: 1 << 13
 MAX_FACINGS :: 1 << 3
-MAX_ACTIVITIES :: 1 << 4
+MAX_ACTIVITIES :: 1 << 5
 MAX_UNITS :: 1 << 7
 MAX_STRIDES :: 1 << 5
 
@@ -129,7 +129,7 @@ Actor_Bits :: bit_field u64 {
   id:            u32 | 9,
   hex:           u32 | 13,
   facing:        u32 | 3,
-  activity:      u32 | 4,
+  activity:      u32 | 5,
   units:         u32 | 7,
   stride:        u32 | 5,
   goal_plus_one: u32 | 13,
@@ -621,7 +621,7 @@ number_add :: proc(snapshot: ^Snapshot, value: u64, actors: bool) -> bool {
     turn := Turn_Bits(u32(value))
     return append(&snapshot.turns, Turn{turn.id, turn.facing}) == 1
   }
-  if value >= 1 << 54 {
+  if value >= 1 << 55 {
     return false
   }
   bits := Actor_Bits(value)

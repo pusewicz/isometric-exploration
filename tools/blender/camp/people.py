@@ -212,6 +212,7 @@ class Pose:
         self.gun = None
         self.drop = None
         self.lifts = False
+        self.knees = None
 
 
 def walk_pose(index, body):
@@ -547,7 +548,7 @@ def build(body, table, pose):
     for side, sign in enumerate((-1, 1)):
         hip = pose.pelvis + hips @ vec(sign * 0.092 * slim, 0, -0.03)
         ankle, pitch, yaw = pose.feet[side]
-        toward = turn(UP, yaw) @ FRONT + vec(sign * 0.08, 0, 0)
+        toward = pose.knees[side] if pose.knees else turn(UP, yaw) @ FRONT + vec(sign * 0.08, 0, 0)
         knee, ankle = bend_joint(hip, ankle, THIGH, SHIN, toward)
         knees.append(knee)
         ankles.append(ankle)

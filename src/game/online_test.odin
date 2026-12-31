@@ -194,7 +194,7 @@ a_client_refuses_numbers_out_of_range :: proc(t: ^testing.T) {
     proc(snapshot: ^protocol.Snapshot) {snapshot.actors[0].id = ACTORS},
     proc(snapshot: ^protocol.Snapshot) {snapshot.actors[0].hex = COLUMNS * ROWS},
     proc(snapshot: ^protocol.Snapshot) {snapshot.actors[0].facing = 6},
-    proc(snapshot: ^protocol.Snapshot) {snapshot.actors[0].activity = 15},
+    proc(snapshot: ^protocol.Snapshot) {snapshot.actors[0].activity = len(Activity)},
     proc(snapshot: ^protocol.Snapshot) {snapshot.actors[0].units = 127},
     proc(snapshot: ^protocol.Snapshot) {camp := &snapshot.camp.?; camp.station = 99},
     proc(snapshot: ^protocol.Snapshot) {camp := &snapshot.camp.?; clear(&camp.uses)},
@@ -540,4 +540,60 @@ a_client_sends_a_run_and_the_server_runs :: proc(t: ^testing.T) {
     guest_order(server, id, walk.hex, walk.runs)
     testing.expect_value(t, guest_at(server, id).activity, Activity.Run if runs else .Walk)
   }
+}
+
+@(test)
+a_client_talks_and_the_server_holds_the_stranger :: proc(t: ^testing.T) {
+  server := server_make()
+  defer free(server)
+  ada := client_make(t, server, "Ada", .Clear)
+  defer free(ada)
+  id := ada.online.me
+  buffer: [protocol.CLIENT_MESSAGE_LIMIT]u8
+  exchange :: proc(t: ^testing.T, server, client: ^State, buffer: []u8, order: shared.Order) {
+    state_step(client, {order = order})
+    for {
+      data := online_send(client, buffer)
+      if len(data) == 0 {
+        break
+      }
+      message, ok := protocol.client_decode(data)
+      testing.expect(t, ok)
+      if walk, is_walk := message.(protocol.Walk); is_walk {
+        guest_order(server, client.online.me, walk.hex, walk.runs)
+      }
+    }
+    state_step(server, {})
+    if is_people_step(server) {
+      deliver(t, server, client, snapshot_take(server))
+    }
+  }
+  for _ in 0 ..< 60 {
+    exchange(t, server, ada, buffer[:], shared.NO_ORDER)
+  }
+  exchange(t, server, ada, buffer[:], order_of(ada.actors[.Beggar].hex))
+  for _ in 0 ..< 20 * 60 {
+    exchange(t, server, ada, buffer[:], shared.NO_ORDER)
+    if ada.dialog.open {
+      break
+    }
+  }
+  if !testing.expect(t, ada.dialog.open) {
+    return
+  }
+  for _ in 0 ..< 60 * 60 {
+    exchange(t, server, ada, buffer[:], shared.NO_ORDER)
+  }
+  testing.expect(t, ada.dialog.open)
+  testing.expect_value(t, server.actors[.Beggar].activity, Activity.Talk)
+  testing.expect_value(t, ada.actors[.Beggar].activity, Activity.Talk)
+  last := len(dialog_replies(ada)) - 1
+  exchange(t, server, ada, buffer[:], order_of_reply(last))
+  exchange(t, server, ada, buffer[:], shared.NO_ORDER)
+  testing.expect(t, !ada.dialog.open)
+  testing.expect(t, guest_at(server, id).talks == nil)
+  for _ in 0 ..< 60 {
+    exchange(t, server, ada, buffer[:], shared.NO_ORDER)
+  }
+  testing.expect(t, !ada.dialog.open)
 }

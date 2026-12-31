@@ -79,6 +79,7 @@ events_update :: proc(state: ^State, rules: ^game.State, online: shared.Online_S
   if fight.losses != state.losses {
     event_add(events, .You_Fell)
   }
+  dialog_events(state, rules)
   if rules.uses[.Radio] != state.uses[.Radio] {
     event_add(events, STATION_TEXTS[rules.station])
     if rules.station == .Voice {

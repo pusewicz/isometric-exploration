@@ -62,7 +62,7 @@ cursor_at :: proc(rules: ^game.State, hex: game.Hex) -> (cursor: Cursor, ok: boo
     return cursor, offer.refusal != .Busy && offer.refusal != .Here
   }
   cursor.active = game.order_is_possible(rules, hex)
-  if game.cat_is_at(rules, hex) {
+  if _, met := game.stranger_at(rules, hex); met || game.cat_is_at(rules, hex) {
     cursor.kind = .Use
     return cursor, true
   }

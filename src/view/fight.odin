@@ -49,7 +49,7 @@ REFUSAL_TEXTS := [game.Refusal]Text {
   .No_Points = .No_Points,
 }
 
-Areas :: [dynamic; 8 + MAX_BALLOONS + MAX_NAMES]Box
+Areas :: [dynamic; 12 + MAX_BALLOONS + MAX_NAMES]Box
 
 Label_Side :: enum {
   Around,
@@ -138,7 +138,7 @@ fade_of :: proc(rules: ^game.State) -> f32 {
 @(private)
 head_of :: proc(rules: ^game.State, eye: ^Eye, id: game.Actor_Id) -> [2]f32 {
   place := game.actor_place(game.actor_at(rules, id))
-  return eye_canvas(eye, {place.x, FIGURE_HEIGHT, place.y})
+  return eye_canvas(eye, {place.x, figure_height(id), place.y})
 }
 
 @(private = "file")

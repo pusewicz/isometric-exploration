@@ -42,6 +42,8 @@ Sound :: enum {
   Alarm,
   Battle,
   Ghost_Laugh,
+  Knock,
+  Door_Sea,
 }
 
 when ODIN_OS == .JS {
@@ -79,6 +81,8 @@ when ODIN_OS == .JS {
     .Alarm        = #load("../../assets/sounds/alarm.wav"),
     .Battle       = #load("../../assets/sounds/battle.flac"),
     .Ghost_Laugh  = #load("../../assets/sounds/ghost_laugh.wav"),
+    .Knock        = #load("../../assets/sounds/knock.wav"),
+    .Door_Sea     = #load("../../assets/sounds/door_sea.wav"),
   }
 }
 
@@ -149,6 +153,7 @@ sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
   radio_sounds(rules, frame, battle)
   cat_sounds(state, rules, frame)
   ghost_sounds(state, rules, frame)
+  dialog_sounds(state, rules, frame)
   guest_steps := 0
   for index in 0 ..< game.actor_count(rules) {
     id := game.Actor_Id(index)
@@ -253,7 +258,7 @@ fight_sounds :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
 }
 
 @(private)
-fallen :: proc(rules: ^game.State) -> (ids: bit_set[game.Actor_Id;u8]) {
+fallen :: proc(rules: ^game.State) -> (ids: bit_set[game.Actor_Id;u16]) {
   for &actor, id in rules.actors {
     if actor.activity == .Down || (actor.activity == .Fall && actor.units >= LANDING_UNITS) {
       ids += {id}

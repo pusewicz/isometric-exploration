@@ -309,6 +309,38 @@ sound("ghost_laugh", 7, 0.6) do
   shape(mix(loud(low_pass(out, 6500), 0.8), loud(far, 0.4)), curve(7, [[0, 1], [6.5, 1], [7, 0]]))
 end
 
+sound("knock", 3, 0.7) do
+  out = silence(3)
+  strike = lambda do |start, gain, tones, bright|
+    body = Array.new((0.22 * RATE).round) do |index|
+      t = index.fdiv(RATE)
+      tones.sum { |hertz, part| Math.sin(TAU * hertz * t) * part * Math.exp(-t * (18 + hertz / 14.0)) }
+    end
+    tap = shape(low_pass(noise(body.size), bright), body.each_index.map { |index| Math.exp(-index.fdiv(RATE) * 130) })
+    add(out, start, mix(body, loud(tap, 0.5)), gain)
+  end
+  [0.05, 0.27, 0.49].each { |start| strike.call(start, 1.0, [[172, 1.0], [309, 0.6], [521, 0.3]], 3400) }
+  [1.45, 1.80, 2.15].each { |start| strike.call(start, 0.62, [[88, 1.0], [141, 0.5]], 420) }
+  far = room(out, 1.2, size: 1.1, bright: 1400)
+  shape(mix(out, loud(far, 0.25)), curve(3, [[0, 1], [2.7, 1], [3, 0]]))
+end
+
+sound("door_sea", 6, 0.6) do
+  creak = curve(1.2, [[0, 95], [0.4, 150], [0.8, 118], [1.2, 185]]).map { |hertz| hertz * RANDOM.rand(0.985..1.015) }
+  creak = resonate(voice(creak, (1..14).map { |multiple| [multiple, 1.0 / multiple**0.6] }), 1150, 3)
+  creak = shape(creak, curve(1.2, [[0, 0], [0.15, 1], [0.6, 0.4], [0.95, 1], [1.2, 0]]))
+  surf = low_pass(noise((6 * RATE).round), 1500)
+  surf = shape(surf, curve(6, [[0, 0], [0.8, 0.1], [2.2, 0.9], [3.4, 0.25], [4.6, 0.8], [6, 0]]))
+  out = loud(surf, 0.8)
+  add(out, 0.05, creak, 0.5)
+  bell = Array.new((2.6 * RATE).round) do |index|
+    t = index.fdiv(RATE)
+    [[392, 1.0], [784.5, 0.35], [1076, 0.28]].sum { |hertz, part| Math.sin(TAU * hertz * t) * part } * Math.exp(-t * 1.7)
+  end
+  add(out, 2.4, low_pass(bell, 1800), 0.16)
+  mix(loud(out, 0.85), loud(room(out, 2.0, size: 1.4, bright: 2200), 0.3))
+end
+
 def finish(name, samples)
   make = SOUNDS.fetch(name)
   abort "#{name} has #{samples.size.fdiv(RATE)} s, not #{make[:seconds]} s" unless samples.size == (make[:seconds] * RATE).round
