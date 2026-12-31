@@ -5,15 +5,15 @@ description: Makes a release of this game for macOS, the browser and Steam. Use 
 
 # Release
 
-Linux and Windows are on hold. Do their steps only when the owner asks, and then also run `rake smoke:linux` and `rake smoke:windows` first.
+Linux and Windows are on hold. Do their steps only when the owner asks, and then also run `rake smoke:linux` first. Build the Windows package on Windows.
 
 Commit, sign, notarize or upload only when the owner asks for that step in this conversation. Never ask for a password or a key: the owner logs in.
 
 ## Prepare
 
-1. Set `version` in `game.rb`. The owner chooses the number.
+1. Set `version` in `game.rb` and in `src/desktop/package.blood`. `rake lint` compares them. The owner chooses the number.
 2. Run `rake save:sample`, and then `rake save:check`. A new sample belongs in the commit. Do not change a released sample.
-3. Run `rake`, `rake playtest SEEDS=500`, `rake reference:check SHIPPED=1`, `rake speed`, `rake smoke` and `rake smoke:crash`.
+3. Run `rake`, `rake playtest SEEDS=500`, `rake reference:check`, `rake speed`, `rake smoke` and `rake smoke:crash`.
 4. Run `rake web:check`.
 5. Ask the owner for a commit before you build, because each log and crash report names the commit. The tree must be clean, or the name ends in `-dirty`.
 
@@ -23,7 +23,7 @@ Commit, sign, notarize or upload only when the owner asks for that step in this 
 - On hold: `rake package:windows`, `rake package:linux`: packages in `build/packages`.
 - `rake package:macos`: a local signature, only for tests. macOS blocks it after a download.
 - `rake app:release`: signs, notarizes, staples and packs the macOS app. It stops if `SIGN_IDENTITY` or `NOTARY_PROFILE` is not set.
-- Keep the folder `build` of the release. `rake crash REPORT=...` needs its binaries.
+- Keep the folder `build` of the release. `rake crash REPORT=...` needs the binaries in its folders `symbols`.
 
 ## Steam
 

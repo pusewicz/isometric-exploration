@@ -29,6 +29,7 @@ end
 def blood(*arguments, environment: {}, **options)
   abort "There is no Blood. Run `rake blood:install`" unless File.exist?(BLOOD_PROGRAM)
   load_visual_studio
+  Rake::Task[:sources].invoke
   environment = { "MACOSX_DEPLOYMENT_TARGET" => MACOS_MINIMUM_VERSION, **environment } if HOST_OS == :macos
   sh environment, File.expand_path(BLOOD_PROGRAM), *arguments, **options
 end

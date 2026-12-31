@@ -1,15 +1,15 @@
 # Dry Fathom
 
-Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, in Odin on SDL3. `README.md` tells how the look is made.
+Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, in Blood on SDL3. `README.md` tells how the look is made.
 
 ## Rules
 
 - Test only on macOS and in the browser. Linux and Windows are on hold: do not build, test or package for them, unless the owner asks. The multiplayer server is an exception: it also runs on Linux.
   GitHub runs `rake` on Windows for each pull request, because one developer uses Windows. Do not break it.
-  Keep their code and tasks. `packaging/linux/Dockerfile` also pins Odin for GitHub. A new release also needs a new `ODIN_MACOS_CHECKSUM` in `rakelib/odin.rake`, for the tests of pull requests.
+  Keep their code and tasks. `workspace.blood` pins Blood, and `BLOOD_RELEASES` in `rakelib/blood.rake` has the checksums of its archives. Blood versions are not compatible: a new one can need changes of the code.
 - Do all work through Rake. `rake -T` lists the tasks. Add a task when a command is necessary more than once.
 - Do not write comments in code. The owner writes them by hand: do not remove or change those. If a change makes one wrong, put `// TODO-UPDATE-COMMENT: <reason>` and `// ---` above it.
-- Use two spaces in all files, never tabs. Write imperative, procedural Odin.
+- Use two spaces in all files, never tabs. Blood has no formatter yet, so `rake lint:format` checks only spaces and tabs. Write imperative, procedural Blood: procedures and plain data, and services only for the system.
 - Use SDL3, miniaudio and Box3D only. Do not add SDL_mixer, SDL_ttf or SDL_image.
 - `build/` and `.tools/` are generated. Do not edit files there.
 - The world is our own. Do not copy characters, costumes, props, names, texts, interface or layouts of another game, and never use its files.
@@ -20,33 +20,32 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 ## Commands
 
-- `rake setup`: install the pinned SDL, miniaudio, wgpu, Box3D and `slangc`. Do this first.
+- `rake setup`: install the pinned Blood, SDL, miniaudio, wgpu, Box3D and `slangc`. Do this first.
 - `rake`: lint, test and build.
 - `rake run`: hot reload. `rake run:release`: full speed.
 - `rake shot SEED=7 AT=4`: save a picture without a window. The same seed and time give the same bytes.
 - `rake record SEED=7 SECONDS=10`: save a video with sound. Without ffmpeg it fails, but `sound.wav` is complete. A shot also saves `sound.wav`, and needs no ffmpeg.
 - `rake playtest SEEDS=500`: the bot must finish each seed, and `state_is_valid` must accept each state. It prints a hash of the last states.
 - `rake reference:check`: compare pictures, sound and states with `references`. Only a person decides about `reference:update`.
-  It builds the game in many parts at once, which is faster, and runs the scenes at the same time. `SHIPPED=1` checks the build that players get: use it before a release.
-  `reference:results` leaves out the pictures and always checks the build that players get. GitHub runs it, because its virtual Macs draw most models wrong.
+  It checks the build that players get, and runs the scenes at the same time.
+  `reference:results` leaves out the pictures. GitHub runs it, because its virtual Macs draw most models wrong.
 - `rake speed`: measure the rules and the building of the frame. It warns above the limits in `game.rb`.
-- On Windows, the tasks to build, run, test and pack the game work without Docker, see `rakelib/windows.rake`. The platform is `windows-x86_64-msvc`, so its files stay apart from the Docker build.
-  `src/server` waits for its sockets with `poll`, and on Windows with `WSAPoll`: see `connections_*.odin`. Ruby on Windows starts at most 256 processes, so `server:load` uses 255 bots there. `rake crash` on Windows reads the names from the `.map` file of the linker next to the release binary. `reference:check` gives equal states and sounds, but different pixels, because the references come from Metal.
-- `rake smoke`: present frames with Metal validation. It needs an unlocked display. `smoke:linux` and `smoke:windows` use Docker, and are on hold.
-- `rake smoke:crash`: crash in four ways and check the reports. `-crash` ends with code 86 after the report. `-crash-to-system` gives the crash to the system,
-  as a real crash does, and macOS opens a window. No task uses it.
+- On Windows, the tasks to build, run, test and pack the game work, see `rakelib/windows.rake`. The platform is `windows-x86_64-msvc`. Blood has no hot reload there, so `rake run` only builds and runs. There is no cross-build for Windows.
+  `src/server` asks `poll` which sockets have data, and on Windows it reads all of them: see `sockets.blood`. Ruby on Windows starts at most 256 processes, so `server:load` uses 255 bots there. `reference:check` gives equal states and sounds, but different pixels, because the references come from Metal.
+- `rake smoke`: present frames with Metal validation. It needs an unlocked display. `smoke:linux` uses Docker, and is on hold.
+- `rake smoke:crash`: crash in four ways and check the reports. `--crash` ends with code 101 or with a signal, as a real crash does.
 - `rake replay FILE=...`: play a session of a player again. `replay:record` does it without a window.
 - `rake app`, `rake package:macos`, `package:windows`, `package:linux`: make the packages. `app:release` notarizes.
-- The binary takes `-help`. `-data:<folder>` uses other files for settings, save and logs. `-paused` starts in the menu.
+- The binary takes `--help`. `--data <folder>` uses other files for settings, save and logs. `--paused` starts in the menu.
 
 - `rake web:build`, `web:serve`, `web:check`, `web:publish`: the browser version. `web:publish` uploads a public page for the current branch.
   Its host blocks scripts, so the page runs only after an exception for `/dry-fathom/` in Cloudflare. `web:check` compares 19 pictures with the native ones.
-- `rake server`: build and run the multiplayer server (PORT, SEED). `server:linux` builds it for Linux on ARM and x86 with Docker (ARCH).
+- `rake server`: build and run the multiplayer server (PORT, SEED). `server:linux` builds it for Linux on ARM and x86 (ARCH), as one static file with musl. It downloads two pinned Debian packages for this, and needs no Docker.
   `server:image` builds the image for Fly.io. `server:tunnel` opens a server and the page to the internet with `cloudflared`. `server:deploy` deploys it by hand: only the owner does this, because it costs money.
   A push to `main` does the same after it published the page, see `pages.yml`. `server:upload` skips a server that already runs: the image label is a hash of the files.
 - `rake server:check`: two pages in Chrome and one desktop window play on a real server. `server:load COUNT=256` fills a server with bots and measures it,
   `server:bots JOIN=host:port` sends bots to a running one, and `server:speed` measures a full camp without a network.
-- `rake look`, `look:places`, `look:sheet`, `look:video`, `look:palette`, `gpu`, `speed:gpu`, `flicker`: see `rakelib/look.rake`. A pinned seed holds the choice. `pin` in `src/game/state.odin` reads the digits in the same order.
+- `rake look`, `look:places`, `look:sheet`, `look:video`, `look:palette`, `gpu`, `speed:gpu`, `flicker`: see `rakelib/look.rake`. A pinned seed holds the choice. `pin` in `src/game/state.blood` reads the digits in the same order.
 
 ## Skills
 
@@ -55,22 +54,21 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 ## Layers
 
-- `src/shared` and `src/protocol` import no project package. `src/game` imports `protocol` and `shared`. `src/view` imports `game`, `protocol` and `shared`.
-- They must not import the engine, `vendor:` or system packages. `rake lint:layers` checks this with the compiler: no `engine`
-  collection, an empty `vendor` collection, `-sandbox-root`, and a list of permitted `core:` packages in `rakelib/lint.rake`.
-- The check uses the target `freestanding_arm64`. Put `#+build !freestanding` in test files of these packages.
-- Time, seeds, memory and the temp allocator come from the host. Do not use the default allocator in these packages.
-- Do not put changing globals in `shared`, `game` or `view`. The host and the library each have a copy. Use `@(rodata)` or a state.
-- The host knows only `shared.Api`. It never reads the game state.
-- Random numbers of the rules come from `game.Random`, never from `core:math/rand`.
-- `ODIN_MATH_PURE` is on in all builds. Without it, `sin` and `pow` come from the system, and the states can be different.
-  Use `f32` for `sin`, `cos` and `tan` in the rules: the `f64` versions differ between ARM and x86 also with this define.
+- `package.blood` of each package names the packages that it uses, and the compiler refuses all others. `LAYERS` in `rakelib/lint.rake` has the permitted ones: `src/shared` uses none, `src/protocol` uses `shared`,
+  `src/game` uses `protocol` and `shared`, and `src/view` uses `game`, `protocol`, `shared` and the atlas. `rake lint:layers` compares them.
+- These four packages have no `caps` and no `ffi`: they cannot read a file, a clock or a random number, or call C. Time, seeds and memory come from the host.
+- What a program needs from the system is a service, and `needs` in the type of a procedure names it. Only `main` of a root package (`src/desktop`, `src/workbench`, `src/browser`, `src/server`, `src/visitor`, `tools/*`) provides the C libraries.
+- `src/desktop` is the game that players get, `src/workbench` the same game with hot reload, and `src/browser` the page. All three use `src/host`.
+- The host calls the rules and the view only through the service `Module` in `src/host/module.blood`. In the workbench this service calls the library.
+- Random numbers of the rules come from `game.Random`, never from `std.sys.Random`.
+- `sin`, `cos` and `pow` of the rules are in `src/shared/number.blood`, and are calculated by the library of Blood. The versions of the system give other last bits on other computers, and the states can then be different.
+  Call the ones in this file in the rules, with `f32`.
 - Only `src/engine/audio` knows miniaudio. Game and view send requests with the types of `src/shared`.
-- Only `src/engine/physics` knows Box3D. The host owns the world, and the view uses it through `View_Input.physics`, with the types of `src/shared/sway.odin`.
+- Only `src/engine/physics` knows Box3D. The host owns the world, and the view uses it through `ViewInput.physics`, with the types of `src/shared/sway.blood`.
 
 ## Fight
 
-- `src/game/fight.odin` has all numbers and rules of the fight. `FULL_HEALTH` makes the fight easier or harder: all other numbers are the same for both fighters. `src/game/sight.odin` tells what a person can see.
+- `src/game/fight.blood` has all numbers and rules of the fight. `full_health` makes the fight easier or harder: all other numbers are the same for both fighters. `src/game/sight.blood` tells what a person can see.
 - In `LEVEL_CELLS`, `#` is closed and tall: it stops a shot. `x` is closed and low: a shot goes over it, and it gives cover to a person next to it.
   In `world.py`, a block with `low=True` makes `x`. `~` is water: closed, but open to shots and without cover.
   A block can be thinner than the distance between two hexagons. `close_barriers` in `world.py` then closes one more hexagon, so no step goes through it.
@@ -78,17 +76,17 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The bot and the raider use `fight_decide`. The bot changes its tactic after each loss.
 - After a change of its numbers, run `rake fights`: it prints the length, the losses and the hits.
 - `fight_offer` tells what a click does, its cost, its chance and why it is refused. The orders, the cursor and the display all use it.
-- `src/view/fight.odin` draws the labels in the world. They go through `label_draw`, which keeps them away from each other.
-  `src/view/eye.odin` changes a place in the world to the canvas, and the pointer to a hexagon. It needs no scene, so tests can use it.
-- `src/view/cursor.odin` draws the cursor as a sprite over the world, so nothing hides it. It has an active and a dark version.
+- `src/view/fight.blood` draws the labels in the world. They go through `label_draw`, which keeps them away from each other.
+  `src/view/eye.blood` changes a place in the world to the canvas, and the pointer to a hexagon. It needs no scene, so tests can use it.
+- `src/view/cursor.blood` draws the cursor as a sprite over the world, so nothing hides it. It has an active and a dark version.
   The goal of a walk has no mark. On a touch screen, the cursor shows only while the finger is down, because the pointer stays where the finger left.
   `order_is_possible` and `fight_offer` tell which one. `assets/draw.rb` draws them, 24 by 12 pixels: one hexagon.
-- `src/view/shot.odin` draws the flash and the smoke of a shot from the tick of the shot, without a state. They use the mesh `flame`:
+- `src/view/shot.blood` draws the flash and the smoke of a shot from the tick of the shot, without a state. They use the mesh `flame`:
   `custom` selects flash (1) or smoke (2), and its fraction is the age. The flash uses the fire colors, because it is fire.
-- `src/view/score.odin` mixes the camp music and the fight music from the phase of the fight. The fight music comes in half a second and goes in four, and the radio is silent while it plays.
+- `src/view/score.blood` mixes the camp music and the fight music from the phase of the fight. The fight music comes in half a second and goes in four, and the radio is silent while it plays.
   A new fight in these four seconds continues it. The browser loads a sound at its first use, so `SOUND_EARLY` in `web/sound.js` loads the sounds that must not be late in the first fight.
-- `src/view/impact.odin` calculates from the shot where it lands, and draws the dust and the debris. A miss goes past the target, and stops at a wall or at cover.
-- `src/view/talk.odin` has who says which lines and when. It is in the view, so it does not change the states. A pinned seed has no talk.
+- `src/view/impact.blood` calculates from the shot where it lands, and draws the dust and the debris. A miss goes past the target, and stops at a wall or at cover.
+- `src/view/talk.blood` has who says which lines and when. It is in the view, so it does not change the states. A pinned seed has no talk.
 - `shared.BOT_LIMIT_SECONDS` is long, because the bot can lose a fight many times.
 
 ## Multiplayer
@@ -99,93 +97,92 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   `Sky` in a snapshot has the values when `weather_change` cannot find them. `row_works` tells which rows of the look panel a client can change.
 - `clock_follow` gives a client the tick of the server. All that the view calculates from `rules.tick` is then the same for all players:
   gusts, fire, clouds and the talk of the villagers. Do not make a shared thing from the seed or the history of a client.
-- `src/game/online.odin` has both sides: `guest_*`, `roster_*` and `snapshot_*` for the server, `online_*` for the client. A client shows itself
+- `src/game/online.blood` has both sides: `guest_*`, `roster_*` and `snapshot_*` for the server, `online_*` for the client. A client shows itself
   as `PLAYER`, and all other players as guests.
-- `Actor_Id` names only the people of the camp. The guests come after them: use `actor_at` and `actor_count` when a loop must include them.
+- The constants before `PEOPLE` name only the people of the camp. The guests come after them: use `actor_count` when a loop must include them.
 - A snapshot has only what `known_predict` does not find. Server and client run it in the same steps, so all snapshots must be applied, in order.
   A person who starts to move in a new way needs a case in it, or each step is sent.
-- `src/protocol/camp.proto` is the protocol, and `protocol.odin` writes it by hand. `Actor_Bits` and `Turn_Bits` give the bits of `actors` and `turns`.
+- `src/protocol/camp.proto` is the protocol, and `protocol.blood` writes it by hand. `actor_bits` gives the bits of `actors`, and the procedures for `turns` are next to it.
   After a change, increase `VERSION`, change the samples, and run `rake server:samples`: a test compares our bytes with those of `protoc`.
 - Do not change the numbers of `Hello`, `Refusal` and `Reason`: older and newer clients must still read a refusal. A server without `Refusal.version` counts as older.
 - `src/engine/websocket` is for the desktop, the server and the bots. The browser uses its own, see `web/page.js`. 
-  `address_parse` and `serverAddress` in `web/page.js` have the same rules for an address. `secure.odin` adds TLS with `core:crypto/tls`: two threads copy between
-  the TLS socket and a local one, so a `Connection` never waits.
+  `address_parse` and `serverAddress` in `web/page.js` have the same rules for an address. `dial.blood` adds TLS with the package `tls` of Blood.
 - `src/visitor` is the bot: one process for each player, with the same client rules.
 - Paths and occupied places are `Board`: one 64-bit number for each row. `path_search` moves whole rows at once with SIMD.
   `actor_step` gets the board of all other people, and `people_walk` keeps it correct.
 - The menu page "Play together" is for the desktop. The browser uses the dialog in `web/index.html`, because a phone needs a real text field.
-  `?server=host:port` opens it at the start and fills in the server. While it is open, `View_Input.asking` pauses the game.
-- The game starts on `Page.Start` of the menu: play alone or play together. The host asks for it once with `View_Input.starting`. `-alone` and `?alone=1` skip it,
-  and so do the bot, a replay, `-join`, `-paused` and `-frames`.
+  `?server=host:port` opens it at the start and fills in the server. While it is open, `ViewInput.asking` pauses the game.
+- The game starts on `Page.Start` of the menu: play alone or play together. The host asks for it once with `ViewInput.starting`. `--alone` and `?alone=1` skip it,
+  and so do the bot, a replay, `--join`, `--paused` and `--frames`.
 - A log must not have the name of a player or the words of a message.
 - Chat: a client sends `Say`, and the server sends `Speech` to all players, also to the one who wrote it. `words_make` in `src/protocol` changes a text to letters that the font has, and
-  the server refuses all other texts. `speech_take` in `src/game/online.odin` limits the messages, and the server permits one more than the client, because messages can arrive together.
-  `src/view/speech.odin` draws the balloons and the line for writing. The browser writes in the form `say` of `web/index.html`. While a player is online, the button "Reload" is "Chat", and Enter opens the chat, not the panel (`Frame.enter_says`).
+  the server refuses all other texts. `speech_take` in `src/game/online.blood` limits the messages, and the server permits one more than the client, because messages can arrive together.
+  `src/view/speech.blood` draws the balloons and the line for writing. The browser writes in the form `say` of `web/index.html`. While a player is online, the button "Reload" is "Chat", and Enter opens the chat, not the panel (`Frame.enter_says`).
 - `assets:portraits` draws the pictures of the dialog. In `rake look`, `CHARACTER` selects the character. A new character needs a value in `Character`,
   a dress in `people.py`, its texts, and a row in `web/index.html`.
 
 ## Cat and radio
 
-- `src/game/cat.odin` owns the cat. It has its own `Random`, sleeps by the fire, and goes to the shop when it rains. A click on it sends the player to pet it, and then it follows for 45 seconds.
-- A pinned seed has no cat. The clips of the cat have their own lengths, see `cat_pose` in `src/view/scene.odin`.
+- `src/game/cat.blood` owns the cat. It has its own `Random`, sleeps by the fire, and goes to the shop when it rains. A click on it sends the player to pet it, and then it follows for 45 seconds.
+- A pinned seed has no cat. The clips of the cat have their own lengths, see `cat_pose` in `src/view/scene.blood`.
 - The radio is a place like the pump. Each use selects the next `Station`. The station "Voice" tells the next weather with `weather_forecast`.
 - `tools/blender/camp/extras.py` makes both models, and `tools/sounds_camp.rb` their sounds.
 
 ## Weather
 
-- `src/game/weather.odin` owns the weather: clouds, rain, wind and wetness, each from 0 to 1. It has its own `Random`, so it does not change the errands or the fight.
+- `src/game/weather.blood` owns the weather: clouds, rain, wind and wetness, each from 0 to 1. It has its own `Random`, so it does not change the errands or the fight.
 - Rain waits for the clouds, and the clouds wait for the end of the rain. A pinned seed is clear, or has its weather complete at the start.
-- `src/view/clouds.odin` changes the light. `cloud_light` in `frame.slang` gives the part of the sun at a place.
+- `src/view/clouds.blood` changes the light. `cloud_light` in `frame.slang` gives the part of the sun at a place.
 - The rain has no state: `rain.vert.slang` calculates each drop, splash and drip from the time. The pass "Rain" blends them over the lit picture.
   Do not divide the time by a value that changes, such as the wetness: the drips then move backwards. Change how many fall, not their period.
 - The rain map is the scene from the direction of the rain, as the shadow map is from the sun. `rain_hit` gives the surface that the rain meets.
-  Instances with `Only_Rain` are only in this map, with a negative depth: the open roof of the shop.
+  Instances with `OnlyRain` are only in this map, with a negative depth: the open roof of the shop.
   `Stage.room` is the box between the walls of the open shop. Drops do not show in front of surfaces in it, but they do on the outer walls.
 - `wet.slang` makes surfaces wet in the light pass: darker, shiny, and a mirror for lamps. The scene pass keeps the height of the ground pattern
   in the fourth value of the normals. `wet_at` compares it with the wetness, so low parts get wet first and dry last. Puddles can use the same height.
 - A vertex shader can read a texture if its slot is in `vertex` of `gpu.Slots`.
-- Only the rules decide when lightning strikes (`Sky.strike`). `src/view/lightning.odin` draws it from the tick of the strike: for a moment
+- Only the rules decide when lightning strikes (`Sky.strike`). `src/view/lightning.blood` draws it from the tick of the strike: for a moment
   it replaces the sun, so the shadow map gives its shadows. A flash has at most two pulses, and strikes have at least 6 seconds between them:
   more than three flashes in a second can cause seizures. In a pinned storm, the first strike comes after 2 seconds. The thunder comes later when the strike is far, and always before the next strike.
-- The fire has no state: `src/view/fire.odin` takes the frame, the size and the lean from the rules. `rake assets:fire` writes `assets/fire.png`,
-  `src/shared/fire_data.odin` and `src/passes/shaders/fire_data.slang`. Do not edit these files.
+- The fire has no state: `src/view/fire.blood` takes the frame, the size and the lean from the rules. `rake assets:fire` writes `assets/fire.png`,
+  `src/shared/fire_data.blood` and `src/passes/shaders/fire_data.slang`. Do not edit these files.
 - The wind and the rain change the fire, the smoke, the mist, the flags and the grass.
 - `rake flicker` counts falling rain as flicker. Measure with `WEATHER=overcast`.
-- `src/view/wind.odin` owns the direction of the wind and the gusts. A gust is a sum of waves that travel with the wind. `gust_at` is there and in `frame.slang`:
+- `src/view/wind.blood` owns the direction of the wind and the gusts. A gust is a sum of waves that travel with the wind. `gust_at` is there and in `frame.slang`:
   both read the same waves, so keep the two formulas equal. The flags, the grass, the dust, the fire and the smoke of a shot use it. The mist has its own gusts.
 - The dust has no state: `dust.vert.slang` calculates each grain and wisp from the time. It shows only in a gust, on dry ground, and more in overcast weather.
   It moves in each tick, so it uses `gust_now`. The grass and the flags move only in each beat, and use `gust_at`. With `gust_at`, all the dust pulses ten times a second.
   A wisp is up to six hexagons long, so `dust.frag.slang` finds the sun for each pixel. With one value for all of it, the whole wisp jumps when its middle meets a shadow.
   The number of grains and wisps changes with the weather: `dust_share` fades the last ones, so none appears or goes in one frame. `rake flicker:sand` measures the shadows, but not the other two.
-- `src/view/footsteps.odin` keeps the last steps of the people, and draws a puff of dust for each one outdoors on dry ground. The sound of a step uses the same `foot_landed`.
+- `src/view/footsteps.blood` keeps the last steps of the people, and draws a puff of dust for each one outdoors on dry ground. The sound of a step uses the same `foot_landed`.
 - An instance with `Blended` is not in the scene pass. The pass "Puffs" blends it over the lit picture with `puff.frag.slang`, so it fades without a pattern of dots.
   `puff_draw` sets it for the dust of the steps, and for the smoke and the dust of a shot. The flash stays in the scene pass, because it uses the fire colors.
   The light pass writes 0 in the fourth value of the lit picture for fire, and the puffs add how much they cover. `finish` then shows the smoke in front of a flame.
-- Fireflies have no state: `src/view/fireflies.odin` calculates each one from `rules.tick`, so all players see the same ones. They live at every tenth node with the mesh `grass_tuft`
+- Fireflies have no state: `src/view/fireflies.blood` calculates each one from `rules.tick`, so all players see the same ones. They live at every tenth node with the mesh `grass_tuft`
   and around the pond, but not next to a wall. `Daylight.fireflies` gives the hours, and rain and wind send them away. All their cycles fit in `TIME_WRAP`, so none jumps when the time wraps.
   An instance with `Glowing` is only in the pass "Fireflies": `firefly.frag.slang` adds the bloom and the light on the surfaces near it. They are not in `Stage.lights`, so they cost no shadows.
   While they glow, `palette_fill` puts `FIREFLY_COLORS` in the place of the palest gray colors, because the palette has almost no green. A test counts them, also after `look:palette`.
-- `src/view/tracks.odin` keeps the last four prints of each hexagon, and wears one row of hexagons in each tick. `tracks.slang` finds the hexagon of a place and draws the
+- `src/view/tracks.blood` keeps the last four prints of each hexagon, and wears one row of hexagons in each tick. `tracks.slang` finds the hexagon of a place and draws the
   prints into the height of the ground, so light and water use them. Its `track_hex` and `hex_from_place` must agree. Prints are in the view: a client has only those since it joined.
 - `rake look:weathers PLACE=1` shows all weathers in all times of day. `WEATHER` works in all tasks that take `MOOD`.
 
 ## Lamps and cloths in the wind
 
 - Box3D moves the hanging lamps, the tent and the awning. They are only in the view: the rules, the states and the replays do not know them. Each client calculates its own.
-- `src/view/sway.odin` has the scene, and gives each body the push of `wind_at` and `gust_at`. `src/engine/physics` makes the bodies. One tick is one step, so the same seed and time give the same picture.
+- `src/view/sway.blood` has the scene, and gives each body the push of `wind_at` and `gust_at`. `src/engine/physics` makes the bodies. One tick is one step, so the same seed and time give the same picture.
 - At the start, `WARM_TICKS` run before the first frame, so a shot does not begin with still lamps. After them, two starts at different times differ by less than 0.05 degrees.
   If the tick jumps, for example when a player joins a server, the bodies continue from where they are.
 - Box3D has no cloth. A cloth is a net of 7 by 5 bodies with springs. `cloth.slang` bends the mesh between them, for the picture, the shadows and the mirror.
-  `CLOTH_SHAPES` names the nodes. The names `lantern_<n>` select the lamps, and `hang` turns the lamp and its light around the hook.
+  `cloth_shape` names the nodes. The names `lantern_<n>` select the lamps, and `hang` turns the lamp and its light around the hook.
 - The mass of a lamp and its linear damping are important. Angular damping almost does not slow a small ball on a hook.
-- Box3D keeps its worlds in one global list without a lock, and tests run at the same time. `worlds_lock` guards the two calls that change this list.
+- Box3D keeps its worlds in one global list without a lock, so only one thread may make and destroy worlds. Only one test does this.
 
 ## Time of day
 
-- `src/game/clock.odin` owns the clock. One tick is one second in the game, so an hour takes one minute and a day 24 minutes. `day_start` is the time at tick 0, and
+- `src/game/clock.blood` owns the clock. One tick is one second in the game, so an hour takes one minute and a day 24 minutes. `day_start` is the time at tick 0, and
   `time_of_day` adds the ticks. A client has the tick of the server, so the same `day_start` gives the same time.
-- A pinned seed stops the clock. `MOOD_HOURS` gives the hour that shows each `Mood` without a mixture, and `HOUR` in `rake look` selects another one.
-- `src/view/daylight.odin` mixes the light of two moods. Between night and day the sun goes to zero in the middle, and there its direction changes. A test permits only small steps.
+- A pinned seed stops the clock. `mood_hour` gives the hour that shows each `Mood` without a mixture, and `HOUR` in `rake look` selects another one.
+- `src/view/daylight.blood` mixes the light of two moods. Between night and day the sun goes to zero in the middle, and there its direction changes. A test permits only small steps.
 - F3 moves the time by one hour, and the slider "Hour of the day" of F1 selects any time. Both are for tests. F3 does nothing while a player is online, and the slider is not there.
   The slider sends an `Order`, see `order_of_time`, so the clock, the save and a replay follow it. `rake server HOUR=18` starts a server at another hour.
 - The save has the time, and each new hour writes it.
@@ -193,10 +190,10 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 ## Console
 
-- The interface is one console on the right, 160 of 640 canvas pixels. With 16:9, the world keeps a 4:3 picture. `src/view/console.odin` draws it, and also the text
+- The interface is one console on the right, 160 of 640 canvas pixels. With 16:9, the world keeps a 4:3 picture. `src/view/console.blood` draws it, and also the text
   in its glass: hints, events, the look panel and the menu. Only labels of persons stay over the world.
 - One canvas pixel is one Classic pixel. The buttons keep their size, and the glass takes the rest of the height.
-- `rake assets:console` renders `tools/blender/console/console.py`, writes the places of the dial, lamps and buttons to `src/view/console_data.odin`, and cuts the
+- `rake assets:console` renders `tools/blender/console/console.py`, writes the places of the dial, lamps and buttons to `src/view/console_data.blood`, and cuts the
   picture into `console_*`, `button_*`, `lamp_*` and `shell_*` in `assets/sprites`. Do not edit these files.
 - Each sprite of the interface is one PNG file in `assets/sprites`. `rake assets:draw` draws the font, the cursors, the arrows and `solid` there. You can add other files by hand.
   `tools/atlas.rb` packs them before each build into `build/atlas`: the picture, and a constant with the place and size of each file. `lamp_lit.png` is `atlas.LAMP_LIT`,
@@ -204,26 +201,26 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - A pinned seed has no console, so the pictures of `rake look` show only the world.
 - A button sends its action in `Frame.pressed`, as a key does. A click on a row of the look panel is an `Order`, see `order_of_row`.
 - On a touch screen, `picture_layout` gets the density and makes one canvas pixel at least `TOUCH_PIXEL_POINTS` high, if `CANVAS_SMALLEST_TOUCH` still fits.
-  This does not change the size of the world. `View_Input.touch` hides the key names and selects texts with "Tap".
+  This does not change the size of the world. `ViewInput.touch` hides the key names and selects texts with "Tap".
 - Below 360 canvas lines the console is compact: the menu and the look panel cover the gauges and the first two rows of buttons. A fight closes that view
   of the look panel. `console_arrange` owns the glass, and `button_box` is empty for a hidden button.
 - The button for full screen changes the setting and is not an `Action`. Safari on the iPhone has no full screen for a page, so `web/page.js` shows how to add the
-  game to the Home Screen. `View_Input.screen_fixed` turns the button off when the game started from there.
+  game to the Home Screen. `ViewInput.screen_fixed` turns the button off when the game started from there.
 - A phone held upright shows `#turn` of `web/index.html` over the game. `upright` in `web/page.js` owns the rule. The time, the sound and the drawing then stop, but the
   scenes load, and the menu does not open. Android can lock the orientation in full screen. The iPhone cannot, so the player must turn it.
-- `edge_pan` in `src/host/update.odin` moves the view while the pointer is at an edge of the window, not at the left edge of the console. It fills `Input.pan`, because
+- `edge_pan` in `src/host/pointer.blood` moves the view while the pointer is at an edge of the window, not at the left edge of the console. It fills `Input.pan`, because
   `Input.move` also turns the free camera and selects rows of the look panel. A held button, touch, a menu and a pointer outside the window stop it.
-  `arrow_draw` in `src/view/cursor.odin` then draws an arrow in place of the pointer of the system, dark where the camera is at its limit. `assets/draw.rb` draws the eight arrows.
-- `src/view/events.odin` keeps the last events for the glass. They are in the view, not in the rules or the save.
+  `arrow_draw` in `src/view/cursor.blood` then draws an arrow in place of the pointer of the system, dark where the camera is at its limit. `assets/draw.rb` draws the eight arrows.
+- `src/view/events.blood` keeps the last events for the glass. They are in the view, not in the rules or the save.
 
 ## Look
 
-- One unit is one hexagon. The height of the picture is `VIEW_UNITS`, in each window: a unit has 24 pixels in the Classic mode, and 48 in the picture with 720 lines. `src/shared/grid.odin` owns this. A figure has 2.2 units, about 48 Classic pixels.
+- One unit is one hexagon. The height of the picture is `VIEW_UNITS`, in each window: a unit has 24 pixels in the Classic mode, and 48 in the picture with 720 lines. `src/shared/grid.blood` owns this. A figure has 2.2 units, about 48 Classic pixels.
   A change of `VIEW_UNITS` also needs another size of the cursor in `assets/draw.rb`, and other places to cut in `look.rake` and `assets.rake`.
-- A run is a walk with `RUN_PACE` times the distance in each step, and the same time for each pose, so its clips (`run`, and `charge` with the shotgun) have a cycle of four hexagons. `Activity.Walk` and `Activity.Run` are `MOVING`: a change between them keeps the step.
+- A run is a walk with `RUN_PACE` times the distance in each step, and the same time for each pose, so its clips (`run`, and `charge` with the shotgun) have a cycle of four hexagons. `Activity.Walk` and `Activity.Run` are moving (`is_moving`): a change between them keeps the step.
   Shift and a click give an order with `RUN_ORDER`. In a fight a run costs the points of a walk. Only the four characters have the clips: another person that runs needs one in `CLIPS` of `people.py`.
 - Time in the rules has two clocks: 60 ticks a second for input and camera, and 5, 10, 15 or 30 steps a second for people. Never move a person between two steps.
-- `tools/blender/camp` makes models, textures, people and `src/game/level_data.odin`. Do not edit the level file. Names of nodes select the drawing:
+- `tools/blender/camp` makes models, textures, people and `src/game/level_data.blood`. Do not edit the level file. Names of nodes select the drawing:
   `ground`, `prop`, `tall` and `wall` (open around the player), `roof`, `lantern`, `shoplamp`, `mark_`, `zone_`.
 - What is higher than a person opens around the player: `wall`, `roof`, and each `tall` whose top is above `FIGURE_HEIGHT`. All other things stay solid.
   The scene pass leaves out the open part. The pass "Opening" lights it with `opening_camp.frag.slang` and blends it over the lit picture, so the edge fades without a pattern of dots.
@@ -231,7 +228,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The pass "Outline" draws a line around the parts of the player that a solid thing hides. It is only for the player of this client: a line around others would show where they hide.
   `ITEM_REACH` in `outline.frag.slang` is the size of a thing that is too small for a line, such as a net or a flag. "Opening" and "Outline" use the mirror target after the light pass has read it.
 - The order of the names gives the sway of flags and grass. A new name before `prop`, `tall` or `wall` changes all pictures, so the mist areas are `zone_mist_*`.
-- The mist is in the view, not in the rules: `src/view/mist.odin` steps it by `rules.tick`. It must be complete in the first frame, because a shot can start there.
+- The mist is in the view, not in the rules: `src/view/mist.blood` steps it by `rules.tick`. It must be complete in the first frame, because a shot can start there.
 - The number of samples must be even. With an odd number, the pairs of the shader derivatives change when the camera moves one pixel, and the ground flickers.
 - Colors: pale salt for the ground, verdigris, coral rust, and indigo in cracks and shadows. The plain ground stays in a narrow range of middle values. Figures and
   landmarks have the darkest and lightest values.
@@ -262,65 +259,62 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `tools/blender/camp/north.py` makes the monoliths, the hand and what lies around them. `HAND`, `SOCKET` and the ways to them are in `world.py`, because the ground uses them.
   The game does not explain this place: do not add a text, a label or a task for it.
 - The map has `NORTH_ROWS` more rows in the north than in the south of the origin, so the camp keeps its places in the world. Row 0 is in the north. `MIDDLE_ROW` is the row of the origin.
-  `hex.odin`, `world.py`, `TRACK_MIDDLE` and `MIST_NORTH` must agree: `#assert` compares the numbers in Odin.
+  `hex.blood`, `world.py`, `TRACK_MIDDLE` and `MIST_NORTH` must agree: a test compares the numbers in Blood.
 - `tall_far_*` stand outside the map. A person sees their feet, but cannot go there.
 - Nodes with the name `whisper` are the lines that glow at night, see `draw_whispers`. The name comes after `wall`, so it does not change the sway of older things.
 - The hum plays near `LEVEL_HAND`, and only when a person can hear it.
 
 ## Hot reload
 
-- Debug builds load `build/<platform>/debug/module`. Release builds import `src/module` directly.
-- The states of game and view are separate memory blocks of the host. A changed layout resets only its own state. The log
-  tells which state was kept.
-- A change in `src/shared` can change the API. Then the host refuses the library: build and start again.
+- `rake run` builds `src/workbench` and the library `src/module`, in `build/<platform>/debug`. After a change it builds only the library, and the running game loads it.
+- A library has one export, `module_call`. `src/exchange` has the data that goes through it. The states cross in boxes of `std.hot`, which know the layout of their type.
+- A changed layout of the view state resets only the view. After a changed layout of the game state or of `src/shared`, the host refuses the library: build and start again. The log tells it.
 - Old libraries stay loaded, because a state can point to their constants.
-- The view embeds the files in `assets`, so they reload too.
+- Blood cannot embed files. The programs read the folder `assets` next to them, or `build/assets`. After a reload the game reads its pictures and sounds again.
 - The view finds events when it compares the rules with its last copy. Zero or many ticks in a frame are correct.
 
 ## Renderer
 
 - `src/engine/renderer` is the base: device, window, frame, capture, textures, buffers and pipelines. It imports no project package.
 - `src/passes` belongs to the game: `passes_draw` is the list of passes. The host calls it, the view only fills `Picture`.
-- `picture_layout` in `src/shared/picture.odin` gives the size of the picture. The rules use `CANVAS_SMALLEST`, never the size of the window.
+- `picture_layout` in `src/shared/picture.blood` gives the size of the picture. The rules use `CANVAS_SMALLEST`, never the size of the window.
   `layout.world` is the part of the picture for the world, on the left of the console.
-- `layout_test.odin` checks scenes, menu pages and a bot game in all languages: no text over a text, all in the picture and in the atlas.
+- `layout_test.blood` checks scenes, menu pages and a bot game in all languages: no text over a text, all in the picture and in the atlas.
 
 - `src/engine/gpu` draws with WebGPU everywhere: wgpu-native on the desktop, the browser on the web. It keeps the names and types of SDL_GPU, but does not call it.
-  Only `device_*.odin` and `surface_*.odin` differ between the systems.
+  `src/engine/gpu/native.blood` and `native.c` are for the desktop, and `src/browser/graphics.blood` with `web/card.js` for the browser.
 - wgpu-native uses Metal on macOS, and Vulkan on Linux and Windows. It checks all calls in all builds. A fault goes to the log, and shots, `rake gpu` and
-  `-frames` then fail.
-- F2 or `-timings` shows the time of each pass, and `rake speed:gpu` prints it. Call `gpu.TimePass` before each new pass. A pass counts only the time
+  `--frames` then fail.
+- F2 or `--timings` shows the time of each pass, and `rake speed:gpu` prints it. Call `gpu.Gpu.time_pass` before each new pass. A pass counts only the time
   after the end of the previous pass, because the card starts passes early. The browser version has no timestamps.
 - If a pass samples with a linear sampler or reads a texture array, put the slot in `slots` of `renderer.Shader`.
 - Give each texture in a shader `TEXTURE_SLOT(n)`. In WGSL a texture and its sampler need two numbers.
 - Give a shader function the values of a `Light`, not the `Light`. Slang makes a pointer of it, and wgpu-native refuses that. Rake checks it.
-- Test files need `#+build !js`: `core:testing` of this Odin release does not compile for the browser.
 
 ## HiDPI
 
-- SDL window sizes are pixels on Windows and X11, and points on macOS and Wayland. `src/engine/platform/display.odin` converts them. Do not give SDL a size without it.
+- SDL window sizes are pixels on Windows and X11, and points on macOS and Wayland. `src/engine/platform/display.blood` converts them. Do not give SDL a size without it.
 - The picture, the swapchain and the layout use real pixels, and read the size in each frame. Do not store it.
 - SDL gives a mouse position in window units. `shared.window_to_canvas` changes it to the canvas.
-- `-display` writes sizes and scales to the log, and exits. A crash report has the last values.
-- Windows reads the DPI awareness from `packaging/windows/game.manifest`, before SDL sets the same one. `build:windows` checks it in the exe.
+- `--display` writes sizes and scales to the log, and exits. A crash report has the last values.
+- On Windows, Blood writes a manifest with the DPI awareness into the exe. `check_windows_binary` looks for it.
 
 ## Replay
 
 - A session writes `replay-*.dat` in the folder of the player: seed, loaded save, inputs and a state hash each second. The last five stay.
-- All that the rules use must come from the seed, the save and `Input`. If the rules need more at the start, add it to `Session_Header` and increase `SESSION_FORMAT`.
+- All that the rules use must come from the seed, the save and `Input`. If the rules need more at the start, add it to the header that `session.blood` writes and increase `SESSION_FORMAT`.
 - After a hot reload the file ends. Make a commit before a test session: a replay without a commit, or from a changed tree, cannot name its rules.
 
 ## Private paths
 
 - `rake package:*`, `rake app` and `app:release` stop if a binary or package has the home folder, the project folder or the user name of this computer.
   A user name with less than 5 characters counts only in a folder path of a user.
-- On macOS, the release link has `-Wl,-S`. Without it, the debug map keeps the full path of `libwgpu_native.a`. The names for `rake crash` stay.
+- `build_shipped` builds with names in the folder `symbols`, and `strip` makes the binary for players from it. The binary with names has private paths: do not give it away.
 
 ## Save and settings
 
-- Before the first release, change `Save` in `src/game/save.odin` as you like. Before each release, `rake save:sample` keeps a sample in `src/game/saves`.
-- To change `Save` after a release: copy the old type to `Save_<n>`, increase `SAVE_VERSION`, and add its size and an upgrade procedure to `SAVE_STEPS`.
-  Keep all old steps. `src/shared/shared_test.odin` has an example with three versions.
+- Before the first release, change `Save` in `src/game/save.blood` as you like. Before each release, `rake save:sample` keeps a sample in `src/game/saves`.
+- To change `Save` after a release: increase `SAVE_VERSION`, keep the old reading as `save_read_<n>`, and let `save_read` call it for its version. Keep all old ones.
 - A test loads all samples. It fails if `Save` changed after its sample, or if an old version has no sample.
 - The host writes when `Status.save_revision` changes. The old good file becomes the backup. A save from a newer version is never replaced.
 - The view changes the settings, and the host applies and stores them.
@@ -328,7 +322,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 ## Pause
 
-- Lost focus, a minimized window, a removed gamepad and a sleep of the computer set `View_Input.interrupted`. The view opens the menu.
+- Lost focus, a minimized window, a removed gamepad and a sleep of the computer set `ViewInput.interrupted`. The view opens the menu.
 - While `Frame.paused` is true, the game gets no ticks, and effects and music stop. The interface group continues.
 
 ## Audio
@@ -338,36 +332,24 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - Do not allocate in the callback. A test counts the allocations.
 - miniaudio also has a node graph for effects. Its repository has a reverb node in `extras/nodes/ma_reverb_node`. The game
   does not use them. Add a node only in `src/engine/audio`.
-- `MA_NO_DEVICE_IO` and similar options change the structures. The Odin bindings then read wrong fields. The game compares them at the start.
+- `MA_NO_DEVICE_IO` and similar options change the structures. `mixer.c` must then have the same options as `miniaudio.c`.
 
 ## Crash reports
 
-- `rake crash` shows the nearest symbol before the address. A name can be wrong for a procedure without a symbol.
-- One hook writes the report for assertions and bounds errors, and a signal handler for the rest.
-- `core:debug/trace` is not used: on macOS it links a private framework, and it stops in a signal handler.
-- Release binaries on Linux and Windows have no names. The report has offsets, and `rake crash` finds the names.
-- `rake smoke:windows` tests only assertions and bounds. Wine on Rosetta stops at a real memory fault. All four crashes were tested
-  by hand on Windows 11.
-  Also about 1 of 8 starts stops with "rosetta error" when SDL starts its gamepad system. A program with only SDL does the same, and never without
-  gamepads. The task then tries again, at most three times.
-- Only the main thread has a stack for the signal handler. An overflow on another thread gives no report.
+- Blood writes each trap and each signal with its call stack to the standard error output. At the start, `crash.c` puts a second process behind this output: it copies all text,
+  and writes `crash.txt` when the game ended with a crash. So the report does not need the memory of the broken program. `crash_windows.c` does the same on Windows.
+- The report has offsets. `rake crash` finds the names in the binary with symbols from the same build. Windows builds have no such binary.
+- The process that waits ignores Ctrl-C, and ends with the game.
 - Do not put a path or the name of the player in a report or a log.
 
 ## Traps
 
-- Odin on Windows links `SDL3.lib` from its `vendor` folder, which needs a DLL. `copy_windows_vendor` makes a `vendor` collection with our static SDL.
-  If SDL bindings import a new `vendor` package, add it to `WINDOWS_VENDOR_PACKAGES`.
-- Give `engine_link_arguments` to each target that uses the engine. Without them, Odin links the Homebrew SDL without a message.
-- Odin always links macOS programs with `-L/opt/homebrew/lib -lSDL3`, before our flags. If Homebrew has SDL, the linker prints a warning about
-  its `libSDL3.0.dylib`. `-force_load` and `-dead_strip_dylibs` keep it out of the binary. Each build of the game checks this with `otool -L`.
-- `packaging/linux/Dockerfile` also gives the Odin release for Windows. After a change there, change `WINDOWS_ODIN_CHECKSUM` too.
-- The host and `packaging/linux/Dockerfile` must have the same Odin release. Homebrew has `dev-2026-12a` but prints `dev-2026-12`. The real
-  `dev-2026-12` stops with "ODIN_MATH_PURE is unused".
-- wgpu on macOS draws nothing while other windows cover the game. `-frames` therefore keeps the window on top.
-- Homebrew has Odin without the libraries of Box3D, only with its source. `rakelib/box3d.rake` then compiles it. For the browser this needs a clang with `wasm32`, from `brew install llvm`.
-- The bindings of Odin and the pinned wgpu must have the same version. `rake wgpu:install` checks it. The browser needs only the bindings.
+- `workspace.blood` must list each package. `build/atlas` and `build/game_info` are generated packages in this list: call Blood through `blood` in `rakelib/blood.rake`, which makes them first.
+- A library of C goes to `src/engine/<package>/vendor`, which Git ignores. `rake libraries` copies it from `.tools`. Each build of the game on macOS checks with `otool -L` that it uses only libraries of the system.
+- wgpu on macOS draws nothing while other windows cover the game. `--frames` therefore keeps the window on top.
+- Box3D comes from its own repository, at a pinned commit. `src/browser/include` has the few C headers that its browser build needs, and `src/browser/library.c` the procedures. For the browser this needs a clang with `wasm32` and `wasm-ld`: `brew install llvm lld`.
 - `rake build:linux` uses the Steam Runtime 4 SDK, pinned by digest in `packaging/linux/Dockerfile`. On ARM computers it is emulated and slow.
-- Do not read a C variable with `foreign _`. On Windows, Odin reads it as a DLL import, and a static link leaves it empty. Use a C function.
+- `rake bindings` writes the bindings of SDL, Box3D and WebGPU from their C headers. Do not edit them.
+- An `@export` outside the entry of a library is dropped. A closure that captures values cannot be stored. A `match` or an early `return` does not remove code for another system: use `if std.os.target() is .Windows { } else { }`.
 - The colors are not linear. Blending is done on the values of the picture files.
-- Odin evaluates the upper bound of `for _ in 0 ..< f()` before each iteration. If `f` changes state, put the result in a
-  variable first.
+- The package `tls` of Blood calls itself unaudited. Only encrypted connections of the desktop game and the bots use it: the browser has its own.

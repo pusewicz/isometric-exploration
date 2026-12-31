@@ -16,7 +16,7 @@ description: Proves that a change in this game works and breaks nothing else. Us
 6. For the look, use `rake look MOOD=... PLACE=...` and `rake look:sheet`, and open the pictures at full size. Run `rake`. Then run `rake playtest SEEDS=500`: the bot must finish each game with a valid state.
 7. Run `rake reference:check`. It compares the scenes of `game.rb` with `references`. On a difference, it names the scene, and saves the new picture and
    `difference.png` in `build/references/<scene>`. Different pixels are pink.
-8. For the engine, shaders or the window, also run `rake smoke` and `rake web:check`. Do not run `rake smoke:linux` or `rake smoke:windows`: these systems are on hold.
+8. For the engine, shaders or the window, also run `rake smoke` and `rake web:check`. Do not run `rake smoke:linux`: this system is on hold.
 
 ## If a reference is different
 

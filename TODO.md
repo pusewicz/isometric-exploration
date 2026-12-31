@@ -5,7 +5,7 @@
 - **Lantern shadows in the morning:** they are off, because with them the GPU time was about 6.0 ms, which is the limit. Without them it is 5.7 ms or less.
   The difference is hard to see. Can they stay off?
 - **Look of the mist:** are the thickness, the height and the speed of the drift correct? F1 has sliders for amount and height.
-  The speed is `WIND` in `src/view/wind.odin`.
+  The speed is `WIND` in `src/view/wind.blood`.
 - **Depth of the mist:** the drawing is a volume, but the simulation is a flat grid seen from above, and the shader makes the height.
   Is this sufficient, or must the mist also move up and down?
 
@@ -20,7 +20,7 @@
 
 ## Balance of the fight
 
-- The player has more health than the raider, so the bot loses about one fight in four. A person still has to test this. The numbers are at the top of `src/game/fight.odin`, and `rake fights` measures them.
+- The player has more health than the raider, so the bot loses about one fight in four. A person still has to test this. The numbers are at the top of `src/game/fight.blood`, and `rake fights` measures them.
 
 ## Gamepad
 
@@ -37,7 +37,7 @@
 
 ## Shaders
 
-- `FLAME_FIRST` and `FLAME_SHADES` in `scene_camp.slang` repeat values of `src/view/palette.odin` and `src/shared/stage.odin`. Send them with the frame.
+- `FLAME_FIRST` and `FLAME_SHADES` in `scene_camp.slang` repeat values of `src/view/palette.blood` and `src/shared/stage.blood`. Send them with the frame.
 
 ## Tools
 

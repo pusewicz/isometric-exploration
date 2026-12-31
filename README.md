@@ -12,17 +12,18 @@ which also shows and changes all keys. F1 shows sliders for all values, and F2 s
 
 ## Build
 
-It needs Odin `dev-2026-12a`, Ruby with Rake, CMake, Ninja and `mold`.
+The game, its server and its bots are written in [Blood](https://github.com/anomalyco/blood). It needs Ruby with Rake, CMake, Ninja and a C compiler.
 
-- `rake setup` installs the pinned libraries and the shader compiler. Do this first.
+- `rake setup` installs the pinned Blood, the libraries and the shader compiler. Do this first.
 - `rake run` starts the game, and loads changes while it runs.
 - `rake web:build` and `rake web:serve` build and show the browser version. A push to `main` publishes it.
+- `rake build:release` builds the game. It reads its pictures, sounds and shaders from the folder `assets` next to it.
 - `rake` runs lint, tests and build. `rake -T` lists all tasks.
 - GitHub runs `rake test` and `rake reference:results` on macOS, `rake` on Windows, and builds the server for Linux, for each pull request. See `.github/workflows/tests.yml`. It also runs on `main`, because all pull requests can use the cached tools of `main`.
 
-Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Blender 5. The Linux build needs Docker, and also the Windows build from another system.
+Pictures and videos need `ffmpeg` and ImageMagick. `rake assets:models` needs Blender 5. The Linux build of the desktop game needs Docker. The browser build needs a clang for `wasm32` and `wasm-ld`: on macOS, `brew install llvm lld`.
 
-On Windows, install Ruby and the Visual Studio Build Tools with the workload "Desktop development with C++", which also has CMake and Ninja. After you install Ruby, open the terminal or VS Code again, or it does not find `rake`. `rake setup` installs Odin and `odinfmt` in `.tools`, and `mold` is not necessary. Then the same tasks work: `rake run`, `rake build:release` and `rake package:windows`. `rake server` also works there.
+On Windows, install Ruby and the Visual Studio Build Tools with the workload "Desktop development with C++", which also has CMake and Ninja, and LLVM 16 or newer. After you install Ruby, open the terminal or VS Code again, or it does not find `rake`. Then the same tasks work: `rake run`, which does not reload changes there, `rake build:release` and `rake package:windows`. `rake server` also works there.
 
 ## Play together
 
@@ -31,9 +32,9 @@ All players have the same weather, lightning and time of day. The server changes
 
 - `rake server` starts a server on port 8020. `PORT` and `SEED` change it.
 - Browser: `rake web:serve`, select "Play together", then write a name, select a character and give the address of the server.
-- Desktop: "Play together" on the start page or in the menu, or `-join:localhost:8020 -name:Ada -person:Diver`.
+- Desktop: "Play together" on the start page or in the menu, or `--join localhost:8020 --name Ada --person Diver`.
 - `rake server:bots JOIN=localhost:8020 COUNT=20` sends bots, one process for each.
-- `rake server:linux` builds the server for 64-bit Linux: `arm64` for a Raspberry Pi or an ODROID, `amd64` for a PC. `ARCH` selects one. It is one file without dependencies.
+- `rake server:linux` builds the server for 64-bit Linux: `arm64` for a Raspberry Pi or an ODROID, `amd64` for a PC. `ARCH` selects one. It is one file without dependencies, and needs no Docker.
 
 Enter, Y or the button "Chat" writes a message to all people in the camp. It shows over the head of the player and in the glass of the console. A message has at most 80 letters, and
 after three quick messages a player must wait. The server keeps no messages. It has no word filter, and a player cannot block another one.
@@ -48,7 +49,7 @@ If only the server fails, run the failed job again on GitHub. The secret `FLY_AP
     fly tokens create deploy --app dry-fathom --name github | gh secret set FLY_API_TOKEN --repo pusewicz/isometric-exploration
 
 A player with another version than the server cannot join, and the game tells which side is old. The page offers a button that loads the new version, and the desktop game asks
-for an update. If only the page is new, it says that the server still has the older version. The version is `VERSION` in `src/protocol/protocol.odin`.
+for an update. If only the page is new, it says that the server still has the older version. The version is `VERSION` in `src/protocol/protocol.blood`.
 
 `PUBLIC_SERVER` in `web/page.js` is the server that the public page suggests. A player can write another one, and the page keeps it.
 
@@ -89,7 +90,7 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 
 | File | Content |
 |---|---|
-| `tools/blender/camp/world.py` | the camp, and which hexagons are closed. It writes `src/game/level_data.odin` |
+| `tools/blender/camp/world.py` | the camp, and which hexagons are closed. It writes `src/game/level_data.blood` |
 | `tools/blender/camp/parts.py` | the shapes (turned, woven, riveted) and the props that occur more than once |
 | `tools/blender/camp/people.py` | the three people and their walk, use and idle clips |
 | `tools/blender/camp/tiles.py` | the textures |
@@ -97,19 +98,19 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 | `tools/music.rb` | the notes and the guitar of the music. `rake assets:music` makes it again |
 | `tools/battle.rb` | the drums and the guitar of the fight music, and the hit at its start |
 | `tools/strings.rb` | the guitar, the echo and the reverb of both |
-| `src/view/mist.odin` | the simulation of the morning mist. `MIST` in `world.py` has its areas |
-| `src/view/fire.odin` | size, wind and light of the flames |
-| `src/view/wind.odin` | direction of the wind, gusts and dust |
+| `src/view/mist.blood` | the simulation of the morning mist. `MIST` in `world.py` has its areas |
+| `src/view/fire.blood` | size, wind and light of the flames |
+| `src/view/wind.blood` | direction of the wind, gusts and dust |
 | `tools/fire.rb` | the frames of the flames. `rake assets:fire` makes them |
-| `src/view/fireflies.odin` | where fireflies are, and when they glow |
-| `src/view/tracks.odin` | footprints, and how fast they go |
-| `src/view/talk.odin` | who says which lines and when. The texts are in `src/view/text.odin` |
-| `src/game/clock.odin` | the time of day, and how fast it passes |
-| `src/view/daylight.odin` | light of each time of day |
-| `src/view/look.odin` | all look values |
-| `src/game/weather.odin` | kinds of weather, and how they change |
-| `src/view/clouds.odin` | light under clouds |
-| `src/view/lightning.odin` | lightning, and the delay of the thunder |
+| `src/view/fireflies.blood` | where fireflies are, and when they glow |
+| `src/view/tracks.blood` | footprints, and how fast they go |
+| `src/view/talk.blood` | who says which lines and when. The texts are in `src/view/text.blood` |
+| `src/game/clock.blood` | the time of day, and how fast it passes |
+| `src/view/daylight.blood` | light of each time of day |
+| `src/view/look.blood` | all look values |
+| `src/game/weather.blood` | kinds of weather, and how they change |
+| `src/view/clouds.blood` | light under clouds |
+| `src/view/lightning.blood` | lightning, and the delay of the thunder |
 | `src/passes/shaders/rain.vert.slang` | drops, splashes and drips |
 | `src/passes/shaders/material.slang` | paint, metal, dust, dirt and worn edges |
 | `src/passes/shaders/wet.slang` | wet surfaces, mud, and the light of lamps on them |
@@ -142,7 +143,7 @@ Only "Play together" uses the network. It sends your name, your character, your 
 
 - macOS: `rake app` makes a local signature. macOS blocks such a download. `rake app:release` signs, notarizes and packs the app. Set
   `SIGN_IDENTITY` to your Developer ID certificate, and `NOTARY_PROFILE` to a profile of `xcrun notarytool store-credentials`.
-- Windows: `rake package:windows`. On Windows it uses Visual Studio, and on other systems Docker. Without a code certificate, Windows shows a warning for a download.
+- Windows: `rake package:windows`, only on Windows. Without a code certificate, Windows shows a warning for a download.
 - Linux: `rake package:linux` builds in the Steam Runtime 4 SDK, and the binary needs glibc 2.38 or later. In Steamworks, select
   "Steam Linux Runtime 4.0" under Installation, Linux Runtime. The default for native games is an older runtime. The runtime
   does not help a download outside Steam.
@@ -150,7 +151,8 @@ Only "Play together" uses the network. It sends your name, your character, your 
 ## Limits
 
 - Only macOS and the browser are tested regularly. GitHub runs lint, tests and build on Windows, but shows no picture. The Windows version was tested on Windows 11 with an NVIDIA GPU. Linux is on hold, except for the server.
-- `rake crash` needs the `build` folder that made the game. Run it on Windows for a game that was built on Windows, and on the other system for the Docker build. Otherwise the names are wrong.
+- `rake crash` needs the `build` folder that made the game. Windows builds keep no names, so it does not work for them.
+- Blood is an early version, and its versions are not compatible with each other. `workspace.blood` pins one. Its TLS package, which the desktop game uses for servers with encryption, is not audited.
 - The game needs Metal on macOS, and Vulkan on Linux and Windows. The browser needs WebGPU.
 
 ## Sources and license
