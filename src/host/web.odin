@@ -16,6 +16,7 @@ import "../shared"
 import "engine:audio"
 import "engine:gpu"
 import "engine:page"
+import "engine:physics"
 import "engine:platform"
 import "engine:renderer"
 
@@ -53,6 +54,7 @@ App :: struct {
   renderer:      renderer.Renderer,
   passes:        passes.Passes,
   audio:         audio.Audio,
+  physics:       physics.World,
   module:        Module,
   clock:         Clock,
   frame:         shared.Frame,

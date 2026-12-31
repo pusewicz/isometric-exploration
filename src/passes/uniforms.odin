@@ -64,6 +64,8 @@ Frame_Data :: struct {
   gusts:           [shared.GUST_WAVES]shared.Gust_Wave,
   dust:            [4]f32,
   dust_counts:     [4]u32,
+  cloth_boxes:     [shared.CLOTHS][4]f32,
+  cloth_points:    [shared.CLOTHS * shared.CLOTH_POINTS][4]f32,
   counts:          [4]u32,
   look:            [shared.LOOK_VALUES]f32,
   palette:         [shared.MAX_PALETTE]u32,
@@ -155,6 +157,12 @@ frame_data :: proc(
   if room := &stage.room; room.open {
     data.room = {room.center.x, room.center.y, room.along.x, room.along.y}
     data.room_size = {room.half.x, room.half.y, room.height, 1}
+  }
+  for &cloth, index in stage.cloths {
+    data.cloth_boxes[index] = {cloth.low.x, cloth.low.y, cloth.size.x, cloth.size.y}
+    for offset, point in cloth.offsets {
+      data.cloth_points[index * shared.CLOTH_POINTS + point] = extend(offset, 0)
+    }
   }
   data.counts = {
     transmute(u32)stage.features,

@@ -100,7 +100,7 @@ namespace :web do
     mkdir_p File.dirname(WEB_PROGRAM), verbose: false
     copy_wgpu_bindings "#{wgpu_directory("web")}/wgpu"
     sh "odin", "build", HOST_PACKAGE, "-target:js_wasm32", "-out:#{WEB_PROGRAM}", *CONFIG_FLAGS.fetch(:release),
-       *ENGINE_FLAGS, *wgpu_flags("web"), *MATH_FLAGS, *VET_FLAGS, "-extra-linker-flags:#{WEB_LINK_FLAGS}"
+       *ENGINE_FLAGS, *wgpu_flags("web"), *box3d_flags("web"), *MATH_FLAGS, *VET_FLAGS, "-extra-linker-flags:#{WEB_LINK_FLAGS}"
   end
 
   desc "Build the browser version in #{WEB_DIR}"
@@ -108,7 +108,7 @@ namespace :web do
     rm_rf WEB_DIR, verbose: false
     mkdir_p WEB_DIR, verbose: false
     root = odin_root
-    cp ["#{root}/core/sys/wasm/js/odin.js", "#{root}/vendor/wgpu/wgpu.js", "assets/icon.png", *WEB_PAGE_FILES], WEB_DIR, verbose: false
+    cp ["#{root}/core/sys/wasm/js/odin.js", "#{root}/vendor/wgpu/wgpu.js", "assets/icon.png", BOX3D_LICENSE, *WEB_PAGE_FILES], WEB_DIR, verbose: false
     files = { program: web_store("game", ".wasm", File.binread(WEB_PROGRAM)), scenes: web_scenes, sounds: web_sounds }
     File.write("#{WEB_DIR}/files.json", JSON.generate(files))
     puts format("%s: %.1f MB, the program has %.1f MB", WEB_DIR, FileList["#{WEB_DIR}/**/*"].sum { |path| File.file?(path) ? File.size(path) : 0 } / 1e6,
