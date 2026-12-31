@@ -277,6 +277,31 @@ water_area :: proc(
 }
 
 @(private)
+area_around :: proc(
+  frame: ^Frame_Data,
+  at: [3]f32,
+  reach: [2]f32,
+  size: [2]int,
+) -> (
+  area: sdl.Rect,
+  visible: bool,
+) {
+  clip := frame.view_projection * extend(at, 1)
+  if clip.w <= 0 {
+    return {}, false
+  }
+  pixels := [2]f32{f32(size.x), f32(size.y)}
+  middle := ([2]f32{clip.x, -clip.y} / clip.w + 1) / 2 * pixels
+  wide := reach / (clip.w * frame.grid.w) * frame.grid.z
+  first := linalg.floor(linalg.clamp(middle - wide, [2]f32{}, pixels))
+  last := linalg.ceil(linalg.clamp(middle + wide, [2]f32{}, pixels))
+  if first.x >= last.x || first.y >= last.y {
+    return {}, false
+  }
+  return {i32(first.x), i32(first.y), i32(last.x - first.x), i32(last.y - first.y)}, true
+}
+
+@(private)
 rain_is_drawn :: proc(rain: ^shared.Rain) -> bool {
   return rain.amount > 0 || rain.wetness > 0
 }

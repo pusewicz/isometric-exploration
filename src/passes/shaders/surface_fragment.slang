@@ -12,17 +12,13 @@ float3 bumped(float3 normal, float3 world, float height, float amount) {
 
 static const float CUT_ROOM = 0.1;
 
-bool is_cut(Fragment_Input input) {
+float opening_at(Fragment_Input input) {
   if (frame.cut.w < 0.5 || input.params.w < 0.5) {
-    return false;
+    return 0.0;
   }
   float before = frame.cut.z - dot(input.world.xz - frame.eye.xz, frame.forward.xz);
-  if (before < CUT_ROOM) {
-    return false;
-  }
-  float2 native = floor(input.clip.xy / frame.grid.z);
-  float away = length((native + 0.5 - frame.cut.xy) / frame.cut_size.xy);
-  return bayer4(int2(native) + int2(frame.grid.xy)) >= 1.0 - smoothstep(1.0, 0.72, away) * smoothstep(CUT_ROOM, CUT_ROOM * 2.0, before);
+  float away = length((input.clip.xy / frame.grid.z - frame.cut.xy) / frame.cut_size.xy);
+  return smoothstep(1.0, 0.72, away) * smoothstep(CUT_ROOM, CUT_ROOM * 2.0, before);
 }
 
 Surface surface_read(Fragment_Input input) {
@@ -56,7 +52,7 @@ float fragment_main(Fragment_Input input) : SV_Target0 {
   return input.params.w < -0.5 ? -input.clip.z : input.clip.z;
 }
 
-#else
+#elif !defined(OPENING_STAGE)
 
 struct Targets {
   float4 albedo : SV_Target0;
@@ -68,7 +64,7 @@ struct Targets {
 [shader("fragment")]
 Targets fragment_main(Fragment_Input input) {
   Surface s = surface_read(input);
-  if (is_cut(input)) {
+  if (opening_at(input) > 0.0) {
     discard;
   }
   if (is_mirror() && (input.world.y < frame.water.x || s.kind == WATER || s.kind == UNLIT)) {

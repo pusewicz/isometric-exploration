@@ -123,7 +123,7 @@ float3 figure_light(Pixel p, float lit) {
   return lerp(luma(frame.ambient_up.rgb), frame.ambient_up.rgb, 0.4) * (1.0 - lit) * (0.45 + 0.55 * toward + 1.6 * rim) * look(9);
 }
 
-float4 light_of(Pixel p) {
+float4 light_with(Pixel p, float hidden) {
   if (p.empty) {
     return float4(frame.outside.rgb * frame.outside.rgb, 1.0);
   }
@@ -135,7 +135,6 @@ float4 light_of(Pixel p) {
   if (p.kind == UNLIT || fire) {
     return float4(p.albedo * p.albedo, fire ? 0.0 : 1.0);
   }
-  float hidden = is_mirror() ? 1.0 : occlusion_here(p);
   Material m = material_of(p, hidden);
   Wet wet = wet_at(p);
   m.albedo = wet_color(m.albedo, wet.soaked);
@@ -175,6 +174,11 @@ float4 light_of(Pixel p) {
   }
   color = lerp(color, p.albedo * p.albedo * 2.0, p.glow);
   return float4(hazed(color, p.world), 1.0);
+}
+
+float4 light_of(Pixel p) {
+  bool shaded = !p.empty && !is_mirror() && p.kind != UNLIT && p.kind != FLAME && p.kind != EMBER;
+  return light_with(p, shaded ? occlusion_here(p) : 1.0);
 }
 
 #endif

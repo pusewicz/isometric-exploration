@@ -101,7 +101,7 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
   draw_water(c)
   fireflies_draw(c, rules)
   draw_nodes(c, "prop")
-  draw_nodes(c, "tall", {.Cut})
+  draw_nodes(c, "tall", {.Cut}, solid_below = FIGURE_HEIGHT)
   draw_nodes(c, "wall", {.Cut}, id = WALL_ID)
   roof := shared.Instance_Flags{.Cut}
   if game.roof_is_open(rules) && c.stage.perspective <= 0.5 {
@@ -133,6 +133,9 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
       pose = cat_pose(actor, mesh_frames(c, mesh))
     }
     draw_actor(c, id, mesh, actor.facing, pose, place)
+    if id == game.PLAYER {
+      draw_actor(c, id, mesh, actor.facing, pose, place, {.Outlined})
+    }
   }
   player := game.actor_place(&rules.actors[game.PLAYER])
   c.stage.cut = {
@@ -222,6 +225,7 @@ draw_actor :: proc(
   facing: game.Direction,
   pose: int,
   place: [2]f32,
+  flags := shared.Instance_Flags{},
 ) {
   step := game.direction_step(facing)
   draw(
@@ -232,6 +236,7 @@ draw_actor :: proc(
       turn = {0, math.atan2(step.x, step.y), 0},
       frame = pose,
       id = actor_outline(id),
+      flags = flags,
     },
   )
 }

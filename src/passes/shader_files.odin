@@ -16,6 +16,12 @@ LIGHT_WHOLE_FRAGMENT :: #load(SHADERS + "light_whole.frag.wgsl")
 @(private)
 LIGHT_SPREAD_FRAGMENT :: #load(SHADERS + "light_spread.frag.wgsl")
 @(private)
+COVER_FRAGMENT :: #load(SHADERS + "cover.frag.wgsl")
+@(private)
+HIDDEN_FRAGMENT :: #load(SHADERS + "hidden.frag.wgsl")
+@(private)
+OUTLINE_FRAGMENT :: #load(SHADERS + "outline.frag.wgsl")
+@(private)
 FINISH_FRAGMENT :: #load(SHADERS + "finish.frag.wgsl")
 @(private)
 PALETTE_FRAGMENT :: #load(SHADERS + "palette.frag.wgsl")
@@ -55,4 +61,9 @@ SCENE_FRAGMENT := [shared.Scene_Id][]u8 {
 @(private, rodata)
 SHADOW_FRAGMENT := [shared.Scene_Id][]u8 {
   .Camp = #load(SHADERS + "shadow_camp.frag.wgsl"),
+}
+
+@(private, rodata)
+OPENING_FRAGMENT := [shared.Scene_Id][]u8 {
+  .Camp = #load(SHADERS + "opening_camp.frag.wgsl"),
 }
