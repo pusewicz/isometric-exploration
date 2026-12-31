@@ -16,7 +16,8 @@ REFERENCE_SCENES = {
 
 REFERENCE_LOOKS = {
   "morning" => { mood: "morning", place: 4, at: 8 },
-  "storm" => { mood: "night", weather: "storm", place: 4, at: 2.05 }
+  "storm" => { mood: "night", weather: "storm", place: 4, at: 2.05 },
+  "night" => { mood: "night", place: 4, at: 6 }
 }.freeze
 
 SPEED_LIMITS = { "rules" => 5.0, "frame" => 300.0, "morning" => 300.0 }.freeze
