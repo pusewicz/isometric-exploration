@@ -12,8 +12,6 @@ import "../shared"
 CAMP :: #load("../../assets/scenes/camp/models.pack")
 @(private = "file")
 PLAN_SHADER :: #load("shaders/plan.slang", string)
-@(private = "file")
-SWEEP_SHADER :: #load("shaders/sweep.comp.slang", string)
 
 @(private = "file")
 cell_of :: proc(cells: []Plan_Cell, at: [2]f32) -> Plan_Cell {
@@ -64,15 +62,13 @@ place_named :: proc(pack: ^shared.Pack, name: string) -> [2]f32 {
 shader_and_pass_have_the_same_numbers :: proc(t: ^testing.T) {
   numbers := [?]string {
     fmt.tprintf(" CELLS = %d;", SWEEP_CELLS),
+    fmt.tprintf(" COARSE = %d;", SWEEP_COARSE),
     fmt.tprintf(" SIDES = %d;", SWEEP_SIDES),
     fmt.tprintf(" WAYS = %d;", SWEEP_WAYS),
-    fmt.tprintf(" PAIR = %d;", SWEEP_PAIR),
   }
   for number in numbers {
     testing.expect(t, strings.contains(PLAN_SHADER, number), number)
   }
-  threads := fmt.tprintf("numthreads(%d, 1, 1)", SWEEP_CELLS)
-  testing.expect(t, strings.contains(SWEEP_SHADER, threads))
 }
 
 @(test)

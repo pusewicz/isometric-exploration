@@ -11,6 +11,7 @@ static const float SEARCH_REACH = 0.08;
 static const float SUN_WIDTH = 0.022;
 static const float SHADOW_LEAN = 0.006;
 static const float WEAK_LAMP = 0.05;
+static const float FAINT_LAMP = 0.02;
 
 float2 tap_place(int index, int count, float turn) {
   float angle = (float(index) + turn) * 2.399963;
@@ -104,16 +105,15 @@ float3 lamp_light(Pixel p, Wet wet, float4 position_radius, float4 color_shadow,
   float3 offset = position_radius.xyz - p.world;
   float distance = length(offset);
   float reach = saturate(1.0 - distance / position_radius.w);
-  bool traced = color_shadow.w > 0.5;
-  if (reach <= 0.0 || (!traced && swept >= 1.0)) {
+  if (reach <= 0.0) {
     return 0.0;
   }
   float facing = saturate(dot(p.normal, offset / max(distance, 0.001)) * 0.8 + 0.2);
   float amount = reach * reach * facing;
-  if (amount > 0.004 && traced && has(SHADOWS)) {
+  if (amount > FAINT_LAMP && color_shadow.w > 0.5 && has(SHADOWS)) {
     amount *= lamp_shadow(p, position_radius.xyz, amount);
   }
-  if (!traced) {
+  if (color_shadow.w < 0.5) {
     amount *= 1.0 - swept;
   }
   if (wet.film > 0.0) {
