@@ -26,11 +26,18 @@ renderer_describe :: proc() -> (gpu_name, driver: string) {
   return gpu.device_describe()
 }
 
-capture_begin :: proc(renderer: ^Renderer, size: [2]int) -> (target: Target, ok: bool) {
+capture_create :: proc(renderer: ^Renderer, size: [2]int) -> (target: Target, ok: bool) {
   target.size = size
   target.output = texture_create(renderer, size, {.COLOR_TARGET}) or_return
-  target.commands = gpu.AcquireCommandBuffer(renderer.device)
   return target, true
+}
+
+capture_destroy :: proc(renderer: ^Renderer, target: ^Target) {
+  gpu.ReleaseTexture(renderer.device, target.output)
+}
+
+capture_begin :: proc(renderer: ^Renderer, target: ^Target) {
+  target.commands = gpu.AcquireCommandBuffer(renderer.device)
 }
 
 capture_end :: proc(
@@ -41,7 +48,6 @@ capture_end :: proc(
   image: Image,
   ok: bool,
 ) {
-  defer gpu.ReleaseTexture(renderer.device, target.output)
   image.size = target.size
   image.pixels = make([][4]u8, target.size.x * target.size.y, allocator)
   if !gpu.picture_read(target.commands, target.output, image.pixels) {
@@ -51,7 +57,6 @@ capture_end :: proc(
   return image, true
 }
 
-capture_discard :: proc(renderer: ^Renderer, target: ^Target) -> bool {
-  defer gpu.ReleaseTexture(renderer.device, target.output)
+capture_discard :: proc(target: ^Target) -> bool {
   return submit(target.commands)
 }

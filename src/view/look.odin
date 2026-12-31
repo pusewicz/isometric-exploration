@@ -46,6 +46,14 @@ look_prepare :: proc(c: ^Context, rules: ^game.State) -> (lamps: f32) {
     13 = knob(c, look, "Smooth edges", 1, 0, 1),
     14 = knob(c, look, "Dirt", 1, 0, 2),
   }
+  swept := "Swept light"
+  stage.sweep = {
+    power  = knob(c, swept, "Amount", 1, 0, 1),
+    lamps  = knob(c, swept, "Lamp glow", 1, 0, 4),
+    sky    = knob(c, swept, "Sky", 0.7, 0, 1),
+    bounce = knob(c, swept, "Bounce", 1, 0, 3),
+    reach  = knob(c, swept, "Reach", 5, 1, 20),
+  }
   stage.features = rules.features
   stage.resolution = rules.resolution
   palette_fill(c, rules.palette, fireflies_amount(day, &rules.sky) > 0)

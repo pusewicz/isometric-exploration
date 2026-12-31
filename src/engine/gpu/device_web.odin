@@ -76,3 +76,27 @@ on_pipeline :: proc "c" (
   context = graphics.ctx
   pipeline_finish((^Pipeline)(user_data), handle, status == .Success, message)
 }
+
+@(private)
+compute_pipeline_build :: proc(
+  pipeline: ^Compute_Pipeline,
+  descriptor: ^wgpu.ComputePipelineDescriptor,
+) {
+  wgpu.DeviceCreateComputePipelineAsync(
+    graphics.device,
+    descriptor,
+    {callback = on_compute_pipeline, userdata1 = pipeline},
+  )
+}
+
+@(private = "file")
+on_compute_pipeline :: proc "c" (
+  status: wgpu.CreatePipelineAsyncStatus,
+  handle: wgpu.ComputePipeline,
+  message: string,
+  user_data, _: rawptr,
+) {
+  context = graphics.ctx
+  pipeline := (^Compute_Pipeline)(user_data)
+  compute_pipeline_finish(pipeline, handle, status == .Success, message)
+}

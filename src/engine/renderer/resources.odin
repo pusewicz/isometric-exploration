@@ -51,7 +51,7 @@ texture_create :: proc(
 texture_load :: proc(renderer: ^Renderer, png: []u8) -> (texture: ^sdl.GPUTexture, ok: bool) {
   image := image_decode(png, context.temp_allocator) or_return
   texture = texture_create(renderer, image.size, {.SAMPLER}) or_return
-  if !upload_texture(renderer, texture, image.size, slice.to_bytes(image.pixels)) {
+  if !texture_fill(renderer, texture, image.size, slice.to_bytes(image.pixels)) {
     gpu.ReleaseTexture(renderer.device, texture)
     return nil, false
   }
@@ -127,6 +127,30 @@ pipeline_create :: proc(
   return pipeline, true
 }
 
+compute_pipeline_create :: proc(
+  renderer: ^Renderer,
+  code: []u8,
+  reads: u32,
+  output: sdl.GPUTextureFormat,
+  arrays: gpu.Slots,
+) -> (
+  pipeline: ^sdl.GPUComputePipeline,
+  ok: bool,
+) {
+  info := sdl.GPUComputePipelineCreateInfo {
+    code                          = raw_data(code),
+    code_size                     = len(code),
+    entrypoint                    = "compute_main",
+    num_readonly_storage_textures = reads,
+    num_uniform_buffers           = 1,
+  }
+  pipeline = gpu.CreateComputePipeline(renderer.device, info, output, arrays)
+  if pipeline == nil {
+    return nil, report("Cannot create a compute pipeline")
+  }
+  return pipeline, true
+}
+
 @(private)
 transfer_create :: proc(
   renderer: ^Renderer,
@@ -143,8 +167,7 @@ transfer_create :: proc(
   return buffer, true
 }
 
-@(private = "file")
-upload_texture :: proc(
+texture_fill :: proc(
   renderer: ^Renderer,
   texture: ^sdl.GPUTexture,
   size: [2]int,

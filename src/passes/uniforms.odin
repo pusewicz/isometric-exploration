@@ -66,6 +66,9 @@ Frame_Data :: struct {
   dust_counts:     [4]u32,
   cloth_boxes:     [shared.CLOTHS][4]f32,
   cloth_points:    [shared.CLOTHS * shared.CLOTH_POINTS][4]f32,
+  sweep:           [4]f32,
+  sweep_powers:    [4]f32,
+  sweep_plan:      [4]i32,
   counts:          [4]u32,
   look:            [shared.LOOK_VALUES]f32,
   palette:         [shared.MAX_PALETTE]u32,
@@ -164,6 +167,7 @@ frame_data :: proc(
       data.cloth_points[index * shared.CLOTH_POINTS + point] = extend(offset, 0)
     }
   }
+  sweep_data(data, &stage.sweep, center)
   data.counts = {
     transmute(u32)stage.features,
     u32(len(stage.lights)),
@@ -180,6 +184,18 @@ frame_data :: proc(
       color_shadow    = extend(light.color, light.shadow),
     }
   }
+}
+
+@(private = "file")
+sweep_data :: proc(data: ^Frame_Data, sweep: ^shared.Sweep, center: [3]f32) {
+  if sweep.power <= 0 {
+    return
+  }
+  first := linalg.floor(center.xz / PLAN_CELL) - SWEEP_CELLS / 2
+  corner := first * PLAN_CELL
+  data.sweep = {corner.x, corner.y, PLAN_CELL, sweep.power}
+  data.sweep_plan.xy = {i32(int(first.x) + PLAN_MIDDLE.x), i32(int(first.y) + PLAN_MIDDLE.y)}
+  data.sweep_powers = {sweep.lamps, sweep.sky, sweep.bounce, PLAN_CELL / sweep.reach}
 }
 
 @(private = "file")

@@ -17,6 +17,7 @@ Model_Set :: struct {
   vertices: ^sdl.GPUBuffer,
   indices:  ^sdl.GPUBuffer,
   tiles:    ^sdl.GPUTexture,
+  plan:     ^sdl.GPUTexture,
   meshes:   [dynamic; MAX_MESHES]Mesh_Range,
   order:    [dynamic; MAX_MESHES]int,
 }
@@ -60,6 +61,7 @@ model_set_destroy :: proc(set: ^Model_Set, base: ^renderer.Renderer) {
   gpu.ReleaseBuffer(base.device, set.vertices)
   gpu.ReleaseBuffer(base.device, set.indices)
   gpu.ReleaseTexture(base.device, set.tiles)
+  gpu.ReleaseTexture(base.device, set.plan)
   set^ = {}
 }
 
@@ -85,7 +87,9 @@ model_set_create :: proc(
   order_meshes(set, pack)
   set.vertices = buffer_load(base, {.VERTEX}, slice.to_bytes(pack.vertices)) or_return
   set.indices = buffer_load(base, {.INDEX}, pack.indices) or_return
-  set.tiles = tiles_load(base, textures) or_return
+  image := renderer.image_decode(textures, context.temp_allocator) or_return
+  set.tiles = tiles_load(base, image) or_return
+  set.plan = plan_load(base, pack, image) or_return
   return true
 }
 
@@ -133,8 +137,13 @@ buffer_load :: proc(
 }
 
 @(private = "file")
-tiles_load :: proc(base: ^renderer.Renderer, png: []u8) -> (texture: ^sdl.GPUTexture, ok: bool) {
-  image := renderer.image_decode(png, context.temp_allocator) or_return
+tiles_load :: proc(
+  base: ^renderer.Renderer,
+  image: renderer.Image,
+) -> (
+  texture: ^sdl.GPUTexture,
+  ok: bool,
+) {
   size := image.size.x
   if size <= 0 || image.size.y % size != 0 {
     log.errorf("A texture strip of %v has no square tiles", image.size)
