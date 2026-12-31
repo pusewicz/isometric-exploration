@@ -193,6 +193,7 @@ pub fn app_update(mut app: App, input: platform.WindowInput, move prompts: Vec<s
     let start = std.sys.Clock.now()
     let pressed: std.Flags32<shared.Action> = if app.frame.blocked { std.Flags32.empty() } else { given.pressed }
     let ticks = clock_advance(mut app.clock, seconds, pressed)
+    if !app.frame.blocked { app.clock.drag = app.clock.drag.add(given.drag) }
     for _ in 0..ticks {
       if !app_step(mut app, if app.frame.blocked { shared.Input {} } else { given }) { break }
     }
@@ -216,6 +217,8 @@ pub fn app_update(mut app: App, input: platform.WindowInput, move prompts: Vec<s
     screen_fixed: input.screen_fixed
     pointer: view_pointer(app.drag, app.panel.hovered, input.pointer, layout)
     pan: given.pan
+    drag: app.clock.drag
+    overlays: panel_overlays(app.panel)
   }
   shared.frame_clear(mut app.frame, layout)
   let start = std.sys.Clock.now()
@@ -224,9 +227,11 @@ pub fn app_update(mut app: App, input: platform.WindowInput, move prompts: Vec<s
   timing_add_since(mut app.panel.timing, "View", start)
   timing_add(mut app.panel.timing, .Processor, FRAME_ROW, seconds * 1000.0)
   timing_take_graphics(mut app.panel.timing)
+  fps_add(mut app.panel.fps, seconds)
   if app.frame.order != shared.NO_ORDER { app.clock.order = app.frame.order }
   app.clock.pressed = app.clock.pressed.union(app.frame.pressed)
-  panel_update(mut app.panel, mut app.context.tweaks, mut app.frame, input.pointer)
+  panel_toggle(mut app.panel, app.frame.overlays)
+  panel_update(mut app.panel, mut app.context.tweaks, mut app.frame, input.pointer, input.touch)
 }
 
 pub fn paused_groups(frame: shared.Frame) -> std.Flags32<shared.SoundGroup> {
@@ -297,9 +302,9 @@ pub fn app_frame(mut app: App, mut window: platform.Window) needs { Link, shared
   }
   if input.full_screen is .Some(full_screen) { app.settings.full_screen = full_screen }
   if app.settings != before { user_data_store_settings(app) }
-  if input.tweak { app.panel.open = !app.panel.open }
-  if input.timing { app.panel.timing.open = !app.panel.timing.open }
-  drag_update(mut app.drag, app.panel.hovered, is_on_console(app.frame.picture.layout, input.pointer), mut input)
+  panel_toggle(mut app.panel, input.overlays)
+  panel_aim(mut app.panel, app.frame.picture, input.pointer, input.touch)
+  drag_update(mut app.drag, app.panel.hovered, app.frame, mut input)
   let previous = app.settings.clone()
   let layout = shared.picture_layout(platform.window_size(window), .Window, 0.0)
   online_update(mut app)

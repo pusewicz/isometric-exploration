@@ -1,0 +1,370 @@
+namespace view
+
+const LIGHTS_ON: f32 = 0.3
+const LIGHTS_OFF: f32 = 10.4
+const LIGHTS_FADE: f32 = 1.0
+pub const BEACON_TURN_SECONDS: f32 = 2.0
+pub const BEACON_FLASHES: u64 = 2
+const BEACON_LEAST: f32 = 0.35
+pub const BEACONS: u64 = 2
+const BEACON_FRONT: f32 = 0.95
+const BLOOM_FRONT: f32 = 0.50
+const BLOOM_NEARER: f32 = 0.42
+const BEACON_RADIUS: f32 = 9.0
+const BEACON_COLOR: shared.V3 = shared.V3 { x: 5.2, y: 0.30, z: 0.16 }
+const BEAM_AWAY: f32 = 3.4
+const BEAM_OUT: f32 = 1.7
+const BEAM_RADIUS: f32 = 7.0
+const BEAM_COLOR: shared.V3 = shared.V3 { x: 8.5, y: 0.42, z: 0.22 }
+const BEAM_TINT: shared.V3 = shared.V3 { x: 1.6, y: 4.2, z: 3.6 }
+const BLOOM_COLOR: shared.V3 = shared.V3 { x: 1.0, y: 0.10, z: 0.05 }
+const BLOOM_POWER: f32 = 2.0
+const DAY_POWER: f32 = 1.9
+const PLUME_TINT: shared.V3 = shared.V3 { x: 0.86, y: 0.78, z: 0.72 }
+const WHEEL_FROM: f32 = 1.2
+const WHEEL_TO: f32 = 2.5
+const WHEEL_TURNS: f32 = 1.25
+const MOTOR_FROM: f32 = 2.3
+const MOTOR_TO: f32 = 7.6
+const MOTOR_DIES: f32 = 6.9
+const JERK_SECONDS: f32 = 0.3
+pub const JAM_FROM: f32 = 4.9
+pub const JAM_TO: f32 = 6.9
+const SHAKE: shared.V2 = shared.V2 { x: 0.035, y: 0.05 }
+const DROP_FROM: f32 = 7.4
+const DROP_GRAVITY: f32 = 9.8
+pub const SLAM_AT: f32 = 7.7
+const QUAKE_REACH: shared.V2 = shared.V2 { x: 0.18, y: 0.70 }
+const QUAKE_SPEED: shared.V2 = shared.V2 { x: 7.3, y: 9.1 }
+const QUAKE_CALMS: f32 = 5.0
+const QUAKE_SECONDS: f32 = 0.9
+const QUAKE_FELT: shared.V2 = shared.V2 { x: 10.0, y: 26.0 }
+const SIREN_DUCK: f32 = 0.75
+const SIREN_RETURNS: f32 = 1.8
+const SIREN_FROM: f32 = 0.5
+const SIREN_TO: f32 = 10.2
+const SIREN_FADE: f32 = 0.6
+const SIREN_HEARING: f32 = 45.0
+const DOOR_FRONT: f32 = 0.15
+const SHOWN_TICKS: u64 = 4
+const PLUME_SALT: u64 = 5200
+const THIN_AGE: f32 = 0.55
+const ROLL_AGE: f32 = 0.15
+const STONES: u64 = 22
+const STONE_FALL: f32 = 9.0
+const STONES_FROM: f32 = 3.8
+const STONES_GONE: shared.V2 = shared.V2 { x: 11.5, y: 12.8 }
+const SHOWN_AROUND: f32 = 14.0
+const JAM_CUES: u64 = 6
+
+const JERKS: [shared.V2; 3] = [
+  shared.V2 { x: 3.0, y: 0.16 },
+  shared.V2 { x: 3.8, y: 0.33 },
+  shared.V2 { x: 4.6, y: 0.56 },
+]
+
+@derive(Copy, Eq)
+enum PlumeKind { Seam, Sill, Roll }
+
+@derive(Copy)
+struct Plume {
+  kind: PlumeKind
+  at: f32
+  over: f32
+  count: u64
+  size: f32
+  seconds: f32
+}
+
+const PLUMES: [Plume; 10] = [
+  Plume { kind: PlumeKind.Seam, at: 3.0, over: 0.25, count: 22, size: 1.3, seconds: 2.0 },
+  Plume { kind: PlumeKind.Sill, at: 3.0, over: 0.15, count: 14, size: 1.2, seconds: 1.7 },
+  Plume { kind: PlumeKind.Seam, at: 3.8, over: 0.25, count: 28, size: 1.4, seconds: 2.2 },
+  Plume { kind: PlumeKind.Sill, at: 3.8, over: 0.15, count: 18, size: 1.3, seconds: 1.9 },
+  Plume { kind: PlumeKind.Seam, at: 4.6, over: 0.30, count: 36, size: 1.5, seconds: 2.5 },
+  Plume { kind: PlumeKind.Sill, at: 4.6, over: 0.20, count: 22, size: 1.5, seconds: 2.2 },
+  Plume { kind: PlumeKind.Seam, at: 4.9, over: 2.00, count: 96, size: 1.6, seconds: 2.7 },
+  Plume { kind: PlumeKind.Sill, at: 4.9, over: 2.00, count: 60, size: 1.7, seconds: 2.6 },
+  Plume { kind: PlumeKind.Roll, at: 7.7, over: 0.20, count: 100, size: 3.0, seconds: 5.1 },
+  Plume { kind: PlumeKind.Seam, at: 7.7, over: 0.50, count: 56, size: 1.8, seconds: 3.4 },
+]
+
+@derive(Copy)
+struct Cue {
+  at: f32
+  sound: Sound
+  gain: f32
+  pitch: f32
+}
+
+const CUES: [Cue; 7] = [
+  Cue { at: 1.2, sound: Sound.Clank, gain: 0.45, pitch: 1.25 },
+  Cue { at: 2.5, sound: Sound.Clank, gain: 0.60, pitch: 0.90 },
+  Cue { at: 3.0, sound: Sound.Clank, gain: 0.70, pitch: 0.80 },
+  Cue { at: 3.8, sound: Sound.Clank, gain: 0.80, pitch: 0.74 },
+  Cue { at: 4.6, sound: Sound.Clank, gain: 0.90, pitch: 0.68 },
+  Cue { at: 4.9, sound: Sound.Grind, gain: 0.95, pitch: 1.0 },
+  Cue { at: 7.7, sound: Sound.Slam, gain: 1.0, pitch: 1.0 },
+]
+
+@derive(Copy)
+pub struct Bunker {
+  pub on: bool = false
+  pub lift: f32 = 0.0
+  pub shake: shared.V2 = shared.V2 {}
+  pub wheel: f32 = 0.0
+  pub power: f32 = 0.0
+  pub turn: f32 = 0.0
+}
+
+@derive(Copy)
+struct Posed {
+  rows: [shared.V4; 3]
+  tint: shared.V3 = shared.V3 { x: 1.0, y: 1.0, z: 1.0 }
+  glow: f32 = 0.0
+}
+
+@derive(Copy)
+struct DoorWays {
+  along: shared.V2
+  out: shared.V2
+}
+
+priv fn seconds_of(ticks: u64, step: u64) -> f32 { (ticks / step * step).to_f32() * shared.TICK_SECONDS }
+
+priv fn alarm_fade(time: f32, from: f32, to: f32, over: f32) -> f32 {
+  shared.limit((time - from) / over, 0.0, 1.0) * shared.limit((to + over - time) / over, 0.0, 1.0)
+}
+
+pub fn bunker_at(rules: game.State) -> Bunker {
+  let bunker = Bunker {}
+  let .Some(age) = game.alarm_age(rules) else { return bunker }
+  bunker.on = true
+  let time = seconds_of(age, 1)
+  bunker.power = alarm_fade(time, LIGHTS_ON, LIGHTS_OFF, LIGHTS_FADE)
+  bunker.turn = time / BEACON_TURN_SECONDS * shared.TAU
+  let beat = shared.TICKS_PER_SECOND / shared.rate_of(rules.rate)
+  time = seconds_of(age, beat)
+  bunker.wheel = shared.smoothstep(WHEEL_FROM, WHEEL_TO, time) * WHEEL_TURNS * shared.TAU
+  let below: f32 = 0.0
+  for jerk in JERKS {
+    bunker.lift += (jerk.y - below) * shared.smoothstep(jerk.x, jerk.x + JERK_SECONDS, time)
+    below = jerk.y
+  }
+  if time >= JAM_FROM && time < JAM_TO {
+    let number = age / beat
+    bunker.shake.x = (random(number, PLUME_SALT) * 2.0 - 1.0) * SHAKE.x
+    bunker.shake.y = (random(number, PLUME_SALT + 1) * 2.0 - 1.0) * SHAKE.y
+  }
+  if time > DROP_FROM {
+    let dropped = time - DROP_FROM
+    bunker.lift = shared.most(bunker.lift - DROP_GRAVITY / 2.0 * dropped * dropped, 0.0)
+  }
+  bunker
+}
+
+pub fn beacon_flash(bunker: Bunker, index: u64) -> f32 {
+  let part = 0.5 + 0.5 * shared.cos(bunker.turn * BEACON_FLASHES.to_f32() + index.to_f32() * shared.PI)
+  bunker.power * shared.lerp(BEACON_LEAST, 1.0, part * part)
+}
+
+priv fn rows_turn(rows: [shared.V4; 3], axis: shared.V3, angle: f32) -> [shared.V4; 3] {
+  let rotation = matrix_turn(angle, axis)
+  let turned = rows
+  for index in 0..turned.len() {
+    let side = row_multiply(rows[index].xyz(), rotation)
+    turned[index] = shared.v4(side.x, side.y, side.z, rows[index].w)
+  }
+  turned
+}
+
+priv fn door_ways() -> DoorWays {
+  let along = game.LEVEL_DOOR.high.sub(game.LEVEL_DOOR.low).normalize()
+  DoorWays { along, out: shared.v2(-along.y, along.x) }
+}
+
+priv fn door_middle() -> shared.V2 { game.LEVEL_DOOR.low.add(game.LEVEL_DOOR.high).over(2.0) }
+
+fn bunker_pose(bunker: Bunker, name: str, rows: [shared.V4; 3]) -> Posed {
+  let posed = Posed { rows }
+  if !bunker.on { return posed }
+  if name == "yonder_door" || name == "yonder_sign" || name == "yonder_wheel" {
+    if name == "yonder_wheel" { posed.rows = rows_turn(rows, shared.v3(0.0, 0.0, 1.0), bunker.wheel) }
+    let along = door_ways().along
+    posed.rows[0].w += along.x * bunker.shake.x
+    posed.rows[1].w += bunker.lift + (if bunker.lift > 0.0 { bunker.shake.y } else { 0.0 })
+    posed.rows[2].w += along.y * bunker.shake.x
+    return posed
+  }
+  for index in 0..BEACONS {
+    if name == "yonder_beacon_$index" { posed.glow = beacon_flash(bunker, index) }
+    if name == "yonder_beam_$index" {
+      posed.rows = rows_turn(rows, shared.v3(0.0, 1.0, 0.0), beam_angle(bunker, index))
+      posed.tint = shared.V3.all(1.0).lerp(BEAM_TINT, bunker.power)
+      posed.glow = bunker.power
+    }
+  }
+  posed
+}
+
+priv fn beam_angle(bunker: Bunker, index: u64) -> f32 { bunker.turn + index.to_f32() * shared.PI }
+
+fn bunker_draw(c: Context, mut frame: shared.Frame, rules: game.State, bunker: Bunker, lamps: f32) {
+  let .Some(age) = game.alarm_age(rules) else { return }
+  let away = door_middle().sub(rules.camera.value).abs().sub(game.VIEW_REACH)
+  if !rules.turning && shared.most(away.x, away.y) > SHOWN_AROUND { return }
+  if bunker.power > 0.0 {
+    for index in 0..BEACONS { beacon_light(c, mut frame, bunker, index, lamps) }
+  }
+  plumes_draw(c, mut frame, rules, age)
+  stones_draw(c, mut frame, rules, age)
+}
+
+priv fn beacon_light(c: Context, mut frame: shared.Frame, bunker: Bunker, index: u64, lamps: f32) {
+  let rows = rows_turn(node_rows(c, "yonder_beam_$index"), shared.v3(0.0, 1.0, 0.0), beam_angle(bunker, index))
+  let base = rows_place(rows)
+  let way = shared.v3(rows[0].x, rows[1].x, rows[2].x).normalize()
+  let out = shared.v3(rows[0].y, rows[1].y, rows[2].y).normalize()
+  let flash = beacon_flash(bunker, index)
+  let power = lamps * shared.lerp(DAY_POWER, 1.0, c.day.lit)
+  let front = base.add(out.scale(BEACON_FRONT))
+  light(mut frame, front, BEACON_RADIUS, BEACON_COLOR.scale(flash).scale(power), false)
+  let beam = base.add(way.scale(BEAM_AWAY)).add(out.scale(BEAM_OUT))
+  light(mut frame, beam, BEAM_RADIUS, BEAM_COLOR.scale(bunker.power).scale(power), true)
+  let nearer = shared.v3(0.0, shared.PITCH_SINE, shared.PITCH_COSINE).scale(BLOOM_NEARER)
+  draw_named(c, mut frame, "flame", Draw {
+    at: base.add(out.scale(BLOOM_FRONT)).add(nearer)
+    tint: BLOOM_COLOR
+    custom: BLOOM_POWER * flash
+    flags: flag(.Glowing)
+  })
+}
+
+priv fn plumes_draw(c: Context, mut frame: shared.Frame, rules: game.State, age_ticks: u64) {
+  let time = seconds_of(age_ticks, SHOWN_TICKS)
+  let ways = door_ways()
+  let door = game.LEVEL_DOOR
+  let middle = door_middle()
+  let wide = door.high.sub(door.low).length()
+  let drift = puff_drift(rules, rules.tick.wrapping_sub(age_ticks), middle).scale(0.5)
+  let darkness = 1.0 - 0.2 * rules.sky.wetness
+  for number in 0..PLUMES.len() {
+    let plume = PLUMES[number]
+    if time < plume.at || time > plume.at + plume.over + plume.seconds { continue }
+    let first = if plume.kind is .Roll { ROLL_AGE } else { THIN_AGE }
+    for index in 0..plume.count {
+      let values = [0.0f32; 6]
+      for salt in 0..values.len() { values[salt] = random(index + number * 100, PLUME_SALT + 10 + salt) }
+      let passed = time - plume.at - plume.over * index.to_f32() / plume.count.to_f32()
+      let age = passed / (plume.seconds * (0.6 + 0.4 * values[0]))
+      if passed < 0.0 || age >= PUFF_OLDEST { continue }
+      let spread = 1.0 - shared.exp(-1.7 * passed)
+      let side = (values[1] - 0.5) * wide
+      let ahead = DOOR_FRONT
+      let height: f32 = 0.0
+      let size = plume.size * (0.35 + 0.25 * values[2] + 0.6 * spread)
+      match plume.kind {
+        .Seam => {
+          let sink = (0.8 + 2.0 * values[3]) * passed + 0.6 * passed * passed
+          height = shared.most(door.top - sink, size * 0.35)
+          let landed = shared.most(sink - door.top, 0.0)
+          ahead += (0.2 + 0.8 * values[4]) * spread + shared.least(landed, 2.0) * 0.4
+        }
+        .Sill => {
+          ahead += (0.4 + 2.2 * values[3]) * spread
+          height = size * 0.35 + 0.5 * values[4] * spread
+        }
+        .Roll => {
+          ahead += (0.6 + 6.2 * values[3] * values[3]) * spread
+          side += (values[1] - 0.5) * 3.0 * spread
+          height = size * 0.32 + 1.6 * values[4] * (1.0 - shared.exp(-0.8 * passed))
+        }
+      }
+      side += (values[5] - 0.5) * 0.8 * spread
+      let place = middle.add(ways.along.scale(side)).add(ways.out.scale(ahead)).add(drift.scale(passed))
+      let at = shared.v3(place.x, height, place.y)
+      let custom = SMOKE_KIND + shared.lerp(first, 1.0, age)
+      puff_draw(c, mut frame, at, size, custom, values[0], PLUME_TINT.scale(darkness))
+    }
+  }
+}
+
+priv fn stones_draw(c: Context, mut frame: shared.Frame, rules: game.State, age: u64) {
+  let time = seconds_of(age, shared.TICKS_PER_SECOND / shared.rate_of(rules.rate))
+  let left = 1.0 - shared.smoothstep(STONES_GONE.x, STONES_GONE.y, time)
+  if left <= 0.0 { return }
+  let ways = door_ways()
+  let door = game.LEVEL_DOOR
+  let mesh = mesh_index(c, "rock_0")
+  let landing = (2.0 * door.top / STONE_FALL).sqrt()
+  for index in 0..STONES {
+    let values = [0.0f32; 6]
+    for salt in 0..values.len() { values[salt] = random(index, PLUME_SALT + 40 + salt) }
+    let passed = time - shared.lerp(STONES_FROM, 7.8, values[0])
+    if passed < 0.0 { continue }
+    let height = shared.most(door.top - STONE_FALL / 2.0 * passed * passed, 0.0)
+    let rolled = shared.limit(passed - landing, 0.0, 0.5)
+    if rolled > 0.0 && rolled < 0.5 { height = 0.35 * shared.sin(rolled * shared.TAU) }
+    let flown = shared.least(passed, landing) * 0.35 + rolled * (0.6 + 1.4 * values[2])
+    let place = door.low.lerp(door.high, values[1]).add(ways.out.scale(DOOR_FRONT + 0.1 + flown))
+    place = place.add(ways.along.scale(values[3] - 0.5).scale(rolled))
+    let turned = flown * 6.0 * (0.5 + values[4])
+    draw(c, mut frame, mesh, Draw {
+      at: shared.v3(place.x, height + 0.03, place.y)
+      turn: shared.v3(turned, shared.TAU * values[5], turned * 0.6)
+      scale: shared.V3.all((0.14 + 0.28 * values[4] * values[4]) * left)
+      id: DEBRIS_ID
+    })
+  }
+}
+
+fn bunker_cues(rules: game.State) -> u64 {
+  let .Some(age) = game.alarm_age(rules) else { return 0 }
+  let count: u64 = 0
+  for cue in CUES {
+    if seconds_of(age, 1) >= cue.at { count += 1 }
+  }
+  count
+}
+
+fn bunker_quake(rules: game.State) -> shared.V2 {
+  let .Some(age) = game.alarm_age(rules) else { return shared.V2 {} }
+  let time = seconds_of(age, 1) - SLAM_AT
+  if time < 0.0 || time >= QUAKE_SECONDS { return shared.V2 {} }
+  let away = door_middle().sub(rules.camera.value).length()
+  let felt = 1.0 - shared.smoothstep(QUAKE_FELT.x, QUAKE_FELT.y, away)
+  let power = felt * shared.exp(-QUAKE_CALMS * time) * (1.0 - time / QUAKE_SECONDS)
+  let side = shared.sin(time * QUAKE_SPEED.x * shared.TAU)
+  let down = shared.cos(time * QUAKE_SPEED.y * shared.TAU)
+  QUAKE_REACH.scale(power).mul(shared.v2(side, down))
+}
+
+pub fn bunker_jams(state: State, rules: game.State) -> bool {
+  if state.cues >= JAM_CUES || bunker_cues(rules) < JAM_CUES { return false }
+  hear(rules, game.hex_place(game.LEVEL_SPOTS[game.SpotKind.Door.index()].at)).gain > 0.0
+}
+
+fn bunker_sounds(state: State, rules: game.State, mut frame: shared.Frame, handle: u64) {
+  let .Some(age) = game.alarm_age(rules) else { return }
+  let time = seconds_of(age, 1)
+  let middle = door_middle()
+  let heard = hear(rules, middle)
+  let far = shared.limit(1.0 - middle.sub(rules.camera.value).length() / SIREN_HEARING, 0.0, 1.0)
+  let siren = alarm_fade(time, SIREN_FROM, SIREN_TO, SIREN_FADE) * far * far
+  if time >= SLAM_AT { siren *= 1.0 - SIREN_DUCK * shared.exp(-SIREN_RETURNS * (time - SLAM_AT)) }
+  if siren > 0.0 { shared.frame_loop(mut frame, handle, sound_of(.Siren, siren * 0.55, heard.pan)) }
+  let motor = alarm_fade(time, MOTOR_FROM, MOTOR_TO - 0.3, 0.3) * heard.gain
+  if motor > 0.0 {
+    let strain = shared.smoothstep(JAM_FROM, JAM_FROM + 0.8, time)
+    let dying = shared.limit((time - MOTOR_DIES) / (MOTOR_TO - MOTOR_DIES), 0.0, 1.0)
+    shared.frame_loop(mut frame, handle + 1, shared.SoundRequest {
+      pitch: (1.0 - 0.22 * strain) * (1.0 - 0.6 * dying)
+      ..sound_of(.Motor, motor * 0.6, heard.pan)
+    })
+  }
+  for index in state.cues..bunker_cues(rules) {
+    let cue = CUES[index]
+    let gain = if cue.sound is .Slam { shared.most(heard.gain, far * far) } else { heard.gain }
+    shared.frame_sound(mut frame, shared.SoundRequest { pitch: cue.pitch, ..sound_of(cue.sound, gain * cue.gain, heard.pan) })
+  }
+}

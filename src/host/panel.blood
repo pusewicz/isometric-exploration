@@ -3,6 +3,7 @@ namespace host
 const PANEL_MARGIN: f32 = 6.0
 const PANEL_EDGE: f32 = 4.0
 const PANEL_ROW: f32 = 10.0
+const PANEL_TOUCH_ROW: f32 = 18.0
 const PANEL_WHEEL: f32 = 30.0
 const LOOK_WIDTH: f32 = 236.0
 const LOOK_NAME: f32 = 116.0
@@ -11,6 +12,9 @@ const TIMING_WIDTH: f32 = 248.0
 const TIMING_NAME: f32 = 144.0
 const TIMING_VALUE: f32 = 48.0
 const GRAPH_HEIGHT: f32 = 24.0
+const FPS_TOP: f32 = 8.0
+const FPS_BACK: shared.V4 = shared.V4 { x: 0.0, y: 0.0, z: 0.0, w: 0.67 }
+const NOWHERE: shared.V2 = shared.V2 { x: -1000.0, y: -1000.0 }
 const FRAME_GOAL: f64 = 16.666666666666668
 const PANEL_BACK: shared.V4 = shared.V4 { x: 0.1, y: 0.1, z: 0.12, w: 0.92 }
 const PANEL_HEAD: shared.V4 = shared.V4 { x: 0.2, y: 0.24, z: 0.3, w: 1.0 }
@@ -25,61 +29,145 @@ pub struct Panel {
   pub scroll: f32 = 0.0
   pub closed: Vec<str> = []
   pub held: Option<u64> = .None
+  pub grip: Option<f32> = .None
+  pub front: shared.Overlay = .Times
+  pub row: f32 = PANEL_ROW
   pub timing: TimingTable = TimingTable {}
+  pub fps: FpsCounter = FpsCounter {}
 }
 
+@derive(Copy)
 struct Region {
   place: shared.V2
   size: shared.V2
 }
 
+@derive(Copy)
 struct Hand {
   at: shared.V2
   pressed: bool
   down: bool
+  row: f32
 }
+
+pub fn panel_toggle(mut panel: Panel, overlays: std.Flags32<shared.Overlay>) {
+  if overlays.contains(.Sliders) {
+    panel.open = !panel.open
+    panel.front = .Sliders
+  }
+  if overlays.contains(.Times) {
+    panel.timing.open = !panel.timing.open
+    panel.front = .Times
+  }
+  if overlays.contains(.Fps) { panel.fps = FpsCounter { open: !panel.fps.open } }
+}
+
+pub fn panel_overlays(panel: Panel) -> std.Flags32<shared.Overlay> {
+  let overlays: std.Flags32<shared.Overlay> = std.Flags32.empty()
+  if panel.open { overlays = overlays.with(.Sliders) }
+  if panel.timing.open { overlays = overlays.with(.Times) }
+  if panel.fps.open { overlays = overlays.with(.Fps) }
+  overlays
+}
+
+fn window_area(panel: Panel, picture: shared.Picture, overlay: shared.Overlay) -> Option<Region> {
+  let canvas = shared.world_canvas(picture)
+  let room = canvas.y - 2.0 * PANEL_MARGIN
+  match overlay {
+    .Sliders => {
+      if !panel.open { return .None }
+      let left = shared.most(canvas.x - LOOK_WIDTH - PANEL_MARGIN, 0.0)
+      .Some(Region { place: shared.v2(left, PANEL_MARGIN), size: shared.v2(LOOK_WIDTH, room) })
+    }
+    .Times => {
+      if !panel.timing.open { return .None }
+      let left = shared.limit(canvas.x - TIMING_WIDTH, 0.0, PANEL_MARGIN)
+      let rows = panel.timing.rows.len().to_f32() + 3.0
+      let height = 2.0 * (panel.row + 3.0) + GRAPH_HEIGHT + rows * PANEL_ROW
+      .Some(Region { place: shared.v2(left, PANEL_MARGIN), size: shared.v2(TIMING_WIDTH, shared.least(height, room)) })
+    }
+    .Fps => .None
+  }
+}
+
+fn window_under(panel: Panel, picture: shared.Picture, at: shared.V2) -> Option<shared.Overlay> {
+  let back = if panel.front is .Sliders { shared.Overlay.Times } else { shared.Overlay.Sliders }
+  for overlay in [panel.front, back] {
+    if window_area(panel, picture, overlay) is .Some(area) {
+      if region_has(area, at) { return .Some(overlay) }
+    }
+  }
+  .None
+}
+
+pub fn panel_aim(mut panel: Panel, picture: shared.Picture, pointer: platform.Pointer, touch: bool) {
+  if !pointer.pressed || picture.layout.scale <= 0 { return }
+  panel.row = if touch { PANEL_TOUCH_ROW } else { PANEL_ROW }
+  panel.hovered = window_under(panel, picture, pointer.position.over(picture.layout.scale.to_f32())) is .Some(_)
+}
+
+fn text_top(row: f32) -> f32 { std.f32.floor((row - PANEL_ROW) / 2.0) + 1.0 }
 
 fn region_has(area: Region, at: shared.V2) -> bool {
   at.x >= area.place.x && at.y >= area.place.y && at.x < area.place.x + area.size.x && at.y < area.place.y + area.size.y
 }
 
-fn region_start(mut frame: shared.Frame, area: Region, title: str) {
+fn region_start(mut frame: shared.Frame, area: Region, title: str, hand: Hand) -> bool {
+  let close = Region { place: area.place.add(shared.v2(area.size.x - hand.row - 6.0, 0.0)), size: shared.v2(hand.row + 6.0, hand.row + 1.0) }
   view.draw_box(mut frame, area.place, area.size, PANEL_BACK)
-  view.draw_box(mut frame, area.place, shared.v2(area.size.x, PANEL_ROW + 1.0), PANEL_HEAD)
-  view.draw_text(mut frame, title, area.place.add(shared.v2(PANEL_EDGE, 1.0)), PANEL_TEXT)
+  view.draw_box(mut frame, area.place, shared.v2(area.size.x, hand.row + 1.0), PANEL_HEAD)
+  view.draw_text(mut frame, title, area.place.add(shared.v2(PANEL_EDGE, text_top(hand.row))), PANEL_TEXT)
+  view.draw_text(mut frame, "x", close.place.add(shared.v2(std.f32.floor((close.size.x - view.text_width("x")) / 2.0), text_top(hand.row))), PANEL_TEXT)
+  !(hand.pressed && region_has(close, hand.at))
 }
 
 fn button_shows(mut frame: shared.Frame, hand: Hand, text: str, place: shared.V2) -> bool {
-  let area = Region { place, size: shared.v2(view.text_width(text) + 2.0 * PANEL_EDGE, PANEL_ROW) }
+  let area = Region { place, size: shared.v2(view.text_width(text) + 2.0 * PANEL_EDGE, hand.row) }
   view.draw_box(mut frame, area.place, area.size, PANEL_HEAD)
-  view.draw_text(mut frame, text, place.add(shared.v2(PANEL_EDGE, 1.0)), PANEL_TEXT)
+  view.draw_text(mut frame, text, place.add(shared.v2(PANEL_EDGE, text_top(hand.row))), PANEL_TEXT)
   hand.pressed && region_has(area, hand.at)
 }
 
-pub fn panel_update(mut panel: Panel, mut tweaks: shared.Tweaks, mut frame: shared.Frame, pointer: platform.Pointer) needs { gpu.Gpu, shared.Log } {
+pub fn panel_update(mut panel: Panel, mut tweaks: shared.Tweaks, mut frame: shared.Frame, pointer: platform.Pointer, touch: bool) needs { gpu.Gpu, shared.Log } {
   panel.hovered = false
+  panel.row = if touch { PANEL_TOUCH_ROW } else { PANEL_ROW }
+  if panel.fps.open { fps_draw(mut frame, panel.fps) }
+  if !pointer.down {
+    panel.held = .None
+    panel.grip = .None
+  }
   if !panel.open && !panel.timing.open {
     panel.held = .None
+    panel.grip = .None
     return
   }
-  let hand = Hand { at: pointer.position.over(frame.picture.layout.scale.to_f32()), pressed: pointer.pressed, down: pointer.down }
-  if !pointer.down { panel.held = .None }
-  let canvas = shared.world_canvas(frame.picture)
-  if panel.open {
-    let area = Region { place: shared.v2(canvas.x - LOOK_WIDTH - PANEL_MARGIN, PANEL_MARGIN), size: shared.v2(LOOK_WIDTH, canvas.y - 2.0 * PANEL_MARGIN) }
-    if region_has(area, hand.at) {
-      panel.hovered = true
-      panel.scroll -= pointer.wheel * PANEL_WHEEL
+  let hand = Hand { at: pointer.position.over(frame.picture.layout.scale.to_f32()), pressed: pointer.pressed, down: pointer.down, row: panel.row }
+  let under = window_under(panel, frame.picture, hand.at)
+  let front = panel.front
+  let back = if front is .Sliders { shared.Overlay.Times } else { shared.Overlay.Sliders }
+  if under is .Some(overlay) {
+    if hand.pressed { panel.front = overlay }
+    if overlay is .Sliders { panel.scroll -= pointer.wheel * PANEL_WHEEL }
+  }
+  for overlay in [back, front] {
+    let .Some(area) = window_area(panel, frame.picture, overlay) else { continue }
+    let mine = under == .Some(overlay)
+    let own = Hand { at: if mine || panel.held is .Some(_) || panel.grip is .Some(_) { hand.at } else { NOWHERE }, pressed: hand.pressed && mine, ..hand }
+    if overlay is .Sliders {
+      look_window(mut panel, mut tweaks, mut frame, area, own)
+    } else {
+      timing_window(mut panel.timing, mut frame, area, own)
     }
-    look_window(mut panel, mut tweaks, mut frame, area, hand)
   }
-  if panel.timing.open {
-    let rows = panel.timing.rows.len().to_f32() + 6.0
-    let area = Region { place: shared.V2.all(PANEL_MARGIN), size: shared.v2(TIMING_WIDTH, rows * PANEL_ROW + GRAPH_HEIGHT) }
-    if region_has(area, hand.at) { panel.hovered = true }
-    timing_window(mut panel.timing, mut frame, area, hand)
-  }
-  panel.hovered = panel.hovered || panel.held is .Some(_)
+  panel.hovered = under is .Some(_) || panel.held is .Some(_) || panel.grip is .Some(_)
+}
+
+fn fps_draw(mut frame: shared.Frame, counter: FpsCounter) {
+  let text = "${counter.shown} FPS"
+  let width = view.text_width(text)
+  let left = std.f32.floor((shared.world_canvas(frame.picture).x - width) / 2.0)
+  view.draw_box(mut frame, shared.v2(left - PANEL_EDGE, FPS_TOP - PANEL_EDGE), shared.v2(width + 2.0 * PANEL_EDGE, PANEL_ROW + PANEL_EDGE + 2.0), FPS_BACK)
+  view.draw_text(mut frame, text, shared.v2(left, FPS_TOP), shared.WHITE)
 }
 
 fn group_is_closed(panel: Panel, group: str) -> bool {
@@ -103,12 +191,16 @@ fn group_turn(mut panel: Panel, group: str) {
 
 fn look_window(mut panel: Panel, mut tweaks: shared.Tweaks, mut frame: shared.Frame, area: Region, hand: Hand) needs { shared.Log } {
   let knobs = frame.knobs.clone()
-  region_start(mut frame, area, "Look (F1)")
-  let buttons = area.place.y + PANEL_ROW + 3.0
+  panel.open = region_start(mut frame, area, "Look (F1)", hand)
+  let buttons = area.place.y + hand.row + 3.0
   if button_shows(mut frame, hand, "Reset", shared.v2(area.place.x + PANEL_EDGE, buttons)) { tweaks.entries.clear() }
   if button_shows(mut frame, hand, "Log values", shared.v2(area.place.x + PANEL_EDGE + 48.0, buttons)) { tweaks_log(tweaks, knobs) }
-  let top = buttons + PANEL_ROW + 3.0
+  let top = buttons + hand.row + 3.0
   let bottom = area.place.y + area.size.y - PANEL_EDGE
+  if panel.grip is .Some(last) {
+    panel.scroll += last - hand.at.y
+    panel.grip = .Some(hand.at.y)
+  }
   let y = top - panel.scroll
   let left = area.place.x + PANEL_EDGE
   let group = ""
@@ -117,26 +209,30 @@ fn look_window(mut panel: Panel, mut tweaks: shared.Tweaks, mut frame: shared.Fr
     if knob.group != group {
       group = knob.group.clone()
       hidden = group_is_closed(panel, group)
-      if y >= top && y + PANEL_ROW <= bottom {
-        let line = Region { place: shared.v2(left, y), size: shared.v2(area.size.x - 2.0 * PANEL_EDGE, PANEL_ROW) }
+      if y >= top && y + hand.row <= bottom {
+        let line = Region { place: shared.v2(left, y), size: shared.v2(area.size.x - 2.0 * PANEL_EDGE, hand.row) }
         view.draw_box(mut frame, line.place, line.size, PANEL_HEAD)
         let mark = if hidden { "+" } else { "-" }
-        view.draw_text(mut frame, "$mark $group", line.place.add(shared.v2(2.0, 1.0)), PANEL_TEXT)
+        view.draw_text(mut frame, "$mark $group", line.place.add(shared.v2(2.0, text_top(hand.row))), PANEL_TEXT)
         if hand.pressed && region_has(line, hand.at) { group_turn(mut panel, group) }
       }
-      y += PANEL_ROW + 1.0
+      y += hand.row + 1.0
     }
     if hidden { continue }
-    if y >= top && y + PANEL_ROW <= bottom { knob_row(mut panel, mut tweaks, mut frame, knob, shared.v2(left, y), hand) }
-    y += PANEL_ROW
+    if y >= top && y + hand.row <= bottom {
+      let names = Region { place: shared.v2(left, y), size: shared.v2(LOOK_NAME, hand.row) }
+      if hand.pressed && region_has(names, hand.at) { panel.grip = .Some(hand.at.y) }
+      knob_row(mut panel, mut tweaks, mut frame, knob, shared.v2(left, y), hand)
+    }
+    y += hand.row
   }
   let hidden_rows = y + panel.scroll - bottom
   panel.scroll = panel.scroll.clamp(0.0, if hidden_rows > 0.0 { hidden_rows } else { 0.0 })
 }
 
 fn knob_row(mut panel: Panel, mut tweaks: shared.Tweaks, mut frame: shared.Frame, knob: shared.Knob, place: shared.V2, hand: Hand) needs { shared.Log } {
-  view.draw_text(mut frame, knob.name, place.add(shared.v2(0.0, 1.0)), PANEL_TEXT)
-  let slider = Region { place: place.add(shared.v2(LOOK_NAME, 1.0)), size: shared.v2(LOOK_SLIDER, PANEL_ROW - 2.0) }
+  view.draw_text(mut frame, knob.name, place.add(shared.v2(0.0, text_top(hand.row))), PANEL_TEXT)
+  let slider = Region { place: place.add(shared.v2(LOOK_NAME, 1.0)), size: shared.v2(LOOK_SLIDER, hand.row - 2.0) }
   if hand.pressed && region_has(slider, hand.at) { panel.held = .Some(knob.key) }
   let value = knob.value
   if panel.held is .Some(key) {
@@ -150,7 +246,7 @@ fn knob_row(mut panel: Panel, mut tweaks: shared.Tweaks, mut frame: shared.Frame
   let filled = if range > 0.0 { ((value - knob.low) / range).clamp(0.0, 1.0) } else { 0.0 }
   view.draw_box(mut frame, slider.place, slider.size, PANEL_TRACK)
   view.draw_box(mut frame, slider.place, shared.v2(slider.size.x * filled, slider.size.y), PANEL_FILL)
-  view.draw_text(mut frame, hundredths(value), shared.v2(slider.place.x + slider.size.x + 3.0, place.y + 1.0), PANEL_TEXT)
+  view.draw_text(mut frame, hundredths(value), shared.v2(slider.place.x + slider.size.x + 3.0, place.y + text_top(hand.row)), PANEL_TEXT)
 }
 
 fn hundredths(value: f32) -> str {
@@ -184,28 +280,31 @@ fn timing_graph(mut frame: shared.Frame, row: TimingRow, place: shared.V2, highe
 }
 
 fn timing_window(mut table: TimingTable, mut frame: shared.Frame, area: Region, hand: Hand) needs { gpu.Gpu, shared.Log } {
-  region_start(mut frame, area, "Timing (F2)")
+  let open = region_start(mut frame, area, "Timing (F2)", hand)
   let left = area.place.x + PANEL_EDGE
-  let y = area.place.y + PANEL_ROW + 3.0
+  let bottom = area.place.y + area.size.y
+  let y = area.place.y + hand.row + 3.0
   let reset = button_shows(mut frame, hand, "Reset times", shared.v2(left, y))
   if button_shows(mut frame, hand, "Log times", shared.v2(left + 84.0, y)) { timing_log(table) }
-  y += PANEL_ROW + 3.0
+  y += hand.row + 3.0
   for row in table.rows {
     if row.name == FRAME_ROW { timing_graph(mut frame, row, shared.v2(left, y), timing_summary(row).highest) }
   }
   y += GRAPH_HEIGHT + 3.0
   for group in [TimingGroup.Processor, TimingGroup.Graphics] {
     let title = if group is .Processor { "Processor" } else if gpu.Gpu.timings_supported() { "Graphics card" } else { "No graphics timestamps" }
+    if y + PANEL_ROW > bottom { break }
     timing_line(mut frame, shared.v2(left, y), title, "median", "highest")
     y += PANEL_ROW
     for row in table.rows {
-      if row.group != group { continue }
+      if row.group != group || y + PANEL_ROW > bottom { continue }
       let summary = timing_summary(row)
       timing_line(mut frame, shared.v2(left, y), row.name, shared.thousandths(summary.middle), shared.thousandths(summary.highest))
       y += PANEL_ROW
     }
   }
   if reset { table.rows.clear() }
+  table.open = open
 }
 
 fn timing_line(mut frame: shared.Frame, place: shared.V2, name: str, middle: str, highest: str) {

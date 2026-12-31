@@ -79,7 +79,7 @@ pub fn console_take(frame: shared.Frame, rules: game.State, input: shared.ViewIn
 }
 
 pub fn console_arrange(mut console: Console, rules: game.State, menu_open: bool) {
-  console.open = console.compact && (menu_open || panel_shows(console, rules))
+  console.open = console.compact && (menu_open || panel_shows(console, rules) || rules.dialog.open)
   let top = if console.open { CONSOLE_LIP.size.y } else { atlas.CONSOLE_TOP.size.y }
   let bottom = if console.open {
     CONSOLE_BOTTOM_LIP.size.y + open_buttons().size.y
@@ -189,6 +189,10 @@ pub fn glass_draw(
   let glass = glass_take(console)
   if panel_shows(console, rules) {
     panel_draw(console, rules, language, mut glass, mut frame)
+    glass_line(mut glass, mut frame)
+  }
+  if rules.dialog.open {
+    replies_draw(console, rules, language, mut glass, mut frame)
     glass_line(mut glass, mut frame)
   }
   match rules.fight.phase {

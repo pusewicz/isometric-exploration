@@ -47,11 +47,15 @@ priv fn order_at(hex: Hex) -> shared.Input { shared.Input { order: order_of(hex,
 
 priv fn tour_input(state: State) -> shared.Input {
   if !(state.fight.phase is .Quiet) { return fight_input(state) }
+  if state.dialog.open {
+    return shared.Input { order: order_of_reply(dialog_replies(state).len() - 1) }
+  }
   let waited = state.idle_ticks - TOUR_WAIT
   if bot_finished(state) || waited < 0 || waited % RETRY_TICKS != 0 { return shared.Input {} }
   if state.orders >= TOUR.len() {
     if missed_spot(state) is .Some(spot) { return order_at(LEVEL_SPOTS[spot.index()].at) }
     if misses_cat(state) { return order_at(state.actors[CAT].hex) }
+    if misses_talk(state) { return order_at(state.actors[BEGGAR].hex) }
     return if state.save_revision == 0 { pressing(.Time) } else { shared.Input {} }
   }
   match TOUR[state.orders] {
@@ -71,6 +75,8 @@ priv fn missed_spot(state: State) -> Option<SpotKind> {
 
 priv fn misses_cat(state: State) -> bool { !state.pinned && state.cat.pets == 0 }
 
+priv fn misses_talk(state: State) -> bool { !state.pinned && state.dialog.turns == 0 }
+
 priv fn fight_input(state: State) -> shared.Input {
   if !fight_may_act(state, PLAYER) { return shared.Input {} }
   let decision = fight_decide(state, PLAYER)
@@ -86,5 +92,6 @@ pub fn bot_finished(state: State) -> bool {
   let toured = state.orders >= TOUR.len() && player_is_idle(state)
   if state.pinned { return toured }
   let fought = !state.fight.on || state.fight.wins > 0 && state.fight.phase is .Quiet
-  toured && fought && missed_spot(state).is_none() && !misses_cat(state) && state.save_revision > 0
+  let met = !misses_cat(state) && !misses_talk(state) && !state.dialog.open
+  toured && fought && missed_spot(state).is_none() && met && state.save_revision > 0
 }

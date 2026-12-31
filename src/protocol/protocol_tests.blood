@@ -36,7 +36,7 @@ test "messages have the bytes of protoc" {
         Actor { id: 1, hex: 200 },
       ]
       turns: [Turn { id: 258, facing: 4 }]
-      camp: .Some(Camp { uses: [0, 1, 300], lamp_on: true, station: 2, flare_ticks: 90, pets: 4 })
+      camp: .Some(Camp { uses: [0, 1, 300], lamp_on: true, station: 2, flare_ticks: 90, pets: 4, alarm_ticks: 600 })
       sky: .Some(Sky {
         day_start: 1000000
         weather: 3
@@ -60,7 +60,7 @@ test "the largest message fits" {
   let most = std.u32.MAX
   let snapshot = Snapshot {
     tick: std.u64.MAX
-    camp: .Some(Camp { uses: Vec.filled(MAX_USES, most), lamp_on: true, station: most, flare_ticks: most, pets: most })
+    camp: .Some(Camp { uses: Vec.filled(MAX_USES, most), lamp_on: true, station: most, flare_ticks: most, pets: most, alarm_ticks: most })
     sky: .Some(Sky {
       day_start: most
       weather: most

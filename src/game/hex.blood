@@ -3,11 +3,11 @@ namespace game
 pub const EAST_COLUMNS: i64 = 15
 pub const COLUMNS: i64 = 48 + EAST_COLUMNS
 pub const MIDDLE_COLUMN: i64 = 24
-pub const NORTH_ROWS: i64 = 16
+pub const NORTH_ROWS: i64 = 40
 pub const SOUTH_ROWS: i64 = 24
 pub const ROWS: i64 = NORTH_ROWS + 64 + SOUTH_ROWS
 pub const MIDDLE_ROW: i64 = NORTH_ROWS + 32
-pub const HEXES: u64 = 6552
+pub const HEXES: u64 = 8064
 pub const DIRECTIONS: [Direction; 6] = [
   Direction.NorthEast,
   Direction.East,

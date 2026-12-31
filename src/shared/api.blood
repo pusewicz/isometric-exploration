@@ -36,6 +36,9 @@ pub struct OnlineStatus {
   pub refusal: OnlineRefusal = .None
 }
 
+@derive(Copy, Eq, Show, std.BitFlags, shared.Listed)
+pub enum Overlay { Sliders, Times, Fps }
+
 pub struct ViewInput {
   pub seconds: f32 = 0.0
   pub tick_fraction: f32 = 0.0
@@ -45,8 +48,10 @@ pub struct ViewInput {
   pub captured: bool = false
   pub interrupted: bool = false
   pub tweaks: Tweaks = Tweaks {}
+  pub overlays: std.Flags32<Overlay> = std.Flags32.empty()
   pub pointer: ViewPointer = ViewPointer {}
   pub pan: V2 = V2 {}
+  pub drag: V2 = V2 {}
   pub touch: bool = false
   pub screen_fixed: bool = false
   pub online: OnlineStatus = OnlineStatus {}

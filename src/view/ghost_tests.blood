@@ -87,7 +87,7 @@ test "the ghost speaks, but is quiet in a fight" {
   fixture.rules.tick = VISIT_TICKS / 2
   camera_place(mut fixture, ghost_at(fixture.rules.tick).place.xz())
   fixture_update(mut fixture)
-  let eye = eye_take(fixture.rules, 0.0, fixture.frame.picture.layout)
+  let eye = eye_take(fixture.rules, 0.0, fixture.frame.picture.layout, shared.V2 {})
   let areas: Vec<atlas.Box> = []
   fixture.rules.fight.phase = .Fighting
   ghost_speak(fixture.rules, eye, mut areas, .English, mut fixture.frame)
@@ -103,14 +103,14 @@ test "the ghost brings his colors and takes them away" {
   fixture_update(mut fixture)
   assert blues(fixture) == GHOST_COLORS.len()
   assert fixture.frame.picture.stage.palette.len() == shared.MAX_PALETTE
-  camera_place(mut fixture, shared.v2(0.0, -30.0))
+  camera_place(mut fixture, shared.v2(0.0, 30.0))
   fixture_update(mut fixture)
   assert blues(fixture) == 0
 }
 
 test "the yard draws only what is near" {
   let fixture = provide { std.sys.Host } { fixture_staged()? }
-  let far = drawn_at(mut fixture, shared.v2(0.0, -30.0))
+  let far = drawn_at(mut fixture, shared.v2(0.0, 30.0))
   let camp = drawn_at(mut fixture, shared.V2 {})
   let yard = drawn_at(mut fixture, game.hex_place(game.LEVEL_YARD_LOW).add(game.hex_place(game.LEVEL_YARD_HIGH)).over(2.0))
   assert camp < yard && far + 150 < yard

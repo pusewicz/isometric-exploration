@@ -35,6 +35,13 @@ pub enum Sound {
   Alarm
   Battle
   GhostLaugh
+  Siren
+  Motor
+  Clank
+  Grind
+  Slam
+  Knock
+  DoorSea
 }
 
 pub fn sound_file(sound: Sound) -> str {
@@ -68,10 +75,17 @@ pub fn sound_file(sound: Sound) -> str {
     .Alarm => "alarm.wav"
     .Battle => "battle.flac"
     .GhostLaugh => "ghost_laugh.wav"
+    .Siren => "siren.wav"
+    .Motor => "motor.wav"
+    .Clank => "clank.wav"
+    .Grind => "grind.wav"
+    .Slam => "slam.wav"
+    .Knock => "knock.wav"
+    .DoorSea => "door_sea.wav"
   }
 }
 
-const SPOT_SOUNDS: [Sound; 6] = [Sound.Flare, Sound.Pump, Sound.Hammer, Sound.Switch, Sound.Bell, Sound.Switch]
+const SPOT_SOUNDS: [Sound; 7] = [Sound.Flare, Sound.Pump, Sound.Hammer, Sound.Switch, Sound.Bell, Sound.Switch, Sound.Switch]
 
 const HEARING: f32 = 15.0
 const HEARING_WIDTH: f32 = 12.0
@@ -79,6 +93,7 @@ const SHOT_LEAST_GAIN: f32 = 0.35
 const RADIO_LOOP: u64 = 6
 const HUM_LOOP: u64 = 10
 const BATTLE_LOOP: u64 = 11
+const BUNKER_LOOP: u64 = 12
 const THUNDER_NEAR: f32 = 0.35
 const LANDING_UNITS: i64 = 22
 
@@ -119,6 +134,8 @@ pub fn sounds_update(mut state: State, rules: game.State, mut frame: shared.Fram
   radio_sounds(rules, mut frame, battle)
   cat_sounds(state, rules, mut frame)
   ghost_sounds(state, rules, mut frame)
+  bunker_sounds(state, rules, mut frame, BUNKER_LOOP)
+  dialog_sounds(state, rules, mut frame)
   let guest_steps: u64 = 0
   for id in 0..game.actor_count(rules) {
     let actor = rules.actors[id]
@@ -221,8 +238,8 @@ priv fn fight_sounds(state: State, rules: game.State, mut frame: shared.Frame) {
   }
 }
 
-pub fn fallen(rules: game.State) -> [bool; 5] {
-  let ids = [false; 5]
+pub fn fallen(rules: game.State) -> [bool; 10] {
+  let ids = [false; 10]
   for id in 0..game.PEOPLE {
     let actor = rules.actors[id]
     ids[id] = actor.activity is .Down || (actor.activity is .Fall && actor.units >= LANDING_UNITS)

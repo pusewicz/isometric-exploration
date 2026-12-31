@@ -1,9 +1,9 @@
 namespace game
 
 @derive(Copy, Eq, Show, shared.Listed)
-pub enum SpotKind { Brazier, Pump, Bench, Lamp, Bell, Radio }
+pub enum SpotKind { Brazier, Pump, Bench, Lamp, Bell, Radio, Door }
 
-pub const SPOTS: u64 = 6
+pub const SPOTS: u64 = 7
 
 @derive(Copy)
 pub struct Spot {

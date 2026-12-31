@@ -1,0 +1,245 @@
+namespace game
+
+pub const MOST_REPLIES: u64 = 4
+
+@derive(Copy, Eq, Show, std.BitFlags, shared.Listed)
+pub enum Fact { Wanted, Depth, Button, Coat, Opened }
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Topic {
+  None
+  PeddlerHello
+  PeddlerBoat
+  PeddlerNever
+  PeddlerButton
+  PeddlerNumber
+  PeddlerPale
+  PeddlerDone
+  BeggarHello
+  BeggarSea
+  BeggarSell
+  BeggarCoat
+  BeggarThanks
+  BeggarDone
+  BeggarKey
+  SounderHello
+  SounderStilts
+  SounderDepth
+  SounderRising
+  SounderZero
+  DoormanHello
+  DoormanWhom
+  DoormanBehind
+  DoormanKnock
+  DoormanOpen
+  DoormanWaves
+  DoormanDone
+  DoormanWho
+}
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Reply {
+  Bye
+  NoWater
+  StaysAway
+  AskButton
+  NotHere
+  TellDepth
+  WhatToRow
+  WhatOwned
+  WhyButton
+  GiveButton
+  SellIt
+  WillLook
+  WhichDoor
+  WhyStilts
+  WhatMeasured
+  SoFar
+  AndAtZero
+  WithWhom
+  WhatBehind
+  MayKnock
+  HaveKey
+  LookInside
+  WhoAsked
+}
+
+pub fn facts_of(list: [Fact]) -> std.Flags32<Fact> {
+  let facts: std.Flags32<Fact> = std.Flags32.empty()
+  for fact in list { facts.insert(fact) }
+  facts
+}
+
+@derive(Copy)
+pub struct ReplyRule {
+  pub next: Topic = .None
+  pub needs: std.Flags32<Fact> = std.Flags32.empty()
+  pub lacks: std.Flags32<Fact> = std.Flags32.empty()
+}
+
+pub fn reply_rule(reply: Reply) -> ReplyRule {
+  match reply {
+    .Bye => ReplyRule {}
+    .NoWater => ReplyRule { next: .PeddlerBoat }
+    .StaysAway => ReplyRule { next: .PeddlerNever }
+    .AskButton => ReplyRule { next: .PeddlerButton, needs: facts_of([.Wanted]), lacks: facts_of([.Button, .Coat]) }
+    .NotHere => ReplyRule { next: .PeddlerNumber, lacks: facts_of([.Depth]) }
+    .TellDepth => ReplyRule { next: .PeddlerPale, needs: facts_of([.Depth]), lacks: facts_of([.Button, .Coat]) }
+    .WhatToRow => ReplyRule { next: .PeddlerBoat }
+    .WhatOwned => ReplyRule { next: .BeggarSea }
+    .WhyButton => ReplyRule { next: .BeggarCoat, lacks: facts_of([.Coat]) }
+    .GiveButton => ReplyRule { next: .BeggarThanks, needs: facts_of([.Button]), lacks: facts_of([.Coat]) }
+    .SellIt => ReplyRule { next: .BeggarSell }
+    .WillLook => ReplyRule {}
+    .WhichDoor => ReplyRule { next: .BeggarKey }
+    .WhyStilts => ReplyRule { next: .SounderStilts }
+    .WhatMeasured => ReplyRule { next: .SounderDepth }
+    .SoFar => ReplyRule { next: .SounderRising }
+    .AndAtZero => ReplyRule { next: .SounderZero }
+    .WithWhom => ReplyRule { next: .DoormanWhom }
+    .WhatBehind => ReplyRule { next: .DoormanBehind }
+    .MayKnock => ReplyRule { next: .DoormanKnock }
+    .HaveKey => ReplyRule { next: .DoormanOpen, needs: facts_of([.Coat]), lacks: facts_of([.Opened]) }
+    .LookInside => ReplyRule { next: .DoormanWaves }
+    .WhoAsked => ReplyRule { next: .DoormanWho }
+  }
+}
+
+pub struct TopicRule {
+  pub who: u64 = PLAYER
+  pub gives: std.Flags32<Fact> = std.Flags32.empty()
+  pub takes: std.Flags32<Fact> = std.Flags32.empty()
+  pub replies: Vec<Reply> = []
+}
+
+pub fn topic_rule(topic: Topic) -> TopicRule {
+  match topic {
+    .None => TopicRule {}
+    .PeddlerHello => TopicRule { who: PEDDLER, replies: [.NoWater, .AskButton, .Bye] }
+    .PeddlerBoat => TopicRule { who: PEDDLER, replies: [.StaysAway, .Bye] }
+    .PeddlerNever => TopicRule { who: PEDDLER, replies: [.AskButton, .Bye] }
+    .PeddlerButton => TopicRule { who: PEDDLER, replies: [.NotHere, .TellDepth, .Bye] }
+    .PeddlerNumber => TopicRule { who: PEDDLER, replies: [.Bye] }
+    .PeddlerPale => TopicRule { who: PEDDLER, gives: facts_of([.Button]), replies: [.Bye] }
+    .PeddlerDone => TopicRule { who: PEDDLER, replies: [.WhatToRow, .Bye] }
+    .BeggarHello => TopicRule { who: BEGGAR, replies: [.WhatOwned, .WhyButton, .GiveButton, .Bye] }
+    .BeggarSea => TopicRule { who: BEGGAR, replies: [.SellIt, .WhyButton, .Bye] }
+    .BeggarSell => TopicRule { who: BEGGAR, replies: [.WhyButton, .Bye] }
+    .BeggarCoat => TopicRule { who: BEGGAR, gives: facts_of([.Wanted]), replies: [.GiveButton, .WillLook] }
+    .BeggarThanks => TopicRule { who: BEGGAR, gives: facts_of([.Coat]), takes: facts_of([.Button]), replies: [.WhichDoor, .Bye] }
+    .BeggarDone => TopicRule { who: BEGGAR, replies: [.WhichDoor, .WhatOwned, .Bye] }
+    .BeggarKey => TopicRule { who: BEGGAR, replies: [.Bye] }
+    .SounderHello => TopicRule { who: SOUNDER, replies: [.WhyStilts, .WhatMeasured, .Bye] }
+    .SounderStilts => TopicRule { who: SOUNDER, replies: [.SoFar, .WhatMeasured, .Bye] }
+    .SounderDepth => TopicRule { who: SOUNDER, gives: facts_of([.Depth]), replies: [.AndAtZero, .Bye] }
+    .SounderRising => TopicRule { who: SOUNDER, replies: [.WhatMeasured, .Bye] }
+    .SounderZero => TopicRule { who: SOUNDER, replies: [.Bye] }
+    .DoormanHello => TopicRule { who: DOORMAN, replies: [.WithWhom, .WhatBehind, .HaveKey, .Bye] }
+    .DoormanWhom => TopicRule { who: DOORMAN, replies: [.WhatBehind, .MayKnock, .Bye] }
+    .DoormanBehind => TopicRule { who: DOORMAN, replies: [.HaveKey, .MayKnock, .Bye] }
+    .DoormanKnock => TopicRule { who: DOORMAN, replies: [.WhatBehind, .Bye] }
+    .DoormanOpen => TopicRule { who: DOORMAN, replies: [.LookInside, .Bye] }
+    .DoormanWaves => TopicRule { who: DOORMAN, gives: facts_of([.Opened]), replies: [.Bye] }
+    .DoormanDone => TopicRule { who: DOORMAN, replies: [.WhoAsked, .MayKnock, .Bye] }
+    .DoormanWho => TopicRule { who: DOORMAN, replies: [.Bye] }
+  }
+}
+
+@derive(Copy)
+pub struct Dialog {
+  pub open: bool = false
+  pub topic: Topic = .None
+  pub row: u64 = 0
+  pub turns: i64 = 0
+}
+
+pub fn topic_first(who: u64, facts: std.Flags32<Fact>) -> Topic {
+  if who == PEDDLER { return if facts.contains(.Button) || facts.contains(.Coat) { .PeddlerDone } else { .PeddlerHello } }
+  if who == BEGGAR { return if facts.contains(.Coat) { .BeggarDone } else { .BeggarHello } }
+  if who == SOUNDER { return .SounderHello }
+  if who == DOORMAN { return if facts.contains(.Opened) { .DoormanDone } else { .DoormanHello } }
+  .None
+}
+
+pub fn topic_replies(topic: Topic, facts: std.Flags32<Fact>) -> Vec<Reply> {
+  let shown: Vec<Reply> = []
+  for reply in topic_rule(topic).replies {
+    let rule = reply_rule(reply)
+    if rule.needs.difference(facts).is_empty() && rule.lacks.intersection(facts).is_empty() { shown.push(reply) }
+  }
+  shown
+}
+
+pub fn dialog_replies(state: State) -> Vec<Reply> { topic_replies(state.dialog.topic, state.save.facts) }
+
+pub fn dialog_take(mut state: State, mut input: shared.Input) {
+  if !state.dialog.open { return }
+  let replies = dialog_replies(state)
+  let chosen: Option<u64> = .None
+  if order_reply(input.order) is .Some(row) {
+    chosen = .Some(row)
+    input.order = shared.NO_ORDER
+  } else if input.pressed.contains(.Primary) {
+    chosen = .Some(state.dialog.row)
+  }
+  let step = shared.bit_number(input.pressed.contains(.Down)) - shared.bit_number(input.pressed.contains(.Up))
+  let count = replies.len().to_i64()
+  state.dialog.row = ((state.dialog.row.to_i64() + step + count) % count).to_u64()
+  input.pressed.remove(.Primary)
+  input.pressed.remove(.Up)
+  input.pressed.remove(.Down)
+  if chosen is .Some(row) {
+    if row < replies.len() {
+      state.changes += 1
+      topic_open(mut state, reply_rule(replies[row]).next)
+    }
+  }
+}
+
+priv fn topic_open(mut state: State, topic: Topic) {
+  if topic is .None {
+    dialog_leave(mut state)
+    return
+  }
+  let rule = topic_rule(topic)
+  let facts = state.save.facts.union(rule.gives).difference(rule.takes)
+  if facts != state.save.facts {
+    state.save.facts = facts
+    state.save_revision += 1
+  }
+  state.dialog.topic = topic
+  state.dialog.row = 0
+  state.dialog.turns += 1
+}
+
+priv fn dialog_leave(mut state: State) {
+  state.actors[PLAYER].talks = .None
+  state.dialog.open = false
+  state.dialog.topic = .None
+  if state.online.role is .Client && state.online.wanted.is_none() {
+    state.online.wanted = .Some(protocol.Walk { hex: hex_index(state.actors[PLAYER].hex).to_u32(), runs: false })
+  }
+}
+
+priv fn dialog_friend(state: State) -> Option<u64> {
+  let player = state.actors[PLAYER]
+  let friend = player.talks?
+  let near = !is_moving(player.activity) && stranger_is_in_reach(state, player, friend)
+  if near && state.fight.phase is .Quiet { .Some(friend) } else { .None }
+}
+
+pub fn dialog_step(mut state: State) {
+  let here = dialog_friend(state)
+  if state.dialog.open {
+    if here != .Some(topic_rule(state.dialog.topic).who) {
+      state.dialog.open = false
+      state.dialog.topic = .None
+    }
+    return
+  }
+  let .Some(friend) = here else { return }
+  if is_moving(state.actors[friend].activity) { return }
+  state.dialog.open = true
+  state.panel = false
+  topic_open(mut state, topic_first(friend, state.save.facts))
+}

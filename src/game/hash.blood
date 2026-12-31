@@ -27,6 +27,7 @@ pub fn state_hash(state: State) -> u64 {
   add_int(mut hash, state.idle_ticks)
   add(mut hash, state.fidget_at)
   add(mut hash, state.flare_until)
+  add(mut hash, state.alarm_until)
   add_bool(mut hash, state.lamp_on)
   add_bool(mut hash, state.camera.follows)
   add_float(mut hash, state.camera.target.x)
@@ -41,6 +42,11 @@ pub fn state_hash(state: State) -> u64 {
   add(mut hash, state.cat.follow_until)
   add_int(mut hash, state.cat.pets)
   add(mut hash, state.station.index())
+  add(mut hash, state.strangers.random.state)
+  add(mut hash, state.save.facts.bits().to_u64())
+  add_bool(mut hash, state.dialog.open)
+  add(mut hash, state.dialog.topic.index())
+  add(mut hash, state.dialog.row)
   hash
 }
 
@@ -94,6 +100,7 @@ priv fn add_actor(mut hash: u64, actor: Actor) {
   add_int(mut hash, actor.health)
   add_int(mut hash, actor.shells)
   add(mut hash, actor.steps - actor.at)
+  if actor.talks is .Some(friend) { add(mut hash, friend + 1) }
   if actor.goal is .Some(goal) { add(mut hash, hex_index(goal) + 1) }
   if actor.spot is .Some(spot) { add(mut hash, spot.index() + 1) }
 }

@@ -8,7 +8,7 @@ priv fn point_at(canvas: shared.V2, clicked: bool) -> shared.ViewInput {
 }
 
 priv fn eye_of(fixture: Fixture) -> Eye {
-  eye_take(fixture.rules, 0.0, shared.layout_with_console(window_layout(1280, 720)))
+  eye_take(fixture.rules, 0.0, shared.layout_with_console(window_layout(1280, 720)), shared.V2 {})
 }
 
 priv fn raider_at(fixture: Fixture, height: f32) -> shared.V2 {
@@ -55,7 +55,7 @@ test "the pointer shows the chance and the cost of the rules" {
   let chance = game.hit_chance(fixture.rules.actors[game.PLAYER].hex, target)
   assert shows(fixture.frame, "$chance%")
   assert shows(fixture.frame, "Your turn")
-  let hex = game.hex(33, 22)
+  let hex = game.hex(33, 46)
   let place = game.hex_place(hex)
   let .Some(cost) = game.fight_walk_cost(fixture.rules, game.PLAYER, hex) else {
     std.test.fail_msg("No way")

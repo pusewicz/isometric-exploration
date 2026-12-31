@@ -26,8 +26,7 @@ pub struct WindowInput {
   pub touch: bool = false
   pub screen_fixed: bool = false
   pub interrupted: bool = false
-  pub tweak: bool = false
-  pub timing: bool = false
+  pub overlays: std.Flags32<shared.Overlay> = std.Flags32.empty()
   pub pointer: Pointer = Pointer {}
   pub typed: str = ""
   pub erased: u64 = 0
@@ -187,11 +186,11 @@ fn handle_key(mut window: Window, event: sdl.SdlEvent) {
   let code = event.code.to_u32()
   if event.repeats || (event.down && event.mods & sdl.KMOD_GUI != 0) { return }
   if code == TWEAK_KEY && window.capture is .None {
-    window.input.tweak = window.input.tweak || event.down
+    if event.down { let _ = window.input.overlays.insert(.Sliders) }
     return
   }
   if code == TIMING_KEY && window.capture is .None {
-    window.input.timing = window.input.timing || event.down
+    if event.down { let _ = window.input.overlays.insert(.Times) }
     return
   }
   handle_code(mut window, .Keyboard, code.to_i64(), find_key_action(window.keys, code, window.enter_says), event.down)

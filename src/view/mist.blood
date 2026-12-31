@@ -31,7 +31,7 @@ const BLAST_PLACES: u64 = 3
 const BLAST_SPEED: f32 = 5.0
 const PUFF_CELLS: u64 = 5
 const PUFF_COLUMNS: u64 = 27
-const PUFF_ROWS: u64 = 38
+const PUFF_ROWS: u64 = 46
 const PUFF_STEPS: u64 = 60
 const PUFF_SALT: u64 = 977
 

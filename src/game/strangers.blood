@@ -1,0 +1,307 @@
+namespace game
+
+const STRANGER_SALT: u64 = 0x2c1b3c6d
+pub const TALK_REACH: i64 = 2
+pub const MEETING_TICKS: u64 = 4500
+pub const MEET_AT: u64 = 1920
+pub const MEET_LINES: u64 = 3
+pub const MEET_LINE_TICKS: u64 = 210
+pub const MEET_END: u64 = MEET_AT + MEET_LINES * MEET_LINE_TICKS
+pub const MEETING_STEP: u64 = 3
+pub const HELD_LIMIT_TICKS: i64 = 7200
+const LEAVES_HOUR: i64 = 21
+const COMES_HOUR: i64 = 6
+const UNSEEN_DISTANCE: i64 = 22
+const STAYS_CHANCE: i64 = 60
+const WORKS_CHANCE: i64 = 65
+
+pub const STRANGERS: [u64; 4] = [5, 7, 8, 9]
+
+pub struct Strangers {
+  pub random: Random = Random {}
+  pub held: [i64; 10] = [0; 10]
+}
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum Meeting { Price, Leak, Threshold, Float, House, Offer, Late }
+
+@derive(Copy, Eq, Show)
+pub struct Pair {
+  pub caller: u64
+  pub host: u64
+}
+
+pub fn meeting_pair(meeting: Meeting) -> Pair {
+  match meeting {
+    .Price => Pair { caller: PEDDLER, host: BEGGAR }
+    .Leak => Pair { caller: SOUNDER, host: PEDDLER }
+    .Threshold => Pair { caller: DOORMAN, host: BEGGAR }
+    .Float => Pair { caller: SOUNDER, host: DOORMAN }
+    .House => Pair { caller: BEGGAR, host: DOORMAN }
+    .Offer => Pair { caller: PEDDLER, host: DOORMAN }
+    .Late => Pair { caller: BEGGAR, host: SOUNDER }
+  }
+}
+
+pub const STRANGER_POSTS: u64 = 4
+
+pub fn stranger_posts(id: u64) -> [Hex; 4] {
+  if id == PEDDLER { return [hex(27, 82), hex(21, 79), hex(33, 81), hex(24, 72)] }
+  if id == BEGGAR { return [hex(29, 76), hex(27, 84), hex(19, 76), hex(25, 70)] }
+  if id == SOUNDER { return [hex(28, 69), hex(16, 82), hex(30, 84), hex(38, 85)] }
+  [hex(20, 77), hex(31, 82), hex(27, 68), hex(23, 84)]
+}
+
+pub const ROAD_END: Hex = Hex { column: 55, row: 69 }
+
+const CART_WAYS: [Direction; 6] = [
+  Direction.West,
+  Direction.NorthWest,
+  Direction.SouthWest,
+  Direction.East,
+  Direction.NorthEast,
+  Direction.SouthEast,
+]
+
+pub fn is_stranger(id: u64) -> bool { id >= PEDDLER && id < PEOPLE && id != CART }
+
+pub fn strangers_init(mut state: State) {
+  state.strangers.random.state = state.seed ^ STRANGER_SALT
+  for id in STRANGERS {
+    state.actors[id].hex = stranger_posts(id)[0]
+    state.actors[id].facing = .SouthEast
+    state.actors[id].wait = pause(mut state, 1, 6)
+    if state.pinned { set_activity(mut state.actors[id], .Away) }
+  }
+  cart_place(mut state)
+}
+
+priv fn cart_place(mut state: State) {
+  let peddler = state.actors[PEDDLER]
+  set_activity(mut state.actors[CART], if peddler.activity is .Away { .Away } else { .Stand })
+  for direction in CART_WAYS {
+    let place = hex_next(peddler.hex, direction)
+    if level_is_open(place) && !is_occupied(state, place, CART) {
+      state.actors[CART].hex = place
+      state.actors[CART].facing = direction_towards(place, peddler.hex)
+      return
+    }
+  }
+}
+
+pub fn cart_follow(mut state: State, left: Hex) {
+  let peddler = state.actors[PEDDLER]
+  if is_out(peddler.activity) { return }
+  let cart = state.actors[CART]
+  if peddler.hex != left { cart.hex = left }
+  cart.facing = direction_towards(cart.hex, peddler.hex)
+  set_activity(mut cart, if is_moving(peddler.activity) { .Walk } else { .Stand })
+  if cart.activity is .Walk {
+    cart.units = peddler.units
+    cart.stride = peddler.stride
+  }
+  state.actors[CART] = cart
+}
+
+pub fn stranger_at(state: State, place: Hex) -> Option<u64> {
+  for id in PEDDLER..PEOPLE {
+    let actor = state.actors[id]
+    if !(actor.activity is .Away) && (actor.hex == place || actor_next(actor) == place) {
+      return .Some(if id == CART { PEDDLER } else { id })
+    }
+  }
+  .None
+}
+
+pub fn stranger_is_in_reach(state: State, actor: Actor, id: u64) -> bool {
+  let stranger = state.actors[id]
+  !(stranger.activity is .Away) && hex_distance(actor.hex, stranger.hex) <= TALK_REACH
+}
+
+@derive(Copy)
+pub struct MeetingAge {
+  pub meeting: Meeting
+  pub age: u64
+}
+
+pub fn meeting_at(tick: u64) -> MeetingAge {
+  let count = shared.Listed.count<Meeting>()
+  let turn = tick / MEETING_TICKS % count
+  MeetingAge { meeting: shared.Listed.at<Meeting>(turn * MEETING_STEP % count), age: tick % MEETING_TICKS }
+}
+
+@derive(Copy)
+pub struct MeetingLine {
+  pub meeting: Meeting
+  pub line: u64
+  pub speaker: u64
+}
+
+pub fn meeting_line(state: State) -> Option<MeetingLine> {
+  let now = meeting_at(state.tick)
+  if now.age < MEET_AT || now.age >= MEET_END { return .None }
+  let pair = meeting_pair(now.meeting)
+  let caller = state.actors[pair.caller]
+  let host = state.actors[pair.host]
+  if !(caller.activity is .Talk) || !(host.activity is .Talk) { return .None }
+  if hex_distance(caller.hex, host.hex) > TALK_REACH { return .None }
+  let line = (now.age - MEET_AT) / MEET_LINE_TICKS
+  .Some(MeetingLine { meeting: now.meeting, line, speaker: if line % 2 == 0 { pair.caller } else { pair.host } })
+}
+
+pub fn strangers_hush(mut state: State) {
+  for id in STRANGERS {
+    if state.actors[id].activity is .Talk | .Sleep { actor_halt(mut state.actors[id], .Stand) }
+    state.strangers.held[id] = 0
+  }
+  let count = actor_count(state)
+  for id in 0..count { state.actors[id].talks = .None }
+}
+
+pub fn strangers_step(mut state: State) {
+  if state.pinned { return }
+  let held: [bool; 10] = [false; 10]
+  for id in STRANGERS { held[id] = !(state.actors[id].activity is .Away) && listens(mut state, id) }
+  let now = meeting_at(state.tick)
+  let pair = meeting_pair(now.meeting)
+  let meets = now.age < MEET_END && is_free(state, pair.caller, held[pair.caller]) && is_free(state, pair.host, held[pair.host])
+  for id in STRANGERS {
+    if held[id] || id == PEDDLER && peddler_travels(mut state) { continue }
+    if meets && (id == pair.caller || id == pair.host) {
+      meet(mut state, id, if id == pair.caller { pair.host } else { pair.caller }, id == pair.caller, now.age)
+      continue
+    }
+    if state.actors[id].activity is .Talk {
+      actor_halt(mut state.actors[id], .Stand)
+      state.actors[id].wait = pause(mut state, 1, 4)
+    }
+    stroll(mut state, id)
+  }
+}
+
+priv fn listens(mut state: State, id: u64) -> bool {
+  let coming = false
+  let near: Option<Hex> = .None
+  let count = actor_count(state)
+  for other in 0..count {
+    let actor = state.actors[other]
+    if actor.talks != .Some(id) { continue }
+    if is_moving(actor.activity) {
+      coming = true
+    } else if stranger_is_in_reach(state, actor, id) {
+      near = .Some(actor.hex)
+    } else {
+      state.actors[other].talks = .None
+    }
+  }
+  let .Some(place) = near else {
+    state.strangers.held[id] = 0
+    if coming { actor_stop(mut state.actors[id]) }
+    return coming
+  }
+  state.strangers.held[id] += 1
+  if state.online.role is .Server && state.strangers.held[id] > HELD_LIMIT_TICKS {
+    for other in 0..count {
+      if state.actors[other].talks == .Some(id) { state.actors[other].talks = .None }
+    }
+    return false
+  }
+  talk_with(mut state.actors[id], place)
+  true
+}
+
+priv fn talk_with(mut actor: Actor, place: Hex) {
+  if is_moving(actor.activity) {
+    actor_stop(mut actor)
+    return
+  }
+  if actor.hex != place { actor.facing = direction_towards(actor.hex, place) }
+  if !(actor.activity is .Talk) { actor_halt(mut actor, .Talk) }
+}
+
+priv fn is_free(state: State, id: u64, held: bool) -> bool {
+  if id == PEDDLER && is_late(state) { return false }
+  !held && !(state.actors[id].activity is .Away | .Sleep)
+}
+
+priv fn meet(mut state: State, id: u64, other: u64, calls: bool, age: u64) {
+  let friend = state.actors[other]
+  let together = hex_distance(state.actors[id].hex, friend.hex) <= TALK_REACH
+  if !calls || together {
+    actor_stop(mut state.actors[id])
+  } else if !is_moving(state.actors[id].activity) {
+    let _ = actor_send(mut state, id, friend.hex, Errand {})
+  }
+  if together && age >= MEET_AT && !is_moving(friend.activity) { talk_with(mut state.actors[id], friend.hex) }
+}
+
+priv fn is_late(state: State) -> bool {
+  let hour = time_of_day(state) / HOUR_TICKS
+  hour >= LEAVES_HOUR || hour < COMES_HOUR
+}
+
+priv fn is_unseen(state: State, place: Hex) -> bool {
+  for id in 0..actor_count(state) {
+    let actor = state.actors[id]
+    let watches = (id == PLAYER || is_guest(id)) && !(actor.activity is .Away)
+    if watches && hex_distance(actor.hex, place) < UNSEEN_DISTANCE { return false }
+  }
+  true
+}
+
+priv fn peddler_travels(mut state: State) -> bool {
+  let peddler = state.actors[PEDDLER]
+  if peddler.activity is .Away {
+    if is_late(state) || !is_unseen(state, ROAD_END) || is_occupied(state, ROAD_END, PEDDLER) { return true }
+    state.actors[PEDDLER].hex = ROAD_END
+    actor_halt(mut state.actors[PEDDLER], .Stand)
+    state.actors[PEDDLER].wait = 0
+    cart_place(mut state)
+    return true
+  }
+  if !is_late(state) { return false }
+  if is_moving(peddler.activity) { return true }
+  if hex_distance(peddler.hex, ROAD_END) > TALK_REACH {
+    let _ = actor_send(mut state, PEDDLER, ROAD_END, Errand {})
+  } else if is_unseen(state, ROAD_END) {
+    actor_halt(mut state.actors[PEDDLER], .Away)
+    actor_halt(mut state.actors[CART], .Away)
+  } else if peddler.activity is .Talk {
+    actor_halt(mut state.actors[PEDDLER], .Stand)
+  }
+  true
+}
+
+priv fn stroll(mut state: State, id: u64) {
+  let actor = state.actors[id]
+  if !(actor.activity is .Stand | .Sleep) { return }
+  if actor.wait > 0 {
+    state.actors[id].wait -= 1
+    return
+  }
+  let posts = stranger_posts(id)
+  let sleepy = id == BEGGAR && is_late(state)
+  if sleepy && actor.hex == posts[0] {
+    if !(actor.activity is .Sleep) { actor_halt(mut state.actors[id], .Sleep) }
+    state.actors[id].wait = pause(mut state, 20, 60)
+    return
+  }
+  if actor.activity is .Sleep { actor_halt(mut state.actors[id], .Stand) }
+  let away = true
+  for post in posts {
+    if actor.hex == post { away = false }
+  }
+  if !away && !sleepy && random_below(mut state.strangers.random, 100) < STAYS_CHANCE {
+    let works = random_below(mut state.strangers.random, 100) < WORKS_CHANCE
+    actor_halt(mut state.actors[id], if works { .Work } else { .Fidget })
+    state.actors[id].wait = pause(mut state, 1, 5)
+    return
+  }
+  let chosen = if sleepy { 0 } else { random_below(mut state.strangers.random, STRANGER_POSTS.to_i64()).to_u64() }
+  if posts[chosen] != actor.hex { let _ = actor_send(mut state, id, posts[chosen], Errand {}) }
+  state.actors[id].wait = pause(mut state, 1, 5)
+}
+
+priv fn pause(mut state: State, least: i64, most: i64) -> i64 {
+  least * TICKS + random_below(mut state.strangers.random, (most - least) * TICKS + 1)
+}

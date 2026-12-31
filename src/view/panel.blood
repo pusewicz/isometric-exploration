@@ -45,7 +45,7 @@ priv fn resolution_text(resolution: shared.Resolution) -> Text {
 }
 
 pub fn panel_shows(console: Console, rules: game.State) -> bool {
-  rules.panel && !(console.compact && rules.fight.phase is .Fighting)
+  rules.panel && !rules.dialog.open && !(console.compact && rules.fight.phase is .Fighting)
 }
 
 pub fn panel_row(console: Console, rules: game.State) -> Option<game.Row> {

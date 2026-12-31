@@ -1,7 +1,7 @@
 namespace host
 
-const DRAG_SPEED: f32 = 0.35
-const DRAG_LIMIT: f32 = 6.0
+const DRAG_TURN: f32 = 0.35
+const DRAG_TURN_LIMIT: f32 = 6.0
 const CLICK_ROOM: f32 = 5.0
 const EDGE_WIDTH: i64 = 4
 
@@ -10,32 +10,45 @@ pub struct Drag {
   down: bool = false
   fixed: bool = false
   way: f32 = 0.0
+  place: shared.V2 = shared.V2 {}
   clicked: bool = false
 }
 
-fn drag_limited(way: shared.V2) -> shared.V2 {
-  shared.v2(way.x.clamp(-DRAG_LIMIT, DRAG_LIMIT), way.y.clamp(-DRAG_LIMIT, DRAG_LIMIT))
+fn drag_turn(motion: shared.V2) -> shared.V2 {
+  motion.scale(-DRAG_TURN).clamp(shared.V2.all(-DRAG_TURN_LIMIT), shared.V2.all(DRAG_TURN_LIMIT))
+}
+
+fn drag_units(picture: shared.Picture, pixels: shared.V2) -> shared.V2 {
+  let grid = shared.stage_grid(picture.layout.world, picture.stage.resolution)
+  pixels.over(grid.step.to_f32()).scale(grid.unit)
 }
 
 pub fn is_on_console(layout: shared.PictureLayout, pointer: platform.Pointer) -> bool {
   layout.world.x > 0 && pointer.position.x >= layout.world.x.to_f32()
 }
 
-pub fn drag_update(mut drag: Drag, hovered: bool, on_console: bool, mut input: platform.WindowInput) {
+pub fn drag_update(mut drag: Drag, hovered: bool, frame: shared.Frame, mut input: platform.WindowInput) {
   let pointer = input.pointer
+  let on_console = is_on_console(frame.picture.layout, pointer)
   drag.clicked = false
-  if pointer.turning && !hovered && !on_console { input.input.turn = drag_limited(pointer.motion.scale(-DRAG_SPEED)) }
+  if pointer.turning && !hovered && !on_console { input.input.turn = drag_turn(pointer.motion) }
   if pointer.pressed && !hovered {
     drag.down = true
     drag.fixed = on_console
     drag.way = 0.0
+    drag.place = pointer.position
   } else if drag.down {
     drag.way += pointer.motion.length()
   }
   if !drag.down { return }
   if drag.way > CLICK_ROOM && pointer.down && !drag.fixed {
-    input.input.move_by = drag_limited(input.input.move_by.add(pointer.motion.scale(-DRAG_SPEED)))
+    if frame.turning {
+      input.input.turn = drag_turn(pointer.motion)
+    } else {
+      input.input.drag = drag_units(frame.picture, drag.place.sub(pointer.position))
+    }
   }
+  drag.place = pointer.position
   if pointer.released {
     drag.clicked = drag.way <= CLICK_ROOM
     drag.down = false

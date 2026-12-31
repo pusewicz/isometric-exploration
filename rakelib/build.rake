@@ -6,15 +6,21 @@ MODULE_INPUTS = %w[src/module src/exchange src/game src/view src/shared src/prot
 SYSTEM_LIBRARY_PATHS = %w[/usr/lib/ /System/].freeze
 WATCH_INTERVAL_SECONDS = 0.25
 
-def in_parallel(items)
-  threads = items.map do |item|
+def in_parallel(items, limit: items.size)
+  results = Array.new(items.size)
+  waiting = Queue.new(items.each_index.to_a).close
+  threads = Array.new([limit, items.size].min) do
     Thread.new do
-      [yield(item), nil]
-    rescue SystemExit, StandardError => error
-      [nil, error]
+      while (index = waiting.pop)
+        results[index] = begin
+          [yield(items[index]), nil]
+        rescue SystemExit, StandardError => error
+          [nil, error]
+        end
+      end
     end
   end
-  results = threads.map(&:value)
+  threads.each(&:join)
   failure = results.filter_map(&:last).first
   raise failure if failure
 

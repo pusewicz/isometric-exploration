@@ -60,10 +60,14 @@ pub fn scene_draw(c: Context, mut frame: shared.Frame, rules: game.State, lamps:
     frame.picture.stage.room = shop_room(c)
   }
   draw_nodes(c, mut frame, "roof", NodeDraw { flags: roof, id: ROOF_ID })
-  let meshes = [[0u64; 14]; 4]
+  let meshes = [[0u64; 16]; 4]
   for id in 0..game.actor_count(rules) {
     let actor = rules.actors[id]
     if actor.activity is .Away { continue }
+    if id == game.CART {
+      cart_draw(c, mut frame, rules, lamps)
+      continue
+    }
     let place = game.actor_place(actor)
     let armed = id == game.RAIDER || (id == game.PLAYER && !(rules.fight.phase is .Quiet))
     let mesh: u64 = 0
@@ -77,9 +81,15 @@ pub fn scene_draw(c: Context, mut frame: shared.Frame, rules: game.State, lamps:
     } else {
       mesh = mesh_index(c, actor_mesh(id, actor.character, actor.activity, armed))
     }
+    let facing = actor.facing
+    if id == game.DOORMAN && door_is_open(rules) {
+      mesh = mesh_index(c, "doorman_open")
+      facing = door_facing(facing)
+      door_light(mut frame, place, facing)
+    }
     let pose = if id == game.CAT { cat_pose(actor, mesh_frames(c, mesh)) } else { game.pose_index(actor) }
-    draw_actor(c, mut frame, id, mesh, actor.facing, pose, place, no_flags())
-    if id == game.PLAYER { draw_actor(c, mut frame, id, mesh, actor.facing, pose, place, flag(.Outlined)) }
+    draw_actor(c, mut frame, id, mesh, facing, pose, place, no_flags())
+    if id == game.PLAYER { draw_actor(c, mut frame, id, mesh, facing, pose, place, flag(.Outlined)) }
   }
   let player = game.actor_place(rules.actors[game.PLAYER])
   frame.picture.stage.cut = shared.Cut {
@@ -125,6 +135,10 @@ pub fn actor_mesh(id: u64, character: shared.Character, activity: game.Activity,
     2 => "keeper"
     3 => "raider"
     4 => "cat"
+    5 => "peddler"
+    7 => "beggar"
+    8 => "sounder"
+    9 => "doorman"
     _ => character_name(character)
   }
   "${name}_${clip_name(activity, armed)}"
@@ -145,11 +159,14 @@ priv fn clip_name(activity: game.Activity, armed: bool) -> str {
     .Sleep => "sleep"
     .Play => "play"
     .Love => "love"
+    .Work => "work"
+    .Talk => "talk"
   }
 }
 
-priv fn actor_outline(id: u64) -> u64 {
-  if game.is_guest(id) { FIRST_GUEST_ID + (id - game.FIRST_GUEST) % GUEST_IDS } else { FIRST_ACTOR_ID + id }
+fn actor_outline(id: u64) -> u64 {
+  if game.is_guest(id) { return FIRST_GUEST_ID + (id - game.FIRST_GUEST) % GUEST_IDS }
+  if id >= game.PEDDLER { FIRST_GUEST_ID + (id - game.PEDDLER) % GUEST_IDS } else { FIRST_ACTOR_ID + id }
 }
 
 priv fn draw_actor(

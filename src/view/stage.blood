@@ -44,6 +44,7 @@ pub struct NodeDraw {
   pub id: u64 = 0
   pub glow: f32 = 0.0
   pub solid_below: f32 = 0.0
+  pub tint: shared.V3 = shared.V3 { x: 1.0, y: 1.0, z: 1.0 }
 }
 
 @inline pub fn no_flags() -> std.Flags32<shared.InstanceFlag> { std.Flags32.empty() }
@@ -105,7 +106,7 @@ pub fn draw_nodes(c: Context, mut frame: shared.Frame, prefix: str, options: Nod
 pub fn draw_node(c: Context, mut frame: shared.Frame, index: u64, rows: [shared.V4; 3], options: NodeDraw) {
   push(mut frame, shared.Instance {
     rows
-    tint: shared.v4(1.0, 1.0, 1.0, 1.0 + options.glow)
+    tint: shared.v4(options.tint.x, options.tint.y, options.tint.z, 1.0 + options.glow)
     id: (if options.id > 0 { options.id } else { FIRST_PROP_ID + index % PROP_IDS }).to_f32()
     phase: random(index, 0)
     custom: cloth_custom(c.pack.nodes[index].name)

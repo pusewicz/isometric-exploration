@@ -1,0 +1,24 @@
+namespace host
+
+const FPS_SECONDS: f64 = 0.5
+
+@derive(Copy)
+pub struct FpsCounter {
+  pub open: bool = false
+  pub shown: i64 = 0
+  frames: i64 = 0
+  seconds: f64 = 0.0
+}
+
+pub fn fps_add(mut counter: FpsCounter, seconds: f64) {
+  if !counter.open || seconds <= 0.0 { return }
+  counter.frames += 1
+  counter.seconds += seconds
+  if counter.seconds >= FPS_SECONDS || counter.shown == 0 {
+    counter.shown = (counter.frames.to_f64() / counter.seconds + 0.5).to_i64()
+  }
+  if counter.seconds >= FPS_SECONDS {
+    counter.frames = 0
+    counter.seconds = 0.0
+  }
+}

@@ -170,7 +170,7 @@ priv fn snapshot_break(mut snapshot: protocol.Snapshot, change: u64) {
   if change == 0 { snapshot.actors[last].id = ACTORS.to_u32() }
   if change == 1 { snapshot.actors[last].hex = HEXES.to_u32() }
   if change == 2 { snapshot.actors[last].facing = 6 }
-  if change == 3 { snapshot.actors[last].activity = 15 }
+  if change == 3 { snapshot.actors[last].activity = shared.Listed.count<Activity>().to_u32() }
   if change == 4 { snapshot.actors[last].units = 127 }
   if change < 5 { return }
   let camp = match snapshot.camp { .Some(found) => found.clone(), .None => protocol.Camp {} }
@@ -435,4 +435,66 @@ test "a client sends a run and the server runs" {
     }
     assert server.actors[id].activity == (if runs { Activity.Run } else { Activity.Walk })
   }
+}
+
+@timeout(ms: 120000)
+test "all players see the same alarm" {
+  let server = server_new(3)
+  let clients: Vec<State> = [client_make(mut server, "Ada", .Clear)]
+  let compared: Vec<u64> = [0, 0]
+  for tick in 0..20 * shared.TICKS_PER_SECOND {
+    if tick == 3 * shared.TICKS_PER_SECOND { spot_use(mut server, .Door) }
+    if tick == 8 * shared.TICKS_PER_SECOND { clients.push(client_make(mut server, "Bo", .Clear)) }
+    state_step(mut server, shared.Input {})
+    if is_people_step(server) {
+      let snapshot = snapshot_take(mut server)
+      for index in 0..clients.len() { deliver(mut clients[index], .Snapshot(snapshot.clone())) }
+    }
+    for index in 0..clients.len() {
+      state_step(mut clients[index], shared.Input {})
+      if alarm_age(server).is_none() || alarm_age(clients[index]).is_none() { continue }
+      let gap = (clients[index].alarm_until.to_i64() - server.alarm_until.to_i64()).abs()
+      if gap > shared.TICKS_PER_SECOND.to_i64() / 4 { std.test.fail_msg("tick $tick, gap $gap") }
+      compared[index] += 1
+    }
+  }
+  assert compared[0] > 700 && compared[1] > 400
+  assert alarm_age(clients[0]).is_none()
+}
+
+priv fn exchange(mut server: State, mut client: State, order: shared.Order) fails { protocol.Damaged } {
+  state_step(mut client, shared.Input { order })
+  while true {
+    let data = online_send(mut client)
+    if data.len() == 0 { break }
+    if protocol.client_decode(data)? is .Walk(walk) { guest_order(mut server, client.online.me, walk.hex, walk.runs) }
+  }
+  state_step(mut server, shared.Input {})
+  if is_people_step(server) { deliver(mut client, .Snapshot(snapshot_take(mut server))) }
+}
+
+@timeout(ms: 120000)
+test "a client talks and the server holds the stranger" {
+  let server = server_new(3)
+  let ada = client_make(mut server, "Ada", .Clear)
+  let id = ada.online.me
+  for _ in 0..60 { exchange(mut server, mut ada, shared.NO_ORDER)? }
+  let place = ada.actors[BEGGAR].hex
+  exchange(mut server, mut ada, order_of(place, false))?
+  for _ in 0..20 * 60 {
+    if ada.dialog.open { break }
+    exchange(mut server, mut ada, shared.NO_ORDER)?
+  }
+  assert ada.dialog.open
+  for _ in 0..60 * 60 { exchange(mut server, mut ada, shared.NO_ORDER)? }
+  assert ada.dialog.open
+  assert server.actors[BEGGAR].activity is .Talk
+  assert ada.actors[BEGGAR].activity is .Talk
+  let last = dialog_replies(ada).len() - 1
+  exchange(mut server, mut ada, order_of_reply(last))?
+  exchange(mut server, mut ada, shared.NO_ORDER)?
+  assert !ada.dialog.open
+  assert server.actors[id].talks.is_none()
+  for _ in 0..60 { exchange(mut server, mut ada, shared.NO_ORDER)? }
+  assert !ada.dialog.open
 }

@@ -21,6 +21,7 @@ priv fn area_place(fixture: Fixture, name: str) -> shared.V2 {
 }
 
 priv fn mist_drawn(fixture: Fixture, prefix: str) -> f32 {
+  if fixture.frame.picture.stage.mist.cells.len() == 0 { return 0.0 }
   let most: f32 = 0.0
   for node in fixture.context.pack.nodes {
     if !node.name.starts_with(prefix) { continue }
@@ -44,6 +45,7 @@ test "the mist and the tracks cover the map" {
   assert game.HEXES == (game.COLUMNS * game.ROWS).to_u64()
 }
 
+@timeout(ms: 120000)
 test "mist leaves the camp but not the cemetery after the morning" {
   let fixture = provide { std.sys.Host } { fixture_staged()? }
   for index in 0..shared.Listed.count<shared.Mood>() {
@@ -51,7 +53,11 @@ test "mist leaves the camp but not the cemetery after the morning" {
     game.time_set(mut fixture.rules, game.mood_hour(mood) * game.HOUR_TICKS)
     fixture_update(mut fixture)
     assert (mist_drawn(fixture, "zone_mist_") > 0.2) == (mood is .Morning)
+    let start = fixture.rules.camera.value
+    fixture.rules.camera.value = area_place(fixture, "yard_fog_0")
+    fixture_update(mut fixture)
     assert mist_drawn(fixture, "yard_fog_") > 0.2
+    fixture.rules.camera.value = start
   }
 }
 

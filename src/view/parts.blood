@@ -17,6 +17,10 @@ fn actor_part(id: u64, character: shared.Character) -> shared.ModelPart {
   if id == game.KEEPER { return .Keeper }
   if id == game.RAIDER { return .Fight }
   if id == game.CAT { return .Cat }
+  if id == game.PEDDLER || id == game.CART { return .Peddler }
+  if id == game.BEGGAR { return .Beggar }
+  if id == game.SOUNDER { return .Sounder }
+  if id == game.DOORMAN { return .Doorman }
   character_part(character)
 }
 

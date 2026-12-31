@@ -3,7 +3,7 @@ namespace game
 pub const PATH_LIMIT: u64 = 160
 pub const NOT_REACHED: u8 = 255
 
-const BOARD_ROWS: u64 = 104
+const BOARD_ROWS: u64 = 128
 
 priv fn wave_has(waves: [u64], wave: u64, hex: Hex) -> bool {
   hex_is_inside(hex) && waves[wave * BOARD_ROWS + hex.row.to_u64()] >> hex.column.to_u64() & 1 != 0
@@ -84,6 +84,7 @@ pub fn path_search(open: Board, others: Board, from: Hex, goal: Hex) -> Option<V
 pub fn is_occupied(state: State, hex: Hex, except: u64) -> bool {
   for id in 0..actor_count(state) {
     let actor = state.actors[id]
+    if id == CART && except == PEDDLER { continue }
     if id != except && !is_out(actor.activity) && (actor.hex == hex || actor_next(actor) == hex) { return true }
   }
   false

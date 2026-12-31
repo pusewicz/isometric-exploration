@@ -1,0 +1,190 @@
+namespace game
+
+priv fn calm(seed: u64) -> State {
+  let state = state_new(seed)
+  state.fight.on = false
+  state
+}
+
+priv fn talk_to(mut state: State, id: u64) needs { std.test.Asserts } {
+  for _ in 0..40 * shared.TICKS_PER_SECOND {
+    let order = if state.actors[PLAYER].talks.is_none() { order_of(state.actors[id].hex, false) } else { shared.NO_ORDER }
+    state_step(mut state, shared.Input { order })
+    if state.dialog.open {
+      assert topic_rule(state.dialog.topic).who == id
+      return
+    }
+  }
+  std.test.fail_msg("$id does not answer")
+}
+
+priv fn answer(mut state: State, reply: Reply) needs { std.test.Asserts } {
+  let replies = dialog_replies(state)
+  for row in 0..replies.len() {
+    if replies[row] == reply {
+      state_step(mut state, shared.Input { order: order_of_reply(row) })
+      return
+    }
+  }
+  std.test.fail_msg("$reply is not an answer to ${state.dialog.topic}")
+}
+
+test "the posts are free and can be reached" {
+  let state = state_new(PINNED_SEEDS)
+  let start = state.actors[PLAYER].hex
+  for id in 0..PEOPLE {
+    if !is_stranger(id) { continue }
+    for post in stranger_posts(id) {
+      if path_find(state, start, post, PLAYER).is_none() { std.test.fail_msg("$id: no way to $post") }
+      if level_room(post) < 5 { std.test.fail_msg("$id: $post has no room") }
+      for spot in LEVEL_SPOTS { assert hex_distance(spot.hex, post) > 1 }
+      assert level_spot(post).is_none()
+      assert !level_is_indoor(post)
+    }
+  }
+  assert path_find(state, start, ROAD_END, PLAYER).is_some()
+}
+
+@timeout(ms: 120000)
+test "the cart follows the peddler" {
+  let state = calm(2)
+  let moved: u64 = 0
+  let last = state.actors[CART].hex
+  for _ in 0..240 * shared.TICKS_PER_SECOND {
+    state_step(mut state, shared.Input {})
+    let peddler = state.actors[PEDDLER]
+    let cart = state.actors[CART]
+    assert hex_distance(peddler.hex, cart.hex) == 1
+    assert (cart.activity is .Walk) == (peddler.activity is .Walk)
+    assert hex_distance(last, cart.hex) <= 1
+    assert state_is_valid(state)
+    if last != cart.hex { moved += 1 }
+    last = cart.hex
+  }
+  assert moved > 20
+}
+
+@timeout(ms: 120000)
+test "all strangers meet and talk" {
+  let state = calm(4)
+  let count = shared.Listed.count<Meeting>()
+  let heard: Vec<bool> = Vec.filled(count * MEET_LINES, false)
+  for _ in 0..MEETING_TICKS * count {
+    state_step(mut state, shared.Input {})
+    if meeting_line(state) is .Some(now) {
+      heard[now.meeting.index() * MEET_LINES + now.line] = true
+      assert is_stranger(now.speaker)
+    }
+  }
+  for i in 0..heard.len() {
+    if !heard[i] { std.test.fail_msg("${shared.Listed.at<Meeting>(i / MEET_LINES)} has no line ${i % MEET_LINES}") }
+  }
+}
+
+@timeout(ms: 120000)
+test "the peddler leaves at night and comes back" {
+  let state = calm(5)
+  time_set(mut state, 20 * HOUR_TICKS)
+  let away = false
+  let slept = false
+  for _ in 0..12 * HOUR_TICKS {
+    state_step(mut state, shared.Input {})
+    let gone = state.actors[PEDDLER].activity is .Away
+    away = away || gone
+    slept = slept || state.actors[BEGGAR].activity is .Sleep
+    assert (state.actors[CART].activity is .Away) == gone
+  }
+  assert away && slept
+  assert !(state.actors[PEDDLER].activity is .Away)
+}
+
+test "a pinned picture has no strangers" {
+  let state = state_new(7 * PINNED_SEEDS)
+  for id in PEDDLER..PEOPLE { assert state.actors[id].activity is .Away }
+}
+
+@timeout(ms: 120000)
+test "the favors open the door" {
+  let state = calm(6)
+  talk_to(mut state, DOORMAN)
+  assert state.dialog.topic is .DoormanHello
+  for reply in dialog_replies(state) { assert !(reply is .HaveKey) }
+  answer(mut state, .WithWhom)
+  answer(mut state, .MayKnock)
+  answer(mut state, .Bye)
+  assert !state.dialog.open
+  talk_to(mut state, BEGGAR)
+  answer(mut state, .WhyButton)
+  answer(mut state, .WillLook)
+  talk_to(mut state, PEDDLER)
+  answer(mut state, .AskButton)
+  answer(mut state, .NotHere)
+  answer(mut state, .Bye)
+  talk_to(mut state, SOUNDER)
+  answer(mut state, .WhatMeasured)
+  answer(mut state, .Bye)
+  talk_to(mut state, PEDDLER)
+  answer(mut state, .AskButton)
+  answer(mut state, .TellDepth)
+  assert state.save.facts.contains(.Button)
+  answer(mut state, .Bye)
+  talk_to(mut state, BEGGAR)
+  answer(mut state, .GiveButton)
+  assert state.save.facts.contains(.Coat) && !state.save.facts.contains(.Button)
+  answer(mut state, .Bye)
+  talk_to(mut state, DOORMAN)
+  answer(mut state, .HaveKey)
+  answer(mut state, .LookInside)
+  assert state.save.facts.contains(.Opened)
+  answer(mut state, .Bye)
+  talk_to(mut state, DOORMAN)
+  assert state.dialog.topic is .DoormanDone
+}
+
+test "each topic can be left" {
+  let used: Vec<bool> = Vec.filled(shared.Listed.count<Reply>(), false)
+  let reached: Vec<bool> = Vec.filled(shared.Listed.count<Topic>(), false)
+  reached[Topic.None.index()] = true
+  for i in 1..shared.Listed.count<Topic>() {
+    let topic = shared.Listed.at<Topic>(i)
+    let rule = topic_rule(topic)
+    assert is_stranger(rule.who)
+    for bits in 0u32..1 << shared.Listed.count<Fact>().to_u32() {
+      let facts = std.Flags32.from_bits_truncate<Fact>(bits)
+      let ends = false
+      for reply in topic_replies(topic, facts) {
+        used[reply.index()] = true
+        let next = reply_rule(reply).next
+        if next is .None {
+          ends = true
+          continue
+        }
+        reached[next.index()] = true
+        if topic_rule(next).who != rule.who { std.test.fail_msg("$topic goes to $next") }
+      }
+      if !ends { std.test.fail_msg("$topic has no end with $bits") }
+      reached[topic_first(rule.who, facts).index()] = true
+    }
+  }
+  for one in used { assert one }
+  for one in reached { assert one }
+}
+
+test "the talk uses keys and ends when the player walks" {
+  let state = calm(8)
+  talk_to(mut state, SOUNDER)
+  let down = shared.Input {}
+  down.pressed.insert(.Down)
+  state_step(mut state, down)
+  assert state.dialog.row == 1
+  let primary = shared.Input {}
+  primary.pressed.insert(.Primary)
+  state_step(mut state, primary)
+  assert state.dialog.topic is .SounderDepth
+  assert !state.panel
+  for _ in 0..60 * shared.TICKS_PER_SECOND { state_step(mut state, shared.Input {}) }
+  assert state.dialog.open
+  assert state.actors[SOUNDER].activity is .Talk
+  state_step(mut state, shared.Input { order: order_of(hex(22, 81), false) })
+  assert !state.dialog.open
+}

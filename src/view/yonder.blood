@@ -20,9 +20,11 @@ fn yonder_draw(c: Context, mut frame: shared.Frame, rules: game.State, lamps: f3
   let sun = frame.picture.stage.sun
   let slope = sun.xz().neg().over(shared.most(sun.y, 0.05))
   let shown_above = shared.PITCH_COSINE / shared.PITCH_SINE
+  let bunker = bunker_at(rules)
   for index in 0..c.pack.nodes.len() {
     if c.pack.nodes[index].mesh < 0 || !c.pack.nodes[index].name.starts_with("yonder") { continue }
-    let rows = c.pack.nodes[index].rows
+    let posed = bunker_pose(bunker, c.pack.nodes[index].name, c.pack.nodes[index].rows)
+    let rows = posed.rows
     let mesh = c.pack.nodes[index].mesh.to_u64()
     let top = box_top(rows, c.pack.meshes[mesh])
     let sides = box_sides(rows, c.pack.meshes[mesh])
@@ -43,9 +45,10 @@ fn yonder_draw(c: Context, mut frame: shared.Frame, rules: game.State, lamps: f3
       draw_node(c, mut frame, index, lowered, NodeDraw { flags: flag(.OnlyShadow) })
       flags = flags.with(.NoShadow)
     }
-    let glow: f32 = if c.pack.nodes[index].name == "yonder_lamp" { 0.9 * c.day.lit } else { 0.0 }
-    draw_node(c, mut frame, index, rows, NodeDraw { flags, glow })
+    let glow: f32 = if c.pack.nodes[index].name == "yonder_lamp" { 0.9 * c.day.lit } else { posed.glow }
+    draw_node(c, mut frame, index, rows, NodeDraw { flags, glow, tint: posed.tint })
   }
+  bunker_draw(c, mut frame, rules, bunker, lamps)
   let lamp = node_place(c, "yonder_light")
   let away = low.sub(lamp.xz()).max(lamp.xz().sub(high))
   if c.day.lit > 0.0 && (rules.turning || shared.most(away.x, away.y) < YONDER_LAMP_REACH) {

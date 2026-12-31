@@ -24,7 +24,7 @@ pub struct Footsteps {
 
 pub fn foot_landed(state: State, actor: game.Actor, id: u64) -> Option<i64> {
   let half = stride_half(actor)
-  if id != game.CAT && half >= 0 && half != state.strides[id] { .Some(half) } else { .None }
+  if id != game.CAT && id != game.CART && half >= 0 && half != state.strides[id] { .Some(half) } else { .None }
 }
 
 pub fn footsteps_update(mut state: State, rules: game.State) {

@@ -7,15 +7,15 @@ from mathutils.bvhtree import BVHTree
 
 import pixel
 from parts import box, crust, cylinder, finish, ground, group, lathe, loft, mats, ring, rivets, soften, tube
-from world import (BUNKER, BUNKER_SCALE, BUNKER_SIZE, BUNKER_TURN, EAST_WAY, RANGE_EAST, RANGE_NORTH, RANGE_SOUTH, TALL, block_box, block_circle, blocked, bunker_place,
-                   bunker_side, is_free, path_distance, range_depth)
+from world import (BUNKER, BUNKER_DOOR, BUNKER_PANEL, BUNKER_SCALE, BUNKER_SIZE, BUNKER_TURN, EAST_WAY, RANGE_EAST, RANGE_NORTH, RANGE_SOUTH, ROAD_HALF, TALL, block_box, block_circle, blocked, bunker_place,
+                   bunker_side, curved, is_free, path_distance, range_depth, road_away, yard_out)
 
 CELL = 0.6
 PART = 12.0
 LEDGES = ((0.0, 2.1), (1.7, 2.5), (3.6, 2.3), (5.8, 3.4), (8.4, 3.2), (11.4, 4.0), (14.6, 3.4))
 TILT = 0.13
 FLOOR = -0.25
-DOOR = (7.6, 4.7)
+SPUR, SPUR_LOWER = (28.0, -19.0), 0.68
 RECESS = 0.16
 LETTERS = {
     "D": [[(0, 0), (0, 1)], [(0, 1), (0.45, 0.98), (0.82, 0.76), (0.86, 0.45), (0.70, 0.14), (0.40, 0.01), (0, 0)]],
@@ -23,6 +23,9 @@ LETTERS = {
     "N": [[(0, -0.02), (0.03, 1)], [(0.03, 1), (0.80, 0.02)], [(0.80, 0.02), (0.84, 1.05)]],
     "T": [[(-0.04, 0.96), (0.90, 1.02)], [(0.43, 1.0), (0.40, -0.04)]],
     "E": [[(0.02, 1.02), (0, 0)], [(0, 1), (0.78, 0.97)], [(0, 0.52), (0.62, 0.55)], [(0, 0.02), (0.80, 0.0)]],
+    "C": [[(0.80, 0.84), (0.46, 1.0), (0.10, 0.80), (0.0, 0.46), (0.14, 0.12), (0.46, 0.0), (0.82, 0.14)]],
+    "M": [[(0, 0), (0.06, 1)], [(0.06, 1), (0.44, 0.34)], [(0.44, 0.34), (0.82, 1.02)], [(0.82, 1.02), (0.90, -0.02)]],
+    "Y": [[(0, 1.02), (0.42, 0.48)], [(0.86, 1.0), (0.42, 0.48)], [(0.42, 0.48), (0.38, -0.03)]],
     "R": [[(0, 0), (0.02, 1)], [(0.02, 1), (0.50, 1.0), (0.78, 0.80), (0.70, 0.56), (0.02, 0.46)], [(0.30, 0.48), (0.84, -0.04)]],
 }
 SIGN = (("DO NOT", 2.70, 1.44, -0.02, 0.0), ("ENTER", 0.46, 1.44, 0.01, 0.0))
@@ -30,6 +33,9 @@ SIGN_CELL = 0.035
 BRUSH = 0.150
 BRUSH_SHAPE = Vector((1.55, 1.0))
 LETTER_GAP, WORD_GAP = 0.36, 0.42
+BEACON_GLASS = ((0.23, 0.12), (0.23, 0.38), (0.21, 0.49), (0.15, 0.57), (0.07, 0.61), (0.0, 0.62))
+WHEEL = (RECESS - 0.10, 2.25)
+PANEL_FACE = -0.43
 
 
 def put(name, parts, at, turn=0, lift=0, tilt=(0, 0), size=BUNKER_SCALE):
@@ -73,6 +79,7 @@ def rock_height(tier, depth, x, z):
     near = steep_part(x, z, False, 4.0)
     size = peak(x, z)
     size += (1.12 - size) * near
+    size *= 1 - SPUR_LOWER * min(max(1.6 - math.hypot((x - SPUR[0]) / 11, (z - SPUR[1]) / 9), 0), 1)
     size *= 1 - 0.72 * min(max((z - 44) / 18, 0), 1)
     return height * size + 0.16 * noise.noise(Vector((x * 0.55, z * 0.55, 5.0 + tier))) + 0.06 * noise.noise(Vector((x * 1.6, z * 1.6, 5.0)))
 
@@ -200,11 +207,11 @@ def make_range():
 
 def rubble_near(reach):
     for _ in range(400):
-        x, z = random.uniform(22, 38), random.uniform(-58, 56)
+        x, z = random.uniform(22, 46), random.uniform(-84, 56)
         depth = range_depth(x, z)
         if -reach < depth < 0.1:
             u, v = bunker_side(x, z)
-            if abs(u) < 7.3 and -2 < v < 9:
+            if abs(u) < 7.3 and -2 < v < 9 or yard_out(x, z) < 1.8 or road_away(x, z) < ROAD_HALF + 0.9:
                 continue
             return x, z
     raise SystemExit("No place for a rock")
@@ -226,8 +233,8 @@ def boulder(k):
 
 def make_scree():
     boulders = [boulder(k) for k in range(5)]
-    for index in range(190):
-        large = index < 46
+    for index in range(230):
+        large = index < 56
         x, z = rubble_near(1.3 if large else 3.2)
         size = random.uniform(0.9, 2.0) if large else random.uniform(0.18, 0.75)
         if path_distance(x, z, [EAST_WAY]) < 2.2 + size / 2:
@@ -236,7 +243,7 @@ def make_scree():
         if size > 0.6:
             block_circle(x, z, size * 0.42, low=size < 1.7)
     for index in range(110):
-        x, z = random.uniform(24, 49), random.uniform(-58, 54)
+        x, z = random.uniform(24, 49), random.uniform(-84, 54)
         depth = range_depth(x, z)
         if depth < 0.8 or steep_part(x, z, False, 4.0) > 0:
             continue
@@ -246,14 +253,7 @@ def make_scree():
 
 
 def smooth_way(step):
-    way = [Vector((*at, 0)) for at in EAST_WAY]
-    way = [way[0] * 2 - way[1], *way, way[-1] * 2 - way[-2]]
-    fine = []
-    for a, b, c, d in zip(way, way[1:], way[2:], way[3:]):
-        for k in range(12):
-            t = k / 12
-            fine.append(0.5 * ((2 * b) + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t))
-    fine.append(way[-2])
+    fine = [Vector((*at, 0)) for at in curved(EAST_WAY)]
     places, passed, wanted = [], 0.0, 0.0
     for a, b in zip(fine, fine[1:]):
         length = (b - a).length
@@ -361,7 +361,7 @@ def upright(outline, front, back, mat, bevel=0.05, tone=1.0):
 
 
 def door_slab():
-    wide, high, face = DOOR[0] - 0.02, DOOR[1], RECESS
+    wide, high, face = BUNKER_DOOR[0] - 0.02, BUNKER_DOOR[1], RECESS
     parts = [box("slab", (wide, 0.40, high), "door", (0, face + 0.2, 0.04), bevel=0.03)]
     for z, tall in ((0.05, 0.30), (2.08, 0.34), (4.26, 0.40)):
         parts.append(box("rib", (wide - 0.04, 0.12, tall), "door_dark", (0, face - 0.04, z), bevel=0.03))
@@ -372,7 +372,7 @@ def door_slab():
 
 
 def lock_wheel():
-    face, z = RECESS - 0.10, 2.25
+    face, z = 0.0, 0.0
     parts = [lathe("hub", [(0.36, 0), (0.36, 0.07), (0.32, 0.10), (0.25, 0.10), (0.23, 0.05), (0.13, 0.05), (0.12, 0.15), (0.08, 0.17), (0.0, 0.17)], "iron_smooth", 28, (0, face, z), (90, 0, 0))]
     parts += [box("spoke", (0.055, 0.05, 0.64), "chain", (0, face - 0.09, z), (0, a, 0), 0.012, base=False) for a in (20, 80, 140)]
     parts.append(rivets("bolts", [(Vector((math.cos(a) * 0.285, face - 0.10, z + math.sin(a) * 0.285)), (0, -1, 0)) for a in (math.tau * k / 12 for k in range(12))], 0.022))
@@ -383,7 +383,7 @@ def sign_strokes():
     lines = []
     for text, low, high, lean, shift in SIGN:
         spaces = text.count(" ")
-        total = DOOR[0] - 0.75
+        total = BUNKER_DOOR[0] - 0.75
         step = (total + LETTER_GAP - spaces * WORD_GAP) / (len(text) - spaces)
         wide = (step - LETTER_GAP) / 0.86
         x = shift - total / 2
@@ -422,7 +422,7 @@ def make_sign(parts):
             if random.random() < 0.34:
                 drips.append((at + Vector((random.uniform(-0.05, 0.05), 0)), random.uniform(0.18, 0.75), random.uniform(0.014, 0.026)))
     specks = [(at + Vector((random.gauss(0, 0.20), random.gauss(0, 0.20))), random.uniform(0.012, 0.030)) for stroke in strokes for at in stroke for _ in range(5)]
-    low_x, high_x, low_z, high_z = -DOOR[0] / 2 + 0.05, DOOR[0] / 2 - 0.05, 0.06, DOOR[1] - 0.05
+    low_x, high_x, low_z, high_z = -BUNKER_DOOR[0] / 2 + 0.05, BUNKER_DOOR[0] / 2 - 0.05, 0.06, BUNKER_DOOR[1] - 0.05
     columns, rows = int((high_x - low_x) / SIGN_CELL), int((high_z - low_z) / SIGN_CELL)
 
     def covered(at):
@@ -464,10 +464,8 @@ def make_sign(parts):
     return pixel.paint(made, lambda co, normal: 0.94 + 0.10 * noise.noise(Vector((co.x * 1.4, co.z * 1.4, 3))))
 
 
-def beacon():
-    glass = [(0.23, 0.12), (0.23, 0.38), (0.21, 0.49), (0.15, 0.57), (0.07, 0.61), (0.0, 0.62)]
-    parts = [cylinder("base", 0.31, 0.13, "iron", sides=20, top=0.28), lathe("glass", glass, "beacon", 20)]
-    parts += [ring("band", 0.245, 0.33, "chain", 0.035, 0.02, 20)]
+def beacon_cage():
+    parts = [cylinder("base", 0.31, 0.13, "iron", sides=20, top=0.28), ring("band", 0.245, 0.33, "chain", 0.035, 0.02, 20)]
     for k in range(4):
         a = math.tau * (k + 0.5) / 4
         parts.append(tube("guard", [(math.cos(a) * reach, math.sin(a) * reach, z) for reach, z in ((0.27, 0.10), (0.27, 0.42), (0.20, 0.58), (0.06, 0.67))], 0.014, "chain", 5))
@@ -477,9 +475,20 @@ def beacon():
     return parts
 
 
+def beacon_beam():
+    points, faces = [], []
+    for reach, z in BEACON_GLASS[:-1]:
+        for k in range(9):
+            a = math.radians((k / 8 - 0.5) * 100)
+            points.append((math.cos(a) * (reach + 0.006), math.sin(a) * (reach + 0.006), z + 0.004))
+    for r in range(len(BEACON_GLASS) - 2):
+        faces += [(r * 9 + k, r * 9 + k + 1, r * 9 + k + 10, r * 9 + k + 9) for k in range(8)]
+    return finish(pixel.mesh("beam", points, faces, mats["beacon"][0]), "beacon")
+
+
 def make_bunker():
     wide, high = BUNKER_SIZE
-    half, door, top = wide / 2, DOOR[0] / 2, DOOR[1]
+    half, door, top = wide / 2, BUNKER_DOOR[0] / 2, BUNKER_DOOR[1]
     parts = []
     for side in (-1, 1):
         outline = [(side * (door + 0.10), -0.3), (side * half, -0.3), (side * (half - 0.35), high - 0.5), (side * (half - 0.9), high), (side * (door + 0.10), high)]
@@ -494,8 +503,8 @@ def make_bunker():
     parts.append(worn(upright([(-door - 0.12, top + 0.1), (door + 0.12, top + 0.1), (door + 0.12, high), (-door - 0.12, high)], 0.0, 1.4, "concrete", 0.05), 0.012))
     parts.append(upright([(-door - 0.30, top + 0.02), (door + 0.30, top + 0.02), (door + 0.30, top + 0.55), (door + 0.02, top + 0.80), (-door - 0.02, top + 0.80), (-door - 0.30, top + 0.55)], -0.05, 1.2, "concrete_dark", 0.07))
     parts.append(worn(box("crown", (wide - 1.4, 2.2, 0.34), "concrete_dark", (0, 0.95, high - 0.06), bevel=0.08), 0.03))
-    parts.append(box("hollow", (DOOR[0] + 0.3, 0.1, top + 0.2), "dark", (0, 1.15, -0.1)))
-    parts.append(box("sill", (DOOR[0] + 0.1, 1.1, 0.10), "iron", (0, 0.35, -0.045), bevel=0.02))
+    parts.append(box("hollow", (BUNKER_DOOR[0] + 0.3, 0.1, top + 0.2), "dark", (0, 1.15, -0.1)))
+    parts.append(box("sill", (BUNKER_DOOR[0] + 0.1, 1.1, 0.10), "iron", (0, 0.35, -0.045), bevel=0.02))
     for x in (-2.4, 2.4):
         parts.append(box("vent", (1.5, 0.10, 0.62), "iron", (x, -0.02, high - 0.98), bevel=0.02))
         parts += [box("slat", (1.36, 0.05, 0.05), "dark", (x, -0.075, high - 0.90 + 0.12 * k)) for k in range(4)]
@@ -505,23 +514,25 @@ def make_bunker():
         for k in range(3):
             z = 1.1 + k * 1.7
             parts.append(rivets("ties", [(Vector((side * (door + x), -0.002, z)), (0, -1, 0)) for x in (0.82, 1.25)], 0.045, "dark"))
-    x = door + 1.24
-    parts += [box("panel", (0.46, 0.14, 0.66), "door_dark", (x, -0.07, 1.05), bevel=0.02), box("screen", (0.30, 0.03, 0.18), "dark", (x, -0.145, 1.45)), box("hood", (0.52, 0.24, 0.04), "iron", (x, -0.12, 1.73), (8, 0, 0), 0.01)]
-    parts.append(rivets("keys", [(Vector((x - 0.09 + 0.09 * i, -0.142, 1.15 + 0.08 * j)), (0, -1, 0)) for i in range(3) for j in range(3)], 0.026, "bone"))
-    parts.append(tube("cable", [(x, -0.03, 1.05), (x + 0.02, -0.04, 0.5), (x + 0.10, -0.05, 0.12), (x + 0.5, -0.12, 0.03)], 0.03, "dark", 6))
+    x, y = BUNKER_PANEL, PANEL_FACE
+    parts += [box("panel", (0.46, 0.14, 0.66), "door_dark", (x, y - 0.07, 1.05), bevel=0.02), box("screen", (0.30, 0.03, 0.18), "dark", (x, y - 0.145, 1.45)), box("hood", (0.52, 0.24, 0.04), "iron", (x, y - 0.12, 1.73), (8, 0, 0), 0.01)]
+    parts.append(rivets("keys", [(Vector((x - 0.09 + 0.09 * i, y - 0.142, 1.15 + 0.08 * j)), (0, -1, 0)) for i in range(3) for j in range(3)], 0.026, "bone"))
+    parts.append(tube("cable", [(x, y - 0.03, 1.05), (x + 0.02, y - 0.04, 0.5), (x + 0.10, y - 0.05, 0.12), (x + 0.5, y - 0.12, 0.03)], 0.03, "dark", 6))
     parts += [tube("bar", [(1.35, 0.6, high + 0.2), (1.35, 0.6, high + 2.4)], 0.035, "chain", 6), tube("bar", [(1.0, 0.6, high + 1.9), (1.7, 0.6, high + 1.9)], 0.022, "chain", 5), tube("bar", [(1.12, 0.6, high + 1.45), (1.58, 0.6, high + 1.45)], 0.022, "chain", 5)]
     for vent in (-3.0, -1.9):
         parts += [cylinder("stack", 0.27, 0.9, "iron", (vent, 0.75, high + 0.2), sides=16), cylinder("stack_cap", 0.42, 0.20, "zinc", (vent, 0.75, high + 1.18), sides=16, top=0.10)]
     put("yonder_bunker", parts, (0, 0))
     slab = door_slab()
     sign = make_sign(slab)
-    put("yonder_door", [*slab, *lock_wheel()], (0, 0))
+    put("yonder_door", slab, (0, 0))
+    put("yonder_wheel", lock_wheel(), (0, -WHEEL[0]), 0, WHEEL[1])
     put("yonder_sign", [sign], (0, 0))
     lamp = [tube("arm", [(0, 0.0, 0.0), (0, -0.40, 0.10), (0, -0.62, 0.02)], 0.028, "chain", 6), lathe("shade", [(0.05, 0.05), (0.09, 0.04), (0.22, -0.10), (0.20, -0.10), (0.06, 0.02), (0.0, 0.02)], "iron", 16, (0, -0.62, 0.02))]
     put("yonder_lamp_arm", lamp, (0, 0.16), 0, top + 0.56)
     put("yonder_lamp", [pixel.ball("bulb", 0.09, mats["bulb"][0], 2, (0, -0.62, -0.05))], (0, 0.16), 0, top + 0.56)
     for index, side in enumerate((-1, 1)):
-        put(f"yonder_beacon_{index}", beacon(), (side * 3.70, 0), 0, high - 0.67, (90, 0))
+        for name, parts in (("beacon", [lathe("glass", BEACON_GLASS, "beacon", 20)]), ("beam", [beacon_beam()]), ("cage", beacon_cage())):
+            put(f"yonder_{name}_{index}", parts, (side * 3.70, 0), 0, high - 0.67, (90, 0))
     x, z = bunker_place(0, 0.92)
     pixel.marker("yonder_light", ground(x, z, (top + 0.25) * BUNKER_SCALE))
     close_box(0, -0.4, (wide + 0.4) * BUNKER_SCALE, 1.6 * BUNKER_SCALE, 0, 0.35)
@@ -602,12 +613,12 @@ def make_growth():
     for index in range(170):
         source, low, high = (grass, 0.35, 0.95) if index % 2 else (rocks[index // 2 % 5], 0.12, 0.6)
         for _ in range(40):
-            x, z = random.uniform(24, 37), random.uniform(-50, 52)
+            x, z = random.uniform(24, 41), random.uniform(-80, 52)
             if index % 3 == 0:
                 x, z = random.uniform(17, 37), random.uniform(-8, 16)
             u, v = bunker_side(x, z)
             on_slabs = abs(u) < 4.8 and 0 < v < 6
-            if range_depth(x, z) < -0.5 and is_free(x, z, 0) and path_distance(x, z, [EAST_WAY]) > 1.9 and not on_slabs:
+            if range_depth(x, z) < -0.5 and is_free(x, z, 0) and path_distance(x, z, [EAST_WAY]) > 1.9 and not on_slabs and yard_out(x, z) > 0.6 and road_away(x, z) > ROAD_HALF:
                 break
         else:
             continue
@@ -623,7 +634,7 @@ def settle():
             continue
         for _ in range(300):
             x, z = random.uniform(19, 36), random.uniform(z - 8, z + 8)
-            if range_depth(x, z) < -0.6 and is_free(x, z, 0) and path_distance(x, z, [EAST_WAY]) > 1.9:
+            if range_depth(x, z) < -0.6 and is_free(x, z, 0) and path_distance(x, z, [EAST_WAY]) > 1.9 and yard_out(x, z) > 0.6 and road_away(x, z) > ROAD_HALF:
                 break
         made.location.x, made.location.y = x, -z
 

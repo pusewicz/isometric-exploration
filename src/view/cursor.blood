@@ -33,7 +33,7 @@ pub fn cursor_at(rules: game.State, hex: game.Hex) -> Option<Cursor> {
     })
   }
   let cursor = Cursor { active: game.order_is_possible(rules, hex), hex }
-  if game.cat_is_at(rules, hex) {
+  if game.stranger_at(rules, hex) is .Some(_) || game.cat_is_at(rules, hex) {
     cursor.kind = .Use
     return .Some(cursor)
   }

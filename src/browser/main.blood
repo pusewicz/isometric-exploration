@@ -204,9 +204,9 @@ fn game_frame(mut play: Game, seconds: f64) needs { Page, gpu.Gpu, host.Module, 
     platform.window_set_bindings(mut play.window, play.app.settings)
     settings_store(play)
   }
-  if input.tweak { play.app.panel.open = !play.app.panel.open }
-  if input.timing { play.app.panel.timing.open = !play.app.panel.timing.open }
-  host.drag_update(mut play.app.drag, play.app.panel.hovered, host.is_on_console(play.app.frame.picture.layout, input.pointer), mut input)
+  host.panel_toggle(mut play.app.panel, input.overlays)
+  host.panel_aim(mut play.app.panel, play.app.frame.picture, input.pointer, input.touch)
+  host.drag_update(mut play.app.drag, play.app.panel.hovered, play.app.frame, mut input)
   let upright = Page.upright()
   if upright { input.input.pressed = std.Flags32.empty() }
   let size = canvas_size()

@@ -1,6 +1,6 @@
 namespace passes
 
-const MAX_MESHES: u64 = 1024
+const MAX_MESHES: u64 = 2048
 
 pub struct ModelSet {
   pub vertices: gpu.Buffer = gpu.Buffer {}

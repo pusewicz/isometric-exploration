@@ -17,7 +17,7 @@ fn staged_with(pack: shared.Pack) -> Fixture {
 
 test "each part has the name and the order of the list" {
   let pack = provide { std.sys.Host } { camp_pack()? }
-  let names = ["camp", "tinker", "keeper", "fight", "cat", "north", "east", "cemetery", "ghost", "drifter", "diver", "lamplighter", "courier"]
+  let names = ["camp", "tinker", "keeper", "fight", "cat", "north", "east", "cemetery", "ghost", "drifter", "diver", "lamplighter", "courier", "peddler", "beggar", "sounder", "doorman"]
   assert pack.parts.len() == names.len()
   for i in 0..names.len() {
     assert pack.parts[i] == names[i]
@@ -31,7 +31,7 @@ test "the game waits only for the parts that it needs" {
   for i in 0..shared.Listed.count<shared.ModelPart>() {
     let part = shared.Listed.at<shared.ModelPart>(i)
     let fixture = staged_with(pack)
-    assert part_missing(mut fixture, part) == (part is .Camp || part is .Drifter || part is .Cemetery)
+    assert part_missing(mut fixture, part) == (part is .Camp || part is .Drifter)
   }
 }
 
@@ -54,7 +54,7 @@ test "the game waits for an area only when the camera is there" {
   for part in [shared.ModelPart.North, shared.ModelPart.East, shared.ModelPart.Cemetery] {
     let fixture = staged_with(pack)
     let place = match part {
-      .North => node_place(fixture.context, "mark_hand").xz()
+      .North => node_place(fixture.context, "mark_hand").xz().sub(shared.v2(8.0, 0.0))
       .East => game.hex_place(game.LEVEL_BUNKER)
       _ => yard
     }

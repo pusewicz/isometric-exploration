@@ -1,7 +1,7 @@
 namespace view
 
 test "a hit lands on the target and a miss does not" {
-  let shot = game.Shot { from: game.hex(34, 22), target: game.hex(29, 22), hit: true }
+  let shot = game.Shot { from: game.hex(34, 46), target: game.hex(29, 46), hit: true }
   let target = game.hex_place(shot.target)
   let landed = impact_of(shot, 1)
   assert landed.kind is .Person

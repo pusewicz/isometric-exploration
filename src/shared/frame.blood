@@ -1,7 +1,7 @@
 namespace shared
 
 pub const MAX_SOUNDS: u64 = 32
-pub const MAX_LOOPS: u64 = 10
+pub const MAX_LOOPS: u64 = 12
 
 @derive(Copy, Eq, Show, std.BitFlags, shared.Listed)
 pub enum SoundGroup { Effects, Music, Interface }
@@ -31,7 +31,9 @@ pub struct Frame {
   pub knobs: Vec<Knob> = []
   pub paused: bool = false
   pub blocked: bool = false
+  pub turning: bool = false
   pub quit: bool = false
+  pub overlays: std.Flags32<Overlay> = std.Flags32.empty()
   pub capture: Option<Action> = .None
   pub order: Order = Order {}
   pub pressed: std.Flags32<Action> = std.Flags32.empty()
@@ -49,7 +51,9 @@ pub fn frame_clear(mut frame: Frame, layout: PictureLayout) {
   frame.knobs.clear()
   frame.paused = false
   frame.blocked = false
+  frame.turning = false
   frame.quit = false
+  frame.overlays = std.Flags32.empty()
   frame.capture = .None
   frame.order = NO_ORDER
   frame.pressed = std.Flags32.empty()

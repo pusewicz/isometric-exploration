@@ -31,6 +31,7 @@ pub const NO_ORDER: Order = Order { raw: 0 }
 pub struct Input {
   pub move_by: V2 = V2 {}
   pub pan: V2 = V2 {}
+  pub drag: V2 = V2 {}
   pub turn: V2 = V2 {}
   pub zoom: f32 = 0.0
   pub held: std.Flags32<Action> = std.Flags32.empty()

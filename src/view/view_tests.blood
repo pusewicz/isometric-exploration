@@ -14,7 +14,7 @@ const FIGHTING: [game.Activity; 7] = [
 priv fn poses_of(activity: game.Activity) -> i64 {
   match activity {
     .Stand | .Away | .Sleep | .Play | .Love => 1
-    .Fidget => game.FIDGET_UNITS / game.POSE_UNITS
+    .Fidget | .Work | .Talk => game.FIDGET_UNITS / game.POSE_UNITS
     .Walk | .Run => game.WALK_UNITS
     .Use => game.USE_UNITS / game.POSE_UNITS
     .Shoot => game.SHOOT_UNITS / game.POSE_UNITS
@@ -97,6 +97,12 @@ test "each clip has a pose for each step of the rules" {
   for id in game.FIGHTERS {
     for activity in FIGHTING { expect_clip(pack, id, activity, true) }
   }
+  for id in game.PEDDLER..game.PEOPLE {
+    if !game.is_stranger(id) { continue }
+    for activity in [game.Activity.Stand, game.Activity.Fidget, game.Activity.Walk, game.Activity.Work, game.Activity.Talk] {
+      expect_clip(pack, id, activity, false)
+    }
+  }
   expect_clip(pack, game.RAIDER, .Fidget, true)
   expect_clip(pack, game.PLAYER, .Run, false)
   expect_clip(pack, game.PLAYER, .Run, true)
@@ -141,7 +147,7 @@ test "the game waits on the start page for a choice" {
 test "a page goes back to the page that opened it" {
   let fixture = fixture_create()
   fixture_give(mut fixture, shared.ViewInput { seconds: 1.0 / 60.0, starting: true })
-  for page in [Page.Together, Page.Settings, Page.Controls] {
+  for page in [Page.Together, Page.Settings, Page.Controls, Page.Debug] {
     press(mut fixture, action(.Down))
     let item = fixture.view.menu.item
     press(mut fixture, action(.Primary))

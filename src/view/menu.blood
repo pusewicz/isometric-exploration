@@ -8,7 +8,7 @@ const VOLUME_STEP: f32 = 6.0
 const VALUE_GAP: f32 = 6.0
 
 @derive(Copy, Eq, Show, shared.Listed)
-pub enum Page { Closed, Start, Main, Settings, Controls, Together }
+pub enum Page { Closed, Start, Main, Settings, Controls, Together, Debug }
 
 @derive(Copy, Eq, Show)
 pub struct Menu {
@@ -24,6 +24,7 @@ pub enum Item {
   Settings
   Controls
   Together
+  Debug
   Quit
   Master
   Effects
@@ -44,6 +45,9 @@ pub enum Item {
   EndTurn
   Say
   ResetControls
+  Sliders
+  Times
+  Fps
   Name
   Character
   Server
@@ -52,7 +56,7 @@ pub enum Item {
   Back
 }
 
-const START_ITEMS: [Item; 5] = [Item.Alone, Item.Together, Item.Settings, Item.Controls, Item.Quit]
+const START_ITEMS: [Item; 6] = [Item.Alone, Item.Together, Item.Settings, Item.Controls, Item.Debug, Item.Quit]
 
 @inline pub fn is_browser() -> bool { std.os.target() is .Wasm }
 
@@ -63,6 +67,7 @@ priv fn page_title(page: Page) -> Text {
     .Settings => .Settings
     .Controls => .Controls
     .Together => .Together
+    .Debug => .Debug
   }
 }
 
@@ -73,6 +78,10 @@ priv fn plain_text(item: Item) -> Text {
     .Together => .Together
     .Settings => .Settings
     .Controls => .Controls
+    .Debug => .Debug
+    .Sliders => .Sliders
+    .Times => .Times
+    .Fps => .Fps
     .Quit => .Quit
     .Master => .VolumeMaster
     .Effects => .VolumeEffects
@@ -130,12 +139,15 @@ struct ItemRange {
 
 priv fn page_items(page: Page) -> ItemRange {
   match page {
-    .Closed | .Start | .Main => ItemRange { first: .Continue, last: if is_browser() { .Together } else { .Quit } }
+    .Closed | .Start | .Main => ItemRange { first: .Continue, last: if is_browser() { .Debug } else { .Quit } }
     .Settings => ItemRange { first: .Master, last: .Language }
     .Controls => ItemRange { first: .Up, last: .ResetControls }
     .Together => ItemRange { first: .Name, last: .Join }
+    .Debug => ItemRange { first: .Sliders, last: .Fps }
   }
 }
+
+priv fn overlay_of(item: Item) -> shared.Overlay { shared.Listed.at<shared.Overlay>(item.index() - Item.Sliders.index()) }
 
 pub fn item_count(page: Page) -> u64 {
   if page is .Start { return if is_browser() { START_ITEMS.len() - 1 } else { START_ITEMS.len() } }
@@ -195,7 +207,8 @@ pub fn menu_update(
     let key = item_at(.Controls, menu.item).index() - Item.Up.index()
     frame.capture = .Some(shared.Listed.at<shared.Action>(key))
   }
-  if !input.interrupted && !input.starting && (menu != before || settings != previous) { sound_click(mut frame, 0.3, 1.0) }
+  let changed = menu != before || settings != previous || !frame.overlays.is_empty()
+  if !input.interrupted && !input.starting && changed { sound_click(mut frame, 0.3, 1.0) }
 }
 
 priv fn is_typing(menu: Menu) -> bool {
@@ -269,6 +282,7 @@ priv fn go_back(mut menu: Menu) {
     .Settings => Item.Settings
     .Controls => Item.Controls
     .Together => Item.Together
+    .Debug => Item.Debug
   }
   page_open(mut menu, if menu.first is .Start { .Start } else { .Main })
   for index in 0..item_count(menu.page) {
@@ -305,6 +319,8 @@ priv fn use_item(
     .Join => { if confirmed && !(input.online.state is .Joining) { frame.online = .Join } }
     .Settings => { if confirmed { page_open(mut menu, .Settings) } }
     .Controls => { if confirmed { page_open(mut menu, .Controls) } }
+    .Debug => { if confirmed { page_open(mut menu, .Debug) } }
+    .Sliders | .Times | .Fps => { frame.overlays = std.Flags32.of(overlay_of(item)) }
     .Quit => { frame.quit = confirmed }
     .Master | .Effects | .Music | .Interface => {
       let volume = item.index() - Item.Master.index()
@@ -404,6 +420,10 @@ priv fn draw_value(
   }
   match item {
     .FullScreen => draw_right(mut frame, text_in(language, if settings.full_screen { .On } else { .Off }), right, color)
+    .Sliders | .Times | .Fps => {
+      let on = input.overlays.contains(overlay_of(item))
+      draw_right(mut frame, text_in(language, if on { .On } else { .Off }), right, color)
+    }
     .Language => draw_right(mut frame, text_in(language, .LanguageName), right, color)
     .Name | .Server => {
       let value = if item is .Name { settings.name.clone() } else { settings.server.clone() }

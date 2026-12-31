@@ -19,9 +19,14 @@ pub const TINKER: u64 = 1
 pub const KEEPER: u64 = 2
 pub const RAIDER: u64 = 3
 pub const CAT: u64 = 4
-pub const PEOPLE: u64 = 5
-pub const FIRST_GUEST: u64 = 5
-pub const ACTORS: u64 = 261
+pub const PEDDLER: u64 = 5
+pub const CART: u64 = 6
+pub const BEGGAR: u64 = 7
+pub const SOUNDER: u64 = 8
+pub const DOORMAN: u64 = 9
+pub const PEOPLE: u64 = 10
+pub const FIRST_GUEST: u64 = 10
+pub const ACTORS: u64 = 266
 
 @derive(Copy, Eq, Show, shared.Listed)
 pub enum Activity {
@@ -39,6 +44,8 @@ pub enum Activity {
   Play
   Love
   Run
+  Work
+  Talk
 }
 
 @derive(Copy)
@@ -54,6 +61,7 @@ pub struct Actor {
   pub steps: u64 = 0
   pub spot: Option<SpotKind> = .None
   pub pets: bool = false
+  pub talks: Option<u64> = .None
   pub character: shared.Character = .Drifter
   pub wait: i64 = 0
   pub health: i64 = 0
@@ -65,6 +73,7 @@ pub struct Errand {
   pub spot: Option<SpotKind> = .None
   pub pets: bool = false
   pub runs: bool = false
+  pub talks: Option<u64> = .None
 }
 
 pub struct ActorWay {
@@ -76,7 +85,7 @@ pub struct ActorWay {
 @inline pub fn is_out(activity: Activity) -> bool { activity is .Away | .Down }
 
 pub fn is_resting(activity: Activity) -> bool {
-  activity is .Stand | .Fidget | .Away | .Down | .Sleep | .Play | .Love
+  activity is .Stand | .Fidget | .Away | .Down | .Sleep | .Play | .Love | .Work | .Talk
 }
 
 @inline pub fn is_guest(id: u64) -> bool { id >= FIRST_GUEST }
@@ -118,6 +127,7 @@ pub fn actor_send(mut state: State, id: u64, wanted: Hex, errand: Errand) -> boo
   state.actors[id].goal = .Some(goal)
   state.actors[id].spot = errand.spot
   state.actors[id].pets = errand.pets
+  state.actors[id].talks = errand.talks
   let was_moving = is_moving(state.actors[id].activity)
   set_activity(mut state.actors[id], if errand.runs { .Run } else { .Walk })
   if was_moving { return true }
@@ -137,8 +147,16 @@ pub fn people_walk(mut state: State, units: i64) {
   let board = board_people(state)
   let count = actor_count(state)
   for id in 0..count {
+    if id == CART { continue }
+    let left = state.actors[id].hex
     board_remove_actor(mut board, state.actors[id])
+    if id == PEDDLER { board_add_actor(mut board, state.actors[CART]) }
     actor_step(mut state, id, units, board)
+    if id == PEDDLER {
+      board_remove_actor(mut board, state.actors[CART])
+      cart_follow(mut state, left)
+      board_add_actor(mut board, state.actors[CART])
+    }
     board_add_actor(mut board, state.actors[id])
   }
 }
@@ -147,8 +165,8 @@ priv fn actor_step(mut state: State, id: u64, units: i64, others: Board) {
   let before = state.actors[id].units
   match state.actors[id].activity {
     .Stand | .Down | .Away => {}
-    .Sleep | .Play | .Love => { state.actors[id].units = (before + units) % FIDGET_UNITS }
-    .Fidget => { let _ = activity_step(mut state.actors[id], units, FIDGET_UNITS, .Stand) }
+    .Sleep | .Play | .Love | .Talk => { state.actors[id].units = (before + units) % FIDGET_UNITS }
+    .Fidget | .Work => { let _ = activity_step(mut state.actors[id], units, FIDGET_UNITS, .Stand) }
     .Hurt => { let _ = activity_step(mut state.actors[id], units, HURT_UNITS, .Stand) }
     .Fall => { let _ = activity_step(mut state.actors[id], units, FALL_UNITS, .Down) }
     .Reload => {
@@ -203,6 +221,7 @@ pub fn actor_stop(mut actor: Actor) {
     actor.goal = .Some(actor_next(actor))
     actor.spot = .None
     actor.pets = false
+    actor.talks = .None
     actor.at = 0
     actor.steps = 0
   }
@@ -212,6 +231,7 @@ pub fn actor_halt(mut actor: Actor, activity: Activity) {
   actor.goal = .None
   actor.spot = .None
   actor.pets = false
+  actor.talks = .None
   actor.at = 0
   actor.steps = 0
   set_activity(mut actor, activity)
@@ -252,7 +272,14 @@ priv fn walk_end(mut state: State, id: u64) {
   let actor = state.actors[id]
   let cat = state.actors[CAT].hex
   actor.goal = .None
-  if actor.spot is .Some(spot) {
+  if actor.talks is .Some(friend) {
+    if stranger_is_in_reach(state, actor, friend) {
+      actor.facing = direction_towards(actor.hex, state.actors[friend].hex)
+    } else {
+      actor.talks = .None
+    }
+    set_activity(mut actor, .Stand)
+  } else if actor.spot is .Some(spot) {
     actor.facing = LEVEL_SPOTS[spot.index()].facing
     set_activity(mut actor, .Use)
   } else if actor.pets && hex_distance(actor.hex, cat) <= CAT_REACH {
@@ -270,6 +297,6 @@ pub fn pose_index(actor: Actor) -> i64 {
     .Stand | .Away => 0
     .Down => FALL_UNITS / POSE_UNITS - 1
     .Walk | .Run => actor.stride
-    .Fidget | .Use | .Shoot | .Reload | .Hurt | .Fall | .Sleep | .Play | .Love => actor.units / POSE_UNITS
+    .Fidget | .Use | .Shoot | .Reload | .Hurt | .Fall | .Sleep | .Play | .Love | .Work | .Talk => actor.units / POSE_UNITS
   }
 }

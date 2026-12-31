@@ -55,6 +55,10 @@ pub enum Text {
   Continue
   Settings
   Controls
+  Debug
+  Sliders
+  Times
+  Fps
   Quit
   Back
   VolumeMaster
@@ -155,6 +159,7 @@ pub enum Text {
   RadioStatic
   RadioVoice
   RadioTune
+  DoorJams
   NextClear
   NextOvercast
   NextRain
@@ -188,11 +193,18 @@ pub enum Text {
   SayHintEnter
   SayKeys
   SayWait
+  NamePeddler
+  NameBeggar
+  NameSounder
+  NameDoorman
+  GotButton
+  GotKey
+  SawWater
 }
 
-pub const TEXTS: u64 = 144
+pub const TEXTS: u64 = 196
 
-const ENGLISH_TEXTS: [str; 184] = [
+const ENGLISH_TEXTS: [str; 196] = [
   "@ turns the camera",
   "Drag to turn, wheel to zoom",
   "@ turns, then flies",
@@ -244,6 +256,10 @@ const ENGLISH_TEXTS: [str; 184] = [
   "Continue",
   "Settings",
   "Controls",
+  "Debug",
+  "Sliders",
+  "Frame times",
+  "FPS counter",
   "Quit",
   "Back",
   "Volume",
@@ -344,6 +360,7 @@ const ENGLISH_TEXTS: [str; 184] = [
   "Static. Or surf.",
   "A voice reads the weather.",
   "A slow tune, from far away.",
+  "The door jams.",
   "Next: clear, with stars.",
   "Next: clouds, low and grey.",
   "Next: rain. Cover the soup.",
@@ -377,9 +394,16 @@ const ENGLISH_TEXTS: [str; 184] = [
   "Enter or @ opens the chat",
   "Enter sends, Escape closes",
   "Write more slowly",
+  "The peddler",
+  "The beggar",
+  "The sounder",
+  "The doorman",
+  "You get a brass button",
+  "You get a wet key",
+  "Somebody waved at you",
 ]
 
-const GERMAN_TEXTS: [str; 184] = [
+const GERMAN_TEXTS: [str; 196] = [
   "@ dreht die Kamera",
   "Ziehen dreht, Mausrad zoomt",
   "@ dreht, dann fliegt",
@@ -431,6 +455,10 @@ const GERMAN_TEXTS: [str; 184] = [
   "Weiter",
   "Einstellungen",
   "Steuerung",
+  "Debug",
+  "Regler",
+  "Bildzeiten",
+  "FPS-Zähler",
   "Beenden",
   "Zurück",
   "Lautstärke",
@@ -531,6 +559,7 @@ const GERMAN_TEXTS: [str; 184] = [
   "Rauschen. Oder Brandung.",
   "Der Wetterbericht.",
   "Musik, sehr weit weg.",
+  "Das Tor klemmt.",
   "Dann: klar, mit Sternen.",
   "Dann: Wolken, tief und grau.",
   "Dann: Regen.",
@@ -564,9 +593,16 @@ const GERMAN_TEXTS: [str; 184] = [
   "Enter oder @ öffnet den Chat",
   "Enter sendet, Escape schließt",
   "Schreib langsamer",
+  "Händler mit Boot",
+  "Meeresbesitzer",
+  "Lotgast",
+  "Türträger",
+  "Du hast einen Messingknopf",
+  "Du hast einen nassen Schlüssel",
+  "Jemand hat dir gewinkt",
 ]
 
-const POLISH_TEXTS: [str; 184] = [
+const POLISH_TEXTS: [str; 196] = [
   "@ obraca kamerę",
   "Ciągnij: obrót, kółko: zoom",
   "@ obraca, potem leci",
@@ -618,6 +654,10 @@ const POLISH_TEXTS: [str; 184] = [
   "Wróć do gry",
   "Ustawienia",
   "Sterowanie",
+  "Debug",
+  "Suwaki",
+  "Czasy klatek",
+  "Licznik FPS",
   "Wyjdź",
   "Wstecz",
   "Głośność",
@@ -718,6 +758,7 @@ const POLISH_TEXTS: [str; 184] = [
   "Szum. Albo fale.",
   "Spokojny głos czyta pogodę.",
   "Muzyka, gdzieś z daleka.",
+  "Wrota się zacięły.",
   "Potem: czyste niebo i gwiazdy.",
   "Potem: chmury, niskie i szare.",
   "Potem: deszcz. Przykryj zupę.",
@@ -751,6 +792,13 @@ const POLISH_TEXTS: [str; 184] = [
   "Enter lub @ otwiera czat",
   "Enter wysyła, Escape zamyka",
   "Pisz wolniej",
+  "Handlarz",
+  "Żebrak",
+  "Sondujący",
+  "Odźwierny",
+  "Masz mosiężny guzik",
+  "Masz mokry klucz",
+  "Ktoś do ciebie pomachał",
 ]
 
 pub fn text_in(language: shared.Language, text: Text) -> str {

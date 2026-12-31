@@ -6,16 +6,17 @@ pub const FIDGET_LONGEST_SECONDS: i64 = 7
 pub const REST_SECONDS: i64 = 9
 pub const REST_JITTER_SECONDS: i64 = 14
 
-
 const TINKER_ERRANDS: [SpotKind; 3] = [SpotKind.Brazier, SpotKind.Bench, SpotKind.Lamp]
 const KEEPER_ERRANDS: [SpotKind; 3] = [SpotKind.Brazier, SpotKind.Pump, SpotKind.Bell]
+
+priv fn is_wanderer(id: u64) -> bool { id >= CAT && id < PEOPLE }
 
 pub fn fidget_step(mut state: State) {
   if state.tick < state.fidget_at { return }
   let standing: Vec<u64> = []
   for id in 0..actor_count(state) {
     let actor = state.actors[id]
-    if id != CAT && actor.activity is .Stand && is_seen(state, actor.hex) { standing.push(id) }
+    if !is_wanderer(id) && actor.activity is .Stand && is_seen(state, actor.hex) { standing.push(id) }
   }
   let seconds = FIDGET_LONGEST_SECONDS
   let count = standing.len().to_i64()

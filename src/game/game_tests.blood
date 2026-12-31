@@ -36,7 +36,7 @@ test "the bot uses each place and finishes" {
 }
 
 test "each direction moves one hexagon" {
-  for from in [hex(20, 20), hex(20, 21)] {
+  for from in [hex(20, 44), hex(20, 45)] {
     for direction in DIRECTIONS {
       let next = hex_next(from, direction)
       assert near(hex_place(from).add(direction_step(direction)), hex_place(next))
@@ -229,6 +229,25 @@ test "the edge pans to the limit and an order brings the view back" {
   assert state.camera.value.x < CAMERA_LIMIT.x
 }
 
+test "a drag moves the view at once and ends the following" {
+  let state = state_new(3)
+  let drag = shared.v2(0.5, -0.25)
+  let wanted = state.camera.value.add(shared.v2(drag.x, drag.y / shared.PITCH_SINE))
+  assert camera_between(state, 0.5, drag) == wanted
+  state_step(mut state, shared.Input { drag })
+  for fraction in [0.0f32, 0.5, 1.0] { assert camera_between(state, fraction, shared.V2 {}).distance(wanted) < 0.0001 }
+  assert !state.camera.follows
+  state_step(mut state, shared.Input { drag: shared.v2(1000.0, 0.0) })
+  assert camera_between(state, 1.0, shared.v2(5.0, 0.0)).x == CAMERA_LIMIT.x
+  state.camera.follows = true
+  state.panel = true
+  let center = state.camera.value
+  state_step(mut state, shared.Input { drag: shared.v2(-1.0, 0.0) })
+  assert state.camera.follows
+  assert camera_between(state, 1.0, shared.v2(-1.0, 0.0)).x >= state.camera.value.x
+  assert state.camera.value.x <= center.x
+}
+
 test "the edge does not move the free camera" {
   let state = state_new(3)
   state_step(mut state, press(.Turn))
@@ -312,4 +331,30 @@ test "the player can follow the road to the bunker" {
   let door = hex_place(LEVEL_BUNKER)
   assert level_is_tall(hex_from_place(door.add(shared.v2(1.9, -1.1))))
   assert door.x < CAMERA_LIMIT.x + VIEW_REACH.x
+}
+
+test "the door starts an alarm that ends and can start again" {
+  let state = state_new(1)
+  let door = SpotKind.Door.index()
+  state.fight.on = false
+  for round in 1u64..=2 {
+    state_step(mut state, click(order_of(LEVEL_SPOTS[door].at, true)))
+    for _ in 0..90 * shared.TICKS_PER_SECOND {
+      if state.uses[door] == round { break }
+      state_step(mut state, shared.Input {})
+    }
+    assert state.uses[door] == round
+    let until = state.alarm_until
+    spot_use(mut state, .Door)
+    assert state.alarm_until == until
+    state.uses[door] = round
+    let count: u64 = 0
+    while alarm_age(state) is .Some(age) {
+      assert age == count
+      count += 1
+      state_step(mut state, shared.Input {})
+    }
+    assert count == ALARM_TICKS
+    assert state_is_valid(state)
+  }
 }

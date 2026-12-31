@@ -4,7 +4,7 @@ pub const SCROLL_SPEED: f32 = 14.7
 pub const FOLLOW_ROOM: shared.V2 = shared.V2 { x: 4.5, y: 5.0 }
 pub const FOLLOW_SPEED: f32 = 3.2
 pub const CAMERA_LIMIT: shared.V2 = shared.V2 { x: 34.0, y: 32.0 }
-pub const CAMERA_LOW: shared.V2 = shared.V2 { x: -16.0, y: -39.0 }
+pub const CAMERA_LOW: shared.V2 = shared.V2 { x: -16.0, y: -60.0 }
 pub const VIEW_REACH: shared.V2 = shared.V2 { x: 13.333333333333334, y: 17.320508 }
 pub const FLARE_TICKS: u64 = 300
 pub const PINNED_SEEDS: u64 = 1000000
@@ -109,9 +109,12 @@ pub struct State {
   pub orders: u64 = 0
   pub fidget_at: u64 = 180
   pub flare_until: u64 = 0
+  pub alarm_until: u64 = 0
   pub lamp_on: bool = true
-  pub uses: [u64; 6] = [0; 6]
+  pub uses: [u64; 7] = [0; 7]
   pub cat: Cat = Cat {}
+  pub strangers: Strangers = Strangers {}
+  pub dialog: Dialog = Dialog {}
   pub station: Station = .Off
   pub idle_ticks: i64 = 0
   pub fight: Fight = Fight {}
@@ -132,7 +135,7 @@ pub fn state_new(seed: u64) -> State {
     ways: Vec.filled(ACTORS, [])
   }
   for id in 0..PEOPLE {
-    let start = LEVEL_STARTS[id]
+    let start = if id < LEVEL_STARTS.len() { LEVEL_STARTS[id] } else { Start {} }
     state.actors[id] = Actor { hex: start.hex, facing: start.facing, wait: (4 + 5 * id.to_i64()) * TICKS }
   }
   camera_show(mut state, hex_place(state.actors[PLAYER].hex))
@@ -140,6 +143,7 @@ pub fn state_new(seed: u64) -> State {
   fight_init(mut state)
   weather_init(mut state)
   cat_init(mut state)
+  strangers_init(mut state)
   state
 }
 
@@ -147,8 +151,10 @@ pub fn state_new(seed: u64) -> State {
   shared.bit_number(pressed.contains(plus)) - shared.bit_number(pressed.contains(minus))
 }
 
-pub fn state_step(mut state: State, input: shared.Input) {
+pub fn state_step(mut state: State, given: shared.Input) {
   state.tick += 1
+  let input = given
+  dialog_take(mut state, mut input)
   if input.pressed.contains(.Primary) {
     state.panel = !state.panel
     state.changes += 1
@@ -186,6 +192,7 @@ pub fn state_step(mut state: State, input: shared.Input) {
   step_turn(mut state, input)
   step_camera(mut state, input)
   if state.online.role is .Client { online_step(mut state) } else { people_step(mut state) }
+  dialog_step(mut state)
   if player_is_idle(state) { state.idle_ticks += 1 } else { state.idle_ticks = 0 }
 }
 
@@ -199,8 +206,13 @@ priv fn people_step(mut state: State) {
     for id in 0..PEOPLE { errand_step(mut state, id) }
     fidget_step(mut state)
     cat_step(mut state)
+    strangers_step(mut state)
+  } else {
+    strangers_hush(mut state)
   }
   fight_step(mut state)
+  let left = state.actors[PEDDLER].hex
+  cart_follow(mut state, left)
 }
 
 pub fn player_is_idle(state: State) -> bool { state.actors[PLAYER].activity is .Stand | .Fidget }
@@ -219,6 +231,9 @@ pub fn order_target(hex: Hex) -> Option<Target> {
 }
 
 pub fn order_is_possible(state: State, hex: Hex) -> bool {
+  if stranger_at(state, hex) is .Some(friend) {
+    return actor_way(state, PLAYER, state.actors[friend].hex, .None).is_some()
+  }
   if cat_is_at(state, hex) { return actor_way(state, PLAYER, state.actors[CAT].hex, .None).is_some() }
   let .Some(target) = order_target(hex) else { return false }
   if actor_way(state, PLAYER, target.hex, target.spot).is_some() { return true }
@@ -229,6 +244,7 @@ priv fn order(mut state: State, hex: Hex, runs: bool) {
   if state.online.role is .Client {
     if order_is_possible(state, hex) {
       state.online.wanted = .Some(protocol.Walk { hex: hex_index(hex).to_u32(), runs })
+      state.actors[PLAYER].talks = stranger_at(state, hex)
       order_accept(mut state, hex)
     }
     return
@@ -248,6 +264,10 @@ priv fn order(mut state: State, hex: Hex, runs: bool) {
 pub enum OrderResult { Refused, Near, Sent }
 
 pub fn order_send(mut state: State, id: u64, hex: Hex, runs: bool) -> OrderResult {
+  if stranger_at(state, hex) is .Some(friend) {
+    let place = state.actors[friend].hex
+    return if actor_send(mut state, id, place, Errand { runs, talks: .Some(friend) }) { .Sent } else { .Refused }
+  }
   if cat_is_at(state, hex) {
     let cat = state.actors[CAT].hex
     return if actor_send(mut state, id, cat, Errand { pets: true, runs }) { .Sent } else { .Refused }
@@ -278,6 +298,7 @@ pub fn spot_use(mut state: State, spot: SpotKind) {
     .Brazier => { state.flare_until = state.tick + FLARE_TICKS }
     .Lamp => { state.lamp_on = !state.lamp_on }
     .Radio => { state.station = wrap(state.station, 1) }
+    .Door => alarm_start(mut state)
     .Pump | .Bench | .Bell => {}
   }
 }
@@ -286,7 +307,7 @@ priv fn step_camera(mut state: State, input: shared.Input) {
   let player = actor_place(state.actors[PLAYER])
   let camera = state.camera
   camera.previous = camera.value
-  let push = if state.panel || state.turning { shared.V2 {} } else { input.move_by }
+  let push = if state.panel || state.turning || state.dialog.open { shared.V2 {} } else { input.move_by }
   if input.pan != shared.ZERO2 && !state.turning {
     push = push.add(input.pan).clamp(shared.V2.all(-1.0), shared.V2.all(1.0))
   }
@@ -294,7 +315,8 @@ priv fn step_camera(mut state: State, input: shared.Input) {
     camera.follows = true
     camera.target = limit_camera(player)
   }
-  if push != shared.ZERO2 {
+  let drag = camera_drag(state, input.drag)
+  if push != shared.ZERO2 || drag != shared.ZERO2 {
     camera.follows = false
     camera.target = camera.target.add(push.mul(shared.v2(1.0, PITCH_STRETCH)).scale(SCROLL_SPEED).scale(shared.TICK_SECONDS))
   } else if camera.follows {
@@ -304,8 +326,20 @@ priv fn step_camera(mut state: State, input: shared.Input) {
     camera.target = camera.target.add(outside.scale(FOLLOW_SPEED).scale(shared.TICK_SECONDS))
   }
   camera.target = limit_camera(camera.target)
+  let dragged = limit_camera(camera.target.add(drag))
+  camera.previous = camera.previous.add(dragged.sub(camera.target))
+  camera.target = dragged
   camera.value = camera.target
   state.camera = camera
+}
+
+priv fn camera_drag(state: State, drag: shared.V2) -> shared.V2 {
+  if state.panel || state.turning { shared.V2 {} } else { drag.mul(shared.v2(1.0, PITCH_STRETCH)) }
+}
+
+pub fn camera_between(state: State, fraction: f32, drag: shared.V2) -> shared.V2 {
+  let place = state.camera.previous.lerp(state.camera.value, fraction)
+  limit_camera(place.add(camera_drag(state, drag)))
 }
 
 pub fn camera_can_pan(state: State, pan: shared.V2) -> bool {

@@ -1,0 +1,167 @@
+namespace view
+
+const SMALLEST_LETTERS: u64 = 25
+const MOST_SPEECH_LINES: u64 = 7
+
+priv fn dialog_start(mut fixture: Fixture, topic: game.Topic) {
+  let who = game.topic_rule(topic).who
+  let player = fixture.rules.actors[game.PLAYER].hex
+  fixture.rules.actors[who].hex = game.hex(player.column, player.row - 1)
+  fixture.rules.actors[who].activity = .Talk
+  fixture.rules.dialog = game.Dialog { open: true, topic }
+}
+
+priv fn lines_show(frame: shared.Frame, text: str, letters: u64) -> bool {
+  let rest = text.clone()
+  while next_line(mut rest, letters) is .Some(line) {
+    if !shows(frame, line) { return false }
+  }
+  true
+}
+
+test "all words of the strangers fit the font and the labels" {
+  for number in 0..shared.Listed.count<shared.Language>() {
+    let language = shared.Listed.at<shared.Language>(number)
+    for index in 0..shared.Listed.count<game.Topic>() {
+      let topic = shared.Listed.at<game.Topic>(index)
+      let text = speech_in(language, topic)
+      let lines: u64 = 0
+      let rest = text.clone()
+      while next_line(mut rest, SMALLEST_LETTERS) is .Some(_) { lines += 1 }
+      if (lines > 0) == (topic is .None) || lines > MOST_SPEECH_LINES || !font_has(text) {
+        std.test.fail_msg("$language $topic: $lines lines")
+      }
+    }
+    for index in 0..shared.Listed.count<game.Reply>() {
+      let reply = shared.Listed.at<game.Reply>(index)
+      let text = reply_in(language, reply)
+      let letters = shared.text_letters(text)
+      if letters == 0 || letters > 2 * GLASS_LETTERS || !font_has(text) { std.test.fail_msg("$language $reply: $text") }
+    }
+    for index in 0..shared.Listed.count<game.Meeting>() {
+      for line in 0..game.MEET_LINES {
+        let text = meeting_in(language, shared.Listed.at<game.Meeting>(index), line)
+        if text == "" || text_width(text) > 180.0 || !font_has(text) { std.test.fail_msg("$language: $text") }
+      }
+    }
+  }
+}
+
+priv fn check_topics(language: shared.Language) needs { std.test.Asserts } {
+  let fixture = fixture_create()
+  fixture.settings.language = language
+  let cases = [
+    game.facts_of([]),
+    game.facts_of([.Wanted, .Depth]),
+    game.facts_of([.Wanted, .Depth, .Button]),
+    game.facts_of([.Depth, .Coat]),
+  ]
+  for index in 1..shared.Listed.count<game.Topic>() {
+    let topic = shared.Listed.at<game.Topic>(index)
+    dialog_start(mut fixture, topic)
+    for facts in cases {
+      fixture.rules.save.facts = facts
+      for layout in each_layout() {
+        let touch = layout.scale > shared.picture_layout(layout.pixels, .Window, 0.0).scale
+        fixture_input(mut fixture, shared.ViewInput { seconds: shared.TICK_SECONDS, touch, prompts: longest_prompts() }, layout)
+        expect_no_fault(fixture, "$topic")
+        let room = ((shared.world_canvas(fixture.frame.picture).x - LABEL_MARGIN) / GLYPH_EXTENT.x).to_u64()
+        let letters = if room < SPEECH_LETTERS { room } else { SPEECH_LETTERS }
+        if !lines_show(fixture.frame, speech_in(language, topic), letters) { std.test.fail_msg("$language $topic says nothing in $layout") }
+        for reply in game.dialog_replies(fixture.rules) {
+          if !lines_show(fixture.frame, reply_in(language, reply), GLASS_LETTERS) { std.test.fail_msg("$language $topic: no $reply in $layout") }
+        }
+      }
+    }
+  }
+}
+
+@timeout(ms: 120000)
+test "each topic shows its words and all replies in English" { check_topics(.English) }
+
+@timeout(ms: 120000)
+test "each topic shows its words and all replies in German" { check_topics(.German) }
+
+@timeout(ms: 120000)
+test "each topic shows its words and all replies in Polish" { check_topics(.Polish) }
+
+test "nobody else talks into a dialog" {
+  let fixture = fixture_create()
+  let layout = window_layout(1280, 720)
+  let player = fixture.rules.actors[game.PLAYER].hex
+  fixture.rules.actors[game.TINKER].hex = game.hex(player.column + 2, player.row)
+  fixture.rules.actors[game.KEEPER].hex = game.hex(player.column - 2, player.row)
+  fixture.rules.tick = TALK_FIRST_TICKS
+  let gossip = text_in(.English, .TalkSea1)
+  fixture_input(mut fixture, shared.ViewInput { seconds: shared.TICK_SECONDS }, layout)
+  assert shows(fixture.frame, gossip)
+  dialog_start(mut fixture, .PeddlerHello)
+  fixture_input(mut fixture, shared.ViewInput { seconds: shared.TICK_SECONDS }, layout)
+  assert !shows(fixture.frame, gossip)
+}
+
+test "a click on a reply gives its order" {
+  let fixture = fixture_create()
+  dialog_start(mut fixture, .PeddlerHello)
+  let layout = window_layout(1280, 720)
+  let seen: Vec<bool> = Vec.filled(game.MOST_REPLIES, false)
+  for y in 0..180 {
+    let pointer = shared.ViewPointer { position: shared.v2(1140.0, (y * 4).to_f32()), inside: true, clicked: true }
+    fixture_input(mut fixture, shared.ViewInput { seconds: shared.TICK_SECONDS, pointer }, layout)
+    if game.order_reply(fixture.frame.order) is .Some(row) { seen[row] = true }
+  }
+  assert seen == [true, true, false, false]
+}
+
+test "a click on the body of a stranger talks to them" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  let layout = window_layout(1280, 720)
+  let player = fixture.rules.actors[game.PLAYER].hex
+  for id in game.PEDDLER..game.PEOPLE {
+    if !game.is_stranger(id) { continue }
+    fixture.rules.actors[id].hex = game.hex(player.column + 4, player.row)
+    let eye = eye_take(fixture.rules, 0.0, shared.layout_with_console(layout), shared.V2 {})
+    let place = game.actor_place(fixture.rules.actors[id])
+    let pointer = shared.ViewPointer { position: eye_canvas(eye, shared.v3(place.x, 1.5, place.y)).scale(eye.scale), inside: true, clicked: true }
+    fixture_input(mut fixture, shared.ViewInput { seconds: shared.TICK_SECONDS, pointer }, layout)
+    assert fixture.frame.order == game.order_of(fixture.rules.actors[id].hex, false)
+    assert shows(fixture.frame, text_in(.English, name_of_stranger(id)))
+    fixture.rules.actors[id].hex = game.stranger_posts(id)[0]
+  }
+}
+
+test "the door answers and the sea is behind it" {
+  let fixture = fixture_create()
+  let sounds = [Sound.Knock, Sound.DoorSea]
+  let topics = [game.Topic.DoormanKnock, game.Topic.DoormanWaves]
+  for index in 0..topics.len() {
+    fixture_update(mut fixture)
+    dialog_start(mut fixture, topics[index])
+    fixture.rules.dialog.turns = index.to_i64() + 1
+    for updates in 0u64..2 {
+      fixture_update(mut fixture)
+      assert count_sound(fixture.frame, sounds[index]) == 1 - updates
+    }
+    assert door_is_open(fixture.rules) == (topics[index] is .DoormanWaves)
+  }
+}
+
+test "a favor shows in the glass once" {
+  let fixture = fixture_create()
+  fixture_update(mut fixture)
+  let before = fixture.view.events.count
+  fixture.rules.save.facts = game.facts_of([.Button])
+  fixture_update(mut fixture)
+  fixture_update(mut fixture)
+  assert fixture.view.events.count == before + 1
+}
+
+test "each actor has its own outline" {
+  let seen: Vec<u64> = []
+  for id in 0..game.PEOPLE {
+    let outline = actor_outline(id)
+    assert outline != PUFF_ID && outline != DEBRIS_ID && outline != WATER_ID
+    for other in seen { assert outline != other }
+    seen.push(outline)
+  }
+}

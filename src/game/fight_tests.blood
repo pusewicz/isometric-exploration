@@ -1,6 +1,6 @@
 namespace game
 
-const OPEN_HEX: Hex = Hex { column: 34, row: 22 }
+const OPEN_HEX: Hex = Hex { column: 34, row: 46 }
 
 priv fn west_of(steps: i64) -> Hex { hex(OPEN_HEX.column - steps, OPEN_HEX.row) }
 
@@ -43,14 +43,14 @@ test "sight is the same from both ends" {
 }
 
 test "tall objects stop a shot and low objects give cover" {
-  let behind = hex(19, 35)
-  let before = hex(21, 35)
-  assert level_is_tall(hex(20, 35))
+  let behind = hex(19, 59)
+  let before = hex(21, 59)
+  assert level_is_tall(hex(20, 59))
   assert !sight_between(behind, before).clear && !sight_between(behind, before).cover
   assert hit_chance(behind, before) == 0
-  let close = hex(20, 32)
-  let far = hex(24, 32)
-  assert level_is_low(hex(21, 32))
+  let close = hex(20, 56)
+  let far = hex(24, 56)
+  assert level_is_low(hex(21, 56))
   assert sight_between(far, close).clear && sight_between(far, close).cover
   assert sight_between(close, far).clear && !sight_between(close, far).cover
   assert hit_chance(close, far) - hit_chance(far, close) == COVER_CHANCE_LOSS
@@ -253,8 +253,8 @@ test "an offer tells exactly what a click does" {
   state.actors[PLAYER].shells = 0
   seen |= true_offers(state)
   state.actors[PLAYER].shells = FULL_SHELLS
-  state.actors[PLAYER].hex = hex(19, 35)
-  state.actors[RAIDER].hex = hex(21, 35)
+  state.actors[PLAYER].hex = hex(19, 59)
+  state.actors[RAIDER].hex = hex(21, 59)
   seen |= true_offers(state)
   state.fight.turn = RAIDER
   seen |= true_offers(state)

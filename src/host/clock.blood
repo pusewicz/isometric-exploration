@@ -10,6 +10,7 @@ pub struct Clock {
   pub pressed: std.Flags32<shared.Action> = std.Flags32.empty()
   pub order: shared.Order = shared.NO_ORDER
   pub zoom: f32 = 0.0
+  pub drag: shared.V2 = shared.V2 {}
   pub wall: u64 = 0
 }
 
@@ -27,9 +28,11 @@ pub fn clock_take(mut clock: Clock, mut input: shared.Input) {
   input.pressed = clock.pressed
   input.order = clock.order
   input.zoom = clock.zoom
+  input.drag = clock.drag
   clock.pressed = std.Flags32.empty()
   clock.order = shared.NO_ORDER
   clock.zoom = 0.0
+  clock.drag = shared.V2 {}
 }
 
 pub fn clock_tick_fraction(clock: Clock) -> f32 { (clock.left * shared.TICKS_PER_SECOND.to_f64()).to_f32() }

@@ -65,6 +65,8 @@ pub fn events_update(mut state: State, rules: game.State, online: shared.OnlineS
   }
   if fight.wins != state.wins { event_add(mut state.events, .RaiderFalls, 0) }
   if fight.losses != state.losses { event_add(mut state.events, .YouFell, 0) }
+  if bunker_jams(state, rules) { event_add(mut state.events, .DoorJams, 0) }
+  dialog_events(mut state, rules)
   let radio = game.SpotKind.Radio.index()
   if rules.uses[radio] != state.uses[radio] {
     event_add(mut state.events, station_text(rules.station), 0)

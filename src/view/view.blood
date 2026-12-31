@@ -12,9 +12,10 @@ pub struct State {
   pub menu: Menu = Menu {}
   pub changes: i64 = 0
   pub orders: u64 = 0
-  pub uses: [u64; 6] = [0; 6]
+  pub uses: [u64; 7] = [0; 7]
   pub pets: i64 = 0
   pub laughs: u64 = 0
+  pub cues: u64 = 0
   pub asleep: bool = false
   pub strides: Vec<i64> = []
   pub shots: i64 = 0
@@ -25,8 +26,10 @@ pub struct State {
   pub phase: game.FightPhase = .Quiet
   pub online: shared.OnlineStatus = shared.OnlineStatus {}
   pub guests: Vec<bool> = []
+  pub facts: std.Flags32<game.Fact> = std.Flags32.empty()
+  pub turns: i64 = 0
   pub events: Events = Events {}
-  pub fallen: [bool; 5] = [false; 5]
+  pub fallen: [bool; 10] = [false; 10]
   pub world: World = World {}
   pub mist: Mist = Mist {}
   pub gas: Gas = Gas {}
@@ -80,10 +83,11 @@ pub fn state_update(
   menu_update(mut state.menu, input, console, mut settings, mut frame)
   let menu_open = !(state.menu.page is .Closed)
   frame.blocked = menu_open || input.asking || state.saying.open
+  frame.turning = rules.turning && !rules.panel
   frame.typing = frame.typing || state.saying.open
   frame.enter_says = input.online.state is .Playing && !menu_open
   console_arrange(mut console, rules, menu_open)
-  let eye = eye_take(rules, input.tick_fraction, frame.picture.layout)
+  let eye = eye_take(rules, input.tick_fraction, frame.picture.layout, input.drag)
   let hover: Option<game.Hex> = if menu_open { .None } else { eye_hover(eye, rules, input.pointer) }
   let offer: Option<game.Offer> = .None
   if hover is .Some(hex) {
@@ -94,11 +98,16 @@ pub fn state_update(
   if !menu_open {
     let areas: Vec<atlas.Box> = []
     saying_draw(state.saying, mut areas, language, mut frame)
+    dialog_speak(rules, eye, mut areas, language, mut frame)
     fight_draw(rules, eye, offer, mut areas, input, language, mut frame)
     balloons_draw(rules, eye, mut areas, mut frame)
     names_draw(rules, eye, mut areas, mut frame)
-    talk_draw(state.talk, rules, eye, mut areas, language, mut frame)
-    ghost_speak(rules, eye, mut areas, language, mut frame)
+    if !rules.dialog.open {
+      talk_draw(state.talk, rules, eye, mut areas, language, mut frame)
+      ghost_speak(rules, eye, mut areas, language, mut frame)
+      meeting_speak(rules, eye, mut areas, language, mut frame)
+    }
+    stranger_name(rules, eye, hover, mut areas, language, mut frame)
   }
   if console.box.size.x > 0.0 {
     if menu_open {
@@ -112,6 +121,7 @@ pub fn state_update(
       glass_draw(console, rules, input, offer, state.events, language, mut frame)
       if console.clicked && !was_open {
         if panel_row(console, rules) is .Some(row) { frame.order = game.order_of_row(row) }
+        if reply_row(console, rules, language) is .Some(row) { frame.order = game.order_of_reply(row) }
       }
     }
   }
@@ -143,6 +153,9 @@ priv fn remember(mut state: State, rules: game.State) {
   state.orders = rules.orders
   state.uses = rules.uses
   state.pets = rules.cat.pets
+  state.facts = rules.save.facts
+  state.turns = rules.dialog.turns
+  state.cues = bunker_cues(rules)
   state.laughs = ghost_laughs(rules.tick)
   state.hears = rules.online.hears
   state.asleep = rules.actors[game.CAT].activity is .Sleep

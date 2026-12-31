@@ -63,6 +63,32 @@ test "the menu asks for a new key" {
   assert fixture.settings.keys == [0; 12]
 }
 
+test "the debug page opens and closes each overlay" {
+  for first in [Page.Main, Page.Start] {
+    let fixture = fixture_create()
+    if first is .Start {
+      fixture_give(mut fixture, shared.ViewInput { starting: true })
+    } else {
+      press_all(mut fixture, [.Menu])
+    }
+    press_all(mut fixture, [.Up, .Up, .Primary])
+    assert fixture.view.menu.page is .Debug
+    assert fixture.frame.overlays.is_empty()
+    for index in 0..shared.Listed.count<shared.Overlay>() {
+      let overlay = shared.Listed.at<shared.Overlay>(index)
+      press_all(mut fixture, [.Primary])
+      assert fixture.frame.overlays == std.Flags32.of(overlay)
+      assert fixture.frame.sounds.len() == 1
+      fixture_give(mut fixture, shared.ViewInput { overlays: std.Flags32.of(overlay) })
+      assert fixture.frame.overlays.is_empty()
+      press_all(mut fixture, [.Down])
+    }
+    press_all(mut fixture, [.Primary])
+    assert fixture.view.menu.page == first
+    assert fixture.frame.paused
+  }
+}
+
 test "an interruption opens the menu" {
   let fixture = fixture_create()
   fixture_give(mut fixture, shared.ViewInput { interrupted: true })

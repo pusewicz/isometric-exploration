@@ -14,9 +14,10 @@ VERTEX = np.dtype([("position", "<f4", 3), ("normal", "i1", 4), ("uv", "<f4", 2)
 LOOK = np.dtype([("uv", "<f4", 2), ("tone", "<u4"), ("material", "u1"), ("glow", "u1"), ("bend", "u1"), ("spare", "u1")])
 assert VERTEX.itemsize == 32 and LOOK.itemsize == 16
 
-PARTS = ("camp", "tinker", "keeper", "fight", "cat", "north", "east", "cemetery", "ghost", "drifter", "diver", "lamplighter", "courier")
+PARTS = ("camp", "tinker", "keeper", "fight", "cat", "north", "east", "cemetery", "ghost", "drifter", "diver", "lamplighter", "courier",
+         "peddler", "beggar", "sounder", "doorman")
 FIGHT_CLIPS = {"ready", "stalk", "shoot", "reload", "hurt", "fall", "charge"}
-NORTH_END, SOUTH_START = -18.0, 17.0
+NORTH_END = -18.0
 
 
 class Model:
@@ -35,9 +36,7 @@ def _part(model, places):
     if all(name.startswith("yonder") for name, _ in places):
         return "east"
     if all(z < NORTH_END for _, z in places):
-        return "north"
-    if all(z > SOUTH_START for _, z in places):
-        return "cemetery"
+        return "cemetery" if all(name.startswith("yard") for name, _ in places) else "north"
     return "camp"
 
 

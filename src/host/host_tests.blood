@@ -153,7 +153,7 @@ test "numbers have three digits after the point" {
 
 fn pointer_step(mut app: App, pointer: platform.Pointer) needs { Module, gpu.Gpu, audio.Mix, std.sys.Fs, std.sys.Clock, shared.Log } {
   let input = platform.WindowInput { pointer }
-  drag_update(mut app.drag, app.panel.hovered, is_on_console(app.frame.picture.layout, pointer), mut input)
+  drag_update(mut app.drag, app.panel.hovered, app.frame, mut input)
   host_step(mut app, input, shared.TICK_SECONDS.to_f64())
 }
 
@@ -197,6 +197,17 @@ test "clicks, drags and the console reach the right place" {
     assert dragged.frame.order == shared.NO_ORDER
     assert dragged.drag.way == 0.0
 
+    let free = modelled_app(models)?
+    host_step(mut free, platform.WindowInput { input: shared.Input { pressed: actions(.Turn) } }, shared.TICK_SECONDS.to_f64())
+    pointer_step(mut free, platform.Pointer { position: MIDDLE, pressed: true, down: true })
+    let fixed = center_of(free)
+    let yaw = free.frame.picture.stage.turn.yaw
+    for step in 1..11 {
+      pointer_step(mut free, platform.Pointer { position: MIDDLE.sub(shared.v2(step.to_f32() * 4.0, 0.0)), motion: shared.v2(-4.0, 0.0), down: true })
+    }
+    assert free.frame.picture.stage.turn.yaw > yaw
+    assert center_of(free) == fixed
+
     let fast = modelled_app(models)?
     pointer_step(mut fast, platform.Pointer { position: MIDDLE, motion: shared.v2(400.0, 0.0), pressed: true, down: true })
     pointer_step(mut fast, platform.Pointer { position: MIDDLE, released: true })
@@ -238,6 +249,140 @@ test "clicks, drags and the console reach the right place" {
   }
 }
 
+test "the ground stays under the pointer in uneven frames" {
+  let models = provide { std.os.Libc, std.sys.SystemFs, shared.Log.Quiet, assets.Folder("build/assets") } { shared.Assets.asset("scenes/camp/models/index.pack") }
+  provide { std.os.Libc, shared.Log.Quiet, std.sys.MemFs(), std.sys.Clock.Live, shared.Physics.Still, Module.Linked, audio.Mix, gpu.Wgpu, gpu.Glue, gpu.Native(.None) } {
+    let app = modelled_app(models)?
+    let place = MIDDLE
+    pointer_step(mut app, platform.Pointer { position: place, pressed: true, down: true })
+    let pixels = app.frame.picture.layout.world.y.to_f32() / shared.VIEW_UNITS.to_f32()
+    let frames: Vec<f64> = [16.0, 17.0, 8.0, 9.0, 33.0, 17.0, 0.0, 34.0, 16.0, 17.0, 100.0, 8.0]
+    for index in 0..frames.len() {
+      let motion = shared.v2(-9.0, 4.0).scale((1 + index % 3).to_f32())
+      place = place.add(motion)
+      let input = platform.WindowInput { pointer: platform.Pointer { position: place, motion, down: true } }
+      let center = center_of(app)
+      drag_update(mut app.drag, app.panel.hovered, app.frame, mut input)
+      host_step(mut app, input, frames[index] / 1000.0)
+      let moved = center_of(app).sub(center).mul(shared.v2(1.0, shared.PITCH_SINE)).scale(pixels)
+      if moved.add(motion).length() >= 0.01 { std.test.fail_msg("$motion moved the view $moved") }
+    }
+  }
+}
+
+fn panel_frame(output: shared.I2, density: f32) -> shared.Frame {
+  let frame = shared.Frame {}
+  shared.frame_clear(mut frame, shared.layout_with_console(shared.picture_layout(output, .Window, density)))
+  frame
+}
+
+test "a tap without a motion before it changes a slider" {
+  provide { std.os.Libc, shared.Log.Quiet, gpu.Wgpu, gpu.Glue, gpu.Native(.None) } {
+    for quick in [false, true] {
+      let panel = Panel { open: true }
+      let tweaks = shared.Tweaks {}
+      let frame = panel_frame(shared.i2(1280, 720), 0.0)
+      frame.knobs = [shared.Knob { key: 11, group: "Scene", name: "Sun", value: 0.5, initial: 0.5, low: 0.0, high: 1.0 }]
+      let scale = frame.picture.layout.scale.to_f32()
+      let canvas = shared.world_canvas(frame.picture)
+      let slider = shared.v2(canvas.x - PANEL_MARGIN - LOOK_WIDTH + PANEL_EDGE + LOOK_NAME + LOOK_SLIDER * 0.75, 48.0).scale(scale)
+      panel_update(mut panel, mut tweaks, mut frame, platform.Pointer {}, false)
+      assert !panel.hovered
+      let tap = platform.Pointer { position: slider, pressed: true, down: !quick, released: quick }
+      panel_aim(mut panel, frame.picture, tap, false)
+      assert panel.hovered
+      panel_update(mut panel, mut tweaks, mut frame, tap, false)
+      let value = shared.tweaks_find(tweaks, 11) ?? 0.0
+      assert value > 0.7 && value <= 0.8
+      panel_aim(mut panel, frame.picture, platform.Pointer { position: shared.v2(20.0, 97.0), pressed: true }, false)
+      assert !panel.hovered
+    }
+  }
+}
+
+fn close_of(panel: Panel, frame: shared.Frame, overlay: shared.Overlay) -> shared.V2 {
+  let area = window_area(panel, frame.picture, overlay) ?? Region { place: shared.V2 {}, size: shared.V2 {} }
+  area.place.add(shared.v2(area.size.x - 6.0, 6.0)).scale(frame.picture.layout.scale.to_f32())
+}
+
+test "the windows leave the console free and close with a tap" {
+  provide { std.os.Libc, shared.Log.Quiet, gpu.Wgpu, gpu.Glue, gpu.Native(.None) } {
+    let panel = Panel {}
+    let tweaks = shared.Tweaks {}
+    let frame = panel_frame(shared.i2(2532, 1170), 3.0)
+    let world = frame.picture.layout.world.x.to_f32()
+    panel_toggle(mut panel, std.Flags32.of(shared.Overlay.Sliders))
+    panel_aim(mut panel, frame.picture, platform.Pointer { position: shared.v2(world + 5.0, 97.0), pressed: true }, true)
+    assert !panel.hovered
+    panel_toggle(mut panel, std.Flags32.of(shared.Overlay.Times))
+    let tap = platform.Pointer { position: close_of(panel, frame, .Times), pressed: true, released: true }
+    panel_aim(mut panel, frame.picture, tap, true)
+    assert panel.hovered
+    panel_update(mut panel, mut tweaks, mut frame, tap, true)
+    assert panel_overlays(panel) == std.Flags32.of(shared.Overlay.Sliders)
+    tap.position = close_of(panel, frame, .Sliders)
+    panel_update(mut panel, mut tweaks, mut frame, tap, true)
+    assert panel_overlays(panel).is_empty()
+    panel_toggle(mut panel, std.Flags32.of(shared.Overlay.Sliders))
+    let before = frame.picture.sprites.len()
+    panel_update(mut panel, mut tweaks, mut frame, platform.Pointer {}, true)
+    assert panel.open
+    assert frame.picture.sprites.len() > before
+  }
+}
+
+test "the windows fit next to the console and are large enough for a finger" {
+  provide { std.os.Libc, shared.Log.Quiet, gpu.Wgpu, gpu.Glue, gpu.Native(.None) } {
+    let outputs = [shared.i2(844, 390), shared.i2(750, 340), shared.i2(667, 375), shared.i2(1194, 834), shared.i2(1366, 1024)]
+    let densities: Vec<i64> = [3, 3, 2, 2, 2]
+    for index in 0..outputs.len() {
+      let density = densities[index]
+      let panel = Panel {}
+      let tweaks = shared.Tweaks {}
+      let frame = panel_frame(outputs[index].scale(density), density.to_f32())
+      panel_toggle(mut panel, std.Flags32.of(shared.Overlay.Sliders).with(.Times).with(.Fps))
+      timing_add(mut panel.timing, .Processor, FRAME_ROW, 20.0)
+      panel_update(mut panel, mut tweaks, mut frame, platform.Pointer {}, true)
+      assert panel.row * frame.picture.layout.scale.to_f32() / density.to_f32() >= 18.0
+      let canvas = shared.world_canvas(frame.picture)
+      assert frame.picture.sprites.len() > 0
+      for sprite in frame.picture.sprites {
+        assert sprite.position.x >= 0.0 && sprite.position.y >= 0.0
+        assert sprite.position.x + sprite.size.x <= canvas.x && sprite.position.y + sprite.size.y <= canvas.y
+      }
+    }
+  }
+}
+
+test "the counter shows the frames of a second and takes no tap" {
+  provide { std.os.Libc, shared.Log.Quiet, gpu.Wgpu, gpu.Glue, gpu.Native(.None) } {
+    let panel = Panel {}
+    let tweaks = shared.Tweaks {}
+    let frame = panel_frame(shared.i2(1280, 720), 0.0)
+    let only = std.Flags32.of(shared.Overlay.Fps)
+    panel_update(mut panel, mut tweaks, mut frame, platform.Pointer {}, false)
+    assert frame.picture.sprites.len() == 0
+    panel_toggle(mut panel, only)
+    assert panel_overlays(panel) == only
+    for _ in 0..60 { fps_add(mut panel.fps, 1.0 / 60.0) }
+    assert panel.fps.shown == 60
+    for _ in 0..60 {
+      fps_add(mut panel.fps, 1.0 / 30.0)
+      fps_add(mut panel.fps, 0.0)
+    }
+    assert panel.fps.shown == 30
+    let tap = platform.Pointer { position: shared.v2(480.0, 24.0), pressed: true }
+    panel_aim(mut panel, frame.picture, tap, false)
+    panel_update(mut panel, mut tweaks, mut frame, tap, false)
+    assert frame.picture.sprites.len() > 1
+    assert !panel.hovered
+    panel_toggle(mut panel, only)
+    let count = frame.picture.sprites.len()
+    panel_update(mut panel, mut tweaks, mut frame, platform.Pointer {}, false)
+    assert frame.picture.sprites.len() == count
+  }
+}
+
 test "a dragged slider changes one value, and its press gives no order" {
   provide { std.os.Libc, shared.Log.Quiet, gpu.Wgpu, gpu.Glue, gpu.Native(.None) } {
     let panel = Panel { open: true }
@@ -251,20 +396,20 @@ test "a dragged slider changes one value, and its press gives no order" {
       shared.Knob { key: 12, group: "Scene", name: "Wind", value: 0.5, initial: 0.5, low: 0.0, high: 1.0 }
     ]
     frame.knobs = knobs
-    panel_update(mut panel, mut tweaks, mut frame, platform.Pointer { position: slider })
+    panel_update(mut panel, mut tweaks, mut frame, platform.Pointer { position: slider }, false)
     assert panel.hovered
     assert tweaks.entries.len() == 0
     let press = platform.Pointer { position: slider, pressed: true, down: true }
-    panel_update(mut panel, mut tweaks, mut frame, press)
+    panel_update(mut panel, mut tweaks, mut frame, press, false)
     assert tweaks.entries.len() == 1
     let value = shared.tweaks_find(tweaks, 11) ?? 0.0
     assert value > 0.7 && value <= 0.8
-    panel_update(mut panel, mut tweaks, mut frame, platform.Pointer { position: slider.sub(shared.v2(400.0, 0.0)), down: true })
+    panel_update(mut panel, mut tweaks, mut frame, platform.Pointer { position: slider.sub(shared.v2(400.0, 0.0)), down: true }, false)
     assert shared.tweaks_find(tweaks, 11) == .Some(0.0)
     assert panel.hovered
     let input = platform.WindowInput { pointer: platform.Pointer { position: slider, pressed: true, released: true } }
     let drag = Drag {}
-    drag_update(mut drag, panel.hovered, false, mut input)
+    drag_update(mut drag, panel.hovered, frame, mut input)
     assert !drag.clicked
   }
 }
@@ -272,7 +417,7 @@ test "a dragged slider changes one value, and its press gives no order" {
 fn session_step(step: u64) -> platform.WindowInput {
   let directions: Vec<shared.V2> = [shared.v2(1.0, 0.0), shared.v2(0.3, -0.7), shared.V2 {}, shared.v2(-1.0, 0.0), shared.v2(0.0, 1.0)]
   let input = platform.WindowInput {
-    input: shared.Input { move_by: directions[step / 40 % directions.len()] }
+    input: shared.Input { move_by: directions[step / 40 % directions.len()], drag: directions[step / 25 % directions.len()].over(8.0) }
     pointer: platform.Pointer { position: shared.v2(1.0, 100.0), inside: step / 60 % 2 == 1 }
     interrupted: step % 300 == 150
   }
@@ -338,7 +483,7 @@ test "a session plays again, also when it is cut off or changed" {
     while at < bytes.len() {
       if std.bytes.load_u32_le(bytes, at + 4) == 1 && std.bytes.load_u32_le(bytes, at) > 200 {
         changed = std.bytes.load_u32_le(bytes, at).to_u64()
-        bytes[at + 40] = bytes[at + 40] ^ actions(.Time).bits().to_u8()
+        bytes[at + 48] = bytes[at + 48] ^ actions(.Time).bits().to_u8()
         break
       }
       at += SESSION_ENTRY_BYTES

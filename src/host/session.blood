@@ -1,13 +1,13 @@
 namespace host
 
 const SESSION_MAGIC: u32 = 0x594c5052
-const SESSION_FORMAT: u32 = 5
+const SESSION_FORMAT: u32 = 6
 const SESSION_SIZE_LIMIT: u64 = 16 * 1024 * 1024
 pub const SESSION_HASH_TICKS: u64 = shared.TICKS_PER_SECOND
 const SESSIONS_KEPT: u64 = 5
 const SESSION_PREFIX: str = "replay-"
 const SESSION_HEADER_BYTES: u64 = 112
-const SESSION_ENTRY_BYTES: u64 = 56
+const SESSION_ENTRY_BYTES: u64 = 64
 const VERSION_BYTES: u64 = 32
 const COMMIT_BYTES: u64 = 48
 const SESSION_LAYOUT: u64 = 0x626c6f6f64000001
@@ -40,7 +40,7 @@ struct SessionEntry {
 }
 
 fn same_input(a: shared.Input, b: shared.Input) -> bool {
-  a.move_by == b.move_by && a.pan == b.pan && a.turn == b.turn && a.zoom == b.zoom && a.held == b.held && a.pressed == b.pressed && a.order == b.order
+  a.move_by == b.move_by && a.pan == b.pan && a.drag == b.drag && a.turn == b.turn && a.zoom == b.zoom && a.held == b.held && a.pressed == b.pressed && a.order == b.order
 }
 
 fn padded(mut bytes: std.bytes.Bytes, text: str, size: u64) {
@@ -129,7 +129,7 @@ fn entry_write(mut session: Session, entry: SessionEntry) {
   let input = entry.input
   session.waiting.push_u32_le(entry.tick)
   session.waiting.push_u32_le(entry_code(entry.kind))
-  for value in [input.move_by.x, input.move_by.y, input.pan.x, input.pan.y, input.turn.x, input.turn.y, input.zoom] {
+  for value in [input.move_by.x, input.move_by.y, input.pan.x, input.pan.y, input.drag.x, input.drag.y, input.turn.x, input.turn.y, input.zoom] {
     session.waiting.push_u32_le(value.to_bits())
   }
   session.waiting.push_u32_le(input.held.bits())

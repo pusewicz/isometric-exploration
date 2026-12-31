@@ -18,8 +18,17 @@ function onKey(event) {
 }
 
 function onButton(event) {
+  if (!event.isPrimary) {
+    return;
+  }
   const button = event.type === "pointercancel" ? 0 : event.button;
-  eventAdd(EVENTS.button, [event.clientX, event.clientY, Number(event.type === "pointerdown"), button, Number(event.shiftKey)]);
+  eventAdd(EVENTS.button, [Math.trunc(event.clientX), Math.trunc(event.clientY), Number(event.type === "pointerdown"), button, Number(event.shiftKey)]);
+}
+
+function onMove(event) {
+  if (event.isPrimary) {
+    eventAdd(EVENTS.move, [Math.trunc(event.clientX), Math.trunc(event.clientY)]);
+  }
 }
 
 function inputListen(canvas) {
@@ -28,7 +37,7 @@ function inputListen(canvas) {
   canvas.addEventListener("pointerdown", onButton);
   addEventListener("pointerup", onButton);
   addEventListener("pointercancel", onButton);
-  addEventListener("pointermove", (event) => eventAdd(EVENTS.move, [event.clientX, event.clientY, event.movementX, event.movementY]));
+  addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerleave", () => eventAdd(EVENTS.leave));
   canvas.addEventListener("wheel", (event) => {
     eventAdd(EVENTS.wheel, [event.deltaY]);

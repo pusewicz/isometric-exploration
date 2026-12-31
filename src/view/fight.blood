@@ -103,7 +103,7 @@ priv fn fade_of(rules: game.State) -> f32 {
 
 pub fn head_of(rules: game.State, eye: Eye, id: u64) -> shared.V2 {
   let place = game.actor_place(rules.actors[id])
-  eye_canvas(eye, shared.v3(place.x, FIGURE_HEIGHT, place.y))
+  eye_canvas(eye, shared.v3(place.x, figure_height(id), place.y))
 }
 
 priv fn bar_draw(mut frame: shared.Frame, position: shared.V2, size: shared.V2, part: f32) {

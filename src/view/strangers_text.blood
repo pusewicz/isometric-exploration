@@ -1,0 +1,226 @@
+namespace view
+
+const ENGLISH_SPEECHES: [str; 28] = [
+  "",
+  "Anchors! Oars! Fine fishing line! You look like a person without a boat.",
+  "Not today. When the sea comes back, there will be a queue. I will be at the front of it, with stock.",
+  "Then I pulled a boat uphill for eleven years for nothing. Nobody is that stupid. So it comes back.",
+  "One left. Brass, from a captain's coat. I don't want money. Tell me how deep the water is today.",
+  "That is not a number. Ask the one on stilts.",
+  "Three? It was nine last spring. Take the button. I have to grease my wheels.",
+  "Three fathoms! I raised my prices twice since then. Do you want an oar while you can afford it?",
+  "Spare a button? No coins, please. I own quite enough.",
+  "The sea. All of it, down to the crabs. Here is the deed. I bought it on a Tuesday. It left on the Wednesday.",
+  "The peddler asks every day. But what would I be then? A beggar.",
+  "When my sea comes home, I want to meet it with a closed coat. One does not greet an ocean half dressed.",
+  "Brass! Now I am presentable. Take this key. It lay on the seabed, so it was mine. Now it is yours.",
+  "Look at this coat. Closed! Let it come.",
+  "A door, I suppose. There is only one door here that goes nowhere.",
+  "Careful. You are standing on the bottom.",
+  "To keep my feet dry.",
+  "How far down the water is. Three fathoms this morning. It was nine in spring.",
+  "So far. The line only tells me where it gets wet. Each month a little sooner.",
+  "Then you will want stilts.",
+  "Good day. Do you have an appointment?",
+  "With whoever opens. I only carry the door. The house is running late.",
+  "At the moment, the camp. It is locked, and I lost the key at sea. This sea.",
+  "Please do. There. Did you hear it? Somebody knocks back.",
+  "It turns! In all these years, it never turned. After you.",
+  "Water, right up to the doorstep. And somebody waves. Do you know them? No? Then not yet.",
+  "They asked about you. I said you were out.",
+  "They did not say. They were very wet.",
+]
+
+const GERMAN_SPEECHES: [str; 28] = [
+  "",
+  "Anker! Ruder! Feine Angelschnur! Du siehst aus wie ein Mensch ohne Boot.",
+  "Heute nicht. Aber wenn das Meer kommt, gibt es eine Schlange. Und ich stehe ganz vorn, mit Ware.",
+  "Dann habe ich elf Jahre lang umsonst ein Boot bergauf gezogen. So dumm ist niemand. Also kommt es.",
+  "Einen noch. Messing, von einem Kapitänsmantel. Geld will ich nicht. Sag mir, wie tief das Wasser heute steht.",
+  "Das ist keine Zahl. Frag die Person auf den Stelzen.",
+  "Drei? Im Frühling waren es neun. Nimm den Knopf. Ich muss meine Räder schmieren.",
+  "Drei Faden! Seitdem sind meine Preise zweimal gestiegen. Ein Ruder, solange du es bezahlen kannst?",
+  "Hast du einen Knopf? Bitte keine Münzen. Ich besitze genug.",
+  "Das Meer. Alles, bis zu den Krabben. Hier ist die Urkunde. Gekauft an einem Dienstag. Am Mittwoch war es weg.",
+  "Danach werde ich jeden Tag gefragt. Aber was wäre ich dann? Arm.",
+  "Wenn mein Meer heimkommt, will ich es im geschlossenen Mantel empfangen. Man grüßt keinen Ozean halb angezogen.",
+  "Messing! Jetzt kann ich mich sehen lassen. Nimm den Schlüssel. Er lag am Meeresgrund, also war er meiner. Jetzt ist er deiner.",
+  "Sieh dir den Mantel an. Zu! Jetzt kann es kommen.",
+  "Für eine Tür, nehme ich an. Hier gibt es nur eine Tür, die nirgendwohin führt.",
+  "Vorsicht. Du stehst auf dem Grund.",
+  "Damit die Füße trocken bleiben.",
+  "Wie tief unten das Wasser steht. Heute früh drei Faden. Im Frühling waren es neun.",
+  "Noch. Die Leine sagt mir nur, wo es nass wird. Jeden Monat etwas früher.",
+  "Dann willst du Stelzen.",
+  "Guten Tag. Haben wir einen Termin?",
+  "Bei dem, der aufmacht. Ich trage nur die Tür. Das Haus verspätet sich.",
+  "Im Moment das Lager. Sie ist abgeschlossen, und der Schlüssel ging auf See verloren. Auf dieser.",
+  "Bitte sehr. Da. Hast du gehört? Jemand klopft zurück.",
+  "Er dreht sich! In all den Jahren hat er sich nie gedreht. Nach dir.",
+  "Wasser, bis an die Schwelle. Und jemand winkt. Kennst du sie? Nein? Dann noch nicht.",
+  "Man hat nach dir gefragt. Ich sagte, du bist nicht da.",
+  "Das wurde nicht gesagt. Es war alles sehr nass.",
+]
+
+const POLISH_SPEECHES: [str; 28] = [
+  "",
+  "Kotwice! Wiosła! Dobra żyłka! Wyglądasz jak człowiek bez łodzi.",
+  "Dzisiaj nie. Ale gdy morze wróci, będzie kolejka. A ja stanę na jej początku, z towarem.",
+  "To znaczy, że jedenaście lat ciągnę łódź pod górę na darmo. Nikt nie jest taki głupi. Więc wróci.",
+  "Został jeden. Mosiężny, z płaszcza kapitana. Nie chcę pieniędzy. Powiedz mi, jak głęboko jest dziś woda.",
+  "To nie jest liczba. Zapytaj tę osobę na szczudłach.",
+  "Trzy? Wiosną było dziewięć. Bierz guzik. Muszę nasmarować koła.",
+  "Trzy sążnie! Od tamtej pory ceny wzrosły dwa razy. Może wiosło, póki cię na nie stać?",
+  "Masz może guzik? Monet nie trzeba. Mam dość majątku.",
+  "Morze. Całe, razem z krabami. Tu jest akt własności. Kupione we wtorek. W środę odeszło.",
+  "Codziennie słyszę to pytanie. Ale kim bym wtedy był? Żebrakiem.",
+  "Gdy moje morze wróci do domu, chcę je przywitać w zapiętym płaszczu. Oceanu nie wita się na wpół ubranym.",
+  "Mosiądz! Teraz można się pokazać. Weź ten klucz. Leżał na dnie morza, więc był mój. Teraz jest twój.",
+  "Spójrz na ten płaszcz. Zapięty! Niech przychodzi.",
+  "Pewnie do drzwi. Są tu tylko jedne drzwi, które prowadzą donikąd.",
+  "Ostrożnie. Stoisz na dnie.",
+  "Żeby mieć suche stopy.",
+  "Jak głęboko jest woda. Dziś rano trzy sążnie. Wiosną było dziewięć.",
+  "Na razie. Lina mówi mi tylko, gdzie robi się mokro. Co miesiąc trochę wcześniej.",
+  "Wtedy przydadzą ci się szczudła.",
+  "Dzień dobry. Czy to umówiona wizyta?",
+  "Z tym, kto otworzy. Ja tylko noszę drzwi. Dom się spóźnia.",
+  "W tej chwili obóz. Są zamknięte, a klucz przepadł na morzu. Na tym morzu.",
+  "Proszę bardzo. O, słychać? Ktoś odpukuje.",
+  "Przekręca się! Przez tyle lat ani drgnął. Proszę przodem.",
+  "Woda, aż po sam próg. I ktoś macha. Znacie się? Nie? To jeszcze nie teraz.",
+  "Pytano o ciebie. Moja odpowiedź: nie ma w domu.",
+  "Nie wiadomo. Ale wszystko było bardzo mokre.",
+]
+
+const ENGLISH_REPLY_TEXTS: [str; 23] = [
+  "Goodbye.",
+  "There is no water here.",
+  "And if it stays away?",
+  "Do you have a button?",
+  "There is no water.",
+  "Three fathoms down.",
+  "What would I row?",
+  "What do you own?",
+  "Why a button?",
+  "Here, a brass button.",
+  "You could sell it.",
+  "I will look for one.",
+  "What is the key for?",
+  "Why the stilts?",
+  "What do you measure?",
+  "They are dry.",
+  "And at zero?",
+  "With whom?",
+  "What is behind it?",
+  "May I knock?",
+  "I have a key.",
+  "Look inside.",
+  "Who asked?",
+]
+
+const GERMAN_REPLY_TEXTS: [str; 23] = [
+  "Auf Wiedersehen.",
+  "Hier ist kein Wasser.",
+  "Und wenn es wegbleibt?",
+  "Hast du einen Knopf?",
+  "Hier ist kein Wasser.",
+  "Drei Faden tief.",
+  "Was soll ich rudern?",
+  "Was besitzt du denn?",
+  "Warum ein Knopf?",
+  "Hier, aus Messing.",
+  "Verkauf es doch.",
+  "Ich suche einen.",
+  "Wofür der Schlüssel?",
+  "Warum die Stelzen?",
+  "Was misst du da?",
+  "Sie sind trocken.",
+  "Und bei null?",
+  "Bei wem?",
+  "Was ist dahinter?",
+  "Darf ich klopfen?",
+  "Ich habe den Schlüssel.",
+  "Hineinsehen.",
+  "Wer hat gefragt?",
+]
+
+const POLISH_REPLY_TEXTS: [str; 23] = [
+  "Do widzenia.",
+  "Tu nie ma wody.",
+  "A jeśli nie wróci?",
+  "Masz może guzik?",
+  "Tu nie ma wody.",
+  "Trzy sążnie w dół.",
+  "A co mam wiosłować?",
+  "Co to za majątek?",
+  "Dlaczego guzik?",
+  "Proszę, mosiężny.",
+  "Można je sprzedać.",
+  "Poszukam guzika.",
+  "Do czego ten klucz?",
+  "Po co szczudła?",
+  "Co tu mierzysz?",
+  "Przecież są suche.",
+  "A przy zerze?",
+  "Wizyta u kogo?",
+  "Co jest za nimi?",
+  "Czy mogę zapukać?",
+  "Mam klucz.",
+  "Zajrzyj do środka.",
+  "Kto pytał?",
+]
+
+const ENGLISH_MEETINGS: [[str; 3]; 7] = [
+  ["How much for the sea?", "Which part?", "The wet part."],
+  ["Your boat leaks.", "It never even floated.", "It will."],
+  ["May I set my door here?", "Do I have to knock now?", "And wipe your feet."],
+  ["Does your door float?", "It is a door.", "Good. Keep it close."],
+  ["Nice house.", "It is only the door.", "Nice door."],
+  ["I would buy the door.", "I only hold it.", "Then I buy the holding."],
+  ["How is my sea?", "Late.", "It gets that from me."],
+]
+
+const GERMAN_MEETINGS: [[str; 3]; 7] = [
+  ["Was kostet das Meer?", "Welcher Teil?", "Der nasse."],
+  ["Dein Boot leckt.", "Es ist nie geschwommen.", "Das kommt noch."],
+  ["Darf die Tür hier stehen?", "Muss ich jetzt klopfen?", "Und Schuhe abputzen."],
+  ["Schwimmt deine Tür?", "Es ist eine Tür.", "Gut. Bleib in ihrer Nähe."],
+  ["Schönes Haus.", "Es ist nur die Tür.", "Schöne Tür."],
+  ["Ich kaufe die Tür.", "Ich halte sie nur.", "Dann kaufe ich das Halten."],
+  ["Was macht mein Meer?", "Es verspätet sich.", "Das hat es von mir."],
+]
+
+const POLISH_MEETINGS: [[str; 3]; 7] = [
+  ["Ile za morze?", "Za którą część?", "Za tę mokrą."],
+  ["Twoja łódź przecieka.", "Nigdy nie pływała.", "Jeszcze popłynie."],
+  ["Mogę tu postawić drzwi?", "To mam teraz pukać?", "I wytrzeć buty."],
+  ["Czy te drzwi pływają?", "To są drzwi.", "Dobrze. Trzymaj się ich."],
+  ["Ładny dom.", "To tylko drzwi.", "Ładne drzwi."],
+  ["Kupię te drzwi.", "Ja je tylko trzymam.", "To kupię trzymanie."],
+  ["Jak tam moje morze?", "Spóźnia się.", "Ma to po mnie."],
+]
+
+pub fn speech_in(language: shared.Language, topic: game.Topic) -> str {
+  match language {
+    .English => ENGLISH_SPEECHES[topic.index()].clone()
+    .German => GERMAN_SPEECHES[topic.index()].clone()
+    .Polish => POLISH_SPEECHES[topic.index()].clone()
+  }
+}
+
+pub fn reply_in(language: shared.Language, reply: game.Reply) -> str {
+  match language {
+    .English => ENGLISH_REPLY_TEXTS[reply.index()].clone()
+    .German => GERMAN_REPLY_TEXTS[reply.index()].clone()
+    .Polish => POLISH_REPLY_TEXTS[reply.index()].clone()
+  }
+}
+
+pub fn meeting_in(language: shared.Language, meeting: game.Meeting, line: u64) -> str {
+  match language {
+    .English => ENGLISH_MEETINGS[meeting.index()][line].clone()
+    .German => GERMAN_MEETINGS[meeting.index()][line].clone()
+    .Polish => POLISH_MEETINGS[meeting.index()][line].clone()
+  }
+}

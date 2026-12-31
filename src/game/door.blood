@@ -1,0 +1,24 @@
+namespace game
+
+pub const ALARM_SECONDS: u64 = 13
+pub const ALARM_TICKS: u64 = 780
+
+@derive(Copy)
+pub struct Door {
+  pub low: shared.V2
+  pub high: shared.V2
+  pub top: f32
+}
+
+pub fn alarm_age(state: State) -> Option<u64> {
+  if state.tick >= state.alarm_until { return .None }
+  .Some(ALARM_TICKS - (state.alarm_until - state.tick))
+}
+
+pub fn alarm_start(mut state: State) {
+  if alarm_age(state).is_none() { state.alarm_until = state.tick + ALARM_TICKS }
+}
+
+pub fn alarm_left(state: State) -> u32 {
+  if alarm_age(state) is .Some(age) { (ALARM_TICKS - age).to_u32() } else { 0 }
+}

@@ -1,0 +1,175 @@
+namespace view
+
+const SPEECH_LETTERS: u64 = 28
+const TALL_HEIGHT: f32 = 2.85
+const DOOR_HEIGHT: f32 = 2.5
+const REPLY_ROOM: f32 = 3.0
+const DOOR_ASIDE: f32 = 0.97
+const DOOR_AHEAD: f32 = 0.5
+const DOOR_LIGHT: shared.V3 = shared.V3 { x: 0.35, y: 1.05, z: 1.15 }
+const CART_LAMP_AHEAD: f32 = 0.69
+const CART_LAMP_HEIGHT: f32 = 1.7
+const CART_LIGHT: shared.V3 = shared.V3 { x: 1.5, y: 1.0, z: 0.5 }
+const CART_CLIP: str = "peddler_cart"
+
+priv fn stranger_color(id: u64) -> shared.V4 {
+  if id == game.PEDDLER { return shared.v4(0.95, 0.76, 0.46, 1.0) }
+  if id == game.BEGGAR { return shared.v4(0.74, 0.86, 0.72, 1.0) }
+  if id == game.SOUNDER { return shared.v4(0.58, 0.86, 0.95, 1.0) }
+  shared.v4(0.88, 0.76, 0.92, 1.0)
+}
+
+fn name_of_stranger(id: u64) -> Text {
+  if id == game.PEDDLER { return .NamePeddler }
+  if id == game.BEGGAR { return .NameBeggar }
+  if id == game.SOUNDER { return .NameSounder }
+  .NameDoorman
+}
+
+fn figure_height(id: u64) -> f32 {
+  if id == game.SOUNDER { return TALL_HEIGHT }
+  if id == game.DOORMAN { return DOOR_HEIGHT }
+  FIGURE_HEIGHT
+}
+
+fn door_facing(facing: game.Direction) -> game.Direction {
+  if facing.index() <= game.Direction.SouthEast.index() { .SouthEast } else { .SouthWest }
+}
+
+fn door_is_open(rules: game.State) -> bool { rules.dialog.open && rules.dialog.topic is .DoormanWaves }
+
+fn door_light(mut frame: shared.Frame, place: shared.V2, facing: game.Direction) {
+  let ahead = game.direction_step(facing).normalize()
+  let side = shared.v2(ahead.y, -ahead.x)
+  let at = place.add(side.scale(DOOR_ASIDE)).add(ahead.scale(DOOR_AHEAD))
+  light(mut frame, shared.v3(at.x, 1.0, at.y), 5.0, DOOR_LIGHT, false)
+}
+
+fn cart_draw(c: Context, mut frame: shared.Frame, rules: game.State, lamps: f32) {
+  let cart = rules.actors[game.CART]
+  let place = game.actor_place(cart)
+  let way = game.actor_place(rules.actors[game.PEDDLER]).sub(place)
+  if way.dot(way) < 0.01 { way = game.direction_step(cart.facing) }
+  way = way.normalize()
+  let mesh = mesh_index(c, CART_CLIP)
+  let frames = mesh_frames(c, mesh)
+  draw(c, mut frame, mesh, Draw {
+    at: shared.v3(place.x, 0.0, place.y)
+    turn: shared.v3(0.0, shared.atan2(way.x, way.y), 0.0)
+    frame: if game.is_moving(cart.activity) { cart.stride * frames / game.WALK_UNITS % frames } else { 0 }
+    id: actor_outline(game.CART)
+  })
+  if c.day.lit > 0.0 {
+    let lamp = place.add(way.scale(CART_LAMP_AHEAD))
+    light(mut frame, shared.v3(lamp.x, CART_LAMP_HEIGHT, lamp.y), 4.0, CART_LIGHT.scale(lamps).scale(c.day.lit), false)
+  }
+}
+
+fn dialog_speak(
+  rules: game.State,
+  eye: Eye,
+  mut areas: Vec<atlas.Box>,
+  language: shared.Language,
+  mut frame: shared.Frame,
+) {
+  if !rules.dialog.open || eye.bent { return }
+  let who = game.topic_rule(rules.dialog.topic).who
+  let letters = ((shared.world_canvas(frame.picture).x - LABEL_MARGIN) / GLYPH_WIDTH).to_u64()
+  let label = Label { above: true, letters: shared.least_size(SPEECH_LETTERS, letters) }
+  label_draw(mut frame, mut areas, head_of(rules, eye, who), speech_in(language, rules.dialog.topic), stranger_color(who), label)
+}
+
+fn meeting_speak(
+  rules: game.State,
+  eye: Eye,
+  mut areas: Vec<atlas.Box>,
+  language: shared.Language,
+  mut frame: shared.Frame,
+) {
+  if rules.pinned || eye.bent { return }
+  let .Some(said) = game.meeting_line(rules) else { return }
+  if !game.is_near_camera(rules, rules.actors[said.speaker].hex) { return }
+  let text = meeting_in(language, said.meeting, said.line)
+  label_draw(mut frame, mut areas, head_of(rules, eye, said.speaker), text, stranger_color(said.speaker), Label { above: true })
+}
+
+fn stranger_name(
+  rules: game.State,
+  eye: Eye,
+  hover: Option<game.Hex>,
+  mut areas: Vec<atlas.Box>,
+  language: shared.Language,
+  mut frame: shared.Frame,
+) {
+  let .Some(hex) = hover else { return }
+  if eye.bent || !(rules.fight.phase is .Quiet) { return }
+  let .Some(who) = game.stranger_at(rules, hex) else { return }
+  if rules.dialog.open && game.topic_rule(rules.dialog.topic).who == who { return }
+  let text = text_in(language, name_of_stranger(who))
+  label_draw(mut frame, mut areas, head_of(rules, eye, who), text, stranger_color(who), Label { above: true })
+}
+
+pub fn reply_row(console: Console, rules: game.State, language: shared.Language) -> Option<u64> {
+  if !rules.dialog.open { return .None }
+  let boxes = reply_boxes(console, rules, language)
+  for index in 0..boxes.len() {
+    if console_points_at(console, boxes[index]) { return .Some(index) }
+  }
+  .None
+}
+
+fn replies_draw(console: Console, rules: game.State, language: shared.Language, mut glass: Glass, mut frame: shared.Frame) {
+  let who = game.topic_rule(rules.dialog.topic).who
+  glass_write(mut glass, mut frame, text_in(language, name_of_stranger(who)), stranger_color(who))
+  glass_line(mut glass, mut frame)
+  let replies = game.dialog_replies(rules)
+  let boxes = reply_boxes(console, rules, language)
+  for index in 0..boxes.len() {
+    let box = boxes[index]
+    let selected = index == rules.dialog.row
+    if selected || console_points_at(console, box) { draw_box(mut frame, box.position, box.size, MARK_COLOR) }
+    let rest = reply_in(language, replies[index])
+    let top = std.f32.floor((box.size.y - reply_lines(rest).to_f32() * GLASS_LINE) / 2.0) + 1.0
+    let at = box.position.add(shared.v2(1.0, top))
+    while next_line(mut rest, GLASS_LETTERS) is .Some(line) {
+      draw_text(mut frame, line, at, if selected { ACCENT } else { LIGHT })
+      at.y += GLASS_LINE
+    }
+    glass.at.y = box.position.y + box.size.y + 1.0
+  }
+}
+
+priv fn reply_boxes(console: Console, rules: game.State, language: shared.Language) -> Vec<atlas.Box> {
+  let boxes: Vec<atlas.Box> = []
+  let corner = console.glass.position.add(shared.v2(-1.0, GLASS_LINE + 5.0))
+  for reply in game.dialog_replies(rules) {
+    let height = reply_lines(reply_in(language, reply)).to_f32() * GLASS_LINE + REPLY_ROOM
+    if console.touch { height = shared.most(height, MOST_TOUCH_ROW_HEIGHT) }
+    boxes.push(box_at(corner, shared.v2(GLASS_WIDTH + 2.0, height)))
+    corner.y += height
+  }
+  boxes
+}
+
+priv fn reply_lines(text: str) -> u64 {
+  let count: u64 = 0
+  let rest = text.clone()
+  while next_line(mut rest, GLASS_LETTERS) is .Some(_) { count += 1 }
+  count
+}
+
+fn dialog_sounds(state: State, rules: game.State, mut frame: shared.Frame) {
+  if rules.dialog.turns == state.turns { return }
+  match rules.dialog.topic {
+    .DoormanKnock => shared.frame_sound(mut frame, sound_of(.Knock, 0.8, 0.0))
+    .DoormanWaves => shared.frame_sound(mut frame, sound_of(.DoorSea, 0.8, 0.0))
+    _ => {}
+  }
+}
+
+fn dialog_events(mut state: State, rules: game.State) {
+  let gained = rules.save.facts.difference(state.facts)
+  if gained.contains(.Button) { event_add(mut state.events, .GotButton, 0) }
+  if gained.contains(.Coat) { event_add(mut state.events, .GotKey, 0) }
+  if gained.contains(.Opened) { event_add(mut state.events, .SawWater, 0) }
+}

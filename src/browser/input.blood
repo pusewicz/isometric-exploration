@@ -149,12 +149,14 @@ fn event_handle(mut play: Game, kind: u32, numbers: [f64], text: str) needs { Pa
       }
     }
   } else if kind == 2 {
+    let place = shared.v2(numbers[0].to_f32(), numbers[1].to_f32())
+    let motion = place.sub(play.window.input.pointer.position.over(play.window.density))
     window_send(mut play.window, sdl.SdlEvent {
       kind: sdl.EVENT_MOUSE_MOTION
-      x: numbers[0].to_f32()
-      y: numbers[1].to_f32()
-      dx: numbers[2].to_f32()
-      dy: numbers[3].to_f32()
+      x: place.x
+      y: place.y
+      dx: motion.x
+      dy: motion.y
     })
   } else if kind == 3 {
     let down = numbers[2] != 0.0

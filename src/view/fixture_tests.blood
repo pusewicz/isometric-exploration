@@ -77,10 +77,10 @@ fn fixture_order(mut fixture: Fixture, order: shared.Order) {
 }
 
 fn fixture_fight(mut fixture: Fixture) {
-  fixture.rules.actors[game.PLAYER].hex = game.hex(34, 22)
-  fixture.rules.actors[game.RAIDER].hex = game.hex(29, 22)
+  fixture.rules.actors[game.PLAYER].hex = game.hex(34, 46)
+  fixture.rules.actors[game.RAIDER].hex = game.hex(29, 46)
   fixture.rules.actors[game.RAIDER].activity = .Stand
-  fixture.rules.camera.target = game.hex_place(game.hex(32, 22))
+  fixture.rules.camera.target = game.hex_place(game.hex(32, 46))
   fixture_step(mut fixture)
   fixture_step(mut fixture)
 }

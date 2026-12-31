@@ -15,7 +15,7 @@ pub fn matrix_multiply(a: Matrix, b: Matrix) -> Matrix {
   Matrix { rows: [row_multiply(a.rows[0], b), row_multiply(a.rows[1], b), row_multiply(a.rows[2], b)] }
 }
 
-priv fn row_multiply(row: shared.V3, b: Matrix) -> shared.V3 {
+fn row_multiply(row: shared.V3, b: Matrix) -> shared.V3 {
   b.rows[0].scale(row.x).add(b.rows[1].scale(row.y)).add(b.rows[2].scale(row.z))
 }
 

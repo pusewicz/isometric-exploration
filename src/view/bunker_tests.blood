@@ -1,0 +1,134 @@
+namespace view
+
+const HIGHEST_LIFT: f32 = 0.7
+const MOST_FLASHES_PER_SECOND: f32 = 3.0
+const SEQUENCE: [Sound; 7] = [Sound.Clank, Sound.Clank, Sound.Clank, Sound.Clank, Sound.Clank, Sound.Grind, Sound.Slam]
+
+priv fn alarm_begin(mut fixture: Fixture) { fixture.rules.alarm_until = fixture.rules.tick + game.ALARM_TICKS }
+
+test "the door moves a little and ends where it was" {
+  let fixture = fixture_create()
+  for index in 0..shared.Listed.count<shared.RateChoice>() {
+    fixture.rules.rate = shared.Listed.at<shared.RateChoice>(index)
+    alarm_begin(mut fixture)
+    let highest: f32 = 0.0
+    loop {
+      let bunker = bunker_at(fixture.rules)
+      if !bunker.on { break }
+      highest = shared.most(highest, bunker.lift)
+      assert bunker.lift >= 0.0 && bunker.power >= 0.0 && bunker.power <= 1.0
+      if fixture.rules.tick + 1 == fixture.rules.alarm_until {
+        assert bunker.lift == 0.0 && bunker.power == 0.0
+        assert bunker.shake == shared.V2 {}
+      }
+      fixture.rules.tick += 1
+    }
+    assert highest > 0.4 && highest < HIGHEST_LIFT
+  }
+}
+
+test "the red lights do not flash too often" {
+  assert (BEACONS * BEACON_FLASHES).to_f32() / BEACON_TURN_SECONDS <= MOST_FLASHES_PER_SECOND
+  let fixture = fixture_create()
+  alarm_begin(mut fixture)
+  let rises: Vec<u64> = Vec.filled(BEACONS, 0)
+  let before: Vec<f32> = Vec.filled(BEACONS, 0.0)
+  let rising: Vec<bool> = Vec.filled(BEACONS, false)
+  loop {
+    let bunker = bunker_at(fixture.rules)
+    if !bunker.on { break }
+    for index in 0..BEACONS {
+      let flash = beacon_flash(bunker, index)
+      assert (flash - before[index]).abs() < 0.12
+      if flash > before[index] && !rising[index] { rises[index] += 1 }
+      rising[index] = flash > before[index]
+      before[index] = flash
+    }
+    fixture.rules.tick += 1
+  }
+  for count in rises { assert count >= 8 && count <= game.ALARM_SECONDS + 1 }
+}
+
+@timeout(ms: 120000)
+test "the sequence plays each sound once and fits in the frame" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  camera_place(mut fixture, game.hex_place(game.LEVEL_BUNKER))
+  fixture_update(mut fixture)
+  let quiet = fixture.frame.picture.stage.instances.len()
+  alarm_begin(mut fixture)
+  let heard: u64 = 0
+  let most: u64 = 0
+  let siren = false
+  let motor = false
+  let events = fixture.view.events.count
+  while fixture.rules.tick <= fixture.rules.alarm_until {
+    fixture_update(mut fixture)
+    for request in fixture.frame.sounds {
+      let sound = shared.Listed.at<Sound>(request.sound)
+      if !(sound is .Clank || sound is .Grind || sound is .Slam) { continue }
+      assert heard < SEQUENCE.len()
+      assert sound == SEQUENCE[heard]
+      heard += 1
+    }
+    for one in fixture.frame.loops {
+      if one.request.sound == Sound.Siren.index() { siren = true }
+      if one.request.sound == Sound.Motor.index() { motor = true }
+    }
+    let count = fixture.frame.picture.stage.instances.len()
+    if count > most { most = count }
+    assert fixture.frame.picture.stage.lights.len() < shared.MAX_LIGHTS
+    fixture.rules.tick += 5
+  }
+  assert heard == SEQUENCE.len()
+  assert siren && motor
+  assert fixture.view.events.count == events + 1
+  assert most > quiet + 60
+  fixture_update(mut fixture)
+  assert (fixture.frame.picture.stage.instances.len().to_i64() - quiet.to_i64()).abs() < 12
+}
+
+priv fn hover(eye: Eye, rules: game.State, world: shared.V3) -> Option<game.Hex> {
+  eye_hover(eye, rules, shared.ViewPointer { position: eye_canvas(eye, world).scale(eye.scale), inside: true })
+}
+
+test "a click on the door is an order to open it" {
+  let fixture = fixture_create()
+  let bunker = game.hex_place(game.LEVEL_BUNKER)
+  camera_place(mut fixture, bunker)
+  let eye = eye_take(fixture.rules, 0.0, shared.layout_with_console(window_layout(1280, 720)), shared.V2 {})
+  let door = game.LEVEL_DOOR
+  for side in [0.05f32, 0.5, 0.95] {
+    let place = door.low.scale(1.0 - side).add(door.high.scale(side))
+    for part in [0.1f32, 0.5, 0.9] {
+      assert hover(eye, fixture.rules, shared.v3(place.x, door.top * part, place.y)) == .Some(spot_of(.Door).at)
+    }
+  }
+  assert hover(eye, fixture.rules, shared.v3(bunker.x, 0.0, bunker.y)) == .Some(game.LEVEL_BUNKER)
+}
+
+test "the view shakes only after the slam and near the door" {
+  let fixture = fixture_create()
+  let calm = shared.V2 {}
+  fixture.rules.camera.value = game.LEVEL_DOOR.low.add(game.LEVEL_DOOR.high).over(2.0)
+  assert bunker_quake(fixture.rules) == calm
+  alarm_begin(mut fixture)
+  let first: f32 = 0.0
+  let last: f32 = 0.0
+  let most: f32 = 0.0
+  for tick in 0..game.ALARM_TICKS {
+    let quake = bunker_quake(fixture.rules)
+    if quake != calm {
+      last = tick.to_f32() * shared.TICK_SECONDS
+      if first == 0.0 { first = last }
+      most = shared.most(most, shared.most(quake.x.abs(), quake.y.abs()))
+    }
+    fixture.rules.tick += 1
+  }
+  assert (first - SLAM_AT).abs() < 0.05
+  assert last < SLAM_AT + 1.0
+  assert most > 0.4 && most < 0.8
+  fixture.rules.alarm_until = fixture.rules.tick + game.ALARM_TICKS - (SLAM_AT * shared.TICKS_PER_SECOND.to_f32()).to_u64() - 1
+  assert bunker_quake(fixture.rules) != calm
+  fixture.rules.camera.value.x -= 30.0
+  assert bunker_quake(fixture.rules) == calm
+}

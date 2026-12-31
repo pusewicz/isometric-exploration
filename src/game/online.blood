@@ -29,6 +29,7 @@ pub struct Online {
   pub known: Vec<protocol.Actor> = []
   pub camp: protocol.Camp = protocol.Camp {}
   pub flare: u64 = 0
+  pub alarm: u64 = 0
   pub sky: protocol.Sky = protocol.Sky {}
   pub next: shared.Weather = .Clear
   pub tick: u64 = 0
@@ -221,6 +222,7 @@ priv fn actor_take(state: State, id: u64) -> protocol.Actor {
 pub fn snapshot_full(state: State) -> protocol.Snapshot {
   let camp = camp_take(state)
   camp.flare_ticks = flare_left(state)
+  camp.alarm_ticks = alarm_left(state)
   let snapshot = protocol.Snapshot { tick: state.tick, camp: .Some(move camp), sky: .Some(sky_take(state)) }
   for known in state.online.known {
     if known.activity != away_number() { snapshot.actors.push(known) }
@@ -231,10 +233,13 @@ pub fn snapshot_full(state: State) -> protocol.Snapshot {
 pub fn snapshot_take(mut state: State) -> protocol.Snapshot {
   let snapshot = protocol.Snapshot { tick: state.tick }
   let camp = camp_take(state)
-  if camp != state.online.camp || state.online.flare != state.flare_until {
+  let same = state.online.flare == state.flare_until && state.online.alarm == state.alarm_until
+  if !same || camp != state.online.camp {
     state.online.camp = camp.clone()
     state.online.flare = state.flare_until
+    state.online.alarm = state.alarm_until
     camp.flare_ticks = flare_left(state)
+    camp.alarm_ticks = alarm_left(state)
     snapshot.camp = .Some(move camp)
   }
   let sky = sky_take(state)
@@ -262,8 +267,8 @@ priv fn known_step(mut known: protocol.Actor) {
   let activity = activity_of(known.activity)
   match activity {
     .Stand | .Down | .Away => {}
-    .Sleep | .Play | .Love => { known.units = (known.units + KNOWN_UNITS) % FIDGET_UNITS.to_u32() }
-    .Fidget | .Use | .Shoot | .Reload | .Hurt | .Fall => {
+    .Sleep | .Play | .Love | .Talk => { known.units = (known.units + KNOWN_UNITS) % FIDGET_UNITS.to_u32() }
+    .Fidget | .Work | .Use | .Shoot | .Reload | .Hurt | .Fall => {
       known.units = std.num.min(known.units + KNOWN_UNITS, FIDGET_UNITS.to_u32())
     }
     .Walk | .Run => {
@@ -449,7 +454,7 @@ priv fn snapshot_is_valid(snapshot: protocol.Snapshot) -> bool {
   }
   let .Some(camp) = snapshot.camp else { return true }
   if camp.uses.len() != SPOTS || camp.station.to_u64() >= shared.Listed.count<Station>() { return false }
-  camp.flare_ticks.to_u64() <= FLARE_TICKS
+  camp.flare_ticks.to_u64() <= FLARE_TICKS && camp.alarm_ticks.to_u64() <= ALARM_TICKS
 }
 
 priv fn sky_is_valid(sky: protocol.Sky, tick: u64) -> bool {
@@ -467,6 +472,7 @@ priv fn clock_follow(mut state: State, tick: u64) {
   let gap = shared.most_size(tick, old) - shared.least_size(tick, old)
   if state.online.shown && gap <= CLOCK_SLACK_TICKS { return }
   let flare = if is_flaring(state) { state.flare_until - old } else { 0 }
+  let alarm = alarm_left(state).to_u64()
   let age = shared.least_size(old - state.sky.strike.tick, tick)
   for i in 0..state.online.heard.len() {
     let since = old - state.online.heard[i].tick
@@ -475,6 +481,7 @@ priv fn clock_follow(mut state: State, tick: u64) {
   state.online.say_at = tick + shared.most_size(state.online.say_at, old) - old
   state.tick = tick
   state.flare_until = if flare > 0 { tick + flare } else { 0 }
+  state.alarm_until = if alarm > 0 { tick + alarm } else { 0 }
   state.sky.strike.tick = tick - age
 }
 
@@ -519,6 +526,7 @@ priv fn snapshot_apply(mut state: State, snapshot: protocol.Snapshot) {
     state.lamp_on = camp.lamp_on
     state.station = shared.Listed.at<Station>(camp.station.to_u64())
     state.flare_until = if camp.flare_ticks > 0 { state.tick + camp.flare_ticks.to_u64() } else { 0 }
+    state.alarm_until = if camp.alarm_ticks > 0 { state.tick + camp.alarm_ticks.to_u64() } else { 0 }
     state.cat.pets = camp.pets.to_i64()
   }
 }

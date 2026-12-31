@@ -131,13 +131,14 @@ pub fn replay_parse(bytes: [u8]) -> Option<Replay> {
       input: shared.Input {
         move_by: v2_at(bytes, at + 8)
         pan: v2_at(bytes, at + 16)
-        turn: v2_at(bytes, at + 24)
-        zoom: f32_at(bytes, at + 32)
-        held: actions_at(bytes, at + 36)
-        pressed: actions_at(bytes, at + 40)
-        order: shared.Order { raw: std.bytes.load_u32_le(bytes, at + 44) }
+        drag: v2_at(bytes, at + 24)
+        turn: v2_at(bytes, at + 32)
+        zoom: f32_at(bytes, at + 40)
+        held: actions_at(bytes, at + 44)
+        pressed: actions_at(bytes, at + 48)
+        order: shared.Order { raw: std.bytes.load_u32_le(bytes, at + 52) }
       }
-      hash: std.bytes.load_u64_le(bytes, at + 48)
+      hash: std.bytes.load_u64_le(bytes, at + 56)
     })
     at += SESSION_ENTRY_BYTES
   }
