@@ -60,7 +60,7 @@ messages_have_the_bytes_of_protoc :: proc(t: ^testing.T) {
   snapshot := Snapshot {
     tick = 5_000_000_000,
     camp = camp,
-    sky  = Sky{70_000, 3, 2, 10_000, 9_500, 10_000, 4_000, 7, 5, 2_500, 10_000},
+    sky  = Sky{1_000_000, 3, 2, 10_000, 9_500, 10_000, 4_000, 7, 5, 2_500, 10_000, 900_000_000},
   }
   append(&snapshot.actors, Actor{5, 1500, 3, 1, 9, 6, 1502}, Actor{id = 1, hex = 200})
   append(&snapshot.turns, Turn{258, 4})
@@ -82,7 +82,7 @@ the_largest_message_fits :: proc(t: ^testing.T) {
   snapshot := Snapshot {
     tick = max(u64),
     camp = camp,
-    sky  = Sky{most, most, most, most, most, most, most, most, most, most, most},
+    sky  = Sky{most, most, most, most, most, most, most, most, most, most, most, most},
   }
   for _ in 0 ..< MAX_ACTORS {
     append(&snapshot.actors, Actor{511, 4095, 7, 15, 127, 31, 4095})

@@ -11,8 +11,7 @@ import "../shared"
 @(private = "file")
 glowing :: proc(fixture: ^Fixture, hour: int, sky: game.Sky, tick: u64) -> int {
   rules := &fixture.rules
-  rules.day_start = hour * game.HOUR_TICKS - int(tick % game.DAY_TICKS)
-  rules.day_start = (rules.day_start + game.DAY_TICKS) % game.DAY_TICKS
+  rules.day_start = hour * game.HOUR_TICKS + game.DAY_TICKS - int(tick)
   rules.tick = tick
   rules.sky.now = {}
   rules.sky.rain = sky.rain

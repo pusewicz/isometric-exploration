@@ -249,14 +249,15 @@ value_of :: proc(share: u32) -> f32 {
 sky_take :: proc(state: ^State) -> protocol.Sky {
   sky := &state.sky
   taken := protocol.Sky {
-    day_start = u32(state.day_start),
-    weather   = u32(sky.kind),
-    next      = u32(weather_forecast(state)),
-    clouds    = share_of(sky.clouds),
-    rain      = share_of(sky.rain),
-    wind      = share_of(sky.wind),
-    wetness   = share_of(sky.wetness),
-    strikes   = u32(sky.strikes),
+    day_start  = u32(state.day_start),
+    weather    = u32(sky.kind),
+    next       = u32(weather_forecast(state)),
+    clouds     = share_of(sky.clouds),
+    rain       = share_of(sky.rain),
+    wind       = share_of(sky.wind),
+    wetness    = share_of(sky.wetness),
+    strikes    = u32(sky.strikes),
+    date_start = u32(state.date_start),
   }
   if sky.strikes > 0 {
     taken.strike_age = u32(min(state.tick - sky.strike.tick, u64(max(u32))))
@@ -270,6 +271,7 @@ sky_take :: proc(state: ^State) -> protocol.Sky {
 sky_is_same :: proc(a, b: ^protocol.Sky) -> bool {
   return(
     a.day_start == b.day_start &&
+    a.date_start == b.date_start &&
     a.weather == b.weather &&
     a.next == b.next &&
     a.strikes == b.strikes \
@@ -384,11 +386,13 @@ known_predict :: proc(state: ^State) {
 #assert(WALK_UNITS <= protocol.MAX_STRIDES)
 
 online_join :: proc(state: ^State, name: string, character: u32) {
-  save, save_revision, time := state.save, state.save_revision, time_of_day(state)
+  save, save_revision, moment := state.save, state.save_revision, moment_now(state)
+  date := date_now(state)
   weather := state.sky.choice
   state_init(state, state.seed % PINNED_SEEDS)
   state.save, state.save_revision = save, save_revision
-  time_set(state, time)
+  moment_set(state, moment)
+  state.date_start = date
   state.sky.choice = weather
   weather_settle(state)
   state.fight.on = false
@@ -611,7 +615,7 @@ snapshot_is_valid :: proc(snapshot: ^protocol.Snapshot) -> bool {
 
 @(private = "file")
 sky_is_valid :: proc(sky: ^protocol.Sky, tick: u64) -> bool {
-  if sky.day_start >= DAY_TICKS {
+  if sky.day_start >= TIME_LIMIT || sky.date_start >= TIME_LIMIT {
     return false
   }
   if sky.weather >= len(shared.Weather) || sky.next >= len(shared.Weather) {
@@ -647,6 +651,7 @@ clock_follow :: proc(state: ^State, tick: u64) {
 sky_show :: proc(state: ^State, shown: ^protocol.Sky) {
   sky := &state.sky
   state.day_start = int(shown.day_start)
+  state.date_start = int(shown.date_start)
   state.online.next = shared.Weather(shown.next)
   sky.kind = shared.Weather(shown.weather)
   sky.choice = weather_held(sky.kind)

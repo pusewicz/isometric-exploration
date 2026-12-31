@@ -3,7 +3,7 @@ package protocol
 import "core:strings"
 import "core:unicode/utf8"
 
-VERSION :: 6
+VERSION :: 7
 MAX_PLAYERS :: 256
 MAX_ACTORS :: 8 + MAX_PLAYERS
 MAX_USES :: 16
@@ -105,6 +105,7 @@ Sky :: struct {
   strike_age:  u32,
   strike_away: u32,
   strike_side: u32,
+  date_start:  u32,
 }
 
 Snapshot :: struct {
@@ -448,6 +449,7 @@ sky_encode :: proc(w: ^Writer, sky: ^Sky) {
   put_number(w, 9, u64(sky.strike_age))
   put_number(w, 10, u64(sky.strike_away))
   put_number(w, 11, u64(sky.strike_side))
+  put_number(w, 12, u64(sky.date_start))
 }
 
 server_decode :: proc(data: []u8, message: ^Server_Message) -> bool {
@@ -695,6 +697,8 @@ sky_decode :: proc(outer: Field) -> (sky: Sky, ok: bool) {
       sky.strike_away = number(field) or_return
     case 11:
       sky.strike_side = number(field) or_return
+    case 12:
+      sky.date_start = number(field) or_return
     }
   }
   return sky, true
