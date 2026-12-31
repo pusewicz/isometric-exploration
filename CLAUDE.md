@@ -305,6 +305,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 - `rake package:*`, `rake app` and `app:release` stop if a binary or package has the home folder, the project folder or the user name of this computer.
   A user name with less than 5 characters counts only in a folder path of a user.
+- On macOS, the release link has `-Wl,-S`. Without it, the debug map keeps the full path of `libwgpu_native.a`. The names for `rake crash` stay.
 
 ## Save and settings
 
