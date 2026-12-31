@@ -20,9 +20,12 @@ fn place_named(pack: shared.Pack, name: str) -> Option<shared.V2> {
 
 test "the plan has the walls of the shop" {
   provide { std.os.Libc, std.sys.SystemFs, shared.Log.Quiet, assets.Folder("build/assets") } {
-    let models = shared.Assets.asset("scenes/camp/models.pack")
-    let pack = shared.pack_open(models) ?? shared.Pack {}
-    let cells = plan_cells(models, pack, [])
+    let pack = shared.pack_open(shared.Assets.asset("scenes/camp/models/index.pack")) ?? shared.Pack {}
+    let plan = Plan { cells: plan_empty() }
+    let open = shared.part_open(pack, .Camp, shared.Assets.asset("scenes/camp/models/camp.pack")) ?? shared.OpenPart {}
+    plan_fill(mut plan, pack, .Camp, open, [])
+    assert plan.changed
+    let cells = plan.cells
     let .Some(lamp) = place_named(pack, "mark_shop_lamp") else { assert false; return }
     let .Some(fire) = place_named(pack, "mark_fire") else { assert false; return }
     assert plan_cell_of(cells, lamp).covered

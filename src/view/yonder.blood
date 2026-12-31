@@ -1,0 +1,68 @@
+namespace view
+
+const YONDER_MARGIN: f32 = 1.5
+const YONDER_LONGEST_SHADOW: f32 = 30.0
+const YONDER_LONGEST_SHADOW_ON_CAMP: f32 = 14.0
+const YONDER_LOWEST_SHADOW: f32 = 0.3
+const YONDER_LAMP_REACH: f32 = 10.0
+const YONDER_LAMP_COLOR: shared.V3 = shared.V3 { x: 2.6, y: 1.0, z: 0.42 }
+
+@derive(Copy)
+struct BoxSides {
+  low: shared.V2
+  high: shared.V2
+}
+
+fn yonder_draw(c: Context, mut frame: shared.Frame, rules: game.State, lamps: f32) {
+  let reach = game.VIEW_REACH.add(shared.V2.all(YONDER_MARGIN))
+  let low = rules.camera.value.sub(reach)
+  let high = rules.camera.value.add(reach)
+  let sun = frame.picture.stage.sun
+  let slope = sun.xz().neg().over(shared.most(sun.y, 0.05))
+  let shown_above = shared.PITCH_COSINE / shared.PITCH_SINE
+  for index in 0..c.pack.nodes.len() {
+    if c.pack.nodes[index].mesh < 0 || !c.pack.nodes[index].name.starts_with("yonder") { continue }
+    let rows = c.pack.nodes[index].rows
+    let mesh = c.pack.nodes[index].mesh.to_u64()
+    let top = box_top(rows, c.pack.meshes[mesh])
+    let sides = box_sides(rows, c.pack.meshes[mesh])
+    let length = slope.length() * top
+    let kept: f32 = 1.0
+    if slope.x < 0.0 && length > YONDER_LONGEST_SHADOW_ON_CAMP { kept = YONDER_LONGEST_SHADOW_ON_CAMP / length }
+    let longest = shared.V2.all(YONDER_LONGEST_SHADOW)
+    let shadow = slope.scale(top).scale(kept).clamp(longest.neg(), longest)
+    let near = sides.low.min(sides.low.add(shadow).min(sides.low.sub(shared.v2(0.0, top * shown_above))))
+    let far = sides.high.max(sides.high.add(shadow))
+    if !rules.turning && (near.x > high.x || near.y > high.y || far.x < low.x || far.y < low.y) { continue }
+    let flags = no_flags()
+    if top >= FIGURE_HEIGHT { flags = flags.with(.Cut) }
+    if top < YONDER_LOWEST_SHADOW { flags = flags.with(.NoShadow) }
+    if kept < 1.0 && !flags.contains(.NoShadow) {
+      let lowered = rows
+      lowered[1] = rows[1].scale(kept)
+      draw_node(c, mut frame, index, lowered, NodeDraw { flags: flag(.OnlyShadow) })
+      flags = flags.with(.NoShadow)
+    }
+    let glow: f32 = if c.pack.nodes[index].name == "yonder_lamp" { 0.9 * c.day.lit } else { 0.0 }
+    draw_node(c, mut frame, index, rows, NodeDraw { flags, glow })
+  }
+  let lamp = node_place(c, "yonder_light")
+  let away = low.sub(lamp.xz()).max(lamp.xz().sub(high))
+  if c.day.lit > 0.0 && (rules.turning || shared.most(away.x, away.y) < YONDER_LAMP_REACH) {
+    light(mut frame, lamp, YONDER_LAMP_REACH, YONDER_LAMP_COLOR.scale(lamps).scale(c.day.lit), false)
+  }
+}
+
+fn box_sides(rows: [shared.V4; 3], mesh: shared.PackMesh) -> BoxSides {
+  let x = row_span(rows[0], mesh)
+  let z = row_span(rows[2], mesh)
+  BoxSides { low: shared.v2(x.x, z.x), high: shared.v2(x.y, z.y) }
+}
+
+fn row_span(row: shared.V4, mesh: shared.PackMesh) -> shared.V2 {
+  let a = row.xyz().mul(mesh.low)
+  let b = row.xyz().mul(mesh.high)
+  let low = a.min(b)
+  let high = a.max(b)
+  shared.v2(row.w + low.x + low.y + low.z, row.w + high.x + high.y + high.z)
+}

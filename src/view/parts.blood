@@ -1,0 +1,54 @@
+namespace view
+
+const NEEDED_MARGIN: f32 = -6.0
+const WANTED_MARGIN: f32 = 8.0
+
+fn character_part(character: shared.Character) -> shared.ModelPart {
+  match character {
+    .Drifter => .Drifter
+    .Diver => .Diver
+    .Lamplighter => .Lamplighter
+    .Courier => .Courier
+  }
+}
+
+fn actor_part(id: u64, character: shared.Character) -> shared.ModelPart {
+  if id == game.TINKER { return .Tinker }
+  if id == game.KEEPER { return .Keeper }
+  if id == game.RAIDER { return .Fight }
+  if id == game.CAT { return .Cat }
+  character_part(character)
+}
+
+fn parts_select(c: Context, mut frame: shared.Frame, rules: game.State) {
+  let missing = shared.all_parts().difference(c.loaded)
+  if missing.is_empty() { return }
+  if !(rules.exhibit is .None) {
+    frame.picture.stage.needed = shared.all_parts()
+    return
+  }
+  let needed = std.Flags32.of(shared.ModelPart.Camp).with(character_part(rules.actors[game.PLAYER].character))
+  if !(rules.fight.phase is .Quiet) || !(rules.actors[game.RAIDER].activity is .Away) { needed = needed.with(.Fight) }
+  let wanted: std.Flags32<shared.ModelPart> = std.Flags32.empty()
+  for id in 0..game.actor_count(rules) {
+    if !(rules.actors[id].activity is .Away) { wanted = wanted.with(actor_part(id, rules.actors[id].character)) }
+  }
+  let place = rules.camera.value
+  frame.picture.stage.needed = needed.union(parts_near(c.pack, missing, place, NEEDED_MARGIN))
+  frame.picture.stage.wanted = wanted.union(parts_near(c.pack, missing, place, WANTED_MARGIN))
+}
+
+fn parts_near(pack: shared.Pack, missing: std.Flags32<shared.ModelPart>, middle: shared.V2, margin: f32) -> std.Flags32<shared.ModelPart> {
+  let near: std.Flags32<shared.ModelPart> = std.Flags32.empty()
+  let reach = game.VIEW_REACH.add(shared.V2.all(margin))
+  for i in 0..pack.nodes.len() {
+    if pack.nodes[i].mesh < 0 { continue }
+    let mesh = pack.nodes[i].mesh.to_u64()
+    let part = shared.Listed.at<shared.ModelPart>(pack.meshes[mesh].part.to_u64())
+    if !missing.contains(part) || near.contains(part) { continue }
+    let sides = box_sides(pack.nodes[i].rows, pack.meshes[mesh])
+    let away = sides.low.sub(middle).max(middle.sub(sides.high))
+    if away.x < reach.x && away.y < reach.y { near = near.with(part) }
+  }
+  near
+}

@@ -1,0 +1,32 @@
+namespace view
+
+fn yonder_count(mut fixture: Fixture, place: shared.V2) -> u64 {
+  camera_place(mut fixture, place)
+  fixture_update(mut fixture)
+  fixture.frame.picture.stage.instances.len()
+}
+
+test "mountains are drawn only when they are near" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  let west = yonder_count(mut fixture, shared.v2(-16.0, 2.0))
+  let east = yonder_count(mut fixture, game.hex_place(game.LEVEL_BUNKER))
+  assert west + 60 < east
+}
+
+test "mountains keep the morning sun on the camp" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  let casters: u64 = 0
+  for hour in 6i64..13 {
+    game.time_set(mut fixture.rules, hour * game.HOUR_TICKS)
+    let _ = yonder_count(mut fixture, shared.v2(16.0, 2.0))
+    let sun = fixture.frame.picture.stage.sun
+    if sun.x <= 0.0 { continue }
+    for instance in fixture.frame.picture.stage.instances {
+      let mesh = instance.mesh.to_u64()
+      if instance.flags.contains(.NoShadow) || !fixture.context.pack.meshes[mesh].name.starts_with("yonder") { continue }
+      casters += 1
+      assert box_top(instance.rows, fixture.context.pack.meshes[mesh]) * sun.xz().length() / sun.y < 14.01
+    }
+  }
+  assert casters > 0
+}

@@ -1,0 +1,68 @@
+namespace view
+
+struct MaterialPart {
+  name: str
+  high: f32
+}
+
+fn material_parts() -> [MaterialPart; 6] {
+  [
+    MaterialPart { name: "Red", high: 255.0 },
+    MaterialPart { name: "Green", high: 255.0 },
+    MaterialPart { name: "Blue", high: 255.0 },
+    MaterialPart { name: "Shine", high: 1.0 },
+    MaterialPart { name: "Glow", high: 1.0 },
+    MaterialPart { name: "Texture", high: materials.TEXTURES.to_f32() },
+  ]
+}
+
+pub fn scene_materials() -> Vec<shared.Material> {
+  let looks: Vec<shared.Material> = Vec.with_capacity(materials.MATERIALS.len())
+  for i in 0..materials.MATERIALS.len() { looks.push(materials.MATERIALS[i].clone()) }
+  looks
+}
+
+fn materials_prepare(c: Context, mut frame: shared.Frame) {
+  let count = materials.MATERIALS.len()
+  let shown = (knob(c, mut frame, "Materials", "Number", 0.0, 0.0, count.to_f32()) + 0.5).to_u64()
+  for i in 0..c.pack.materials.len() {
+    let found = shared.material_named(materials.MATERIALS, c.pack.materials[i], i)
+    assert found is .Some(_)
+    let at = found ?? 0
+    if at + 1 == shown || is_tweaked(c, c.pack.materials[i]) {
+      let look = material_tweaked(c, mut frame, materials.MATERIALS[at].clone())
+      frame.picture.stage.materials.push(shared.material_bits(look))
+    } else {
+      frame.picture.stage.materials.push(shared.material_bits(materials.MATERIALS[at]))
+    }
+  }
+}
+
+fn is_tweaked(c: Context, name: str) -> bool {
+  if c.tweaks.entries.len() == 0 { return false }
+  for part in material_parts() {
+    if shared.tweaks_find(c.tweaks, shared.knob_key(name, part.name)) is .Some(_) { return true }
+  }
+  false
+}
+
+fn material_tweaked(c: Context, mut frame: shared.Frame, source: shared.Material) -> shared.Material {
+  let look = source.clone()
+  let initial = [
+    look.color[0].to_f32(),
+    look.color[1].to_f32(),
+    look.color[2].to_f32(),
+    look.shine.to_f32() / 255.0,
+    look.glow.to_f32() / 255.0,
+    if look.layer == shared.NO_LAYER { 0.0 } else { look.layer.to_f32() + 1.0 },
+  ]
+  let values: [f32; 6] = [0.0; 6]
+  let parts = material_parts()
+  for i in 0..parts.len() { values[i] = knob(c, mut frame, look.name, parts[i].name, initial[i], 0.0, parts[i].high) }
+  look.color = [(values[0] + 0.5).to_u8(), (values[1] + 0.5).to_u8(), (values[2] + 0.5).to_u8()]
+  look.shine = (values[3] * 255.0 + 0.5).to_u8()
+  look.glow = (values[4] * 255.0 + 0.5).to_u8()
+  let number = (values[5] + 0.5).to_u8()
+  look.layer = if number > 0 { number - 1 } else { shared.NO_LAYER }
+  look
+}

@@ -1,0 +1,50 @@
+namespace view
+
+test "a material in the panel changes only itself" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  fixture_update(mut fixture)
+  let before = fixture.frame.picture.stage.materials.clone()
+  shared.tweaks_set(mut fixture.context.tweaks, shared.knob_key("grave", "Red"), 200.0)
+  shared.tweaks_set(mut fixture.context.tweaks, shared.knob_key("grave", "Texture"), 0.0)
+  fixture_update(mut fixture)
+  let found = false
+  assert before.len() == fixture.context.pack.materials.len()
+  for i in 0..before.len() {
+    let expected = before[i]
+    if fixture.context.pack.materials[i] == "grave" {
+      found = true
+      expected[0] = (expected[0] & 0xffffff00) | 200
+      expected[1] = expected[1] | shared.NO_LAYER.to_u32()
+    }
+    assert fixture.frame.picture.stage.materials[i] == expected
+  }
+  assert found
+}
+
+test "the panel starts with the values of the file" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  fixture_update(mut fixture)
+  let before = fixture.frame.picture.stage.materials.clone()
+  for number in 1..materials.MATERIALS.len() + 1 {
+    shared.tweaks_set(mut fixture.context.tweaks, shared.knob_key("Materials", "Number"), number.to_f32())
+    fixture_update(mut fixture)
+    assert fixture.frame.picture.stage.materials == before
+    let count = fixture.frame.knobs.len()
+    assert count < shared.MAX_KNOBS
+    assert fixture.frame.knobs[count - 1].value <= fixture.frame.knobs[count - 1].high
+  }
+}
+
+test "each vertex has a material of the file" {
+  let pack = provide { std.sys.Host } { camp_pack()? }
+  let shapes = provide { std.sys.Host } { camp_shapes(pack)? }
+  let used = Vec.filled<bool>(256, false)
+  for i in 0..shapes.vertices.len() / shared.VERTEX_WORDS {
+    used[(shapes.vertices[i * shared.VERTEX_WORDS + shared.LOOK_WORD] & 0xff).to_u64()] = true
+  }
+  for i in 0..used.len() {
+    if !used[i] { continue }
+    assert i < pack.materials.len()
+    assert shared.material_named(materials.MATERIALS, pack.materials[i], i) is .Some(_)
+  }
+}

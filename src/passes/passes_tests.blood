@@ -7,14 +7,17 @@ test "the passes draw a scene without a fault" {
     let passes = passes_create()
     assert passes_load(mut passes)
     let scene = shared.SceneAssets {
-      models: shared.Assets.asset("scenes/camp/models.pack")
+      models: shared.Assets.asset("scenes/camp/models/index.pack")
       textures: shared.Assets.asset("scenes/camp/textures.png")
     }
     assert passes_load_scene(mut passes, base, .Camp, scene)
+    let pack = shared.pack_open(scene.models) ?? shared.Pack {}
+    for i in 0..pack.parts.len() {
+      assert passes_load_part(mut passes, .Camp, shared.Listed.at<shared.ModelPart>(i), shared.Assets.asset("scenes/camp/models/${pack.parts[i]}.pack"))
+    }
     assert passes_ready(passes)
     let picture = shared.Picture {}
     shared.picture_clear(mut picture, shared.picture_layout(shared.i2(640, 360), .Window, 0.0))
-    let pack = shared.pack_open(scene.models) ?? shared.Pack {}
     for i in 0..pack.nodes.len() {
       if pack.nodes[i].mesh >= 0 {
         picture.stage.instances.push(shared.Instance { rows: pack.nodes[i].rows, tint: shared.WHITE, mesh: pack.nodes[i].mesh.to_u32() })

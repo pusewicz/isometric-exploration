@@ -49,7 +49,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 
 ## Skills
 
-- `verify-change`: prove a change. `add-content`: add a sprite, sound, action, text, shader or setting. `release`: make a release.
+- `verify-change`: prove a change. `add-content`: add a material, sprite, sound, action, text, shader or setting. `release`: make a release.
 - `blood`: write, test and build code in Blood. It is a copy from the Blood release, see its `SOURCE.md`: do not edit it.
 
 ## Layers
@@ -265,6 +265,19 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   The texture of the occlusion has one value and its depth for each pixel. Its pattern repeats after two pixels, so the blur over three pixels removes it. A wider blur takes the ridges from corrugated metal. The mirror passes light each sample.
 - In the mirror passes, `is_mirror()` is true: all below the water, the water and the cursors are discarded, and flames get their palette color.
 
+## Model files
+
+- `assets/scenes/camp/models` has one file for each `ModelPart`, and `index.pack` with all meshes, boxes, nodes and names. `tools/blender/pack.py` writes them, and `src/shared/pack.blood` reads them.
+  Each has its own copy of the format: after a change, increase the number in both magics. `PARTS` and `ModelPart` need the same order, and a test compares them.
+- `_part` in `pack.py` selects the part: a clip by the name of the person, the clips with a gun to `fight`, a mesh that only `yonder_*` nodes use to `east`, and any other mesh by its places. A mesh with a place in the camp stays in `camp`.
+- A clip stores texture places, tone, material, glow and bend once. Each pose stores only the change of position (14 bits in the box of the clip) and normal since the pose before it.
+  Texture places that move, as on a coat that stretches, are stored for each pose. `part_open` makes full vertices of all this for the graphics card.
+- A mesh has at most 65536 vertices. No file may come near 100 MB, because GitHub refuses it.
+- The desktop reads all parts from the folder `assets` at the start. The browser loads them while the game runs, at most three at a time: first `Stage.needed`, then `Stage.wanted`, then the rest in the order of `ModelPart`.
+  `parts_select` in `src/view/parts.blood` fills both. The game waits only for `needed`: the camp, the own character, the fight while there is a raider, and an area in the picture. All others appear when they are there.
+- The view must never read vertices: it has only the index. The host frees a part after the upload. A new area needs its own part, and a value of `ModelPart` and a line in `_part`.
+- `Plan` in `src/passes/plan.blood` keeps its cells, so a part that comes later adds its walls to the map of the swept light.
+
 ## Swept light
 
 - `src/passes/sweep.blood` calculates the light that comes from the side: lamps, fire, sunlit ground, light from walls, and sky light under a roof. The method is radiance sweeping,
@@ -282,12 +295,27 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - The group "Swept light" of F1 changes it. "Amount" at 0 gives the old light and skips the passes.
 - `gpu.Gpu.dispatch` runs one step of a compute pass, see `native_dispatch` and `card_dispatch`. A shader with the name `*.comp.slang` reads textures from slot 0 on, and writes one texture in the slot after them.
 
+## Materials
+
+- `assets/scenes/camp/materials.txt` has all materials, one line each. The order is free. `rake materials` shows them, `materials:add NAME=moss LIKE=stone COLOR=#5a6b4c` copies
+  one, and `materials:change NAME=moss SHINE=0.2` changes one. Each build checks the file and writes `build/materials`. `rake run` reloads it when you save it.
+- `scale` (hexagons for one texture) and `smooth` are in the shape: after a change, run `rake assets:models`. All other columns show without an export.
+- `textures.txt` has the names of the textures in the order of the layers. `tiles.py` draws one for each name. The first four are for the ground, and `scene_camp.slang` has their numbers.
+- A vertex of the models has the number of its material, and a tone: the color of the material times the tone is the color of the vertex. `index.pack` has the names for the numbers,
+  so a new line in the file does not change it. A material that the models use must stay in the file: the game stops without it, and a test finds it.
+- `materials_prepare` in `src/view/material.blood` writes the table into the frame in each frame, and `surface_vertex.slang` reads it. In F1, "Materials" > "Number" selects a material:
+  0 is none, and 1 is the first line. The panel also keeps each one that you changed, and "Log values" writes them to the log. It does not change the file.
+- The swept light takes the colors when the models load, so it does not follow the sliders. After a hot reload it keeps the old colors until the next start.
+- The tone is chosen so that the color comes out in whole steps of 255. `surface_vertex.slang` rounds it, and multiplies by `1.0 / 255.0`, as the card does for a normal color. Keep both, or some pixels change.
+- A value of `MaterialKind` must agree with `frame.slang`, and `KINDS` in `tools/materials.rb` with its names.
+
 ## North
 
 - `tools/blender/camp/north.py` makes the monoliths, the hand and what lies around them. `HAND`, `SOCKET` and the ways to them are in `world.py`, because the ground uses them.
   The game does not explain this place: do not add a text, a label or a task for it.
-- The camp has 64 rows. The map has `NORTH_ROWS` more in the north and `SOUTH_ROWS` more in the south, and the camp keeps its places in the world. Row 0 is in the north. `MIDDLE_ROW` is the row of the origin.
-  `hex.blood`, `world.py`, `TRACK_MIDDLE` and `MIST_NORTH` must agree: tests compare the numbers in Blood.
+- The camp has 64 rows and 48 columns. The map has `NORTH_ROWS` more in the north, `SOUTH_ROWS` more in the south and `EAST_COLUMNS` more in the east, and the camp keeps its places in the world.
+  Row 0 is in the north. `MIDDLE_ROW` and `MIDDLE_COLUMN` are the row and the column of the origin. 63 columns are the most that a `Board` can hold.
+  `hex.blood`, `world.py`, `TRACK_MIDDLE`, `MIST_NORTH` and `MIST_WEST` must agree: tests compare the numbers in Blood.
 - `tall_far_*` stand outside the map. A person sees their feet, but cannot go there.
 - Nodes with the name `whisper` are the lines that glow at night, see `draw_whispers`. The name comes after `wall`, so it does not change the sway of older things.
 - The hum plays near `LEVEL_HAND`, and only when a person can hear it.
@@ -309,6 +337,18 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   `finish` then shows him in front of most of the fog. Without this, he is white in thick fog.
 - While he is near, `palette_fill` puts `GHOST_COLORS` in the place of the warmest colors, because the palette has almost no blue. A test counts them, also after `look:palette`.
   Do not add dark, dull blues: the stones take them at night and get blue spots.
+
+## East
+
+- `tools/blender/camp/east.py` makes the mountains, the bunker, the road and what stands at it. `BUNKER`, `EAST_WAY` and the foot of the mountains are in `world.py`, because the ground uses them.
+  The bunker stands at the east edge and has the angle of the shop, but its door faces the camp: `BUNKER_TURN`. Use `put`, `close_box` and `bunker_place` there. They multiply by `BUNKER_SCALE`. Its door stays closed until there is a place behind it. `LEVEL_BUNKER` is the hexagon in front of the door.
+- `range_depth` tells how far a place is inside the mountains. `LEDGES` cuts this into steps, and `buttress` turns the cliffs to the camera, also at the angle of the shop.
+  Without it, the long west side shows only its flat tops.
+  In the south the mountains get lower, so that the picture never shows their end.
+- The nodes are `yonder_*`: the name comes after `yard`, so it does not change the sway of older things. `yonder_draw` in `src/view/yonder.blood` leaves out the nodes that are not in the view and cast no shadow into it.
+- The sun rises behind the mountains. Their shadows to the west have at most `LONGEST_SHADOW_ON_CAMP` units: a lower copy casts them, so the camp keeps its morning light, and no shadow appears in one frame.
+- The letters on the door are a mesh of thin strips, see `make_sign`. The door is seen from the side, so `BRUSH_SHAPE` makes the lines thinner across than up. The lamp over it is lit when the lanterns are.
+- `yonder_beacon_0` and `yonder_beacon_1` are the two rotating emergency lights. They are off. They must turn on when a person tries to open the door, but this is not built yet.
 
 ## Hot reload
 

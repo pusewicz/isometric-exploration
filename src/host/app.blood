@@ -81,13 +81,19 @@ pub fn app_load(mut app: App) -> bool needs { gpu.Gpu, audio.Mix, shared.Assets,
 fn app_load_pictures(mut app: App) -> bool needs { gpu.Gpu, shared.Assets, shared.Log } {
   app.passes = passes.passes_create()
   if !passes.passes_load(mut app.passes) { return false }
-  let scene = shared.SceneAssets { models: shared.Assets.asset("scenes/camp/models.pack"), textures: shared.Assets.asset("scenes/camp/textures.png") }
-  if !passes.passes_load_scene(mut app.passes, app.base, .Camp, scene) { return false }
+  let scene = shared.SceneAssets {
+    models: shared.Assets.asset("scenes/camp/models/index.pack")
+    textures: shared.Assets.asset("scenes/camp/textures.png")
+    materials: view.scene_materials()
+  }
   let .Some(pack) = shared.pack_open(scene.models) else {
     shared.log_error("Cannot read the models")
     return false
   }
+  for i in 0..pack.parts.len() { scene.parts.push(shared.Assets.asset("scenes/camp/models/${pack.parts[i]}.pack")) }
+  if !passes.passes_load_scene(mut app.passes, app.base, .Camp, scene) { return false }
   app.context.pack = pack
+  app.context.loaded = shared.all_parts()
   true
 }
 

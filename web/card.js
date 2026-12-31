@@ -1,7 +1,7 @@
 "use strict";
 
-const UNIFORM_CAPACITY = 256 * 1024;
-const UNIFORM_WINDOW = 4096;
+const UNIFORM_CAPACITY = 512 * 1024;
+const UNIFORM_WINDOW = 8192;
 const UNIFORM_STEP = 256;
 const FORMATS = ["rgba8unorm", "bgra8unorm", "rgba16float", "r32float", "rg16float", "depth32float"];
 const FACTORS = ["zero", "one", "src-alpha", "one-minus-src-alpha"];
@@ -171,8 +171,8 @@ function pipelineCreate(vertex, fragment, plan) {
   return pipeline;
 }
 
-function cardWrite(buffer, bytes) {
-  card.device.queue.writeBuffer(card.things[buffer], 0, bytes);
+function cardWrite(buffer, at, bytes) {
+  card.device.queue.writeBuffer(card.things[buffer], at, bytes);
 }
 
 const cardImports = {
@@ -199,8 +199,7 @@ const cardImports = {
   card_buffer_create(indices, size) {
     return cardKeep(card.device.createBuffer({ size, usage: GPUBufferUsage.COPY_DST | (indices ? GPUBufferUsage.INDEX : GPUBufferUsage.VERTEX) }));
   },
-  card_buffer_write: (buffer, pointer, length) => cardWrite(buffer, programBytes(pointer, length)),
-  card_buffer_write_words: (buffer, pointer, length) => cardWrite(buffer, programWords(pointer, length)),
+  card_buffer_write_words: (buffer, at, pointer, length) => cardWrite(buffer, at, programWords(pointer, length)),
   card_sampler_create(linear, repeats) {
     const mode = repeats ? "repeat" : "clamp-to-edge";
     const filter = linear ? "linear" : "nearest";

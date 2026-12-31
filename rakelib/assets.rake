@@ -18,6 +18,32 @@ task :atlas do
   pack_atlas
 end
 
+def make_materials(*command)
+  ruby "tools/materials.rb", *command, verbose: false
+end
+
+desc "Show all materials of assets/scenes/camp/materials.txt"
+task :materials do
+  make_materials "list"
+end
+
+namespace :materials do
+  desc "Check the materials and write their table for Blood"
+  task :generate do
+    make_materials
+  end
+
+  desc "Add a material from an existing one; NAME=moss LIKE=stone, and COLOR=, TEXTURE=, SCALE=, KIND=, SHINE=, GLOW= or SMOOTH= for what differs"
+  task :add do
+    make_materials "add"
+  end
+
+  desc "Change a material; NAME=moss and COLOR=, TEXTURE=, SCALE=, KIND=, SHINE=, GLOW= or SMOOTH="
+  task :change do
+    make_materials "change"
+  end
+end
+
 if File.exist?(ASSET_SCRIPT)
   namespace :assets do
     desc "Draw the font, the cursors and the arrows again"

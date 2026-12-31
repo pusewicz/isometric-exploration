@@ -47,7 +47,7 @@ fn sprite_pass_destroy(pass: SpritePass) needs { gpu.Gpu } {
 
 fn sprite_pass_draw(pass: SpritePass, output: gpu.Texture, sprites: [shared.Sprite], view_size: shared.V2) needs { gpu.Gpu } {
   if sprites.len() == 0 { return }
-  gpu.Gpu.buffer_write_words(pass.vertices, sprite_words(sprites))
+  gpu.Gpu.buffer_write_words(pass.vertices, 0, sprite_words(sprites))
   gpu.Gpu.vertex_uniforms([view_size.x.to_bits(), view_size.y.to_bits()])
   gpu.Gpu.pass_begin([gpu.ColorTarget { texture: output }], .None)
   gpu.Gpu.bind_pipeline(pass.pipeline)

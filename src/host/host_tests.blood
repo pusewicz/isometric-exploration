@@ -167,11 +167,12 @@ fn center_of(app: App) -> shared.V2 { app.frame.picture.stage.center }
 fn modelled_app(models: [u8]) -> App fails { cli.Usage } {
   let app = new_app(7)?
   app.context.pack = shared.pack_open(models) ?? shared.Pack {}
+  app.context.loaded = shared.all_parts()
   app
 }
 
 test "clicks, drags and the console reach the right place" {
-  let models = provide { std.os.Libc, std.sys.SystemFs, shared.Log.Quiet, assets.Folder("build/assets") } { shared.Assets.asset("scenes/camp/models.pack") }
+  let models = provide { std.os.Libc, std.sys.SystemFs, shared.Log.Quiet, assets.Folder("build/assets") } { shared.Assets.asset("scenes/camp/models/index.pack") }
   provide { std.os.Libc, shared.Log.Quiet, std.sys.MemFs(), std.sys.Clock.Live, shared.Physics.Still, Module.Linked, audio.Mix, gpu.Wgpu, gpu.Glue, gpu.Native(.None) } {
     let app = modelled_app(models)?
     pointer_step(mut app, platform.Pointer { position: MIDDLE, pressed: true, down: true })

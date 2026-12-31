@@ -112,6 +112,6 @@ test "the yard draws only what is near" {
   let fixture = provide { std.sys.Host } { fixture_staged()? }
   let far = drawn_at(mut fixture, shared.v2(0.0, -30.0))
   let camp = drawn_at(mut fixture, shared.V2 {})
-  let yard = drawn_at(mut fixture, game.hex_place(game.LEVEL_VIEWS[game.LEVEL_VIEWS.len() - 1]))
+  let yard = drawn_at(mut fixture, game.hex_place(game.LEVEL_YARD_LOW).add(game.hex_place(game.LEVEL_YARD_HIGH)).over(2.0))
   assert camp < yard && far + 150 < yard
 }

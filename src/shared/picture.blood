@@ -38,6 +38,8 @@ pub struct Picture {
 pub struct SceneAssets {
   pub models: Vec<u8> = []
   pub textures: Vec<u8> = []
+  pub materials: Vec<Material> = []
+  pub parts: Vec<Vec<u8>> = []
 }
 
 pub fn picture_layout(output: I2, kind: PictureKind, touch_density: f32) -> PictureLayout {

@@ -1,0 +1,48 @@
+namespace shared
+
+pub const MAX_MATERIALS: u64 = 128
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum MaterialKind { Solid, Water, Unlit, Figure, Ground, Cutout, Flame, Ember, Lamp, Paint, Metal }
+
+@derive(Eq, Show)
+pub struct Material {
+  pub name: str = ""
+  pub color: [u8; 3] = [0; 3]
+  pub shine: u8 = 0
+  pub layer: u8 = 0
+  pub kind: MaterialKind = .Solid
+  pub glow: u8 = 0
+}
+
+pub fn material_code(kind: MaterialKind) -> u32 {
+  match kind {
+    .Solid => 0
+    .Water => 2
+    .Unlit => 3
+    .Figure => 4
+    .Ground => 8
+    .Cutout => 9
+    .Flame => 10
+    .Ember => 11
+    .Lamp => 12
+    .Paint => 13
+    .Metal => 14
+  }
+}
+
+pub fn material_named(materials: [Material], name: str, guess: u64) -> Option<u64> {
+  if guess < materials.len() && materials[guess].name == name { return .Some(guess) }
+  for i in 0..materials.len() {
+    if materials[i].name == name { return .Some(i) }
+  }
+  .None
+}
+
+pub fn material_bits(material: Material) -> [u32; 2] {
+  let color = material.color
+  [
+    color[0].to_u32() | (color[1].to_u32() << 8) | (color[2].to_u32() << 16) | (material.shine.to_u32() << 24),
+    material.layer.to_u32() | (material_code(material.kind) << 8) | (material.glow.to_u32() << 16),
+  ]
+}

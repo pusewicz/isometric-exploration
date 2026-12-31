@@ -81,6 +81,7 @@ end
 
 def build_module
   pack_atlas
+  make_materials
   staged = "#{HOST_BUILD_DIR}/debug/module.staged"
   build_program "module.module_call", staged, "--dev", "--emit", "dylib", "--state-type", "exchange.Exchange"
   mv staged, MODULE_LIBRARY, verbose: false
@@ -151,7 +152,7 @@ task assets_folder: %i[shaders atlas] do
   files.each { |name, path| update_file path, "#{ASSETS_DIR}/#{name}" }
 end
 
-task sources: %i[game_info atlas]
+task sources: %i[game_info atlas materials:generate]
 task generated: %i[libraries sources assets_folder]
 
 desc "Build the debug binary and the hot-reload library"

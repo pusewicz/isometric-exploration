@@ -18,6 +18,7 @@ pub shareable extern service Page {
   fn full_screen(on: bool) = "page_full_screen"
   fn scene_load(name: [u8]) = "page_scene_load"
   fn scene_ready(name: [u8]) -> bool = "page_scene_ready"
+  fn part_load(scene: [u8], part: [u8]) = "page_part_load"
   fn show_loading(on: bool) = "page_show_loading"
   fn hide_pointer(hidden: bool) = "page_hide_pointer"
   fn touch() -> bool = "page_touch"

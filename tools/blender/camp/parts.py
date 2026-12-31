@@ -13,9 +13,9 @@ SHARP_ANGLE = 38
 mats = {}
 
 
-def material(name, tone, layer=None, tile=4.0, **options):
-    made = pixel.material(name, tone, layer=layer, **options)
-    mats[name] = (made, tile)
+def make_materials():
+    for name, look in pixel.LOOKS.items():
+        mats[name] = (pixel.material(name), look["scale"])
 
 
 def ground(x, z, height=0.0):

@@ -24,15 +24,33 @@ fn asset_read(name: str) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError
   std.sys.Fs.read("build/assets/$name")?
 }
 
-fn camp_models() -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } { asset_read("scenes/camp/models.pack")? }
+fn camp_part(name: str) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } { asset_read("scenes/camp/models/$name.pack")? }
+
+fn camp_shapes(pack: shared.Pack) -> shared.OpenPart needs { std.sys.Fs, std.test.Asserts } fails { std.sys.IoError } {
+  let shapes = shared.OpenPart {}
+  for i in 0..pack.parts.len() {
+    let part = shared.Listed.at<shared.ModelPart>(i)
+    let range = shared.pack_range(pack, part)
+    let .Some(open) = shared.part_open(pack, part, camp_part(pack.parts[i])?) else {
+      std.test.fail_msg("The part ${pack.parts[i]} is damaged")
+      return shapes
+    }
+    assert range.vertices == 0 || range.first_vertex * shared.VERTEX_WORDS == shapes.vertices.len()
+    assert range.indices == 0 || range.first_index == shapes.indices.len()
+    shapes.vertices.append_copy(open.vertices)
+    shapes.indices.append_copy(open.indices)
+  }
+  shapes
+}
 
 fn camp_pack() -> shared.Pack needs { std.sys.Fs } fails { std.sys.IoError } {
-  shared.pack_open(camp_models()?) ?? shared.Pack {}
+  shared.pack_open(camp_part("index")?) ?? shared.Pack {}
 }
 
 fn fixture_staged() -> Fixture needs { std.sys.Fs } fails { std.sys.IoError } {
   let fixture = fixture_create()
   fixture.context.pack = camp_pack()?
+  fixture.context.loaded = shared.all_parts()
   assert fixture.context.pack.nodes.len() > 0
   fixture
 }

@@ -8,7 +8,7 @@ const FRAMES: u64 = 2000
 const COLUMN_WIDTH: u64 = 24
 const HASH_START: u64 = 0xcbf29ce484222325
 const HASH_PRIME: u64 = 0x100000001b3
-const MODELS: str = "build/assets/scenes/camp/models.pack"
+const MODELS: str = "build/assets/scenes/camp/models/index.pack"
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
   let .Some(pack) = shared.pack_open(std.sys.Fs.read(MODELS)?) else {

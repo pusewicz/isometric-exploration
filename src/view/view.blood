@@ -168,7 +168,8 @@ priv fn build_stage(
   hover: Option<game.Hex>,
   mut frame: shared.Frame,
 ) needs { shared.Physics } {
-  frame.picture.stage.waiting = c.pack.meshes.len() == 0
+  parts_select(c, mut frame, rules)
+  frame.picture.stage.waiting = c.pack.meshes.len() == 0 || !frame.picture.stage.needed.difference(c.loaded).is_empty()
   if frame.picture.stage.waiting { return }
   c.tick = rules.tick % TIME_WRAP
   c.time = c.tick.to_f32() * shared.TICK_SECONDS
@@ -178,6 +179,7 @@ priv fn build_stage(
   frame.picture.stage.beat = (c.tick * rate / shared.TICKS_PER_SECOND).to_f32() / rate.to_f32()
   time_control(mut c, mut frame, rules)
   let lamps = look_prepare(c, mut frame, rules)
+  materials_prepare(c, mut frame)
   if !(rules.exhibit is .None) {
     exhibit_draw(c, mut frame, rules.exhibit, rules.actors[game.PLAYER].character)
     return

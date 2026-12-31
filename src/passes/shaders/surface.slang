@@ -7,7 +7,7 @@ struct Vertex_Input {
   float3 position : POSITION;
   float4 normal : NORMAL;
   float2 uv : UV;
-  float4 color : COLOR;
+  uint tone : TONE;
   float4 surface : SURFACE;
   float4 row_x : ROW_X;
   float4 row_y : ROW_Y;

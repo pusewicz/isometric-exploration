@@ -17,6 +17,7 @@ pub const RADIO_ID: u64 = 250
 pub struct Context {
   pub tweaks: shared.Tweaks = shared.Tweaks {}
   pub pack: shared.Pack = shared.Pack {}
+  pub loaded: std.Flags32<shared.ModelPart> = std.Flags32.empty()
   pub time: f32 = 0.0
   pub tick: u64 = 0
   pub day: Daylight = Daylight {}

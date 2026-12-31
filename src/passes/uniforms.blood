@@ -15,7 +15,7 @@ const DUST_AREA: f32 = 48.0
 const DUST_GRAINS: u32 = 6000
 const DUST_WISPS: u32 = 260
 const SWAY_ROOM: f32 = 1.0
-const FRAME_WORDS: u64 = 1024
+const FRAME_WORDS: u64 = 2048
 
 @derive(Copy)
 struct Matrix { rows: [shared.V4; 4] = [shared.V4 {}; 4] }
@@ -249,7 +249,7 @@ fn cloth_words(stage: shared.Stage) -> Vec<u32> {
 }
 
 fn tail_words(stage: shared.Stage) -> Vec<u32> {
-  let words: Vec<u32> = Vec.with_capacity(shared.LOOK_VALUES + shared.MAX_PALETTE + shared.MAX_LIGHTS * 8)
+  let words: Vec<u32> = Vec.with_capacity(shared.LOOK_VALUES + shared.MAX_PALETTE + shared.MAX_LIGHTS * 8 + shared.MAX_MATERIALS * 2)
   for i in 0..shared.LOOK_VALUES { words.push(stage.look[i].to_bits()) }
   for i in 0..shared.MAX_PALETTE {
     if i < stage.palette.len() {
@@ -263,6 +263,11 @@ fn tail_words(stage: shared.Stage) -> Vec<u32> {
     let light = if i < stage.lights.len() { stage.lights[i] } else { shared.Light {} }
     words_v4(mut words, extend(light.position, light.radius))
     words_v4(mut words, extend(light.color, light.shadow))
+  }
+  for i in 0..shared.MAX_MATERIALS {
+    let look: [u32; 2] = if i < stage.materials.len() { stage.materials[i] } else { [0; 2] }
+    words.push(look[0])
+    words.push(look[1])
   }
   words
 }

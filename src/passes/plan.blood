@@ -1,10 +1,9 @@
 namespace passes
 
 const PLAN_CELL: f32 = 0.15
-const PLAN_SIZE: shared.I2 = shared.I2 { x: 384, y: 704 }
+const PLAN_SIZE: shared.I2 = shared.I2 { x: 512, y: 704 }
 const PLAN_MIDDLE: shared.I2 = shared.I2 { x: 192, y: 368 }
 const PLAN_COVER_HEIGHT: f32 = 1.6
-const PLAN_CUTOUT_KIND: u8 = 9
 const PLAN_OPAQUE: f32 = 127.0
 const PLAN_COVERED: u8 = 128
 const PLAN_TILE_STEP: u64 = 8
@@ -32,60 +31,106 @@ fn plan_slices() -> [PlanSlice; 4] {
   ]
 }
 
-fn plan_load(models: [u8], pack: shared.Pack, tiles: image.Image) -> gpu.Texture needs { gpu.Gpu } {
-  let cells = plan_cells(models, pack, tile_colors(tiles))
-  let bytes: Vec<u8> = Vec.with_capacity(cells.len() * 4)
-  for i in 0..cells.len() {
-    let color = cells[i].color.over(shared.most(cells[i].weight, 0.000001))
-    for value in [color.x, color.y, color.z] { bytes.push((shared.limit(value, 0.0, 1.0) * 255.0 + 0.5).to_u8()) }
-    let bits = (shared.limit(cells[i].opacity, 0.0, 1.0) * PLAN_OPAQUE + 0.5).to_u8()
-    bytes.push(if cells[i].covered { bits | PLAN_COVERED } else { bits })
-  }
-  let texture = gpu.Gpu.texture_create(gpu.TextureInfo { size: PLAN_SIZE, use_: .Sampled })
-  gpu.Gpu.texture_write(texture, 0, PLAN_SIZE, bytes)
-  texture
+struct Plan {
+  texture: gpu.Texture = gpu.Texture {}
+  cells: Vec<PlanCell> = []
+  colors: Vec<shared.V3> = []
+  changed: bool = false
 }
 
-fn plan_cells(models: [u8], pack: shared.Pack, colors: [shared.V3]) -> Vec<PlanCell> {
-  let cells = Vec.filled((PLAN_SIZE.x * PLAN_SIZE.y).to_u64(), PlanCell {})
+fn plan_create(tiles: image.Image) -> Plan needs { gpu.Gpu } {
+  Plan {
+    texture: gpu.Gpu.texture_create(gpu.TextureInfo { size: PLAN_SIZE, use_: .Sampled })
+    cells: plan_empty()
+    colors: tile_colors(tiles)
+    changed: true
+  }
+}
+
+fn plan_empty() -> Vec<PlanCell> { Vec.filled((PLAN_SIZE.x * PLAN_SIZE.y).to_u64(), PlanCell {}) }
+
+fn plan_upload(mut plan: Plan) needs { gpu.Gpu } {
+  if !plan.changed { return }
+  let bytes: Vec<u8> = Vec.with_capacity(plan.cells.len() * 4)
+  for i in 0..plan.cells.len() {
+    let cell = plan.cells[i]
+    let color = cell.color.over(shared.most(cell.weight, 0.000001))
+    for value in [color.x, color.y, color.z] { bytes.push((shared.limit(value, 0.0, 1.0) * 255.0 + 0.5).to_u8()) }
+    let bits = (shared.limit(cell.opacity, 0.0, 1.0) * PLAN_OPAQUE + 0.5).to_u8()
+    bytes.push(if cell.covered { bits | PLAN_COVERED } else { bits })
+  }
+  gpu.Gpu.texture_write(plan.texture, 0, PLAN_SIZE, bytes)
+  plan.changed = false
+}
+
+@derive(Copy)
+struct PlanLook {
+  color: shared.V3 = shared.V3 {}
+  layer_: u64 = 0
+  cutout: bool = false
+}
+
+fn plan_looks(pack: shared.Pack, materials: [shared.Material]) -> Vec<PlanLook> {
+  let looks: Vec<PlanLook> = []
+  for i in 0..pack.materials.len() {
+    let look = PlanLook {}
+    if shared.material_named(materials, pack.materials[i], i) is .Some(found) {
+      let color = materials[found].color
+      look = PlanLook {
+        color: shared.v3(color[0].to_f32(), color[1].to_f32(), color[2].to_f32())
+        layer_: materials[found].layer.to_u64()
+        cutout: materials[found].kind is .Cutout
+      }
+    }
+    looks.push(look)
+  }
+  looks
+}
+
+fn plan_fill(mut plan: Plan, pack: shared.Pack, part: shared.ModelPart, open: shared.OpenPart, materials: [shared.Material]) {
+  let range = shared.pack_range(pack, part)
+  let looks = plan_looks(pack, materials)
   let slices = plan_slices()
+  let half = shared.V3.all(0.5)
+  let full = shared.V3.all(255.0)
   for i in 0..pack.nodes.len() {
     if pack.nodes[i].mesh < 0 || !is_solid(pack.nodes[i].name) { continue }
-    let rows = pack.nodes[i].rows
     let mesh = pack.nodes[i].mesh.to_u64()
-    let first_vertex = pack.meshes[mesh].first_vertex.to_u64()
-    let first_index = pack.meshes[mesh].first_index.to_u64()
+    if pack.meshes[mesh].part.to_u64() != part.index() { continue }
+    plan.changed = true
+    let rows = pack.nodes[i].rows
+    let first_vertex = pack.meshes[mesh].first_vertex.to_u64() - range.first_vertex
+    let first_index = pack.meshes[mesh].first_index.to_u64() - range.first_index
     for triangle in 0..pack.meshes[mesh].index_count.to_u64() / 3 {
       let corners = [shared.V3 {}; 3]
       let paint = shared.V3 {}
-      let kind: u8 = 0
+      let cutout = false
       for corner in 0..3 {
-        let index = std.bytes.load_u32_le(models, pack.indices_at + (first_index + triangle * 3 + corner) * 4).to_u64()
-        let at = pack.vertices_at + (first_vertex + index) * shared.PACK_VERTEX_BYTES
-        let place = shared.v3(plan_number(models, at), plan_number(models, at + 4), plan_number(models, at + 8))
+        let index = open.indices[first_index + triangle * 3 + corner].to_u64()
+        let at = (first_vertex + index) * shared.VERTEX_WORDS
+        let place = shared.v3(plan_number(open.vertices, at), plan_number(open.vertices, at + 1), plan_number(open.vertices, at + 2))
         corners[corner] = shared.v3(
           rows[0].xyz().dot(place) + rows[0].w,
           rows[1].xyz().dot(place) + rows[1].w,
           rows[2].xyz().dot(place) + rows[2].w,
         )
-        let tone = shared.v3(models[at + 24].to_f32(), models[at + 25].to_f32(), models[at + 26].to_f32()).over(255.0)
-        let layer_ = models[at + 28].to_u64()
-        if layer_ < colors.len() { tone = tone.mul(colors[layer_]) }
+        let look = looks[(open.vertices[at + shared.LOOK_WORD] & 0xff).to_u64()]
+        let tone = look.color.mul(shared.pack_tone(open.vertices[at + shared.TONE_WORD])).min(full).add(half).floor().over(255.0)
+        if look.layer_ < plan.colors.len() { tone = tone.mul(plan.colors[look.layer_]) }
         paint = paint.add(tone.over(3.0))
-        kind = models[at + 29]
+        cutout = look.cutout
       }
-      if kind == PLAN_CUTOUT_KIND { continue }
-      for cut in slices { slice_mark(mut cells, corners, cut, paint) }
-      if shared.least(shared.least(corners[0].y, corners[1].y), corners[2].y) > PLAN_COVER_HEIGHT { cover_mark(mut cells, corners) }
+      if cutout { continue }
+      for cut in slices { slice_mark(mut plan.cells, corners, cut, paint) }
+      if shared.least(shared.least(corners[0].y, corners[1].y), corners[2].y) > PLAN_COVER_HEIGHT { cover_mark(mut plan.cells, corners) }
     }
   }
-  cells
 }
 
-fn plan_number(bytes: [u8], at: u64) -> f32 { std.f32.from_bits(std.bytes.load_u32_le(bytes, at)) }
+fn plan_number(words: [u32], at: u64) -> f32 { std.f32.from_bits(words[at]) }
 
 fn is_solid(name: str) -> bool {
-  name.starts_with("prop") || name.starts_with("tall") || name.starts_with("wall") || name.starts_with("roof") || name.starts_with("yard")
+  name.starts_with("prop") || name.starts_with("tall") || name.starts_with("wall") || name.starts_with("roof") || name.starts_with("yard") || name.starts_with("yonder")
 }
 
 fn plan_place(at: shared.V3) -> shared.V2 { at.xz().over(PLAN_CELL).add(PLAN_MIDDLE.to_v2()) }

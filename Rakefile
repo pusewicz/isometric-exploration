@@ -26,6 +26,7 @@ HOST_BUILD_DIR = "#{BUILD_DIR}/#{HOST_PLATFORM}".freeze
 TOOLS_DIR = ".tools"
 ATLAS_DIR = "#{BUILD_DIR}/atlas".freeze
 GAME_INFO_DIR = "#{BUILD_DIR}/game_info".freeze
+MATERIALS_DIR = "#{BUILD_DIR}/materials".freeze
 BLOOD_SOURCES = FileList["{src,tools}/**/*.blood"].exclude("src/**/vendor/**/*")
 
 CLOBBER.include(BUILD_DIR)

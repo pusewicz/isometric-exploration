@@ -6,6 +6,7 @@ const SAVE_HEADER: u64 = 4
 const STORAGE_LIMIT: u64 = 65536
 const RECORD_RATE: f64 = 60.0
 const CAMP: str = "camp"
+const MOST_DOWNLOADS: u64 = 3
 
 struct Game {
   app: host.App
@@ -18,6 +19,7 @@ struct Game {
   started: bool = false
   stopped: bool = false
   scene_loaded: bool = false
+  requested: std.Flags32<shared.ModelPart> = std.Flags32.empty()
   waiting: bool = false
   loading_shown: bool = false
   away: bool = true
@@ -99,7 +101,7 @@ fn game_step(mut play: Game, seconds: f64) needs { Page, Card, gpu.Gpu, host.Mod
       return
     }
   }
-  if !game_load_scene(mut play) { return }
+  if !game_load_scene(mut play) || !game_load_parts(mut play) { return }
   if play.shot { game_shot(mut play) } else { game_frame(mut play, seconds) }
 }
 
@@ -126,7 +128,11 @@ fn game_start(mut play: Game) -> bool needs { Page, gpu.Gpu, shared.Log, shared.
 
 fn game_load_scene(mut play: Game) -> bool needs { Page, gpu.Gpu, shared.Log, shared.Assets } {
   if play.scene_loaded || !renderer.renderer_ready(play.app.base) || !Page.scene_ready(letters(CAMP)) { return true }
-  let scene = shared.SceneAssets { models: shared.Assets.asset("scenes/camp/models.pack"), textures: shared.Assets.asset("scenes/camp/textures.png") }
+  let scene = shared.SceneAssets {
+    models: shared.Assets.asset("scenes/camp/models/index.pack")
+    textures: shared.Assets.asset("scenes/camp/textures.png")
+    materials: view.scene_materials()
+  }
   let opened = false
   if shared.pack_open(scene.models) is .Some(pack) {
     play.app.context.pack = pack
@@ -138,6 +144,41 @@ fn game_load_scene(mut play: Game) -> bool needs { Page, gpu.Gpu, shared.Log, sh
   }
   play.scene_loaded = true
   true
+}
+
+fn part_path(play: Game, part: shared.ModelPart) -> str { "scenes/camp/models/${play.app.context.pack.parts[part.index()]}.pack" }
+
+fn game_load_parts(mut play: Game) -> bool needs { Page, gpu.Gpu, shared.Log, shared.Assets } {
+  if !play.scene_loaded { return true }
+  let running = play.requested.difference(play.app.context.loaded)
+  if running.is_empty() { return true }
+  for i in 0..shared.Listed.count<shared.ModelPart>() {
+    let part = shared.Listed.at<shared.ModelPart>(i)
+    if !running.contains(part) || Page.asset_size(letters(part_path(play, part))) == 0 { continue }
+    if !passes.passes_load_part(mut play.app.passes, .Camp, part, shared.Assets.asset(part_path(play, part))) {
+      game_fail(mut play, "The scene is damaged. Load the page again.")
+      return false
+    }
+    play.app.context.loaded = play.app.context.loaded.with(part)
+    return true
+  }
+  true
+}
+
+fn game_request_parts(mut play: Game, needed: std.Flags32<shared.ModelPart>, wanted: std.Flags32<shared.ModelPart>) needs { Page } {
+  if !play.scene_loaded { return }
+  let running = play.requested.difference(play.app.context.loaded).count()
+  for group in [needed, wanted, shared.all_parts()] {
+    for i in 0..shared.Listed.count<shared.ModelPart>() {
+      let part = shared.Listed.at<shared.ModelPart>(i)
+      if running >= MOST_DOWNLOADS { return }
+      if !group.contains(part) || play.requested.contains(part) { continue }
+      play.requested = play.requested.with(part)
+      running += 1
+      Page.part_load(letters(CAMP), letters(play.app.context.pack.parts[i]))
+    }
+    if !needed.difference(play.app.context.loaded).is_empty() { return }
+  }
 }
 
 fn is_waiting(play: Game) -> bool needs { gpu.Gpu } {
@@ -194,6 +235,7 @@ fn game_frame(mut play: Game, seconds: f64) needs { Page, gpu.Gpu, host.Module, 
     play.app.save_revision = play.app.rules.save_revision
     save_store(play)
   }
+  game_request_parts(mut play, play.app.frame.picture.stage.needed, play.app.frame.picture.stage.wanted)
   play.waiting = is_waiting(play)
   if play.waiting != play.loading_shown {
     play.loading_shown = play.waiting
@@ -203,7 +245,8 @@ fn game_frame(mut play: Game, seconds: f64) needs { Page, gpu.Gpu, host.Module, 
 }
 
 fn game_shot(mut play: Game) needs { Page, gpu.Gpu, host.Module, std.sys.Clock, shared.Log } {
-  if !play.scene_loaded || !passes.passes_ready(play.app.passes) { return }
+  game_request_parts(mut play, shared.all_parts(), std.Flags32.empty())
+  if !play.scene_loaded || play.app.context.loaded != shared.all_parts() || !passes.passes_ready(play.app.passes) { return }
   let size = canvas_size()
   let layout = canvas_layout(size)
   for _ in 0..(play.from * RECORD_RATE + 0.5).to_i64().to_u64() + 1 {

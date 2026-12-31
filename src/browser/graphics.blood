@@ -9,8 +9,7 @@ extern service Card {
   fn texture_view(texture: u32, array: bool, layer_: u32, layers: u32, level: u32, levels: u32) -> u32 = "card_texture_view"
   fn texture_write(texture: u32, layer_: u32, width: u32, height: u32, bytes: [u8]) = "card_texture_write"
   fn buffer_create(indices: bool, size: u32) -> u32 = "card_buffer_create"
-  fn buffer_write(buffer: u32, bytes: [u8]) = "card_buffer_write"
-  fn buffer_write_words(buffer: u32, words: [u32]) = "card_buffer_write_words"
+  fn buffer_write_words(buffer: u32, at: u32, words: [u32]) = "card_buffer_write_words"
   fn sampler_create(linear: bool, repeats: bool) -> u32 = "card_sampler_create"
   fn pipeline_create(vertex: [u8], fragment: [u8], plan: [u32]) -> u32 = "card_pipeline_create"
   fn pipeline_ready(pipeline: u32) -> bool = "card_pipeline_ready"
@@ -141,8 +140,7 @@ layer Canvas: gpu.Gpu needs { Card } {
     gpu.Buffer { handle: Card.buffer_create(kind is .Index, rounded.to_u32()).to_u64(), size: rounded }
   }
   fn buffer_release(buffer: gpu.Buffer) { drop_thing(buffer.handle) }
-  fn buffer_write(buffer: gpu.Buffer, bytes: [u8]) { Card.buffer_write(buffer.handle.to_u32(), bytes) }
-  fn buffer_write_words(buffer: gpu.Buffer, words: [u32]) { Card.buffer_write_words(buffer.handle.to_u32(), words) }
+  fn buffer_write_words(buffer: gpu.Buffer, at: u64, words: [u32]) { Card.buffer_write_words(buffer.handle.to_u32(), at.to_u32(), words) }
 
   fn sampler_create(filter: gpu.Filter, address: gpu.Address) -> gpu.Sampler {
     gpu.Sampler { handle: Card.sampler_create(filter is .Linear, address is .Repeat).to_u64() }

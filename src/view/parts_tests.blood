@@ -1,0 +1,92 @@
+namespace view
+
+fn areas() -> std.Flags32<shared.ModelPart> { std.Flags32.of(shared.ModelPart.North).with(.East).with(.Cemetery) }
+
+fn part_missing(mut fixture: Fixture, part: shared.ModelPart) -> bool {
+  fixture.context.loaded = fixture.context.loaded.without(part)
+  fixture_update(mut fixture)
+  fixture.frame.picture.stage.waiting
+}
+
+fn staged_with(pack: shared.Pack) -> Fixture {
+  let fixture = fixture_create()
+  fixture.context.pack = pack.clone()
+  fixture.context.loaded = shared.all_parts()
+  fixture
+}
+
+test "each part has the name and the order of the list" {
+  let pack = provide { std.sys.Host } { camp_pack()? }
+  let names = ["camp", "tinker", "keeper", "fight", "cat", "north", "east", "cemetery", "ghost", "drifter", "diver", "lamplighter", "courier"]
+  assert pack.parts.len() == names.len()
+  for i in 0..names.len() {
+    assert pack.parts[i] == names[i]
+    assert "${shared.Listed.at<shared.ModelPart>(i)}".lower().ends_with(".${names[i]}")
+  }
+}
+
+test "the game waits only for the parts that it needs" {
+  let pack = provide { std.sys.Host } { camp_pack()? }
+  for i in 0..shared.Listed.count<shared.ModelPart>() {
+    let part = shared.Listed.at<shared.ModelPart>(i)
+    let fixture = staged_with(pack)
+    assert part_missing(mut fixture, part) == (part is .Camp || part is .Drifter || part is .Cemetery)
+  }
+}
+
+test "a fight waits for its part" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  fixture_fight(mut fixture)
+  assert part_missing(mut fixture, .Fight)
+}
+
+test "another character waits for its own part" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  fixture.rules.actors[game.PLAYER].character = .Diver
+  assert !part_missing(mut fixture, .Drifter)
+  assert part_missing(mut fixture, .Diver)
+}
+
+test "the game waits for an area only when the camera is there" {
+  let pack = provide { std.sys.Host } { camp_pack()? }
+  let yard = game.hex_place(game.LEVEL_YARD_LOW).add(game.hex_place(game.LEVEL_YARD_HIGH)).over(2.0)
+  for part in [shared.ModelPart.North, shared.ModelPart.East, shared.ModelPart.Cemetery] {
+    let fixture = staged_with(pack)
+    let place = match part {
+      .North => node_place(fixture.context, "mark_hand").xz()
+      .East => game.hex_place(game.LEVEL_BUNKER)
+      _ => yard
+    }
+    fixture.context.loaded = fixture.context.loaded.difference(areas())
+    camera_place(mut fixture, place)
+    fixture_update(mut fixture)
+    assert fixture.frame.picture.stage.waiting
+    assert fixture.frame.picture.stage.needed.intersection(areas()) == std.Flags32.of(part)
+  }
+}
+
+test "a damaged part is refused" {
+  let pack = provide { std.sys.Host } { camp_pack()? }
+  let bytes = provide { std.sys.Host } { camp_part("cat")? }
+  assert shared.part_open(pack, .Cat, bytes) is .Some(_)
+  for size in [0u64, 3, 4, 1000, bytes.len() / 2, bytes.len() - 1] { assert shared.part_open(pack, .Cat, bytes[0..size]) is .None }
+  assert shared.part_open(pack, .Ghost, bytes) is .None
+}
+
+@timeout(ms: 120000)
+test "the poses stay in their boxes" {
+  let pack = provide { std.sys.Host } { camp_pack()? }
+  let shapes = provide { std.sys.Host } { camp_shapes(pack)? }
+  for mesh in pack.meshes {
+    let low = shared.V3.all(shared.FAR)
+    let high = shared.V3.all(-shared.FAR)
+    for i in 0..mesh.vertex_count.to_u64() {
+      let at = (mesh.first_vertex.to_u64() + i) * shared.VERTEX_WORDS
+      let place = shared.v3(std.f32.from_bits(shapes.vertices[at]), std.f32.from_bits(shapes.vertices[at + 1]), std.f32.from_bits(shapes.vertices[at + 2]))
+      low = low.min(place)
+      high = high.max(place)
+    }
+    let wrong = low.sub(mesh.low).abs().max(high.sub(mesh.high).abs())
+    if !(shared.most(shared.most(wrong.x, wrong.y), wrong.z) < 0.0002) { std.test.fail_msg("${mesh.name} is not in its box") }
+  }
+}

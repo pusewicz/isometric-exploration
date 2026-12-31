@@ -3,7 +3,7 @@ namespace speed
 const SAMPLES: u64 = 5000
 const TICKS_PER_SAMPLE: u64 = 10
 const MORNING_HOUR: i64 = 7
-const MODELS: str = "build/assets/scenes/camp/models.pack"
+const MODELS: str = "build/assets/scenes/camp/models/index.pack"
 
 struct Bench {
   rules: game.State
@@ -28,6 +28,7 @@ fn measure(move pack: shared.Pack) needs { shared.Physics, std.sys.Stdio, std.sy
   let state = view.state_new(rules)
   let bench = Bench { rules, state }
   bench.context.pack = pack
+  bench.context.loaded = shared.all_parts()
   let rules_times: Vec<u64> = []
   let frame_times: Vec<u64> = []
   for _ in 0..SAMPLES {

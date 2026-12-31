@@ -2,18 +2,36 @@ namespace shared
 
 pub const PACK_NAME: u64 = 32
 pub const NO_LAYER: u8 = 255
-pub const PACK_VERTEX_BYTES: u64 = 32
+pub const VERTEX_WORDS: u64 = 8
+pub const PACK_VERTEX_BYTES: u64 = 4 * VERTEX_WORDS
+pub const TONE_WORD: u64 = 6
+pub const LOOK_WORD: u64 = 7
 
-const PACK_HEADER_BYTES: u64 = 20
-const PACK_MESH_BYTES: u64 = 72
+const PACK_MAGIC: u32 = 0x34584950
+const PART_MAGIC: u32 = 0x34545250
+const PACK_HEADER_BYTES: u64 = 28
+const PACK_MESH_BYTES: u64 = 80
 const PACK_NODE_BYTES: u64 = 84
+const LOOK_WORDS: u64 = 4
+const UV_WORD: u64 = 4
+const NORMAL_WORD: u64 = 3
+const MOVING_HEAD_BYTES: u64 = 20
+const TONE_LIMIT: f32 = 2.0
+const TONE_BITS: u32 = 10
+const TONE_STEPS: u32 = 1023
+const POSE_STEPS: f32 = 16383.0
+
+@derive(Copy, Eq, Show, std.BitFlags, shared.Listed)
+pub enum ModelPart { Camp, Tinker, Keeper, Fight, Cat, North, East, Cemetery, Ghost, Drifter, Diver, Lamplighter, Courier }
 
 pub struct PackMesh {
   pub name: str
   pub first_index: u32
   pub index_count: u32
   pub first_vertex: u32
+  pub vertex_count: u32
   pub frames: u32
+  pub part: u32
   pub low: V3
   pub high: V3
 }
@@ -25,27 +43,47 @@ pub struct PackNode {
 }
 
 pub struct Pack {
+  pub materials: Vec<str> = []
+  pub parts: Vec<str> = []
   pub meshes: Vec<PackMesh> = []
   pub nodes: Vec<PackNode> = []
-  pub vertices_at: u64 = 0
   pub vertices: u64 = 0
-  pub indices_at: u64 = 0
   pub indices: u64 = 0
 }
 
+@derive(Copy, Eq, Show)
+pub struct PackRange {
+  pub first_vertex: u64 = 0
+  pub vertices: u64 = 0
+  pub first_index: u64 = 0
+  pub indices: u64 = 0
+}
+
+pub struct OpenPart {
+  pub vertices: Vec<u32> = []
+  pub indices: Vec<u32> = []
+}
+
+pub fn all_parts() -> std.Flags32<ModelPart> { std.Flags32.all() }
+
 pub fn pack_open(bytes: [u8]) -> Option<Pack> {
   if bytes.len() < PACK_HEADER_BYTES { return .None }
-  if std.bytes.load_u32_le(bytes, 0) != 0x32584950 { return .None }
-  let meshes = std.bytes.load_u32_le(bytes, 4).to_u64()
-  let nodes = std.bytes.load_u32_le(bytes, 8).to_u64()
-  let vertices = std.bytes.load_u32_le(bytes, 12).to_u64()
-  let indices = std.bytes.load_u32_le(bytes, 16).to_u64()
-  let meshes_at = PACK_HEADER_BYTES
+  if std.bytes.load_u32_le(bytes, 0) != PACK_MAGIC { return .None }
+  let materials = std.bytes.load_u32_le(bytes, 4).to_u64()
+  let parts = std.bytes.load_u32_le(bytes, 8).to_u64()
+  let meshes = std.bytes.load_u32_le(bytes, 12).to_u64()
+  let nodes = std.bytes.load_u32_le(bytes, 16).to_u64()
+  if materials > MAX_MATERIALS || parts != shared.Listed.count<ModelPart>() { return .None }
+  let parts_at = PACK_HEADER_BYTES + materials * PACK_NAME
+  let meshes_at = parts_at + parts * PACK_NAME
   let nodes_at = meshes_at + meshes * PACK_MESH_BYTES
-  let vertices_at = nodes_at + nodes * PACK_NODE_BYTES
-  let indices_at = vertices_at + vertices * PACK_VERTEX_BYTES
-  if indices_at + indices * 4 != bytes.len() { return .None }
-  let pack = Pack { vertices_at, vertices, indices_at, indices }
+  if nodes_at + nodes * PACK_NODE_BYTES != bytes.len() { return .None }
+  let pack = Pack {
+    vertices: std.bytes.load_u32_le(bytes, 20).to_u64()
+    indices: std.bytes.load_u32_le(bytes, 24).to_u64()
+  }
+  for i in 0..materials { pack.materials.push(pack_text(bytes, PACK_HEADER_BYTES + i * PACK_NAME)) }
+  for i in 0..parts { pack.parts.push(pack_text(bytes, parts_at + i * PACK_NAME)) }
   for i in 0..meshes {
     let at = meshes_at + i * PACK_MESH_BYTES
     pack.meshes.push(PackMesh {
@@ -53,9 +91,11 @@ pub fn pack_open(bytes: [u8]) -> Option<Pack> {
       first_index: std.bytes.load_u32_le(bytes, at + 32)
       index_count: std.bytes.load_u32_le(bytes, at + 36)
       first_vertex: std.bytes.load_u32_le(bytes, at + 40)
-      frames: std.bytes.load_u32_le(bytes, at + 44)
-      low: pack_v3(bytes, at + 48)
-      high: pack_v3(bytes, at + 60)
+      vertex_count: std.bytes.load_u32_le(bytes, at + 44)
+      frames: std.bytes.load_u32_le(bytes, at + 48)
+      part: std.bytes.load_u32_le(bytes, at + 52)
+      low: pack_v3(bytes, at + 56)
+      high: pack_v3(bytes, at + 68)
     })
   }
   for i in 0..nodes {
@@ -67,6 +107,167 @@ pub fn pack_open(bytes: [u8]) -> Option<Pack> {
     })
   }
   .Some(pack)
+}
+
+pub fn pack_range(pack: Pack, part: ModelPart) -> PackRange {
+  let range = PackRange {}
+  let found = false
+  for i in 0..pack.meshes.len() {
+    if pack.meshes[i].part.to_u64() != part.index() { continue }
+    let first_vertex = pack.meshes[i].first_vertex.to_u64()
+    let first_index = pack.meshes[i].first_index.to_u64()
+    if !found {
+      range.first_vertex = first_vertex
+      range.first_index = first_index
+      found = true
+    }
+    range.vertices = first_vertex + pack.meshes[i].vertex_count.to_u64() - range.first_vertex
+    range.indices = first_index + pack.meshes[i].index_count.to_u64() - range.first_index
+  }
+  range
+}
+
+pub fn part_open(pack: Pack, part: ModelPart, bytes: [u8]) -> Option<OpenPart> {
+  let range = pack_range(pack, part)
+  if bytes.len() < 4 || std.bytes.load_u32_le(bytes, 0) != PART_MAGIC { return .None }
+  let made = OpenPart {
+    vertices: Vec.filled(range.vertices * VERTEX_WORDS, 0)
+    indices: Vec.filled(range.indices, 0)
+  }
+  let at: u64 = 4
+  for index in 0..pack.meshes.len() {
+    let frames = pack.meshes[index].frames.to_u64()
+    if pack.meshes[index].part.to_u64() != part.index() || frames == 0 { continue }
+    if index + frames > pack.meshes.len() { return .None }
+    let count = pack.meshes[index].vertex_count.to_u64()
+    let corners = pack.meshes[index].index_count.to_u64()
+    let first_corner = pack.meshes[index].first_index.to_u64() - range.first_index
+    let first = pack.meshes[index].first_vertex.to_u64() - range.first_vertex
+    if first_corner + corners > range.indices || first + count * frames > range.vertices { return .None }
+    if at + corners * 2 > bytes.len() { return .None }
+    for i in 0..corners {
+      let corner = pack_u16(bytes, at + i * 2)
+      if corner.to_u64() >= count { return .None }
+      made.indices[first_corner + i] = corner
+    }
+    at += corners * 2
+    let opened = if frames == 1 {
+      columns_open(bytes, at, mut made.vertices, first, count)
+    } else {
+      clip_open(bytes, at, mut made.vertices, first, count, frames, clip_box(pack, index, frames))
+    }
+    let .Some(next) = opened else { return .None }
+    at = next
+  }
+  if at != bytes.len() { return .None }
+  .Some(made)
+}
+
+priv fn columns_open(bytes: [u8], at: u64, mut words: Vec<u32>, first: u64, count: u64) -> Option<u64> {
+  let end = at + count * PACK_VERTEX_BYTES
+  if end > bytes.len() { return .None }
+  for word in 0..VERTEX_WORDS {
+    let column = at + word * count * 4
+    for i in 0..count { words[(first + i) * VERTEX_WORDS + word] = std.bytes.load_u32_le(bytes, column + i * 4) }
+  }
+  .Some(end)
+}
+
+@derive(Copy)
+priv struct ClipBox {
+  low: V3
+  high: V3
+}
+
+priv fn clip_box(pack: Pack, index: u64, frames: u64) -> ClipBox {
+  let box = ClipBox { low: pack.meshes[index].low, high: pack.meshes[index].high }
+  for i in index..index + frames {
+    box.low = box.low.min(pack.meshes[i].low)
+    box.high = box.high.max(pack.meshes[i].high)
+  }
+  box
+}
+
+priv fn clip_open(bytes: [u8], start: u64, mut words: Vec<u32>, first: u64, count: u64, frames: u64, box: ClipBox) -> Option<u64> {
+  let at = start + count * LOOK_WORDS * 4
+  if at + MOVING_HEAD_BYTES > bytes.len() { return .None }
+  for word in 0..LOOK_WORDS {
+    let column = start + word * count * 4
+    for i in 0..count {
+      let value = std.bytes.load_u32_le(bytes, column + i * 4)
+      for frame in 0..frames { words[(first + frame * count + i) * VERTEX_WORDS + UV_WORD + word] = value }
+    }
+  }
+  let moving = std.bytes.load_u32_le(bytes, at).to_u64()
+  let uv_low = [pack_f32(bytes, at + 4), pack_f32(bytes, at + 8)]
+  let uv_high = [pack_f32(bytes, at + 12), pack_f32(bytes, at + 16)]
+  at += MOVING_HEAD_BYTES
+  if at + moving * 2 + 4 * frames * moving > bytes.len() { return .None }
+  let places: Vec<u64> = Vec.with_capacity(moving)
+  for i in 0..moving {
+    let index = pack_u16(bytes, at + i * 2).to_u64()
+    if index >= count { return .None }
+    places.push(index)
+  }
+  at += moving * 2
+  for axis in 0..2 {
+    planes_open(bytes, at, mut words, first, count, frames, places, UV_WORD + axis, uv_low[axis], uv_high[axis])
+    at += 2 * frames * moving
+  }
+  if at + 9 * frames * count > bytes.len() { return .None }
+  let all: Vec<u64> = Vec.with_capacity(count)
+  for i in 0..count { all.push(i) }
+  let low = [box.low.x, box.low.y, box.low.z]
+  let high = [box.high.x, box.high.y, box.high.z]
+  for axis in 0..3 {
+    planes_open(bytes, at, mut words, first, count, frames, all, axis, low[axis], high[axis])
+    at += 2 * frames * count
+  }
+  for axis in 0..3 {
+    let shift = (axis * 8).to_u32()
+    let values: Vec<u32> = Vec.filled(count, 0)
+    for frame in 0..frames {
+      for i in 0..count {
+        let value = (values[i] + bytes[at + frame * count + i].to_u32()) & 0xff
+        values[i] = value
+        let word = (first + frame * count + i) * VERTEX_WORDS + NORMAL_WORD
+        words[word] = words[word] | (value << shift)
+      }
+    }
+    at += frames * count
+  }
+  .Some(at)
+}
+
+priv fn planes_open(bytes: [u8], at: u64, mut words: Vec<u32>, first: u64, count: u64, frames: u64, places: [u64], word: u64, low: f32, high: f32) {
+  let wide = places.len()
+  let half = frames * wide
+  let step = (high - low) / POSE_STEPS
+  let values: Vec<u32> = Vec.with_capacity(wide)
+  let value: u32 = 0
+  for frame in 0..frames {
+    for i in 0..wide {
+      let plane = at + frame * wide + i
+      let folded = bytes[plane].to_u32() | (bytes[plane + half].to_u32() << 8)
+      let moved = (folded >> 1) ^ (if folded & 1 == 1 { 0xffff } else { 0 })
+      if frame == 0 {
+        value = (value + moved) & 0xffff
+        values.push(value)
+      } else {
+        values[i] = (values[i] + moved) & 0xffff
+      }
+      words[(first + frame * count + places[i]) * VERTEX_WORDS + word] = (low + values[i].to_f32() * step).to_bits()
+    }
+  }
+}
+
+pub fn pack_tone(word: u32) -> V3 {
+  let scale = TONE_STEPS.to_f32()
+  v3(
+    (word & TONE_STEPS).to_f32() * TONE_LIMIT / scale,
+    ((word >> TONE_BITS) & TONE_STEPS).to_f32() * TONE_LIMIT / scale,
+    ((word >> (2 * TONE_BITS)) & TONE_STEPS).to_f32() * TONE_LIMIT / scale,
+  )
 }
 
 pub fn pack_mesh(pack: Pack, name: str) -> Option<u64> {
@@ -82,6 +283,8 @@ pub fn pack_node(pack: Pack, name: str) -> Option<u64> {
   }
   .None
 }
+
+priv fn pack_u16(bytes: [u8], at: u64) -> u32 { bytes[at].to_u32() | (bytes[at + 1].to_u32() << 8) }
 
 priv fn pack_f32(bytes: [u8], at: u64) -> f32 {
   std.f32.from_bits(std.bytes.load_u32_le(bytes, at))

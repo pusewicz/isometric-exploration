@@ -209,11 +209,20 @@ async function loadScene(name) {
       fetchBytes(files.scenes[name].models, true),
       fetchBytes(files.scenes[name].textures, false),
     ]);
-    assets.set(`scenes/${name}/models.pack`, models);
+    assets.set(`scenes/${name}/models/index.pack`, models);
     assets.set(`scenes/${name}/textures.png`, textures);
   } catch (error) {
     console.error(error);
     setTimeout(() => loadScene(name), 2000);
+  }
+}
+
+async function loadPart(scene, part) {
+  try {
+    assets.set(`scenes/${scene}/models/${part}.pack`, await fetchBytes(files.scenes[scene].parts[part], true));
+  } catch (error) {
+    console.error(error);
+    setTimeout(() => loadPart(scene, part), 2000);
   }
 }
 
@@ -276,6 +285,9 @@ const page = {
     loadScene(programText(name, length));
   },
   page_scene_ready: (name, length) => assets.has(`scenes/${programText(name, length)}/textures.png`),
+  page_part_load(scene, sceneLength, part, partLength) {
+    loadPart(programText(scene, sceneLength), programText(part, partLength));
+  },
   page_show_loading(on) {
     loading.hidden = !on;
   },

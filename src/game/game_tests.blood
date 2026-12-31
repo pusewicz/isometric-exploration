@@ -305,3 +305,11 @@ test "the player can walk to the hand in the north" {
   camera_show(mut state, hex_place(LEVEL_HAND))
   assert state.camera.value == hex_place(LEVEL_HAND)
 }
+
+test "the player can follow the road to the bunker" {
+  let state = state_new(1)
+  assert path_find(state, LEVEL_STARTS[PLAYER].hex, LEVEL_BUNKER, PLAYER).is_some()
+  let door = hex_place(LEVEL_BUNKER)
+  assert level_is_tall(hex_from_place(door.add(shared.v2(1.9, -1.1))))
+  assert door.x < CAMERA_LIMIT.x + VIEW_REACH.x
+}

@@ -7,13 +7,14 @@ from mathutils import Euler, Matrix, Vector, noise
 
 import pixel
 from parts import (barrel, box, bucket, circle, cloth_edge, coil, corrugated, cover, crate, crust, cylinder, dented, drum, even, finish, gear, ground, group,
-                   jar, lashing, lathe, loft, material, mats, ring, rivets, round_uv, sack, soften, tube, twisted)
+                   jar, lashing, lathe, loft, mats, ring, rivets, round_uv, sack, soften, tube, twisted)
 
-COLUMNS, NORTH_ROWS, SOUTH_ROWS = 48, 16, 24
+EAST_COLUMNS, NORTH_ROWS, SOUTH_ROWS = 15, 16, 24
+COLUMNS = 48 + EAST_COLUMNS
+MIDDLE_COLUMN = 24
 ROWS = NORTH_ROWS + 64 + SOUTH_ROWS
 MIDDLE_ROW = NORTH_ROWS + 32
 ROW_DEPTH = 0.8660254
-GROUND_KIND, CUTOUT_KIND, FLAME_KIND, EMBER_KIND, LAMP_KIND, PAINT_KIND, METAL_KIND = 8, 9, 10, 11, 12, 13, 14
 ACTOR_ROOM = 0.30
 
 SHOP = (-5.5, -5.5)
@@ -42,6 +43,16 @@ YARD = (-3.0, 31.0)
 YARD_SIZE = (24.0, 18.0)
 YARD_TURN = SHOP_TURN
 YARD_HAUNTS = ((-1.8, -1.6), (2.6, -1.2), (-6.4, 0.8), (7.4, 0.2), (-2.2, 4.4), (3.6, 3.8), (-7.6, 5.4), (6.8, -5.4), (-0.4, -5.6), (8.2, 5.2))
+
+BUNKER = (34.0, -8.0)
+BUNKER_TURN = SHOP_TURN - 90
+BUNKER_SCALE = 1.3
+BUNKER_SIZE = (12.4, 6.6)
+RANGE_EAST, RANGE_NORTH, RANGE_SOUTH = 50.2, -60.0, 66.0
+BUTTRESS = 7.4
+RANGE_CORNERS = ((-8.1, 4.2), (-7.0, 3.4), (-6.0, -0.9), (6.0, -0.9), (7.0, -0.7))
+RANGE_NORTH_FOOT = ((28.0, -80.0), (26.5, -58.0), (28.5, -48.0), (25.8, -38.0), (28.2, -28.0), (25.6, -20.0))
+RANGE_SOUTH_FOOT = ((40.0, 3.5), (40.2, 9.0), (39.0, 15.5), (37.0, 23.0), (34.4, 31.0), (35.4, 40.0), (33.4, 50.0), (34.0, 80.0))
 
 ENTRIES = ((-21.0, 6.0), (21.0, -10.0), (-20.0, -14.0), (19.0, 21.0), (-21.0, 24.0))
 TALL, LOW, WATER, INDOOR, OPEN = "#x~o."
@@ -92,6 +103,39 @@ def yard_corner(side):
     return [side(corner[axis] for corner in corners) for axis in (0, 1)]
 
 
+def bunker_place(u, v):
+    return turned_place(BUNKER, BUNKER_TURN, u * BUNKER_SCALE, v * BUNKER_SCALE)
+
+
+def bunker_side(x, z):
+    return turned_place((0, 0), -BUNKER_TURN, (x - BUNKER[0]) / BUNKER_SCALE, (z - BUNKER[1]) / BUNKER_SCALE)
+
+
+RANGE_FOOT = [*RANGE_NORTH_FOOT, *[bunker_place(*at) for at in RANGE_CORNERS], *RANGE_SOUTH_FOOT]
+
+
+def buttress(x, z):
+    across = turned_place((0, 0), -SHOP_TURN, x, z)[1] + 2.4 * noise.noise(Vector((x * 0.11, z * 0.11, 14.0))) + 1.1 * noise.noise(Vector((x * 0.3, z * 0.3, 15.0)))
+    part = across / BUTTRESS % 1
+    return part / 0.86 if part < 0.86 else (1 - part) / 0.14
+
+
+def range_depth(x, z):
+    best, inside = 99.0, False
+    outline = [*RANGE_FOOT, (90.0, 80.0), (90.0, -80.0)]
+    for (ax, az), (bx, bz) in zip(outline, outline[1:] + outline[:1]):
+        dx, dz = bx - ax, bz - az
+        t = min(max(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0), 1)
+        best = min(best, math.hypot(x - ax - dx * t, z - az - dz * t))
+        if (az > z) != (bz > z) and x < ax + (z - az) / (bz - az) * dx:
+            inside = not inside
+    u, v = bunker_side(x, z)
+    free = min(max(max(abs(u) - 6.7, v - 3.8, -v - 1.4) / 2.2, 0), 1)
+    at = Vector((x, z, 0))
+    rough = 1.7 * noise.noise(at * 0.13 + Vector((3, 7, 1))) + 1.3 * abs(noise.noise(at * 0.36 + Vector((9, 2, 4)))) - 0.4 + 0.30 * noise.noise(at * 0.7)
+    return (best if inside else -best) + (rough + 4.0 * (buttress(x, z) - 0.55)) * free
+
+
 def pond_reach(angle):
     ripple = noise.noise(Vector((math.cos(angle) * 1.2, math.sin(angle) * 1.2, 4.0))) * 0.45 + noise.noise(Vector((math.cos(angle) * 2.9, math.sin(angle) * 2.9, 8.0))) * 0.16
     return 1 + ripple
@@ -117,58 +161,8 @@ def out_of_pond(x, z):
 
 
 RADIO = shop_place(4.56, -1.99)
+EAST_WAY = [(16.8, 6.6), (18.8, 6.5), (20.6, 5.3), (22.0, 3.3), (23.4, 0.9), (25.2, -1.4), bunker_place(0.2, 6.6), bunker_place(0.1, 5.0), bunker_place(0.0, 1.0)]
 YARD_WAYS = [[(-1.9, 15.5), (-5.6, 18.4), *[yard_place(*at) for at in ((0.0, -9.5), (0.4, -5.0), (0.4, 0.4), (-1.6, 3.0), (-1.8, 8.0))]], [yard_place(*at) for at in ((-10.5, 1.2), (0.4, 0.4), (9.8, 0.4))]]
-
-
-def make_materials(layers):
-    material("ground", "#ffffff", 0, kind=GROUND_KIND, smooth=True)
-    material("plate", "#ffffff", layers["plate"], 4.0, kind=PAINT_KIND, shine=0.35)
-    material("plate_teal", "#8a9c8c", layers["paint"], 4.0, kind=PAINT_KIND, shine=0.35)
-    material("plate_ochre", "#c79a4e", layers["paint"], 4.0, kind=PAINT_KIND, shine=0.35)
-    material("plate_red", "#984f3a", layers["paint"], 3.0, kind=PAINT_KIND, shine=0.35)
-    material("iron", "#ffffff", layers["iron"], 4.6, kind=METAL_KIND, shine=0.55)
-    material("iron_smooth", "#ffffff", layers["iron"], 4.6, kind=METAL_KIND, shine=0.62, smooth=True)
-    material("chain", "#ffffff", layers["rust"], 1.6, kind=METAL_KIND, shine=0.45, smooth=True)
-    material("plank", "#ffffff", layers["plank"], 2.6)
-    material("plank_dark", "#a48c78", layers["plank"], 2.6)
-    material("plank_pale", "#dccdb6", layers["plank"], 2.2)
-    material("post", "#ffffff", layers["timber"], 1.8)
-    material("zinc", "#ffffff", layers["corrugated"], 3.2, kind=METAL_KIND, shine=0.50)
-    material("canvas", "#a18e68", layers["canvas"], 3.4, smooth=True)
-    material("canvas_red", "#8c4f38", layers["canvas"], 3.4, smooth=True)
-    material("canvas_teal", "#64807a", layers["canvas"], 3.0, smooth=True)
-    material("cloth", "#a89877", layers["cloth"], 2.0, smooth=True)
-    material("cloth_red", "#94452f", layers["cloth"], 2.0, smooth=True)
-    material("cloth_blue", "#56737a", layers["cloth"], 2.0, smooth=True)
-    material("cloth_ochre", "#b98d46", layers["cloth"], 2.0, smooth=True)
-    material("rope", "#a08a66", layers["rope"], 0.6, smooth=True)
-    material("stone", "#7d6c5f", layers["stone"], 2.4)
-    material("bone", "#c3b296", layers["stone"], 2.0, smooth=True)
-    material("salt", "#a89f93", layers["stone"], 1.4, smooth=True)
-    material("dark", "#241b17", None)
-    material("soot", "#4a3a32", layers["stone"], 2.0)
-    material("water", "#3a4a46", layers["leather"], 3.0, shine=0.9)
-    material("pond", "#ffffff", None, kind=pixel.WATER, shine=0.9, smooth=True)
-    material("jar", "#6f8a7c", layers["leather"], 1.2, shine=0.5, smooth=True)
-    material("glass", "#7fae9c", None, kind=LAMP_KIND, shine=0.7, smooth=True)
-    material("bulb", "#ffd694", None, kind=LAMP_KIND, shine=0.4, smooth=True)
-    material("net", "#ffffff", layers["net"], 1.7, kind=CUTOUT_KIND)
-    material("grass", "#ffffff", layers["grass"], kind=CUTOUT_KIND)
-    material("stain", "#ffffff", layers["stain"], kind=CUTOUT_KIND)
-    material("ember", "#ffffff", None, kind=EMBER_KIND)
-    material("flame", "#ffffff", None, kind=FLAME_KIND)
-    material("sheet", "#6d5a4c", None)
-    material("slab", "#4b4754", layers["stone"], 3.6, shine=0.38)
-    material("statue", "#f6ead6", layers["stone"], 3.0, smooth=True)
-    material("grave", "#97a5ae", layers["stone"], 2.6)
-    material("grave_pale", "#b9c5ca", layers["stone"], 2.2)
-    material("grave_dark", "#606b76", layers["stone"], 2.6)
-    material("grave_soil", "#50555c", layers["stone"], 1.8)
-    material("grave_iron", "#7b8690", layers["iron"], 4.6, kind=METAL_KIND, shine=0.40)
-    material("grave_bone", "#d8d8cc", layers["stone"], 2.0, smooth=True)
-    material("grave_wood", "#7c848c", layers["timber"], 1.8)
-    material("grave_grass", "#8c9fae", layers["grass"], kind=CUTOUT_KIND)
-    material("vein", "#7fb8a4", None, kind=LAMP_KIND, shine=0.5, smooth=True)
 
 
 PATHS = [[(-2.2, -2.6), (0.5, 1.5), (3.5, 5), (8.4, 4.8)], [(0.5, 1.5), (-5, 5.5), (-10.5, 6.6)], [(3.5, 5), (5.5, -2), (7.0, -4.6)],
@@ -213,6 +207,14 @@ def ground_point(x, z):
     drag = max(0.0, 1 - path_distance(x, z, [DRAG_WAY]) / 1.2)
     gravel += 0.8 * drag
     salt -= 0.7 * drag
+    road = min(max(1.6 - path_distance(x, z, [EAST_WAY]) / 1.9, 0), 1)
+    gravel += (0.62 + rough * 0.5 - gravel) * road * 0.8
+    salt -= 0.8 * road
+    dust += (0.45 - dust) * road
+    if x > 20:
+        scree = min(max((range_depth(x, z) + 1.8) / 2.0, 0), 1)
+        gravel += (0.9 - gravel) * scree
+        salt -= 0.5 * scree
     yard = yard_share(x, z)
     if yard > 0:
         path = max(0.0, 1 - path_distance(x, z, YARD_WAYS) / 1.5)
@@ -224,21 +226,21 @@ def ground_point(x, z):
 
 
 def make_ground():
-    wide, deep, north, cell, parts = 72, 120, 60, 0.5, 4
+    west, wide, deep, north, cell, parts = 36, 36 + 52, 120, 60, 0.5, 4
     columns, rows = int(wide / cell), int(deep / cell)
     points, tones, shares, known = [], [], [], {}
 
     def corner(column, row):
         if (column, row) not in known:
             known[column, row] = len(points)
-            point, tone, share = ground_point(column * cell / parts - wide / 2, row * cell / parts - north)
+            point, tone, share = ground_point(column * cell / parts - west, row * cell / parts - north)
             points.append(point)
             tones.append(tone)
             shares.append(share)
         return known[column, row]
 
     def is_fine(c, r):
-        return pond_shore((c + 0.5) * cell - wide / 2, (r + 0.5) * cell - north) > -POND_BANK - cell
+        return pond_shore((c + 0.5) * cell - west, (r + 0.5) * cell - north) > -POND_BANK - cell
 
     for r in range(rows + 1):
         for c in range(columns + 1):
@@ -1253,7 +1255,7 @@ def make_library():
 
 
 def hex_place(column, row):
-    return column + 0.5 * (row & 1) - COLUMNS / 2, (row - MIDDLE_ROW) * ROW_DEPTH
+    return column + 0.5 * (row & 1) - MIDDLE_COLUMN, (row - MIDDLE_ROW) * ROW_DEPTH
 
 
 def neighbours(column, row):
@@ -1340,12 +1342,12 @@ def write_level(root):
     lines += [f"  Start {{ hex: {code(nearest(*place, lambda h: h in reached and h not in used.values()))}, facing: Direction.{way} }}," for _, place, way in starts]
     entries = [nearest(x, z, lambda h: h in reached) for x, z in ENTRIES]
     behind = nearest(*shop_place(-0.5, -5.6), lambda h: h in reached and cells[h] == ".")
-    views = [(-3.5, 0.0), (8.0, -4.0), (-10.5, 4.0), (9.5, 4.0), (-9.0, -11.0), (4.0, 11.0), (1.0, 1.0), (3.0, -34.0), YARD]
+    views = [(-3.5, 0.0), (8.0, -4.0), (-10.5, 4.0), (9.5, 4.0), (-9.0, -11.0), (4.0, 11.0), (1.0, 1.0), (3.0, -34.0), YARD, (32.5, -13.0)]
     shelter = nearest(*shop_place(-1.7, -0.2), lambda h: h in reached and h not in used.values())
     haunts = [nearest(*yard_place(*at), lambda h: h in reached) for at in YARD_HAUNTS]
     yard = [(f"LEVEL_YARD_{name}", nearest(*yard_corner(side), lambda h: True)) for name, side in (("LOW", min), ("HIGH", max))]
     lines += ["]", ""]
-    lines += [f"pub const {name}: Hex = {code(place)}" for name, place in (("LEVEL_HAND", nearest(*HAND, lambda h: True)), *yard, ("LEVEL_BEHIND", behind), ("LEVEL_CAT_SHELTER", shelter))]
+    lines += [f"pub const {name}: Hex = {code(place)}" for name, place in (("LEVEL_HAND", nearest(*HAND, lambda h: True)), *yard, ("LEVEL_BUNKER", nearest(*bunker_place(0.0, 1.2), lambda h: h in reached)), ("LEVEL_BEHIND", behind), ("LEVEL_CAT_SHELTER", shelter))]
     lines += ["", f"pub const LEVEL_VIEWS: [Hex; {len(views)}] = ["]
     lines += [f"  {code(nearest(x, z, lambda h: True))}," for x, z in views]
     lines += ["]", "", f"pub const LEVEL_HAUNTS: [Hex; {len(haunts)}] = ["]
@@ -1363,8 +1365,7 @@ def make_radio():
     pixel.marker("mark_radio", ground(x, z, 0.035), (0, 0, SHOP_TURN - 90))
 
 
-def make(layers):
-    make_materials(layers)
+def make():
     lamps = ((-1.0, 2.2), (7.9, 8.7), (-6.6, 11.4), (3.2, -3.8), (13.6, -1.6), (0.6, 14.4))
     steps = [make_ground, make_shop, make_bell, make_chain, make_brazier, make_pump, make_bench, make_ribs, (make_skiff, (-14.6, 9.6), 38),
              (make_rack, "prop_rack_0", (4.6, 11.4), 14), (make_rack, "prop_rack_1", (8.8, 12.2), -22, 2.8), *[(make_lamp, index, at) for index, at in enumerate(lamps)],

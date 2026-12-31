@@ -83,9 +83,10 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
    As the games of that time did, the night then exchanges 16 pale colors of the palette for greens.
 11. South of the camp is an old cemetery. Its fog stays all day, and a ghost floats through it, tells bad jokes and laughs at them. He is drawn after the light,
    so the graves show through him.
-12. The roof goes when the drifter is in the shop. Walls and other high things fade away around the drifter.
+12. East of the camp, a broken road goes to a long chain of mountains, and to the closed door of a bunker. The rock is cut into ledges, and their cliffs face the camera.
+13. The roof goes when the drifter is in the shop. Walls and other high things fade away around the drifter.
    Behind a lower thing, such as crates, a line shows the hidden part of the drifter.
-13. The pond shows a real reflection: the scene is drawn a second time through a camera mirrored at the water, only for the part of the picture with the pond.
+14. The pond shows a real reflection: the scene is drawn a second time through a camera mirrored at the water, only for the part of the picture with the pond.
    Ripples move the reflection by whole pixels.
 
 ## Change the world
@@ -96,11 +97,13 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 | `tools/blender/camp/parts.py` | the shapes (turned, woven, riveted) and the props that occur more than once |
 | `tools/blender/camp/people.py` | the three people and their walk, use and idle clips |
 | `tools/blender/camp/tiles.py` | the textures |
+| `assets/scenes/camp/materials.txt` | color, texture and shine of each material |
 | `tools/sounds.rb` | the sounds |
 | `tools/music.rb` | the notes and the guitar of the music. `rake assets:music` makes it again |
 | `tools/battle.rb` | the drums and the guitar of the fight music, and the hit at its start |
 | `tools/strings.rb` | the guitar, the echo and the reverb of both |
 | `tools/blender/camp/cemetery.py` | the graves, the fence, the crypt and the areas of the fog |
+| `tools/blender/camp/east.py` | the mountains, the bunker and the road |
 | `tools/blender/camp/ghost.py` | the ghost and his three clips |
 | `src/view/ghost.blood` | where the ghost is, and when he tells a joke. The jokes are in `src/view/text.blood` |
 | `src/view/mist.blood` | the simulation of the morning mist and the fog of the cemetery. `MIST` in `world.py` has the areas of the mist |

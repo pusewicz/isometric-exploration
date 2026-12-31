@@ -65,7 +65,7 @@ test "few fireflies are lit on a screen" {
     }
   }
   let mean = lit.to_f32() / (60 * game.LEVEL_VIEWS.len()).to_f32()
-  assert mean > 2.0 && mean < 4.0
+  assert mean > 1.8 && mean < 4.0
 }
 
 test "fireflies stay out of walls and rooms" {

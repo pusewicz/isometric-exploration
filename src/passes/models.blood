@@ -6,7 +6,9 @@ pub struct ModelSet {
   pub vertices: gpu.Buffer = gpu.Buffer {}
   pub indices: gpu.Buffer = gpu.Buffer {}
   pub tiles: gpu.Texture = gpu.Texture {}
-  pub plan: gpu.Texture = gpu.Texture {}
+  pub plan: Plan = Plan {}
+  pub pack: shared.Pack = shared.Pack {}
+  pub materials: Vec<shared.Material> = []
   pub meshes: Vec<MeshRange> = []
   pub order: Vec<u64> = []
 }
@@ -33,11 +35,44 @@ fn model_set_load(mut set: ModelSet, blit: gpu.Blit, assets: shared.SceneAssets)
   let .Some(tiles) = tiles_load(blit, strip) else { return false }
   model_set_destroy(mut set)
   set.tiles = tiles
-  set.plan = plan_load(assets.models, pack, strip)
-  set.vertices = buffer_load(.Vertex, assets.models[pack.vertices_at..pack.indices_at])
-  set.indices = buffer_load(.Index, assets.models[pack.indices_at..pack.indices_at + pack.indices * 4])
+  set.plan = plan_create(strip)
+  set.vertices = gpu.Gpu.buffer_create(.Vertex, shared.most_size(pack.vertices * shared.PACK_VERTEX_BYTES, 16))
+  set.indices = gpu.Gpu.buffer_create(.Index, shared.most_size(pack.indices * 4, 16))
   set.meshes = mesh_ranges(pack)
   set.order = order_meshes(pack)
+  set.pack = pack
+  set.materials = assets.materials.clone()
+  for i in 0..assets.parts.len() {
+    if assets.parts[i].len() > 0 && !part_load(mut set, shared.Listed.at<shared.ModelPart>(i), assets.parts[i]) { return false }
+  }
+  plan_upload(mut set.plan)
+  true
+}
+
+fn model_part_load(mut set: ModelSet, part: shared.ModelPart, bytes: [u8]) -> bool needs { gpu.Gpu, shared.Log } {
+  if set.meshes.len() == 0 {
+    shared.log_error("A part of the models came before its list")
+    return false
+  }
+  if !part_load(mut set, part, bytes) { return false }
+  plan_upload(mut set.plan)
+  true
+}
+
+fn part_load(mut set: ModelSet, part: shared.ModelPart, bytes: [u8]) -> bool needs { gpu.Gpu, shared.Log } {
+  let .Some(open) = shared.part_open(set.pack, part, bytes) else {
+    shared.log_error("The models of ${set.pack.parts[part.index()]} are damaged")
+    return false
+  }
+  let range = shared.pack_range(set.pack, part)
+  plan_fill(mut set.plan, set.pack, part, open, set.materials)
+  if range.vertices > 0 {
+    gpu.Gpu.buffer_write_words(set.vertices, range.first_vertex * shared.PACK_VERTEX_BYTES, open.vertices)
+    gpu.Gpu.buffer_write_words(set.indices, range.first_index * 4, open.indices)
+  }
+  for i in 0..set.pack.meshes.len() {
+    if set.pack.meshes[i].part.to_u64() == part.index() { set.meshes[i].index_count = set.pack.meshes[i].index_count }
+  }
   true
 }
 
@@ -45,7 +80,7 @@ fn model_set_destroy(mut set: ModelSet) needs { gpu.Gpu } {
   gpu.Gpu.buffer_release(set.vertices)
   gpu.Gpu.buffer_release(set.indices)
   gpu.Gpu.texture_release(set.tiles)
-  gpu.Gpu.texture_release(set.plan)
+  gpu.Gpu.texture_release(set.plan.texture)
   set = ModelSet {}
 }
 
@@ -54,7 +89,7 @@ fn mesh_ranges(pack: shared.Pack) -> Vec<MeshRange> {
   for i in 0..pack.meshes.len() {
     ranges.push(MeshRange {
       first_index: pack.meshes[i].first_index
-      index_count: pack.meshes[i].index_count
+      index_count: 0
       first_vertex: pack.meshes[i].first_vertex.to_i32()
       low: pack.meshes[i].low
       high: pack.meshes[i].high
@@ -78,12 +113,6 @@ fn order_meshes(pack: shared.Pack) -> Vec<u64> {
     if is_ground[i] { order.push(i) }
   }
   order
-}
-
-fn buffer_load(kind: gpu.BufferKind, bytes: [u8]) -> gpu.Buffer needs { gpu.Gpu } {
-  let buffer = gpu.Gpu.buffer_create(kind, if bytes.len() < 16 { 16 } else { bytes.len() })
-  if bytes.len() > 0 { gpu.Gpu.buffer_write(buffer, bytes) }
-  buffer
 }
 
 fn tiles_load(blit: gpu.Blit, strip: image.Image) -> Option<gpu.Texture> needs { gpu.Gpu, shared.Log } {

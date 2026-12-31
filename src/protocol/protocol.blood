@@ -1,6 +1,6 @@
 namespace protocol
 
-pub const VERSION: u32 = 8
+pub const VERSION: u32 = 9
 pub const MAX_PLAYERS: u64 = 256
 pub const MAX_ACTORS: u64 = 264
 pub const MAX_USES: u64 = 16

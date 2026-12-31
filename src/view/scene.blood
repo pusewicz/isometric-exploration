@@ -53,6 +53,7 @@ pub fn scene_draw(c: Context, mut frame: shared.Frame, rules: game.State, lamps:
   draw_nodes(c, mut frame, "tall", NodeDraw { flags: flag(.Cut), solid_below: FIGURE_HEIGHT })
   draw_nodes(c, mut frame, "wall", NodeDraw { flags: flag(.Cut), id: WALL_ID })
   yard_draw(c, mut frame, rules)
+  yonder_draw(c, mut frame, rules, lamps)
   let roof = flag(.Cut)
   if game.roof_is_open(rules) && frame.picture.stage.perspective <= 0.5 {
     roof = flag(.OnlyRain)

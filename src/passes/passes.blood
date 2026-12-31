@@ -19,6 +19,10 @@ pub fn passes_load_scene(mut passes: Passes, base: renderer.Renderer, scene: sha
   stage_pass_load_scene(mut passes.stage, base.blit, scene, assets)
 }
 
+pub fn passes_load_part(mut passes: Passes, scene: shared.SceneId, part: shared.ModelPart, bytes: [u8]) -> bool needs { gpu.Gpu, shared.Log } {
+  stage_pass_load_part(mut passes.stage, scene, part, bytes)
+}
+
 pub fn passes_ready(passes: Passes) -> bool needs { gpu.Gpu } {
   stage_pass_ready(passes.stage) && gpu.Gpu.pipeline_ready(passes.sprites.pipeline)
 }

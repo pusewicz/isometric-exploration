@@ -34,6 +34,7 @@ priv fn mist_drawn(fixture: Fixture, prefix: str) -> f32 {
 test "the mist and the tracks cover the map" {
   let rows = (game.ROWS - game.MIDDLE_ROW).to_f32() * shared.ROW_DEPTH
   assert shared.MIST_COLUMNS.to_f32() * shared.MIST_CELL >= game.COLUMNS.to_f32()
+  assert shared.MIST_WEST == game.MIDDLE_COLUMN.to_f32() && shared.TRACK_MIDDLE.x == game.MIDDLE_COLUMN
   assert shared.MIST_NORTH >= game.MIDDLE_ROW.to_f32() * shared.ROW_DEPTH
   assert shared.MIST_ROWS.to_f32() * shared.MIST_CELL - shared.MIST_NORTH >= rows
   assert shared.MIST_CELLS == shared.MIST_COLUMNS * shared.MIST_ROWS

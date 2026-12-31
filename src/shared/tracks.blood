@@ -1,9 +1,9 @@
 namespace shared
 
-pub const TRACK_COLUMNS: u64 = 48
+pub const TRACK_COLUMNS: u64 = 63
 pub const TRACK_ROWS: u64 = 104
 pub const TRACK_MIDDLE: I2 = I2 { x: 24, y: 48 }
-pub const TRACK_HEXES: u64 = 4992
+pub const TRACK_HEXES: u64 = 6552
 pub const TRACK_PRINTS: u64 = 4
 pub const TRACK_TEXELS: u64 = 2
 

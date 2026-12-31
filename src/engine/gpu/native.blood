@@ -885,14 +885,9 @@ pub layer Native(surface: Surface): Gpu needs { Wgpu, Glue, shared.Log } {
       Wgpu.buffer_release(WgpuBuffer { raw: buffer.handle })
     }
   }
-  fn buffer_write(buffer: Buffer, bytes: [u8]) {
+  fn buffer_write_words(buffer: Buffer, at: u64, words: [u32]) {
     graphics.with_mutex { mut g =>
-      Wgpu.queue_write_buffer(g.queue, WgpuBuffer { raw: buffer.handle }, 0, Glue.at_bytes(bytes), size(bytes.len()))
-    }
-  }
-  fn buffer_write_words(buffer: Buffer, words: [u32]) {
-    graphics.with_mutex { mut g =>
-      Wgpu.queue_write_buffer(g.queue, WgpuBuffer { raw: buffer.handle }, 0, Glue.at_words(words), size(words.len() * 4))
+      Wgpu.queue_write_buffer(g.queue, WgpuBuffer { raw: buffer.handle }, at, Glue.at_words(words), size(words.len() * 4))
     }
   }
 

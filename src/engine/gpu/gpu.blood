@@ -1,8 +1,8 @@
 namespace gpu
 
-pub const UNIFORM_WINDOW: u64 = 4096
+pub const UNIFORM_WINDOW: u64 = 8192
 pub const UNIFORM_STEP: u64 = 256
-pub const UNIFORM_CAPACITY: u64 = 262144
+pub const UNIFORM_CAPACITY: u64 = 524288
 pub const MAX_TIMINGS: u64 = 24
 
 @derive(Copy, Eq, Show)
@@ -174,8 +174,7 @@ pub service Gpu {
 
   fn buffer_create(kind: BufferKind, size: u64) -> Buffer
   fn buffer_release(buffer: Buffer)
-  fn buffer_write(buffer: Buffer, bytes: [u8])
-  fn buffer_write_words(buffer: Buffer, words: [u32])
+  fn buffer_write_words(buffer: Buffer, at: u64, words: [u32])
 
   fn sampler_create(filter: Filter, address: Address) -> Sampler
   fn sampler_release(sampler: Sampler)

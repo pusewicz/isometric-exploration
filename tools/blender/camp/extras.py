@@ -6,10 +6,8 @@ import numpy as np
 from mathutils import Vector, noise
 
 import pixel
-from parts import material, mats
+from parts import mats
 from people import bend_joint, smooth, turn, unit, vec
-from tiles import LAYER
-from world import LAMP_KIND, PAINT_KIND
 
 SEED = 41
 X, Y, Z = vec(1, 0, 0), vec(0, 1, 0), vec(0, 0, 1)
@@ -192,16 +190,6 @@ class Shape:
         made.update()
         assert len(made.polygons) == len(self.faces), f"{name} has broken faces"
         return made
-
-
-def make_materials():
-    material("extra_fur", "#ffffff", LAYER["cloth"], 0.9, kind=pixel.ACTOR, smooth=True)
-    material("extra_feather", "#ffffff", None, 1.0, kind=pixel.ACTOR, smooth=True)
-    material("extra_eye", "#ffffff", None, 1.0, kind=pixel.ACTOR, shine=0.9, smooth=True)
-    material("extra_leaf", "#ffffff", LAYER["cloth"], 1.2, shine=0.20, smooth=True)
-    material("extra_dial", "#ffffff", None, 1.0, kind=LAMP_KIND, glow=0.75, shine=0.6, smooth=True)
-    material("extra_plank", "#ffffff", LAYER["plank"], 2.4)
-    material("extra_metal", "#ffffff", LAYER["paint"], 1.4, kind=PAINT_KIND, shine=0.35)
 
 
 CAT_LIGHT, CAT_RUST, CAT_DARK = "#e4d6bc", "#b5643c", "#74402b"
@@ -527,7 +515,6 @@ CLIPS = [
 
 
 def make():
-    make_materials()
     for name, count, build, most in CLIPS:
         made = bpy.data.objects.new(f"extra_{name}", bpy.data.meshes.new("empty"))
         bpy.context.scene.collection.objects.link(made)

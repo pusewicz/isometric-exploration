@@ -169,6 +169,10 @@ fn stage_pass_load(mut pass: StagePass) -> bool needs { gpu.Gpu, shared.Assets, 
   true
 }
 
+fn stage_pass_load_part(mut pass: StagePass, scene: shared.SceneId, part: shared.ModelPart, bytes: [u8]) -> bool needs { gpu.Gpu, shared.Log } {
+  match scene { .Camp => model_part_load(mut pass.camp_models, part, bytes) }
+}
+
 fn stage_pass_load_scene(mut pass: StagePass, blit: gpu.Blit, scene: shared.SceneId, assets: shared.SceneAssets) -> bool needs { gpu.Gpu, shared.Log } {
   match scene { .Camp => model_set_load(mut pass.camp_models, blit, assets) }
 }
@@ -231,7 +235,7 @@ fn stage_pass_draw(mut pass: StagePass, output: gpu.Texture, output_size: shared
     draw_height_map(pass, stage.scene, pass.rain_map, from_rain, pass.crowds.shelters)
   }
   if stage.sweep.power > 0.0 {
-    let plan = match stage.scene { .Camp => pass.camp_models.plan }
+    let plan = match stage.scene { .Camp => pass.camp_models.plan.texture }
     sweep_pass_draw(pass.sweep, plan, pass.shadow.nearest, words)
   }
   let targets = pass.targets
@@ -350,8 +354,8 @@ fn draw_model_set(models: ModelSet, instances: gpu.Buffer, crowd: Crowd) needs {
   for i in 0..models.order.len() {
     let index = models.order[i]
     let count = crowd.counts[index]
-    if count > 0 {
-      let mesh = models.meshes[index]
+    let mesh = models.meshes[index]
+    if count > 0 && mesh.index_count > 0 {
       gpu.Gpu.draw_indexed(mesh.index_count, count, mesh.first_index, mesh.first_vertex, crowd.firsts[index])
     }
   }
@@ -579,7 +583,7 @@ fn upload_instances(mut pass: StagePass, stage: shared.Stage) needs { gpu.Gpu } 
     crowds.shelters.counts[i] += crowds.casters.counts[i]
     places[i] = place
   }
-  if stage.instances.len() > 0 { gpu.Gpu.buffer_write_words(pass.instances, instance_words(stage, mut places)) }
+  if stage.instances.len() > 0 { gpu.Gpu.buffer_write_words(pass.instances, 0, instance_words(stage, mut places)) }
   pass.crowds = move crowds
 }
 
@@ -656,7 +660,7 @@ fn surface_input() -> Vec<gpu.VertexInput> {
         gpu.Attribute { location: 0, format: .Float3, offset: 0 },
         gpu.Attribute { location: 1, format: .Byte4Norm, offset: 12 },
         gpu.Attribute { location: 2, format: .Float2, offset: 16 },
-        gpu.Attribute { location: 3, format: .Ubyte4Norm, offset: 24 },
+        gpu.Attribute { location: 3, format: .Uint, offset: 24 },
         gpu.Attribute { location: 4, format: .Ubyte4Norm, offset: 28 },
       ]
     },

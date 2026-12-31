@@ -107,6 +107,8 @@ pub struct Turn {
 
 pub struct Stage {
   pub waiting: bool = false
+  pub needed: std.Flags32<ModelPart> = std.Flags32.empty()
+  pub wanted: std.Flags32<ModelPart> = std.Flags32.empty()
   pub scene: SceneId = .Camp
   pub resolution: Resolution = .Normal
   pub samples: u64 = 1
@@ -144,12 +146,14 @@ pub struct Stage {
   pub look: [f32; 16] = [0.0; 16]
   pub palette_fixed: u64 = 0
   pub palette: Vec<[u8; 3]> = []
+  pub materials: Vec<[u32; 2]> = []
   pub lights: Vec<Light> = []
   pub instances: Vec<Instance> = []
 }
 
 pub fn stage_clear(mut stage: Stage) {
   let palette = std.mem.take(mut stage.palette)
+  let materials = std.mem.take(mut stage.materials)
   let lights = std.mem.take(mut stage.lights)
   let instances = std.mem.take(mut stage.instances)
   let cells = std.mem.take(mut stage.mist.cells)
@@ -163,10 +167,12 @@ pub fn stage_clear(mut stage: Stage) {
     cells: move cells
   }
   palette.clear()
+  materials.clear()
   lights.clear()
   instances.clear()
   stage = Stage {
     palette: move palette
+    materials: move materials
     lights: move lights
     instances: move instances
     mist: move mist

@@ -1,11 +1,13 @@
 namespace game
 
-pub const COLUMNS: i64 = 48
+pub const EAST_COLUMNS: i64 = 15
+pub const COLUMNS: i64 = 48 + EAST_COLUMNS
+pub const MIDDLE_COLUMN: i64 = 24
 pub const NORTH_ROWS: i64 = 16
 pub const SOUTH_ROWS: i64 = 24
 pub const ROWS: i64 = NORTH_ROWS + 64 + SOUTH_ROWS
 pub const MIDDLE_ROW: i64 = NORTH_ROWS + 32
-pub const HEXES: u64 = 4992
+pub const HEXES: u64 = 6552
 pub const DIRECTIONS: [Direction; 6] = [
   Direction.NorthEast,
   Direction.East,
@@ -62,7 +64,7 @@ pub fn hex_distance(a: Hex, b: Hex) -> i64 {
 
 pub fn hex_place(hex: Hex) -> shared.V2 {
   shared.v2(
-    hex.column.to_f32() + 0.5 * (hex.row & 1).to_f32() - 24.0,
+    hex.column.to_f32() + 0.5 * (hex.row & 1).to_f32() - MIDDLE_COLUMN.to_f32(),
     (hex.row - MIDDLE_ROW).to_f32() * shared.ROW_DEPTH,
   )
 }
@@ -72,7 +74,7 @@ pub fn hex_from_place(place: shared.V2) -> Hex {
   let best = Hex {}
   let nearest = shared.FAR
   for row in guess - 1..=guess + 1 {
-    let column = std.f32.floor(place.x + 24.0 - 0.5 * (row & 1).to_f32() + 0.5).to_i64()
+    let column = std.f32.floor(place.x + MIDDLE_COLUMN.to_f32() - 0.5 * (row & 1).to_f32() + 0.5).to_i64()
     let offset = hex_place(hex(column, row)).sub(place)
     let distance = offset.x * offset.x + offset.y * offset.y
     if distance < nearest {
