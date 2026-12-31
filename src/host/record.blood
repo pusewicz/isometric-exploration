@@ -57,6 +57,7 @@ fn hash_text(hash: u64) -> str {
 fn record_step(mut app: App, window: platform.Window, layout: shared.PictureLayout, mut samples: Vec<f32>, kept: bool) needs { shared.Physics, gpu.Gpu, audio.Mix, sdl.Sdl, std.sys.Fs, std.sys.Clock, shared.Log } {
   let input = platform.WindowInput { interrupted: options_open_menu(mut app) }
   app_update(mut app, input, move platform.window_prompts(window), 1.0 / RECORD_RATE.to_f64(), layout)
+  app_settle(mut app)
   let block: Vec<f32> = Vec.filled(RECORD_SAMPLES, 0.0)
   audio.audio_render(app.mixer, mut block)
   if kept { samples.append_copy(block) }

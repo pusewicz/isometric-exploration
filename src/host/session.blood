@@ -27,6 +27,8 @@ pub struct Session {
   size: u64 = 0
   input: shared.Input = shared.Input {}
   waiting: std.bytes.Bytes = std.bytes.Bytes.new()
+  due: bool = false
+  ended: bool = false
 }
 
 @derive(Copy)
@@ -45,7 +47,7 @@ fn padded(mut bytes: std.bytes.Bytes, text: str, size: u64) {
   for i in 0..size { bytes.push_byte(if i < text.len() { text.byte(i) } else { 0u8 }) }
 }
 
-pub fn session_is_open(session: Session) -> bool { session.path.len() > 0 }
+pub fn session_is_open(session: Session) -> bool { session.path.len() > 0 && !session.ended }
 
 pub fn session_open(mut session: Session, folder: str, seed: u64, save: LoadedSave) -> Option<str> needs { std.sys.Fs, std.sys.Clock, shared.Log } {
   remove_old_sessions(folder)
@@ -66,7 +68,7 @@ pub fn session_open(mut session: Session, folder: str, seed: u64, save: LoadedSa
   if session_is_open(session) { .Some(name) } else { .None }
 }
 
-pub fn session_input(mut session: Session, input: shared.Input) needs { std.sys.Fs, shared.Log } {
+pub fn session_input(mut session: Session, input: shared.Input) needs { shared.Log } {
   if !session_is_open(session) { return }
   if session.tick == 0 || !same_input(session.input, input) {
     entry_add(mut session, SessionEntry { kind: .Input, input })
@@ -75,20 +77,30 @@ pub fn session_input(mut session: Session, input: shared.Input) needs { std.sys.
   session.tick += 1
 }
 
-pub fn session_hash(mut session: Session, hash: u64) needs { std.sys.Fs, shared.Log } {
+pub fn session_hash(mut session: Session, hash: u64) needs { shared.Log } {
   if !session_is_open(session) || session.tick % SESSION_HASH_TICKS != 0 { return }
   entry_add(mut session, SessionEntry { kind: .Hash, hash })
-  session_flush(mut session)
+  session.due = true
+}
+
+pub fn session_end(mut session: Session) {
+  if !session_is_open(session) { return }
+  entry_write(mut session, SessionEntry { tick: session.tick.to_u32(), kind: .End })
+  session.ended = true
+}
+
+pub fn session_save(mut session: Session) needs { std.sys.Fs, shared.Log } {
+  if session.due || session.ended { session_flush(mut session) }
+  if session.ended { session = Session {} }
 }
 
 pub fn session_close(mut session: Session) needs { std.sys.Fs, shared.Log } {
-  if !session_is_open(session) { return }
-  entry_write(mut session, SessionEntry { tick: session.tick.to_u32(), kind: .End })
-  session_flush(mut session)
-  session = Session {}
+  session_end(mut session)
+  session_save(mut session)
 }
 
 fn session_flush(mut session: Session) needs { std.sys.Fs, shared.Log } {
+  session.due = false
   if session.waiting.len() == 0 { return }
   let written = try {
     let file = std.sys.Fs.open(session.path, .Append)?
@@ -104,10 +116,10 @@ fn session_flush(mut session: Session) needs { std.sys.Fs, shared.Log } {
   }
 }
 
-fn entry_add(mut session: Session, entry: SessionEntry) needs { std.sys.Fs, shared.Log } {
+fn entry_add(mut session: Session, entry: SessionEntry) needs { shared.Log } {
   if session.size + session.waiting.len() + 2 * SESSION_ENTRY_BYTES > SESSION_SIZE_LIMIT {
     shared.log_warning("The replay file is full. The rest of this session is not in it")
-    session_close(mut session)
+    session_end(mut session)
     return
   }
   entry_write(mut session, SessionEntry { tick: session.tick.to_u32(), ..entry })

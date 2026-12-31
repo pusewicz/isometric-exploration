@@ -159,6 +159,7 @@ fn pointer_step(mut app: App, pointer: platform.Pointer) needs { shared.Physics,
 
 fn host_step(mut app: App, input: platform.WindowInput, seconds: f64) needs { shared.Physics, gpu.Gpu, audio.Mix, std.sys.Fs, std.sys.Clock, shared.Log } {
   app_update(mut app, input, move Vec.filled(shared.ACTIONS, shared.Prompt {}), seconds, small_layout())
+  app_settle(mut app)
 }
 
 fn center_of(app: App) -> shared.V2 { app.frame.picture.stage.center }
@@ -378,6 +379,7 @@ test "the replay files have a limit in size and number" {
     session.size = SESSION_SIZE_LIMIT - 5 * SESSION_ENTRY_BYTES
     for step in 0..10 { session_input(mut session, shared.Input { move_by: shared.v2(step.to_f32(), 0.0) }) }
     assert !session_is_open(session)
+    session_save(mut session)
     let .Some(replay) = replay_parse(std.sys.Fs.read("/data/$name")?) else { assert false; return }
     assert replay.entries.len() == 5
     assert replay.entries[4].kind == .End

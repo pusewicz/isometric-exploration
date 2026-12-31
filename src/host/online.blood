@@ -9,7 +9,7 @@ pub struct Online {
 
 pub fn online_is_playing(app: App) -> bool { app.online.status.state is .Playing }
 
-pub fn online_join(mut app: App) needs { Link, std.sys.Fs, shared.Log } {
+pub fn online_join(mut app: App) needs { Link, shared.Log } {
   online_leave(mut app, shared.OnlineStatus {})
   app.online.asked = true
   app.online.status = shared.OnlineStatus { state: .Joining }
@@ -20,18 +20,17 @@ pub fn online_join(mut app: App) needs { Link, std.sys.Fs, shared.Log } {
   if !Link.open(app.settings.server) { online_leave(mut app, shared.OnlineStatus { state: .Lost }) }
 }
 
-pub fn online_leave(mut app: App, status: shared.OnlineStatus) needs { Link, std.sys.Fs, shared.Log } {
+pub fn online_leave(mut app: App, status: shared.OnlineStatus) needs { Link } {
   Link.close()
   if app.online.joined {
     app.rules = game.state_new(app.seed)
-    let _ = user_data_load_game(mut app)
-    app.save_revision = app.rules.save_revision
+    app.restoring = true
     app.clock = Clock {}
   }
   app.online = Online { status }
 }
 
-pub fn online_update(mut app: App) needs { Link, std.sys.Fs, shared.Log } {
+pub fn online_update(mut app: App) needs { Link, shared.Log } {
   if !app.online.asked { return }
   let state = Link.state()
   if !app.online.joined {
@@ -41,7 +40,7 @@ pub fn online_update(mut app: App) needs { Link, std.sys.Fs, shared.Log } {
       online_leave(mut app, shared.OnlineStatus { state: .Lost })
       return
     }
-    session_close(mut app.session)
+    session_end(mut app.session)
     game.online_join(mut app.rules, app.settings.name, app.settings.character.to_u32())
     app.online.joined = true
   }
@@ -69,7 +68,7 @@ pub fn online_update(mut app: App) needs { Link, std.sys.Fs, shared.Log } {
   }
 }
 
-pub fn online_request(mut app: App) needs { Link, std.sys.Fs, shared.Log } {
+pub fn online_request(mut app: App) needs { Link, shared.Log } {
   match app.frame.online {
     .None => {}
     .Join => online_join(mut app)

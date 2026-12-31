@@ -89,7 +89,7 @@ pub fn window_poll(mut window: Window) needs { sdl.Sdl, sdl.SdlSystem, shared.Lo
       window_quit(mut window, false)
     } else {
       display_changed = display_changed || kind == sdl.EVENT_WINDOW_RESTORED || kind == sdl.EVENT_WINDOW_LEAVE_FULLSCREEN
-      input_handle_event(mut window, event, text)
+      event_take(mut window, event, text)
     }
   }
   if display_changed { display_follow(mut window) }

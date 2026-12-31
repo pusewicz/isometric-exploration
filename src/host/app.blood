@@ -25,6 +25,7 @@ pub struct App {
   replaying: bool = false
   replay: Replay = Replay {}
   save_revision: u64 = 0
+  restoring: bool = false
   menu_opened: bool = false
   starting: bool = false
   started: u64 = 0
@@ -139,7 +140,7 @@ pub fn options_open_menu(mut app: App) -> bool {
   open
 }
 
-fn app_step(mut app: App, input: shared.Input) -> bool needs { std.sys.Fs, shared.Log } {
+fn app_step(mut app: App, input: shared.Input) -> bool needs { shared.Log } {
   let tick_input = input
   clock_take(mut app.clock, mut tick_input)
   if app.replaying {
@@ -159,7 +160,7 @@ pub fn replay_has_ended(app: App) -> bool {
   app.replaying && app.replay.end != .None
 }
 
-pub fn app_update(mut app: App, input: platform.WindowInput, move prompts: Vec<shared.Prompt>, seconds: f64, layout: shared.PictureLayout) needs { shared.Physics, gpu.Gpu, audio.Mix, std.sys.Fs, std.sys.Clock, shared.Log } {
+pub fn app_update(mut app: App, input: platform.WindowInput, move prompts: Vec<shared.Prompt>, seconds: f64, layout: shared.PictureLayout) needs { shared.Physics, gpu.Gpu, std.sys.Clock, shared.Log } {
   let given = input.input
   given.pan = edge_pan(input, app.panel.hovered, layout)
   let playing = online_is_playing(app)
@@ -201,15 +202,29 @@ pub fn app_update(mut app: App, input: platform.WindowInput, move prompts: Vec<s
   if app.frame.order != shared.NO_ORDER { app.clock.order = app.frame.order }
   app.clock.pressed = app.clock.pressed.union(app.frame.pressed)
   panel_update(mut app.panel, mut app.context.tweaks, mut app.frame, input.pointer)
-  if app.sounding {
-    let paused: std.Flags32<shared.SoundGroup> = std.Flags32.empty()
-    if app.frame.paused {
-      let _ = paused.insert(.Effects)
-      let _ = paused.insert(.Music)
-    }
-    audio.audio_set_paused(mut app.mixer, paused)
-    audio.audio_update(mut app.mixer, app.frame.sounds, app.frame.loops)
+}
+
+pub fn paused_groups(frame: shared.Frame) -> std.Flags32<shared.SoundGroup> {
+  let paused: std.Flags32<shared.SoundGroup> = std.Flags32.empty()
+  if frame.paused {
+    let _ = paused.insert(.Effects)
+    let _ = paused.insert(.Music)
   }
+  paused
+}
+
+pub fn app_settle(mut app: App) needs { audio.Mix, std.sys.Fs, shared.Log } {
+  session_save(mut app.session)
+  if !app.sounding { return }
+  audio.audio_set_paused(mut app.mixer, paused_groups(app.frame))
+  audio.audio_update(mut app.mixer, app.frame.sounds, app.frame.loops)
+}
+
+fn app_restore(mut app: App) needs { std.sys.Fs, shared.Log } {
+  if !app.restoring { return }
+  app.restoring = false
+  let _ = user_data_load_game(mut app)
+  app.save_revision = app.rules.save_revision
 }
 
 pub fn app_start(mut app: App, mut window: platform.Window) -> bool needs { Link, gpu.Gpu, audio.Mix, shared.Assets, diagnostics.Crash, sdl.Sdl, sdl.SdlSystem, std.sys.Fs, std.sys.Clock, shared.Log } {
@@ -259,7 +274,9 @@ pub fn app_frame(mut app: App, mut window: platform.Window) needs { Link, shared
   let previous = app.settings.clone()
   let layout = shared.picture_layout(platform.window_size(window), .Window, 0.0)
   online_update(mut app)
+  app_restore(mut app)
   app_update(mut app, input, move platform.window_prompts(window), seconds, layout)
+  app_settle(mut app)
   if app.settings != previous {
     app_set_volumes(app)
     platform.window_set_bindings(mut window, app.settings)
@@ -267,6 +284,7 @@ pub fn app_frame(mut app: App, mut window: platform.Window) needs { Link, shared
     user_data_store_settings(app)
   }
   online_request(mut app)
+  app_restore(mut app)
   window.capture = app.frame.capture
   window.enter_says = app.frame.enter_says
   platform.window_hide_pointer(mut window, app.frame.hides_pointer)

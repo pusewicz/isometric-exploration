@@ -7,7 +7,7 @@ fn window_fake() -> Window {
 }
 
 fn send(mut window: Window, event: sdl.SdlEvent) needs { sdl.Sdl, sdl.SdlSystem } {
-  input_handle_event(mut window, event, "")
+  event_take(mut window, event, "")
 }
 
 fn send_key(mut window: Window, code: u32, down: bool, mods: u32) needs { sdl.Sdl, sdl.SdlSystem } {

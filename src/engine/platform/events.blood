@@ -1,0 +1,57 @@
+namespace platform
+
+priv const AXIS_RANGE: f32 = 32767.0
+
+pub fn event_take(mut window: Window, event: sdl.SdlEvent, text: str) needs { sdl.Sdl, sdl.SdlSystem } {
+  window.density = pointer_density(window)
+  window.shift = shift_is_held()
+  if event.kind == sdl.EVENT_GAMEPAD_ADDED {
+    gamepad_added(mut window, event.id)
+  } else if event.kind == sdl.EVENT_GAMEPAD_REMOVED {
+    gamepad_removed(mut window, event.id)
+  } else {
+    input_handle_event(mut window, event, text)
+  }
+  if window.pasting { window_paste(mut window) }
+}
+
+fn window_paste(mut window: Window) needs { sdl.SdlSystem } {
+  window.pasting = false
+  let text = sdl.clipboard()
+  if text.len() == 0 { return }
+  window.input.typed = text
+  window.input.pasted = true
+}
+
+pub fn input_poll_gamepad(mut window: Window) needs { sdl.Sdl } {
+  let .Some(gamepad) = window.gamepad else { return }
+  if window.unfocused { return }
+  let x = sdl.Sdl.get_gamepad_axis(gamepad, sdl.GAMEPAD_AXIS_LEFTX).to_f32() / AXIS_RANGE
+  let y = sdl.Sdl.get_gamepad_axis(gamepad, sdl.GAMEPAD_AXIS_LEFTY).to_f32() / AXIS_RANGE
+  input_move_stick(mut window, shared.v2(x, y))
+}
+
+fn gamepad_added(mut window: Window, id: u32) needs { sdl.Sdl } {
+  if window.gamepad is .None { window.gamepad = sdl.Sdl.open_gamepad(id) }
+}
+
+fn gamepad_removed(mut window: Window, id: u32) needs { sdl.Sdl, sdl.SdlSystem } {
+  let .Some(gamepad) = window.gamepad else { return }
+  if sdl.Sdl.get_gamepad_id(gamepad) != id { return }
+  sdl.Sdl.close_gamepad(gamepad)
+  window.gamepad = .None
+  window.input.interrupted = window.input.interrupted || window.input.device == .Gamepad
+  window.devices = Devices {}
+  let others = sdl.gamepads()
+  if others.len() > 0 { window.gamepad = sdl.Sdl.open_gamepad(others[0]) }
+}
+
+fn pointer_density(window: Window) -> f32 needs { sdl.Sdl } {
+  let .Some(handle) = window.handle else { return 1.0 }
+  let density = sdl.Sdl.get_window_pixel_density(handle)
+  if density > 0.0 { density } else { 1.0 }
+}
+
+fn shift_is_held() -> bool needs { sdl.Sdl } {
+  sdl.Sdl.get_mod_state().to_u32() & sdl.KMOD_SHIFT != 0
+}

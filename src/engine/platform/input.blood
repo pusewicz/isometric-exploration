@@ -4,7 +4,6 @@ priv const TWEAK_KEY: u32 = sdl.SCANCODE_F1
 priv const TIMING_KEY: u32 = sdl.SCANCODE_F2
 priv const STICK_DEAD_ZONE: f32 = 0.2
 priv const STICK_PRESS: f32 = 0.5
-priv const AXIS_RANGE: f32 = 32767.0
 
 @derive(Copy, Eq, Show)
 pub struct Pointer {
@@ -58,6 +57,9 @@ pub struct Window {
   pub minimized: bool = false
   pub quit_requested: bool = false
   pub failed: bool = false
+  pub density: f32 = 1.0
+  pub shift: bool = false
+  pub pasting: bool = false
   pub minimum: shared.I2 = shared.I2 {}
   pub display: u32 = 0
   pub content_scale: f32 = 0.0
@@ -100,15 +102,14 @@ pub fn move_direction(held: std.Flags32<shared.Action>, stick: shared.V2) -> sha
   if length > 1.0 { shared.v2(wanted.x / length, wanted.y / length) } else { wanted }
 }
 
-pub fn input_handle_event(mut window: Window, event: sdl.SdlEvent, text: str) needs { sdl.Sdl, sdl.SdlSystem } {
+pub fn input_handle_event(mut window: Window, event: sdl.SdlEvent, text: str) {
   let kind = event.kind
   if kind == sdl.EVENT_KEY_DOWN || kind == sdl.EVENT_KEY_UP {
     handle_key(mut window, event)
   } else if kind == sdl.EVENT_TEXT_INPUT {
     if window.typing { window.input.typed.push(text) }
   } else if kind == sdl.EVENT_MOUSE_MOTION {
-    let density = pointer_density(window)
-    window.input.pointer.position = shared.v2(event.x * density, event.y * density)
+    window.input.pointer.position = shared.v2(event.x * window.density, event.y * window.density)
     window.input.pointer.motion = window.input.pointer.motion.add(shared.v2(event.dx, event.dy))
     window.input.pointer.inside = !window.unfocused
   } else if kind == sdl.EVENT_WINDOW_MOUSE_LEAVE {
@@ -139,20 +140,14 @@ pub fn input_handle_event(mut window: Window, event: sdl.SdlEvent, text: str) ne
     window.input.full_screen = .Some(true)
   } else if kind == sdl.EVENT_WINDOW_LEAVE_FULLSCREEN {
     window.input.full_screen = .Some(false)
-  } else if kind == sdl.EVENT_GAMEPAD_ADDED {
-    gamepad_added(mut window, event.id)
-  } else if kind == sdl.EVENT_GAMEPAD_REMOVED {
-    gamepad_removed(mut window, event.id)
   }
 }
 
-fn handle_mouse_button(mut window: Window, event: sdl.SdlEvent) needs { sdl.Sdl } {
+fn handle_mouse_button(mut window: Window, event: sdl.SdlEvent) {
   if event.code == sdl.BUTTON_LEFT {
-    let density = pointer_density(window)
-    let shift = shift_is_held()
-    window.input.pointer.position = shared.v2(event.x * density, event.y * density)
+    window.input.pointer.position = shared.v2(event.x * window.density, event.y * window.density)
     window.input.pointer.down = event.down
-    window.input.pointer.shift = shift || (window.input.pointer.shift && !event.down)
+    window.input.pointer.shift = window.shift || (window.input.pointer.shift && !event.down)
     window.input.pointer.pressed = window.input.pointer.pressed || event.down
     window.input.pointer.released = window.input.pointer.released || !event.down
   } else if event.code == sdl.BUTTON_MIDDLE {
@@ -184,7 +179,7 @@ pub fn stick_position(raw: shared.V2) -> shared.V2 {
   shared.v2(raw.x / length * pace, raw.y / length * pace)
 }
 
-fn handle_key(mut window: Window, event: sdl.SdlEvent) needs { sdl.SdlSystem } {
+fn handle_key(mut window: Window, event: sdl.SdlEvent) {
   if window.typing {
     handle_typing_key(mut window, event)
     return
@@ -202,7 +197,7 @@ fn handle_key(mut window: Window, event: sdl.SdlEvent) needs { sdl.SdlSystem } {
   handle_code(mut window, .Keyboard, code.to_i64(), find_key_action(window.keys, code, window.enter_says), event.down)
 }
 
-fn handle_typing_key(mut window: Window, event: sdl.SdlEvent) needs { sdl.SdlSystem } {
+fn handle_typing_key(mut window: Window, event: sdl.SdlEvent) {
   if !event.down { return }
   let code = event.code.to_u32()
   window.input.device = .Keyboard
@@ -217,15 +212,8 @@ fn handle_typing_key(mut window: Window, event: sdl.SdlEvent) needs { sdl.SdlSys
   } else if code == sdl.SCANCODE_DOWN || code == sdl.SCANCODE_TAB {
     let _ = window.input.input.pressed.insert(.Down)
   } else if code == sdl.SCANCODE_V && event.mods & (sdl.KMOD_GUI | sdl.KMOD_CTRL) != 0 {
-    window_paste(mut window)
+    window.pasting = true
   }
-}
-
-fn window_paste(mut window: Window) needs { sdl.SdlSystem } {
-  let text = sdl.clipboard()
-  if text.len() == 0 { return }
-  window.input.typed = text
-  window.input.pasted = true
 }
 
 fn handle_code(mut window: Window, device: shared.Device, code: i64, action: Option<shared.Action>, down: bool) {
@@ -244,37 +232,4 @@ fn handle_code(mut window: Window, device: shared.Device, code: i64, action: Opt
   } else {
     if down { let _ = window.devices.gamepad.insert(bound) } else { let _ = window.devices.gamepad.remove(bound) }
   }
-}
-
-pub fn input_poll_gamepad(mut window: Window) needs { sdl.Sdl } {
-  let .Some(gamepad) = window.gamepad else { return }
-  if window.unfocused { return }
-  let x = sdl.Sdl.get_gamepad_axis(gamepad, sdl.GAMEPAD_AXIS_LEFTX).to_f32() / AXIS_RANGE
-  let y = sdl.Sdl.get_gamepad_axis(gamepad, sdl.GAMEPAD_AXIS_LEFTY).to_f32() / AXIS_RANGE
-  input_move_stick(mut window, shared.v2(x, y))
-}
-
-fn gamepad_added(mut window: Window, id: u32) needs { sdl.Sdl } {
-  if window.gamepad is .None { window.gamepad = sdl.Sdl.open_gamepad(id) }
-}
-
-fn gamepad_removed(mut window: Window, id: u32) needs { sdl.Sdl, sdl.SdlSystem } {
-  let .Some(gamepad) = window.gamepad else { return }
-  if sdl.Sdl.get_gamepad_id(gamepad) != id { return }
-  sdl.Sdl.close_gamepad(gamepad)
-  window.gamepad = .None
-  window.input.interrupted = window.input.interrupted || window.input.device == .Gamepad
-  window.devices = Devices {}
-  let others = sdl.gamepads()
-  if others.len() > 0 { window.gamepad = sdl.Sdl.open_gamepad(others[0]) }
-}
-
-fn pointer_density(window: Window) -> f32 needs { sdl.Sdl } {
-  let .Some(handle) = window.handle else { return 1.0 }
-  let density = sdl.Sdl.get_window_pixel_density(handle)
-  if density > 0.0 { density } else { 1.0 }
-}
-
-fn shift_is_held() -> bool needs { sdl.Sdl } {
-  sdl.Sdl.get_mod_state().to_u32() & sdl.KMOD_SHIFT != 0
 }
