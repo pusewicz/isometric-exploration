@@ -83,9 +83,11 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 11. South of the camp is an old cemetery. Its fog stays all day, and a ghost floats through it, tells bad jokes and laughs at them. He is drawn after the light,
    so the graves show through him.
 12. East of the camp, a broken road goes to a long chain of mountains, and to the closed door of a bunker. The rock is cut into ledges, and their cliffs face the camera.
-13. The roof goes when the drifter is in the shop. Walls and other high things fade away around the drifter.
+13. Four strangers walk through the camp and talk with each other: a peddler who pulls a boat on wheels, a beggar who owns the sea, a sounder on stilts and a doorman without a house.
+   Click one to talk. They want things from each other, and only you can carry them.
+14. The roof goes when the drifter is in the shop. Walls and other high things fade away around the drifter.
    Behind a lower thing, such as crates, a line shows the hidden part of the drifter.
-14. The pond shows a real reflection: the scene is drawn a second time through a camera mirrored at the water, only for the part of the picture with the pond.
+15. The pond shows a real reflection: the scene is drawn a second time through a camera mirrored at the water, only for the part of the picture with the pond.
    Ripples move the reflection by whole pixels.
 
 ## Change the world
@@ -104,6 +106,8 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 | `tools/blender/camp/cemetery.py` | the graves, the fence, the crypt and the areas of the fog |
 | `tools/blender/camp/east.py` | the mountains, the bunker and the road |
 | `tools/blender/camp/ghost.py` | the ghost and his three clips |
+| `tools/blender/camp/strangers.py` | the four strangers, the boat cart and the door |
+| `src/game/strangers.odin`, `src/game/dialog.odin` | where the strangers go, whom they meet, and what they answer. Their words are in `src/view/strangers_text.odin` |
 | `src/view/ghost.odin` | where the ghost is, and when he tells a joke. The jokes are in `src/view/text.odin` |
 | `src/view/mist.odin` | the simulation of the morning mist and the fog of the cemetery. `MIST` in `world.py` has the areas of the mist |
 | `src/view/fire.odin` | size, wind and light of the flames |
