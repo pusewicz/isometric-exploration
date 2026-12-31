@@ -14,7 +14,8 @@ VERTEX = np.dtype([("position", "<f4", 3), ("normal", "i1", 4), ("uv", "<f4", 2)
 LOOK = np.dtype([("uv", "<f4", 2), ("tone", "<u4"), ("material", "u1"), ("glow", "u1"), ("bend", "u1"), ("spare", "u1")])
 assert VERTEX.itemsize == 32 and LOOK.itemsize == 16
 
-PARTS = ("camp", "tinker", "keeper", "fight", "cat", "north", "east", "cemetery", "ghost", "drifter", "diver", "lamplighter", "courier")
+PARTS = ("camp", "tinker", "keeper", "fight", "cat", "north", "east", "cemetery", "ghost", "drifter", "diver", "lamplighter", "courier",
+         "peddler", "beggar", "sounder", "doorman")
 FIGHT_CLIPS = {"ready", "stalk", "shoot", "reload", "hurt", "fall", "charge"}
 NORTH_END = -18.0
 

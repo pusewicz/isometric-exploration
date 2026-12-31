@@ -92,11 +92,13 @@ each_clip_has_a_pose_for_each_step_of_the_rules :: proc(t: ^testing.T) {
     .Play   = 1,
     .Love   = 1,
     .Run    = game.WALK_UNITS,
+    .Work   = game.FIDGET_UNITS / game.POSE_UNITS,
+    .Talk   = game.FIDGET_UNITS / game.POSE_UNITS,
   }
   PEACEFUL :: bit_set[game.Activity]{.Stand, .Fidget, .Walk, .Use}
   FIGHTING :: bit_set[game.Activity]{.Stand, .Walk, .Shoot, .Reload, .Hurt, .Fall, .Down}
   for id in game.Actor_Id {
-    if id == .Cat {
+    if id == .Cat || id == .Cart {
       continue
     }
     for armed in ([?]bool{false, true}) {
@@ -104,6 +106,10 @@ each_clip_has_a_pose_for_each_step_of_the_rules :: proc(t: ^testing.T) {
         continue
       }
       activities := FIGHTING if armed else PEACEFUL
+      if id in game.STRANGERS {
+        activities += {.Work, .Talk}
+        activities -= {.Use}
+      }
       if id == .Raider {
         activities += {.Fidget}
       }

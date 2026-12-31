@@ -19,10 +19,14 @@ WHISPER_SECONDS :: 11
 
 @(private = "file", rodata)
 ACTOR_NAMES := #partial [game.Actor_Id]string {
-  .Tinker = "tinker",
-  .Keeper = "keeper",
-  .Raider = "raider",
-  .Cat    = "cat",
+  .Tinker  = "tinker",
+  .Keeper  = "keeper",
+  .Raider  = "raider",
+  .Cat     = "cat",
+  .Peddler = "peddler",
+  .Beggar  = "beggar",
+  .Sounder = "sounder",
+  .Doorman = "doorman",
 }
 
 @(private = "file", rodata)
@@ -49,6 +53,8 @@ CLIP_NAMES := [game.Activity]string {
   .Play   = "play",
   .Love   = "love",
   .Run    = "run",
+  .Work   = "work",
+  .Talk   = "talk",
 }
 
 @(private = "file")
@@ -105,6 +111,10 @@ when ODIN_OS == .JS {
         .Diver = #load("../../assets/scenes/camp/models/diver.pack"),
         .Lamplighter = #load("../../assets/scenes/camp/models/lamplighter.pack"),
         .Courier = #load("../../assets/scenes/camp/models/courier.pack"),
+        .Peddler = #load("../../assets/scenes/camp/models/peddler.pack"),
+        .Beggar = #load("../../assets/scenes/camp/models/beggar.pack"),
+        .Sounder = #load("../../assets/scenes/camp/models/sounder.pack"),
+        .Doorman = #load("../../assets/scenes/camp/models/doorman.pack"),
       },
       loaded = ~shared.Model_Parts{},
       textures = #load("../../assets/scenes/camp/textures.png"),
@@ -141,6 +151,10 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32, sway: ^Sway_Pose
     if actor.activity == .Away {
       continue
     }
+    if id == .Cart {
+      cart_draw(c, rules, lamps)
+      continue
+    }
     place := game.actor_place(actor)
     armed := id == .Raider || (id == game.PLAYER && rules.fight.phase != .Quiet)
     mesh: int
@@ -153,13 +167,19 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32, sway: ^Sway_Pose
     } else {
       mesh = actor_mesh_index(c, id, actor, armed)
     }
+    facing := actor.facing
+    if id == .Doorman && door_is_open(rules) {
+      mesh = mesh_index(c, "doorman_open")
+      facing = door_facing(facing)
+      door_light(c, place, facing)
+    }
     pose := game.pose_index(actor)
     if id == .Cat {
       pose = cat_pose(actor, mesh_frames(c, mesh))
     }
-    draw_actor(c, id, mesh, actor.facing, pose, place)
+    draw_actor(c, id, mesh, facing, pose, place)
     if id == game.PLAYER {
-      draw_actor(c, id, mesh, actor.facing, pose, place, {.Outlined})
+      draw_actor(c, id, mesh, facing, pose, place, {.Outlined})
     }
   }
   player := game.actor_place(&rules.actors[game.PLAYER])
@@ -235,10 +255,13 @@ clip_name :: proc(activity: game.Activity, armed: bool) -> string {
   return CLIP_NAMES[activity]
 }
 
-@(private = "file")
+@(private)
 actor_outline :: proc(id: game.Actor_Id) -> int {
   if game.is_guest(id) {
     return FIRST_GUEST_ID + (int(id) - int(game.FIRST_GUEST)) % GUEST_IDS
+  }
+  if id >= .Peddler {
+    return FIRST_GUEST_ID + (int(id) - int(game.Actor_Id.Peddler)) % GUEST_IDS
   }
   return FIRST_ACTOR_ID + int(id)
 }

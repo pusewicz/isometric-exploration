@@ -10,7 +10,7 @@ import "engine:gpu"
 import "engine:renderer"
 
 @(private)
-MAX_MESHES :: 1024
+MAX_MESHES :: 2048
 
 @(private)
 Model_Set :: struct {

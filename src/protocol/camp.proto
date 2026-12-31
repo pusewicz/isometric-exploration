@@ -70,6 +70,7 @@ message Camp {
   uint32 station = 3;
   uint32 flare_ticks = 4;
   uint32 pets = 5;
+  uint32 alarm_ticks = 6;
 }
 
 message Sky {

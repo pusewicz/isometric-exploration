@@ -33,6 +33,10 @@ each_part_has_the_name_and_the_order_of_the_list :: proc(t: ^testing.T) {
     .Diver       = "diver",
     .Lamplighter = "lamplighter",
     .Courier     = "courier",
+    .Peddler     = "peddler",
+    .Beggar      = "beggar",
+    .Sounder     = "sounder",
+    .Doorman     = "doorman",
   }
   for name, part in names {
     testing.expect_value(t, shared.pack_part_name(assets[.Camp].models, part), name)

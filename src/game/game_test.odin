@@ -296,6 +296,30 @@ the_edge_pans_to_the_limit_and_an_order_brings_the_view_back :: proc(t: ^testing
 }
 
 @(test)
+a_drag_moves_the_view_at_once_and_ends_the_following :: proc(t: ^testing.T) {
+  state := new(State, context.temp_allocator)
+  state_init(state, 3)
+  start := state.camera.value
+  drag := [2]f32{0.5, -0.25}
+  wanted := start + drag * {1, 1 / shared.PITCH_SINE}
+  testing.expect_value(t, camera_between(state, 0.5, drag), wanted)
+  state_step(state, {drag = drag})
+  for fraction in ([?]f32{0, 0.5, 1}) {
+    testing.expect(t, linalg.distance(camera_between(state, fraction, {}), wanted) < 0.0001)
+  }
+  testing.expect(t, !state.camera.follows)
+  state_step(state, {drag = {1000, 0}})
+  testing.expect_value(t, camera_between(state, 1, {5, 0}).x, CAMERA_LIMIT.x)
+  state.camera.follows = true
+  state.panel = true
+  center := state.camera.value
+  state_step(state, {drag = {-1, 0}})
+  testing.expect(t, state.camera.follows)
+  testing.expect(t, camera_between(state, 1, {-1, 0}).x >= state.camera.value.x)
+  testing.expect(t, state.camera.value.x <= center.x)
+}
+
+@(test)
 the_edge_does_not_move_the_free_camera :: proc(t: ^testing.T) {
   state := new(State, context.temp_allocator)
   state_init(state, 3)
@@ -399,4 +423,38 @@ the_player_can_follow_the_road_to_the_bunker :: proc(t: ^testing.T) {
   behind := hex_from_place(hex_place(LEVEL_BUNKER) + {1.9, -1.1})
   testing.expect(t, level_is_tall(behind), "The door must be closed")
   testing.expect(t, hex_place(LEVEL_BUNKER).x < CAMERA_LIMIT.x + VIEW_REACH.x)
+}
+
+@(test)
+the_door_starts_an_alarm_that_ends_and_can_start_again :: proc(t: ^testing.T) {
+  state := new(State)
+  defer free(state)
+  state_init(state, 1)
+  state.fight.on = false
+  for round in 1 ..= 2 {
+    state_step(state, {order = order_of(LEVEL_SPOTS[.Door].at, runs = true)})
+    for _ in 0 ..< 90 * shared.TICKS_PER_SECOND {
+      if state.uses[.Door] == round {
+        break
+      }
+      state_step(state, {})
+    }
+    testing.expect_value(t, state.uses[.Door], round)
+    until := state.alarm_until
+    spot_use(state, .Door)
+    testing.expect_value(t, state.alarm_until, until)
+    state.uses[.Door] = round
+    last := -1
+    for {
+      age, on := alarm_age(state)
+      if !on {
+        break
+      }
+      testing.expect_value(t, age, last + 1)
+      last = age
+      state_step(state, {})
+    }
+    testing.expect_value(t, last, ALARM_TICKS - 1)
+    testing.expect(t, state_is_valid(state))
+  }
 }

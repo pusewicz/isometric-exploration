@@ -1,6 +1,7 @@
 #+build !js
 package main
 
+import "core:math/linalg"
 import "core:testing"
 
 import "../shared"
@@ -16,7 +17,7 @@ pointer_step :: proc(app: ^App, pointer: platform.Pointer) {
   input := platform.Window_Input {
     pointer = pointer,
   }
-  drag_update(&app.drag, app.tweak.hovered, is_on_console(app, input.pointer), &input)
+  drag_update(app, &input)
   app_update(app, input, {}, shared.TICK_SECONDS, LAYOUT)
 }
 
@@ -52,6 +53,42 @@ a_drag_moves_the_camera_and_gives_no_order :: proc(t: ^testing.T) {
 }
 
 @(test)
+the_ground_stays_under_the_pointer_in_uneven_frames :: proc(t: ^testing.T) {
+  app := app_create(t, 7)
+  defer app_destroy(app)
+  place := MIDDLE
+  pointer_step(app, {position = place, pressed = true, down = true})
+  pixels := f32(app.frame.layout.world.y) / shared.VIEW_UNITS
+  frames := [?]f64{16, 17, 8, 9, 33, 17, 0, 34, 16, 17, 100, 8}
+  for milliseconds, index in frames {
+    motion := [2]f32{-9, 4} * (1 + f32(index % 3))
+    place += motion
+    input := platform.Window_Input {
+      pointer = {position = place, motion = motion, down = true},
+    }
+    center := app.frame.stage.center
+    drag_update(app, &input)
+    app_update(app, input, {}, milliseconds / 1000, LAYOUT)
+    moved := (app.frame.stage.center - center) * {1, shared.PITCH_SINE} * pixels
+    testing.expectf(t, linalg.length(moved + motion) < 0.01, "%v moved the view %v", motion, moved)
+  }
+}
+
+@(test)
+a_drag_turns_the_free_camera :: proc(t: ^testing.T) {
+  app := app_create(t, 7)
+  defer app_destroy(app)
+  app_update(app, {pressed = {.Turn}}, {}, shared.TICK_SECONDS, LAYOUT)
+  pointer_step(app, {position = MIDDLE, pressed = true, down = true})
+  center, turn := app.frame.stage.center, app.frame.stage.turn
+  for step in 1 ..= 10 {
+    pointer_step(app, {position = MIDDLE - {f32(step) * 4, 0}, motion = {-4, 0}, down = true})
+  }
+  testing.expect(t, app.frame.stage.turn.yaw > turn.yaw)
+  testing.expect_value(t, app.frame.stage.center, center)
+}
+
+@(test)
 a_click_on_the_sliders_gives_no_order :: proc(t: ^testing.T) {
   app := app_create(t, 7)
   defer app_destroy(app)
@@ -59,7 +96,7 @@ a_click_on_the_sliders_gives_no_order :: proc(t: ^testing.T) {
   input := platform.Window_Input {
     pointer = {position = MIDDLE, pressed = true, released = true},
   }
-  drag_update(&app.drag, app.tweak.hovered, is_on_console(app, input.pointer), &input)
+  drag_update(app, &input)
   testing.expect(t, !app.drag.clicked)
 }
 

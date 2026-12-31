@@ -22,6 +22,7 @@ state_hash :: proc(state: ^State) -> u64 {
   add(&hash, u64(state.idle_ticks))
   add(&hash, state.fidget_at)
   add(&hash, state.flare_until)
+  add(&hash, state.alarm_until)
   add(&hash, u64(state.lamp_on))
   add(&hash, u64(state.camera.follows))
   for place in state.camera.target {
@@ -41,6 +42,11 @@ state_hash :: proc(state: ^State) -> u64 {
   add(&hash, state.cat.follow_until)
   add(&hash, u64(state.cat.pets))
   add(&hash, u64(state.station))
+  add(&hash, state.strangers.random.state)
+  add(&hash, u64(transmute(u32)state.save.facts))
+  add(&hash, u64(state.dialog.open))
+  add(&hash, u64(state.dialog.topic))
+  add(&hash, u64(state.dialog.row))
   return hash
 }
 
@@ -69,7 +75,7 @@ add_fight :: proc(hash: ^u64, fight: ^Fight) {
   add(hash, u64(fight.points))
   add(hash, u64(fight.think))
   add(hash, fight.lost_at)
-  add(hash, u64(transmute(u8)fight.hidden))
+  add(hash, u64(transmute(u16)fight.hidden))
   add(hash, u64(fight.shots))
   add(hash, u64(fight.reloads))
   add(hash, u64(fight.wins))
@@ -98,6 +104,9 @@ add_actor :: proc(hash: ^u64, actor: ^Actor) {
   add(hash, u64(actor.health))
   add(hash, u64(actor.shells))
   add(hash, u64(actor.steps - actor.at))
+  if friend, ok := actor.talks.?; ok {
+    add(hash, u64(friend) + 1)
+  }
   if goal, ok := actor.goal.?; ok {
     add(hash, u64(hex_index(goal)) + 1)
   }
