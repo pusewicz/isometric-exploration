@@ -1,7 +1,7 @@
 package physics
 
 import "core:math/linalg"
-import b3 "vendor:box3d"
+import b3 "box3d:box3d"
 
 import "../../shared"
 

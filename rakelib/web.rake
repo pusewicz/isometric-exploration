@@ -100,7 +100,7 @@ namespace :web do
     mkdir_p File.dirname(WEB_PROGRAM), verbose: false
     copy_wgpu_bindings "#{wgpu_directory("web")}/wgpu"
     sh "odin", "build", HOST_PACKAGE, "-target:js_wasm32", "-out:#{WEB_PROGRAM}", *CONFIG_FLAGS.fetch(:release),
-       *ENGINE_FLAGS, *wgpu_flags("web"), *MATH_FLAGS, *VET_FLAGS, "-extra-linker-flags:#{WEB_LINK_FLAGS}"
+       *ENGINE_FLAGS, *wgpu_flags("web"), *box3d_flags("web"), *MATH_FLAGS, *VET_FLAGS, "-extra-linker-flags:#{WEB_LINK_FLAGS}"
   end
 
   desc "Build the browser version in #{WEB_DIR}"
