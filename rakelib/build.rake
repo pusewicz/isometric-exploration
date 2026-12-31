@@ -18,6 +18,13 @@ MODULE_LIBRARY = "#{HOST_BUILD_DIR}/debug/module#{LIBRARY_EXTENSION}".freeze
 MODULE_INPUTS = %w[src/module src/game src/view src/shared assets].freeze
 SYSTEM_LIBRARY_PATHS = %w[/usr/lib/ /System/].freeze
 WATCH_INTERVAL_SECONDS = 0.25
+FILE_ICON_SCRIPT = <<~JAVASCRIPT
+  ObjC.import("AppKit")
+  function run(paths) {
+    const picture = $.NSImage.alloc.initWithContentsOfFile(paths[0])
+    return $.NSWorkspace.sharedWorkspace.setIconForFileOptions(picture, paths[1], 0)
+  }
+JAVASCRIPT
 
 def in_parallel(items)
   threads = items.map do |item|
@@ -88,6 +95,14 @@ def build_host(config, *flags, output: host_binary(config), linker: LINKER)
 
   check_windows_libraries output
   check_windows_manifest output
+end
+
+def show_game_icon(binary)
+  return unless HOST_OS == :macos
+
+  output, status = Open3.capture2e("osascript", "-l", "JavaScript", "-e", FILE_ICON_SCRIPT,
+                                   File.expand_path("assets/icon.png"), File.expand_path(binary))
+  warn "Cannot set the icon of #{binary}: #{output.strip}" unless status.success? && output.strip == "true"
 end
 
 def build_module
@@ -164,12 +179,14 @@ end
 
 desc "Run the debug binary, and reload the game, the view and the assets when they change"
 task run: "build:debug" do
+  show_game_icon host_binary(:debug)
   run_with_hot_reload host_binary(:debug)
 end
 
 namespace :run do
   desc "Build and run the release binary"
   task release: "build:release" do
+    show_game_icon host_binary(:release)
     sh host_binary(:release)
   end
 end
