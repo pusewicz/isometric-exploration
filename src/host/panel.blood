@@ -5,14 +5,17 @@ const PANEL_EDGE: f32 = 4.0
 const PANEL_ROW: f32 = 10.0
 const PANEL_TOUCH_ROW: f32 = 18.0
 const PANEL_WHEEL: f32 = 30.0
-const LOOK_WIDTH: f32 = 236.0
-const LOOK_NAME: f32 = 116.0
-const LOOK_SLIDER: f32 = 72.0
-const TIMING_WIDTH: f32 = 248.0
-const TIMING_NAME: f32 = 144.0
+const LOOK_WIDTH: f32 = 224.0
+const LOOK_NAME: f32 = 122.0
+const LOOK_SLIDER: f32 = 54.0
+const TIMING_WIDTH: f32 = 236.0
+const TIMING_NAME: f32 = 132.0
 const TIMING_VALUE: f32 = 48.0
 const GRAPH_HEIGHT: f32 = 24.0
+const GRAPH_BAR: f32 = 2.0
+const GRAPH_BARS: u64 = 114
 const FPS_TOP: f32 = 8.0
+const FPS_HEIGHT: f32 = PANEL_ROW + PANEL_EDGE + 2.0
 const FPS_BACK: shared.V4 = shared.V4 { x: 0.0, y: 0.0, z: 0.0, w: 0.67 }
 const NOWHERE: shared.V2 = shared.V2 { x: -1000.0, y: -1000.0 }
 const FRAME_GOAL: f64 = 16.666666666666668
@@ -72,19 +75,20 @@ pub fn panel_overlays(panel: Panel) -> std.Flags32<shared.Overlay> {
 
 fn window_area(panel: Panel, picture: shared.Picture, overlay: shared.Overlay) -> Option<Region> {
   let canvas = shared.world_canvas(picture)
-  let room = canvas.y - 2.0 * PANEL_MARGIN
+  let top = if panel.fps.open { FPS_TOP + FPS_HEIGHT } else { PANEL_MARGIN }
+  let room = canvas.y - top - PANEL_MARGIN
   match overlay {
     .Sliders => {
       if !panel.open { return .None }
       let left = shared.most(canvas.x - LOOK_WIDTH - PANEL_MARGIN, 0.0)
-      .Some(Region { place: shared.v2(left, PANEL_MARGIN), size: shared.v2(LOOK_WIDTH, room) })
+      .Some(Region { place: shared.v2(left, top), size: shared.v2(LOOK_WIDTH, room) })
     }
     .Times => {
       if !panel.timing.open { return .None }
       let left = shared.limit(canvas.x - TIMING_WIDTH, 0.0, PANEL_MARGIN)
       let rows = panel.timing.rows.len().to_f32() + 3.0
       let height = 2.0 * (panel.row + 3.0) + GRAPH_HEIGHT + rows * PANEL_ROW
-      .Some(Region { place: shared.v2(left, PANEL_MARGIN), size: shared.v2(TIMING_WIDTH, shared.least(height, room)) })
+      .Some(Region { place: shared.v2(left, top), size: shared.v2(TIMING_WIDTH, shared.least(height, room)) })
     }
     .Fps => .None
   }
@@ -166,7 +170,7 @@ fn fps_draw(mut frame: shared.Frame, counter: FpsCounter) {
   let text = "${counter.shown} FPS"
   let width = view.text_width(text)
   let left = std.f32.floor((shared.world_canvas(frame.picture).x - width) / 2.0)
-  view.draw_box(mut frame, shared.v2(left - PANEL_EDGE, FPS_TOP - PANEL_EDGE), shared.v2(width + 2.0 * PANEL_EDGE, PANEL_ROW + PANEL_EDGE + 2.0), FPS_BACK)
+  view.draw_box(mut frame, shared.v2(left - PANEL_EDGE, FPS_TOP - PANEL_EDGE), shared.v2(width + 2.0 * PANEL_EDGE, FPS_HEIGHT), FPS_BACK)
   view.draw_text(mut frame, text, shared.v2(left, FPS_TOP), shared.WHITE)
 }
 
@@ -266,17 +270,17 @@ fn tweaks_log(tweaks: shared.Tweaks, knobs: [shared.Knob]) needs { shared.Log } 
 
 fn timing_graph(mut frame: shared.Frame, row: TimingRow, place: shared.V2, highest: f64) {
   let top = if highest > FRAME_GOAL * 2.0 { highest } else { FRAME_GOAL * 2.0 }
-  let wide: f32 = 2.0
-  view.draw_box(mut frame, place, shared.v2(wide * TIMING_FRAMES.to_f32(), GRAPH_HEIGHT), PANEL_TRACK)
-  for age in 0..TIMING_FRAMES {
+  let wide = GRAPH_BAR * GRAPH_BARS.to_f32()
+  view.draw_box(mut frame, place, shared.v2(wide, GRAPH_HEIGHT), PANEL_TRACK)
+  for age in 0..GRAPH_BARS {
     let .Some(value) = timing_at(row, age) else { break }
     let high = (value / top * GRAPH_HEIGHT.to_f64()).to_f32().clamp(1.0, GRAPH_HEIGHT)
-    let left = place.x + wide * (TIMING_FRAMES - 1 - age).to_f32()
+    let left = place.x + GRAPH_BAR * (GRAPH_BARS - 1 - age).to_f32()
     let color = if value > FRAME_GOAL * 1.1 { PANEL_LATE } else { PANEL_FILL }
-    view.draw_box(mut frame, shared.v2(left, place.y + GRAPH_HEIGHT - high), shared.v2(wide, high), color)
+    view.draw_box(mut frame, shared.v2(left, place.y + GRAPH_HEIGHT - high), shared.v2(GRAPH_BAR, high), color)
   }
   let line = place.y + GRAPH_HEIGHT - (FRAME_GOAL / top).to_f32() * GRAPH_HEIGHT
-  view.draw_box(mut frame, shared.v2(place.x, line), shared.v2(wide * TIMING_FRAMES.to_f32(), 1.0), PANEL_TEXT)
+  view.draw_box(mut frame, shared.v2(place.x, line), shared.v2(wide, 1.0), PANEL_TEXT)
 }
 
 fn timing_window(mut table: TimingTable, mut frame: shared.Frame, area: Region, hand: Hand) needs { gpu.Gpu, shared.Log } {

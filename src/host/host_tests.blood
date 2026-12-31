@@ -590,3 +590,18 @@ test "the check of the save samples finds each fault" {
     assert save_samples_fault(format, "/saves", save_fits)?.contains("does not load")
   }
 }
+
+test "the debug windows fit next to each other below the FPS counter" {
+  let picture = shared.Picture { layout: shared.layout_with_console(shared.picture_layout(shared.i2(1280, 720), .Window, 0.0)) }
+  let panel = Panel {}
+  panel_toggle(mut panel, std.Flags32.of(shared.Overlay.Sliders).with(.Times).with(.Fps))
+  let .Some(sliders) = window_area(panel, picture, .Sliders) else { assert false; return }
+  let .Some(times) = window_area(panel, picture, .Times) else { assert false; return }
+  assert times.place.x >= 0.0
+  assert times.place.x + times.size.x < sliders.place.x
+  assert sliders.place.x + sliders.size.x <= shared.world_canvas(picture).x
+  assert times.place.y >= FPS_TOP + FPS_HEIGHT - PANEL_EDGE
+  assert GRAPH_BAR * GRAPH_BARS.to_f32() <= TIMING_WIDTH - 2.0 * PANEL_EDGE
+  assert TIMING_NAME + 2.0 * TIMING_VALUE <= TIMING_WIDTH - 2.0 * PANEL_EDGE
+  assert GRAPH_BARS <= TIMING_FRAMES
+}
