@@ -252,7 +252,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   the passes "Mirror" and "Mirror light" draw into the targets of the scene before the scene does. A second pond at another height needs its own mirror passes.
 - Light is calculated once for a pixel of the picture if all its samples show one surface: `light_whole.frag.slang` decides this, and `light_spread.frag.slang` copies the
   result to the samples. The pass "Light edges" lights each sample of all other pixels, because the depth test skips the copied ones. Fire and water are always lit for each sample.
-  A whole pixel traces a shadow with two patterns of its samples, and with all four when the two differ or the lamp is not weak. Below `FAINT_LAMP` it traces none. With fewer, soft shadows get grainy, and thin things near a lamp cast lines.
+  A whole pixel traces a shadow with two patterns of its samples, and with all four when the two differ or the lamp is not weak. With fewer, soft shadows get grainy, and thin things near a lamp cast lines. A lamp below `FAINT_LAMP` traces none.
   The texture of the occlusion has one value and its depth for each pixel. Its pattern repeats after two pixels, so the blur over three pixels removes it. A wider blur takes the ridges from corrugated metal. The mirror passes light each sample.
 - In the mirror passes, `is_mirror()` is true: all below the water, the water and the cursors are discarded, and flames get their palette color.
 
@@ -264,7 +264,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   People, doors and all other things that move are not in it. A new prefix for solid nodes needs a line in `SOLID_NODES`.
 - The map around the camera has `SWEEP_CELLS` cells of `PLAN_CELL` units, and moves only by whole cells. Without this, the light flickers when the camera moves.
 - `sweep_lines.slang` has the sweep. One workgroup does one direction for all columns: `SIDES` times `WAYS` groups run at the same time, and each waits once for each column.
-  Do not put more directions in one group: two save no time, and eight leave most of the graphics card without work. `CELLS` is also the size of a group, and WebGPU promises only 256.
+  Do not put more directions in one group: two save no time, and six leave most of the graphics card without work. `CELLS` is also the size of a group, and WebGPU promises only 256.
 - The light goes through two sweeps: the first has the lamps and the sun, and the second also has what the ground and the walls give back.
   The first is only for this, so `sweep_coarse.comp.slang` does it with cells of `COARSE` by `COARSE`.
 - `swept_at` in `swept.slang` reads it. It replaces `bounce_light`, and the lamps without a shadow. The sun, and the lamps with a shadow, stay as they are.
