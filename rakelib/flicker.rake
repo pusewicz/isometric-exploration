@@ -13,7 +13,7 @@ SAND_PLACE = 1
 SAND_TICKS = (306..327)
 SAND_BLOCKS = [32, 18].freeze
 SAND_LIMIT = 1.5
-SAND_SHOTS = 4
+SHOTS_AT_ONCE = 4
 FIRE_TICKS = 60 / File.read("src/view/fire.odin")[/^SHOWN_PER_SECOND :: (\d+)/, 1].to_i
 BEAT_TICKS = 6
 
@@ -55,11 +55,10 @@ desc "Measure the pixels that flicker while the camera moves (MOOD, RESOLUTION),
 task flicker: "build:fast" do
   mkdir_p LOOK_DIR, verbose: false
   count = look_lines < 360 ? FLICKER_COARSE_FRAMES : FLICKER_FRAMES
-  frames = Array.new(count) do |index|
-    path = look_shot("#{LOOK_DIR}/flicker.png", **look_choice, place: FLICKER_PLACE, at: (FLICKER_FIRST_TICK + index + 0.1) / 60.0)
-    native_rows(path)
+  frames = in_parallel(Array.new(count) { |index| index }, limit: SHOTS_AT_ONCE) do |index|
+    path = look_shot("#{LOOK_DIR}/flicker_#{index}.png", **look_choice, place: FLICKER_PLACE, at: (FLICKER_FIRST_TICK + index + 0.1) / 60.0)
+    native_rows(path).tap { rm path, verbose: false }
   end
-  rm "#{LOOK_DIR}/flicker.png", verbose: false
   moved = frames.each_cons(2).filter_map do |before, after|
     share, across, down = FLICKER_SHIFT.to_a.product(FLICKER_SHIFT.to_a).map { |x, y| [changed_share(before, after, x, y), x, y] }.min
     share unless across.zero? && down.zero?
@@ -75,17 +74,11 @@ end
 desc "Measure the largest jump of the blown sand between two pictures, while only the sand moves"
 task "flicker:sand": "build:fast" do
   mkdir_p LOOK_DIR, verbose: false
-  waiting = Queue.new(SAND_TICKS.to_a).close
-  frames = {}
-  Array.new(SAND_SHOTS) do
-    Thread.new do
-      while (tick = waiting.pop)
-        path = look_shot("#{LOOK_DIR}/sand_#{tick}.png", mood: "day", place: SAND_PLACE, at: (tick - 1) / 60.0, bot: false)
-        frames[tick] = block_values(path)
-        rm path, verbose: false
-      end
-    end
-  end.each(&:join)
+  values = in_parallel(SAND_TICKS.to_a, limit: SHOTS_AT_ONCE) do |tick|
+    path = look_shot("#{LOOK_DIR}/sand_#{tick}.png", mood: "day", place: SAND_PLACE, at: (tick - 1) / 60.0, bot: false)
+    block_values(path).tap { rm path, verbose: false }
+  end
+  frames = SAND_TICKS.zip(values).to_h
   quiet = SAND_TICKS.drop(1).reject { |tick| (tick % FIRE_TICKS).zero? || (tick % BEAT_TICKS).zero? }
   jump, tick = quiet.map { |now| [frames[now].zip(frames[now - 1]).map { |new, old| (new - old).abs }.max, now] }.max
   puts format("The sand changes a part of the picture by at most %.2f of 255 in one tick (tick %d)", jump, tick)
