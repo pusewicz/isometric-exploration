@@ -44,8 +44,6 @@ PALETTE_TABLE_SIZE :: 512
 
 @(private = "file", rodata)
 OUTLINE_REACH := [2]f32{2.2, 2.0}
-@(private = "file", rodata)
-GHOST_REACH := [2]f32{2.0, 2.4}
 
 @(private = "file")
 Targets :: struct {
@@ -107,6 +105,7 @@ Stage_Pass :: struct {
   models:           [shared.Scene_Id]Model_Set,
   targets:          Targets,
   mist:             Cell_Map,
+  gas:              Cell_Map,
   tracks:           Cell_Map,
   sweep:            Sweep_Pass,
   fire:             ^sdl.GPUTexture,
@@ -141,6 +140,7 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
   pass.nearest = sampler_create(base, .NEAREST, .CLAMP_TO_EDGE) or_return
   pass.repeat = sampler_create(base, .LINEAR, .REPEAT) or_return
   cell_map_init(&pass.mist, base, shared.MIST_SIZE) or_return
+  cell_map_init(&pass.gas, base, shared.GAS_SIDE) or_return
   cell_map_init(&pass.tracks, base, shared.TRACK_SIZE) or_return
   sweep_pass_init(&pass.sweep, base) or_return
   pass.smooth = sampler_create(base, .LINEAR, .CLAMP_TO_EDGE) or_return
@@ -213,7 +213,7 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
     ) or_return
   }
   pass.cover = screen_pipeline(base, COVER_FRAGMENT, LIT_FORMAT, blend = .Cover) or_return
-  pass.haunt = screen_pipeline(base, COVER_FRAGMENT, LIT_FORMAT, blend = .Mark) or_return
+  pass.haunt = screen_pipeline(base, HAUNT_FRAGMENT, LIT_FORMAT, blend = .Mark) or_return
   pass.outline = screen_pipeline(base, OUTLINE_FRAGMENT, LIT_FORMAT, blend = .Cover) or_return
   pass.occlusion = screen_pipeline(base, OCCLUSION_FRAGMENT, OCCLUSION_FORMAT) or_return
   pass.light = screen_pipeline(base, LIGHT_FRAGMENT, LIT_FORMAT) or_return
@@ -349,6 +349,7 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
   gpu.ReleaseTexture(base.device, pass.empty)
   gpu.ReleaseTexture(base.device, pass.palette_table.texture)
   cell_map_destroy(&pass.mist, base)
+  cell_map_destroy(&pass.gas, base)
   cell_map_destroy(&pass.tracks, base)
   sweep_pass_destroy(&pass.sweep, base)
   gpu.ReleaseTexture(base.device, pass.fire)
@@ -371,6 +372,9 @@ stage_pass_draw :: proc(
   upload_instances(pass, base, commands, stage) or_return
   if stage.mist.amount > 0 {
     cell_map_upload(&pass.mist, base, commands, stage.mist.cells[:]) or_return
+  }
+  if stage.gas.power > 0 {
+    cell_map_upload(&pass.gas, base, commands, stage.gas.cells[:]) or_return
   }
   if stage.tracks.power > 0 {
     prints := slice.reinterpret([][4]u8, stage.tracks.prints[:])
@@ -778,7 +782,8 @@ draw_ghost :: proc(
   if pass.ghostly == {} {
     return
   }
-  area, visible := area_around(frame, stage.ghost, GHOST_REACH, pass.targets.size)
+  box := &stage.ghost
+  area, visible := area_of_box(frame, box.low, box.high, pass.targets.size)
   if !visible {
     return
   }
@@ -795,7 +800,7 @@ draw_ghost :: proc(
     &pass.ghostly,
     &pass.ghostly_firsts,
   )
-  draw_over(pass, commands, pass.haunt, frame, area)
+  draw_over(pass, commands, pass.haunt, frame, area, &pass.gas)
 }
 
 @(private = "file")
@@ -841,6 +846,7 @@ draw_over :: proc(
   pipeline: ^sdl.GPUGraphicsPipeline,
   frame: ^Frame_Data,
   area: sdl.Rect,
+  cells: ^Cell_Map = nil,
 ) {
   target := sdl.GPUColorTargetInfo {
     texture  = pass.targets.lit,
@@ -848,6 +854,12 @@ draw_over :: proc(
     store_op = .STORE,
   }
   textures := screen_textures(pass, pass.targets.mirror)
+  if cells != nil {
+    textures[MIST_SLOT] = {
+      texture = cells.texture,
+      sampler = cells.sampler,
+    }
+  }
   gpu.PushFragmentUniformData(commands, 0, frame, size_of(Frame_Data))
   render := gpu.BeginRenderPass(commands, &target, 1, nil)
   gpu.BindGraphicsPipeline(render, pipeline)

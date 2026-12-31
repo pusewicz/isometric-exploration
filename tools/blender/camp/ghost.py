@@ -1,204 +1,127 @@
 import math
 
 import bpy
-from mathutils import Matrix, Vector
 
+import people
 import pixel
+from people import ANKLE, Pose, keys, turn, vec
 
 FRAMES = 16
-TALL = 3.0
-AROUND = 20
-HEAD = 1.3
-CLIPS = ("float", "tell", "laugh")
+TALL = 2.3
+DARK = 0.0
 
 
-def turned(angle, axis):
-    return Matrix.Rotation(math.radians(angle), 3, axis)
+def loop(t, times=1, late=0.0):
+    return math.sin(math.tau * (times * t + late))
 
 
-def smooth(t):
-    t = min(max(t, 0.0), 1.0)
-    return t * t * (3 - 2 * t)
+def hat(b, at, frame):
+    rings, tones = [], []
+    for radius, z, tone in ((0.080, -0.010, 0.6), (0.150, -0.008, 0.8), (0.156, 0.002, 1.15), (0.092, 0.012, 0.35), (0.090, 0.045, 0.35), (0.090, 0.050, 0.85),
+                            (0.090, 0.110, 0.95), (0.100, 0.180, 1.1), (0.094, 0.188, 1.3), (0.020, 0.180, 1.0)):
+        curl = 0.018 if radius > 0.12 else 0.0
+        rings.append([at + frame @ vec(math.cos(a) * radius, math.sin(a) * radius * 1.1, z + curl * math.cos(2 * a)) for a in (math.tau * k / 16 for k in range(16))])
+        tones.append(tone)
+    b.loft(rings, "ghost", tones=tones)
 
 
-class Shroud:
-    def __init__(self):
-        self.points, self.faces, self.tones = [], [], []
-
-    def loft(self, rings, tone=1.0, caps=(True, True)):
-        start, count = len(self.points), len(rings[0])
-        for ring in rings:
-            self.points += [Vector(p) for p in ring]
-            self.tones += [tone] * count
-        for i in range(len(rings) - 1):
-            for k in range(count):
-                n = (k + 1) % count
-                a, b = start + i * count, start + (i + 1) * count
-                self.faces.append((a + k, a + n, b + n, b + k))
-        if caps[0]:
-            self.faces.append(tuple(reversed(range(start, start + count))))
-        if caps[1]:
-            self.faces.append(tuple(range(len(self.points) - count, len(self.points))))
-
-    def tube(self, way, sizes, tone=1.0, sides=7):
-        rings = []
-        way = [Vector(p) for p in way]
-        side = None
-        for index, at in enumerate(way):
-            ahead = (way[min(index + 1, len(way) - 1)] - way[max(index - 1, 0)]).normalized()
-            side = (ahead.orthogonal() if side is None else side - ahead * side.dot(ahead)).normalized()
-            up = ahead.cross(side)
-            rings.append([at + (side * math.cos(a) + up * math.sin(a)) * sizes[index] for a in (math.tau * k / sides for k in range(sides))])
-        self.loft(rings, tone)
-
-    def ball(self, at, size, turn=Matrix.Identity(3), tone=1.0, sides=12, rows=7):
-        rings = []
-        for row in range(rows + 1):
-            b = math.pi * min(max(row / rows, 0.03), 0.97)
-            rings.append([Vector(at) + turn @ Vector((math.cos(a) * math.sin(b) * size[0], math.sin(a) * math.sin(b) * size[1], -math.cos(b) * size[2])) for a in (math.tau * k / sides for k in range(sides))])
-        self.loft(rings, tone)
-
-    def mesh(self, name):
-        made = pixel.mesh(name, self.points, self.faces, GHOST[0], [[(0.0, self.points[i].z / TALL) for i in face] for face in self.faces])
-        layer = made.data.color_attributes.new("Paint", "FLOAT_COLOR", "POINT")
-        layer.data.foreach_set("color", [value for tone in self.tones for value in (tone, tone, tone, 1.0)])
-        made.data.shade_smooth()
-        data = made.data
-        bpy.data.objects.remove(made)
-        return data
+def dress(b, look, p):
+    skull, head, chest, breast, neck = p["skull"], p["head"], p["chest"], p["breast"], p["neck"]
+    pose, k = p["pose"], p["slim"] * p["wide"]
+    b.limb([(p["waist"] + vec(0, 0, -0.02), 0.164 * k, 0.126), (p["waist"] * 0.4 + breast * 0.6, 0.182 * k, 0.138), (breast + chest @ vec(0, 0, 0.07), 0.204 * k, 0.143),
+            (breast + chest @ vec(0, 0.012, 0.165), 0.190 * k, 0.120), (neck + chest @ vec(0, 0.005, -0.02), 0.092, 0.084)], "ghost", sides=14, side=chest[:, 0],
+           caps=(False, False), tones=[0.85, 0.95, 1.0, 1.1, 1.2])
+    for sign in (-1, 1):
+        b.limb([(neck + chest @ vec(sign * 0.012, -0.098, -0.030), 0.010, 0.012), (neck + chest @ vec(sign * 0.070, -0.102, -0.030), 0.034, 0.014)], "ghost",
+               sides=6, side=chest[:, 2], tones=[0.3, 0.3])
+        b.ball(skull + head @ vec(sign * 0.030, -0.084, 0.012), vec(0.017, 0.016, 0.021 * (1 - 0.7 * pose.closed)), "ghost", head @ turn(vec(0, 1, 0), sign * 18 * pose.closed),
+               sides=8, rows=5, tones=[DARK] * 6)
+        b.limb([(skull + head @ vec(sign * x, y, z), size, size) for x, y, z, size in ((0.004, -0.108, -0.045, 0.011), (0.040, -0.104, -0.048, 0.012), (0.074, -0.082, -0.036, 0.008),
+                                                                                    (0.088, -0.074, -0.014, 0.003))], "ghost", sides=5, tones=[1.5] * 4)
+    b.ball(skull + head @ vec(0, -0.082, -0.070 - 0.012 * pose.mouth), vec(0.018 + 0.020 * pose.mouth, 0.016, 0.004 + 0.030 * pose.mouth), "ghost", head, sides=10, rows=5,
+           tones=[DARK] * 6)
+    hat(b, skull + head @ vec(0, 0.004, 0.088), head @ turn(vec(1, 0, 0), -5) @ turn(vec(0, 1, 0), pose.tip))
+    if pose.cane:
+        top, foot = pose.cane
+        b.limb([(foot, 0.010, 0.010), (top, 0.012, 0.012)], "ghost", sides=6, tones=[0.7, 0.9])
+        b.ball(top, vec(0.026, 0.026, 0.026), "ghost", sides=8, rows=5, tones=[1.5] * 6)
 
 
-GHOST = []
-PROFILE = ((0.00, 0.10, 0.09), (0.10, 0.20, 0.17), (0.22, 0.29, 0.24), (0.36, 0.33, 0.27), (0.50, 0.31, 0.25), (0.62, 0.26, 0.21), (0.74, 0.29, 0.21), (0.86, 0.33, 0.21), (0.94, 0.27, 0.18), (1.00, 0.12, 0.12))
-HEM, NECK = 0.30, 1.86
+LOOK = {"top": "ghost", "sleeves": "ghost", "trousers": "ghost", "boots": "ghost", "hands": "ghost", "sleeve": 1.1,
+        "skirt": {"hem": 0.50, "gap": 46, "material": "ghost", "folds": 1.5, "flare": 0.05}}
+BODY = {"look": LOOK, "dress": dress}
 
 
-def coat(shroud, phase, lean, trail, shake):
-    rings, middles = [], []
-    for u, wide, deep in PROFILE:
-        z = HEM + (NECK - HEM) * u
-        loose = (1 - u) ** 2
-        above = max(u - 0.45, 0.0)
-        middle = Vector((0.12 * loose * math.sin(phase - 4 * u) + shake * u * 0.02, trail * loose - math.sin(math.radians(lean)) * above * 1.5, z - (1 - math.cos(math.radians(lean))) * above * 1.5))
-        ring = []
-        for k in range(AROUND):
-            a = math.tau * k / AROUND
-            fold = 1 + loose * (0.20 * math.cos(5 * a + phase) + 0.10 * math.cos(7 * a - phase))
-            ragged = loose * 0.22 * math.sin(4 * a + 1.3)
-            ring.append(middle + Vector((math.cos(a) * wide * fold, math.sin(a) * deep * fold, ragged)))
-        rings.append(ring)
-        middles.append(middle)
-    shroud.loft(rings)
-    for side in (-1, 1):
-        tail = []
-        for k in range(5):
-            t = k / 4
-            tail.append(middles[4] + Vector((side * (0.20 + 0.06 * t), 0.20 + trail * t * 0.9 + 0.05 * math.sin(phase + 3 * t), -0.75 * t)))
-        shroud.tube(tail, [0.11, 0.12, 0.10, 0.07, 0.012], 0.85, 6)
-    return middles
+def drift(t):
+    pose = Pose()
+    a, b = loop(t), loop(t, 1, 0.25)
+    pose.pelvis = vec(0, 0.03, 0.965)
+    pose.pelvis_lean = 10 + a
+    pose.chest_lean = 13 + 2 * a
+    pose.chest_turn = 4 * b
+    pose.head_nod = -9 - a
+    pose.feet = [(vec(-0.09, 0.30 + 0.03 * a, 0.19), -44.0, -5.0), (vec(0.09, 0.52 + 0.04 * b, 0.34 + 0.02 * a), -62.0, 5.0)]
+    pose.trail = [vec(0, 0.22, 0), vec(0, 0.22, 0)]
+    pose.hands = [vec(-0.30, 0.10 + 0.03 * b, 0.86), vec(0.25, -0.30, 1.04 + 0.015 * b)]
+    grip = pose.hands[1] + vec(0.0, -0.06, 0.0)
+    pose.cane = grip + vec(0, -0.03, 0.10), grip + vec(0.02, 0.30, -0.72)
+    pose.mouth, pose.closed, pose.tip, pose.swing = 0.1, 0.0, 5, a
+    return pose
 
 
-def arm(shroud, shoulder, elbow, hand, fingers, point=False):
-    shroud.tube([shoulder, shoulder.lerp(elbow, 0.55), elbow, elbow.lerp(hand, 0.55), hand], [0.105, 0.10, 0.095, 0.10, 0.125], 0.95, 8)
-    way = (hand - elbow).normalized()
-    side = way.cross(Vector(fingers)).normalized()
-    palm = hand + way * 0.09
-    shroud.ball(palm, (0.075, 0.075, 0.075), tone=1.25, sides=8, rows=5)
-    curl = Vector(fingers).normalized()
-    for k in range(4):
-        base = palm + side * (k - 1.5) * 0.042 + way * 0.03
-        long = 0.26 if point and k == 1 else 0.11 if point else 0.18
-        bend = 0.05 if point and k == 1 else 0.55
-        shroud.tube([base, base + way * long * 0.55, base + (way * (1 - bend) + curl * bend) * long], [0.026, 0.024, 0.014], 1.25, 5)
+def stand():
+    pose = Pose()
+    pose.pelvis = vec(0.015, 0, 0.972)
+    pose.feet = [(vec(-0.13, -0.05, ANKLE), 0.0, -14.0), (vec(0.12, 0.05, ANKLE), 0.0, 12.0)]
+    pose.cane = None
+    return pose
 
 
-def head(shroud, neck, turn, mouth, closed, tip):
-    start = len(shroud.points)
-    at = lambda x, y, z: neck + turn @ Vector((x, y, z))
-    shroud.ball(at(0, 0, 0.21), (0.155, 0.165, 0.20), turn, 1.1, 14, 9)
-    jaw = turn @ turned(-26 * mouth, "X")
-    shroud.ball(neck + turn @ Vector((0, -0.02, 0.10)) + jaw @ Vector((0, -0.045, -0.02 - 0.05 * mouth)), (0.105, 0.105, 0.085), jaw, 1.1, 10, 5)
-    shroud.ball(at(0, -0.135, 0.085 - 0.045 * mouth), (0.028 + 0.062 * mouth, 0.055, 0.010 + 0.085 * mouth), turn, 0.0, 10, 5)
-    for side in (-1, 1):
-        shroud.ball(at(side * 0.066, -0.138, 0.245), (0.038, 0.028, 0.050 - 0.040 * closed), turn @ turned(side * 16 * closed, "Y"), 0.0, 8, 5)
-        shroud.tube([at(side * 0.022, -0.150, 0.325 + 0.02 * closed), at(side * 0.07, -0.150, 0.345 + 0.035 * closed), at(side * 0.118, -0.118, 0.320)], [0.012, 0.017, 0.008], 1.3, 5)
-        shroud.tube([at(side * 0.004, -0.178, 0.160), at(side * 0.07, -0.182, 0.155), at(side * 0.15, -0.150, 0.160), at(side * 0.205, -0.125, 0.200), at(side * 0.195, -0.125, 0.235)], [0.026, 0.028, 0.019, 0.012, 0.006], 1.35, 6)
-    shroud.tube([at(0, -0.140, 0.235), at(0, -0.188, 0.195), at(0, -0.180, 0.172)], [0.018, 0.031, 0.020], 1.2, 6)
-    hat = turn @ turned(tip, "Y") @ turned(-6, "X")
-    top = neck + turn @ Vector((0, 0.01, 0.345))
-    rings = []
-    for radius, z in ((0.0, 0.0), (0.285, 0.0), (0.295, 0.020), (0.175, 0.035), (0.160, 0.06), (0.158, 0.24), (0.185, 0.43), (0.172, 0.445), (0.02, 0.42)):
-        rings.append([top + hat @ Vector((math.cos(a) * max(radius, 0.01), math.sin(a) * max(radius, 0.01), z + 0.03 * (radius > 0.25) * math.cos(2 * a) + 0.035 * (z > 0.4) * math.cos(a + 1))) for a in (math.tau * k / 16 for k in range(16))])
-    shroud.loft(rings, 0.85)
-    rings = [[top + hat @ Vector((math.cos(a) * radius, math.sin(a) * radius, z)) for a in (math.tau * k / 16 for k in range(16))] for radius, z in ((0.166, 0.045), (0.170, 0.05), (0.168, 0.10), (0.162, 0.105))]
-    shroud.loft(rings, 0.35, (False, False))
-    for index in range(start, len(shroud.points)):
-        shroud.points[index] = neck + (shroud.points[index] - neck) * HEAD
+def tell(t):
+    pose = stand()
+    a, b = loop(t), loop(t, 1, 0.25)
+    pose.chest_lean = 5 + 4 * a
+    pose.chest_turn = 10 * b
+    pose.head_turn = 8 * a
+    pose.head_nod = 4 * loop(t, 2)
+    pose.hands = [vec(-0.30 - 0.05 * b, -0.34, 1.42 + 0.07 * a), vec(0.30, -0.24, 0.94)]
+    pose.elbows = [vec(-0.8, 0.3, -0.7), vec(0.5, 0.9, 0)]
+    top = pose.hands[1] + vec(0.0, -0.06, 0.02)
+    pose.cane = top, vec(0.33, -0.34, 0.05)
+    pose.mouth, pose.closed, pose.tip, pose.swing = 0.15 + 0.6 * abs(loop(t, 3)), 0.0, 6, 0.4 * a
+    return pose
 
 
-def tie(shroud, neck, turn):
-    for side in (-1, 1):
-        rings = []
-        for x, high in ((0.012, 0.022), (0.06, 0.055), (0.125, 0.075), (0.135, 0.060)):
-            rings.append([neck + turn @ Vector((side * x, -0.155 + dy, -0.035 + dz * high)) for dy, dz in ((-0.022, -1), (0.022, -1), (0.022, 1), (-0.022, 1))])
-        shroud.loft(rings, 0.25)
-    shroud.ball(neck + turn @ Vector((0, -0.165, -0.035)), (0.026, 0.026, 0.028), turn, 0.45, 6, 4)
+def laugh(t):
+    pose = stand()
+    a, shake = loop(t), loop(t, 4)
+    pose.pelvis = pose.pelvis + vec(0, -0.05 - 0.03 * a, -0.03 + 0.012 * shake)
+    pose.chest_lean = -13 - 11 * a + 3 * shake
+    pose.head_nod = -14 - 7 * a + 5 * shake
+    pose.head_turn = 6 * a
+    slap = 0.5 + 0.5 * loop(t, 2)
+    pose.hands = [vec(-0.07, -0.21 + 0.02 * shake, 1.13), keys([(0, vec(0.27, -0.20, 0.92)), (1, vec(0.42, -0.26, 1.40))], slap)]
+    pose.elbows = [vec(-1, 0.1, -0.3), vec(1, 0.4, -0.4)]
+    pose.mouth, pose.closed, pose.tip, pose.swing = 0.85 + 0.15 * shake, 1.0, 7 + 6 * shake, shake
+    return pose
 
 
-def cane(shroud, top, foot):
-    way = (top - foot).normalized()
-    shroud.tube([foot, foot.lerp(top, 0.5), top], [0.018, 0.020, 0.024], 0.6, 6)
-    shroud.ball(top + way * 0.03, (0.05, 0.05, 0.05), tone=1.4, sides=8, rows=5)
-
-
-def pose(clip, t):
-    shroud = Shroud()
-    phase = math.tau * t
-    a, b = math.sin(phase), math.cos(phase)
-    if clip == "float":
-        lean, trail, shake, nod, roll, mouth, closed, tip = 9 + 2 * a, 0.42, 0, 4, 3 * b, 0.05, 0, 6
-    elif clip == "tell":
-        lean, trail, shake, nod, roll, mouth, closed, tip = 5 + 4 * a, 0.10, 0, 5 * math.sin(2 * phase), 7 * a, 0.10 + 0.40 * abs(math.sin(3 * phase)), 0, 7
-    else:
-        beat = math.sin(4 * phase)
-        lean, trail, shake, nod, roll, mouth, closed, tip = -10 - 13 * a + 3 * beat, 0.10, beat, -16 - 8 * a + 5 * beat, 5 * beat, 0.86 + 0.14 * beat, 1, 10 + 8 * beat
-    middles = coat(shroud, phase, lean, trail, shake)
-    neck = middles[-1] + Vector((0, 0, 0.02 * (shake if clip == "laugh" else b)))
-    chest = middles[7]
-    turn = turned(roll, "Y") @ turned(lean * 0.7 + nod, "X")
-    shroud.ball(neck, (0.09, 0.09, 0.10), turn, 1.0, 8, 5)
-    head(shroud, neck, turn, mouth, closed, tip)
-    tie(shroud, neck, turn)
-    left, right = chest + Vector((-0.30, 0, 0.05)), chest + Vector((0.30, 0, 0.05))
-    if clip == "float":
-        arm(shroud, left, left + Vector((-0.16, 0.10, -0.34)), left + Vector((-0.14, -0.22, -0.52 + 0.03 * a)), (0, -1, -0.4))
-        elbow, hand = right + Vector((0.20, 0.05, -0.32)), right + Vector((0.22, -0.30, -0.36 + 0.03 * b))
-        arm(shroud, right, elbow, hand, (0, 0, -1))
-        cane(shroud, hand + Vector((0.0, -0.16, 0.12)), hand + Vector((0.03, 0.12, -0.85)))
-    elif clip == "tell":
-        lift = 0.10 * a
-        arm(shroud, left, left + Vector((-0.26, -0.08, -0.22 + lift * 0.4)), left + Vector((-0.34 - 0.05 * b, -0.30, 0.18 + lift)), (0.3, -1, 0), True)
-        elbow, hand = right + Vector((0.20, -0.02, -0.33)), right + Vector((0.20, -0.32, -0.40))
-        arm(shroud, right, elbow, hand, (0, 0, -1))
-        cane(shroud, hand + Vector((0.0, -0.14, 0.12)), hand + Vector((0.05, -0.10, -0.95)))
-    else:
-        belly = middles[5]
-        arm(shroud, left, left + Vector((-0.30, -0.12, -0.30)), belly + Vector((-0.12, -0.27, 0.02 + 0.02 * shake)), (1, 0, 0))
-        swing = smooth(0.5 + 0.5 * math.sin(4 * phase))
-        arm(shroud, right, right + Vector((0.34, -0.06, 0.02 + 0.10 * swing)), right + Vector((0.42 + 0.06 * swing, -0.14, 0.36 + 0.10 * swing)), (-0.4, -1, 0))
-    return shroud
+CLIPS = {"float": drift, "tell": tell, "laugh": laugh}
 
 
 def make():
-    GHOST[:] = [pixel.material("ghost")]
-    for clip in CLIPS:
-        made = bpy.data.objects.new(f"ghost_{clip}", bpy.data.meshes.new("empty"))
+    table = {"ghost": pixel.material("ghost"), "skin": pixel.material("ghost")}
+    for clip, pose in CLIPS.items():
+        name = f"ghost_{clip}"
+        made = bpy.data.objects.new(name, bpy.data.meshes.new("empty"))
         bpy.context.scene.collection.objects.link(made)
 
-        def step(index, total, made=made, clip=clip):
+        def step(index, total, made=made, pose=pose, name=name):
             old = made.data
-            made.data = pose(clip, index / total).mesh(f"ghost_{clip}")
+            made.data = people.build(BODY, table, pose(index / total)).data(name, table)
             bpy.data.meshes.remove(old)
+            for loop_uv, corner in zip(made.data.uv_layers["UVMap"].data, made.data.loops):
+                loop_uv.uv = (0.0, made.data.vertices[corner.vertex_index].co.z / TALL)
 
-        pixel.frames(f"ghost_{clip}", made, FRAMES, step)
-        print(f"NOTE ghost_{clip}: {len(made.data.polygons)} faces, {max(v.co.z for v in made.data.vertices):.2f} units high")
+        pixel.frames(name, made, FRAMES, step)
+        print(f"NOTE {name}: {len(made.data.polygons)} faces, {max(v.co.z for v in made.data.vertices):.2f} units high")
