@@ -39,8 +39,8 @@ struct Surface {
   int kind;
 }
 
-#if !defined(VERTEX_STAGE) && !defined(SCREEN_SLANG)
-[[vk::binding(TEXTURE_SLOT(0), 2)]]
+#if !defined(VERTEX_STAGE) && (!defined(SCREEN_SLANG) || defined(OPENING_STAGE))
+[[vk::binding(SURFACE_SLOT(0), 2)]]
 Sampler2DArray<float4> tiles;
 
 float4 tile(float2 uv, float layer) {

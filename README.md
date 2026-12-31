@@ -80,7 +80,8 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 9. Each step leaves a print in the ground, and the cat leaves paws. Each hexagon keeps its last four prints. Time and gusts wear them away in about four minutes, and rain in about half a minute.
 10. In a dry night, a few fireflies glow over the grass and the pond. Each one has a bloom, lights the ground near it, and shows in the reflection of the pond.
    As the games of that time did, the night then exchanges 16 pale colors of the palette for greens.
-11. The roof goes when the drifter is in the shop. Walls and other high things open around the drifter.
+11. The roof goes when the drifter is in the shop. Walls and other high things fade away around the drifter.
+   Behind a lower thing, such as crates, a line shows the hidden part of the drifter.
 12. The pond shows a real reflection: the scene is drawn a second time through a camera mirrored at the water, only for the part of the picture with the pond.
    Ripples move the reflection by whole pixels.
 

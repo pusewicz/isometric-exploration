@@ -58,7 +58,7 @@ void water_surface(inout Surface s, Fragment_Input input) {
   s.albedo = lerp(bed, DEEP_WATER, 0.25 + 0.75 * depth);
 }
 
-[[vk::binding(TEXTURE_SLOT(1), 2)]]
+[[vk::binding(SURFACE_SLOT(1), 2)]]
 Sampler2D<float4> fire_texture;
 
 static const float FLAME_FIRST = 10.0;

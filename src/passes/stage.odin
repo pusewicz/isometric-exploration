@@ -36,7 +36,12 @@ RAIN_SLOT :: 8
 @(private = "file")
 PALETTE_SLOT :: 9
 @(private = "file")
+SURFACE_SLOT :: 10
+@(private = "file")
 PALETTE_TABLE_SIZE :: 512
+
+@(private = "file", rodata)
+OUTLINE_REACH := [2]f32{2.2, 2.0}
 
 @(private = "file")
 Targets :: struct {
@@ -57,6 +62,10 @@ Targets :: struct {
 Stage_Pass :: struct {
   scene_pipelines:  [shared.Scene_Id]^sdl.GPUGraphicsPipeline,
   shadow_pipelines: [shared.Scene_Id]^sdl.GPUGraphicsPipeline,
+  opening:          [shared.Scene_Id]^sdl.GPUGraphicsPipeline,
+  hidden:           [shared.Scene_Id]^sdl.GPUGraphicsPipeline,
+  cover:            ^sdl.GPUGraphicsPipeline,
+  outline:          ^sdl.GPUGraphicsPipeline,
   occlusion:        ^sdl.GPUGraphicsPipeline,
   light:            ^sdl.GPUGraphicsPipeline,
   light_whole:      ^sdl.GPUGraphicsPipeline,
@@ -77,6 +86,7 @@ Stage_Pass :: struct {
   instances:        renderer.Stream,
   counts:           [MAX_MESHES]u32,
   firsts:           [MAX_MESHES]u32,
+  cuts:             [MAX_MESHES]u32,
   casters:          [MAX_MESHES]u32,
   caster_firsts:    [MAX_MESHES]u32,
   shelters:         [MAX_MESHES]u32,
@@ -84,6 +94,8 @@ Stage_Pass :: struct {
   blended_firsts:   [MAX_MESHES]u32,
   glowing:          [MAX_MESHES]u32,
   glowing_firsts:   [MAX_MESHES]u32,
+  outlined:         [MAX_MESHES]u32,
+  outlined_firsts:  [MAX_MESHES]u32,
   models:           [shared.Scene_Id]Model_Set,
   targets:          Targets,
   mist:             Cell_Map,
@@ -148,6 +160,34 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
       formats[:],
     ) or_return
   }
+  for &pipeline, scene in pass.opening {
+    pipeline = solid_pipeline(
+      base,
+      SCENE_VERTEX[scene],
+      {
+        code = OPENING_FRAGMENT[scene],
+        samplers = SCREEN_TEXTURES + SCENE_TEXTURES,
+        uniform_buffers = 1,
+        slots = {arrays = {SURFACE_SLOT}, linear = {MIST_SLOT, SURFACE_SLOT, SURFACE_SLOT + 1}},
+      },
+      {LIT_FORMAT},
+    ) or_return
+  }
+  for &pipeline, scene in pass.hidden {
+    pipeline = solid_pipeline(
+      base,
+      SCENE_VERTEX[scene],
+      {
+        code = HIDDEN_FRAGMENT,
+        samplers = SCREEN_TEXTURES,
+        uniform_buffers = 1,
+        slots = {linear = {MIST_SLOT}},
+      },
+      {LIT_FORMAT},
+    ) or_return
+  }
+  pass.cover = screen_pipeline(base, COVER_FRAGMENT, LIT_FORMAT, blend = .Cover) or_return
+  pass.outline = screen_pipeline(base, OUTLINE_FRAGMENT, LIT_FORMAT, blend = .Cover) or_return
   pass.occlusion = screen_pipeline(base, OCCLUSION_FRAGMENT, OCCLUSION_FORMAT) or_return
   pass.light = screen_pipeline(base, LIGHT_FRAGMENT, LIT_FORMAT) or_return
   pass.light_whole = screen_pipeline(base, LIGHT_WHOLE_FRAGMENT, LIT_FORMAT) or_return
@@ -228,6 +268,10 @@ stage_pass_ready :: proc(pass: ^Stage_Pass, scene: shared.Scene_Id) -> bool {
   pipelines := [?]^sdl.GPUGraphicsPipeline {
     pass.scene_pipelines[scene],
     pass.shadow_pipelines[scene],
+    pass.opening[scene],
+    pass.hidden[scene],
+    pass.cover,
+    pass.outline,
     pass.occlusion,
     pass.light,
     pass.light_whole,
@@ -253,8 +297,10 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
     model_set_destroy(&pass.models[scene], base)
     gpu.ReleaseGraphicsPipeline(base.device, pass.scene_pipelines[scene])
     gpu.ReleaseGraphicsPipeline(base.device, pass.shadow_pipelines[scene])
+    gpu.ReleaseGraphicsPipeline(base.device, pass.opening[scene])
+    gpu.ReleaseGraphicsPipeline(base.device, pass.hidden[scene])
   }
-  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.occlusion, pass.light, pass.light_whole, pass.light_spread, pass.light_edges, pass.rain, pass.dust, pass.puffs, pass.fireflies, pass.palette, pass.finish, pass.present}) {
+  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.cover, pass.outline, pass.occlusion, pass.light, pass.light_whole, pass.light_spread, pass.light_edges, pass.rain, pass.dust, pass.puffs, pass.fireflies, pass.palette, pass.finish, pass.present}) {
     gpu.ReleaseGraphicsPipeline(base.device, pipeline)
   }
   for sampler in ([?]^sdl.GPUSampler{pass.nearest, pass.repeat, pass.smooth}) {
@@ -361,6 +407,7 @@ stage_pass_draw :: proc(
   draw_screen(pass, commands, pass.light_whole, targets.whole, textures[:], &frame)
   gpu.TimePass(commands, "Light edges")
   draw_edges(pass, commands, textures[:], &frame)
+  draw_opening(pass, commands, stage, &frame)
   draw_blended(pass, commands, stage, targets.lit, textures[:], &frame)
   if stage.dust > 0 {
     gpu.TimePass(commands, "Dust")
@@ -372,6 +419,7 @@ stage_pass_draw :: proc(
     count := frame.rain_counts.x + frame.rain_counts.y + frame.rain_counts.z
     draw_particles(pass, commands, pass.rain, count, textures[:], &frame)
   }
+  draw_outline(pass, commands, stage, &frame)
   draw_palette_table(pass, commands, stage, &frame)
   textures = screen_textures(pass, targets.lit)
   gpu.TimePass(commands, "Finish")
@@ -464,14 +512,22 @@ draw_surfaces :: proc(
   if area, limited := area.?; limited {
     gpu.SetScissor(render, area)
   }
-  textures := [SCENE_TEXTURES]sdl.GPUTextureSamplerBinding {
-    {texture = models.tiles, sampler = pass.repeat},
-    {texture = pass.fire, sampler = pass.smooth},
-    {texture = pass.tracks.texture, sampler = pass.nearest},
-  }
+  textures := scene_textures(pass, stage.scene)
   gpu.BindFragmentSamplers(render, 0, raw_data(textures[:]), len(textures))
   draw_meshes(pass, render, models, counts, firsts)
   gpu.EndRenderPass(render)
+}
+
+@(private = "file")
+scene_textures :: proc(
+  pass: ^Stage_Pass,
+  scene: shared.Scene_Id,
+) -> [SCENE_TEXTURES]sdl.GPUTextureSamplerBinding {
+  return {
+    {texture = pass.models[scene].tiles, sampler = pass.repeat},
+    {texture = pass.fire, sampler = pass.smooth},
+    {texture = pass.tracks.texture, sampler = pass.nearest},
+  }
 }
 
 @(private = "file")
@@ -593,6 +649,137 @@ draw_edges :: proc(
 }
 
 @(private = "file")
+draw_opening :: proc(
+  pass: ^Stage_Pass,
+  commands: ^sdl.GPUCommandBuffer,
+  stage: ^shared.Stage,
+  frame: ^Frame_Data,
+) {
+  if frame.cut.w <= 0 {
+    return
+  }
+  area, visible := area_around(frame, stage.cut.at, stage.cut.radius, pass.targets.size)
+  if !visible || !find_cuts(pass, stage, frame) {
+    return
+  }
+  screen := screen_textures(pass, pass.empty)
+  scene := scene_textures(pass, stage.scene)
+  textures: [SCREEN_TEXTURES + SCENE_TEXTURES]sdl.GPUTextureSamplerBinding
+  copy(textures[:], screen[:])
+  copy(textures[SURFACE_SLOT:], scene[:])
+  gpu.TimePass(commands, "Opening")
+  pipeline := pass.opening[stage.scene]
+  draw_layer(pass, commands, stage, pipeline, textures[:], frame, area, &pass.cuts, &pass.firsts)
+  draw_over(pass, commands, pass.cover, frame, area)
+}
+
+@(private = "file")
+find_cuts :: proc(pass: ^Stage_Pass, stage: ^shared.Stage, frame: ^Frame_Data) -> (found: bool) {
+  pass.cuts = {}
+  models := &pass.models[stage.scene]
+  for &instance in stage.instances {
+    if .Cut not_in instance.flags || pass.cuts[instance.mesh] > 0 {
+      continue
+    }
+    mesh := &models.meshes[instance.mesh]
+    if box_is_near_cut(frame, &instance.rows, mesh.low, mesh.high) {
+      pass.cuts[instance.mesh] = pass.counts[instance.mesh]
+      found = true
+    }
+  }
+  return found
+}
+
+@(private = "file")
+draw_outline :: proc(
+  pass: ^Stage_Pass,
+  commands: ^sdl.GPUCommandBuffer,
+  stage: ^shared.Stage,
+  frame: ^Frame_Data,
+) {
+  if pass.outlined == {} {
+    return
+  }
+  area, visible := area_around(frame, stage.cut.at, OUTLINE_REACH, pass.targets.size)
+  if !visible {
+    return
+  }
+  textures := screen_textures(pass, pass.empty)
+  gpu.TimePass(commands, "Outline")
+  draw_layer(
+    pass,
+    commands,
+    stage,
+    pass.hidden[stage.scene],
+    textures[:],
+    frame,
+    area,
+    &pass.outlined,
+    &pass.outlined_firsts,
+  )
+  draw_over(pass, commands, pass.outline, frame, area)
+}
+
+@(private = "file")
+draw_layer :: proc(
+  pass: ^Stage_Pass,
+  commands: ^sdl.GPUCommandBuffer,
+  stage: ^shared.Stage,
+  pipeline: ^sdl.GPUGraphicsPipeline,
+  textures: []sdl.GPUTextureSamplerBinding,
+  frame: ^Frame_Data,
+  area: sdl.Rect,
+  counts, firsts: ^[MAX_MESHES]u32,
+) {
+  target := sdl.GPUColorTargetInfo {
+    texture  = pass.targets.mirror,
+    load_op  = .CLEAR,
+    store_op = .STORE,
+    cycle    = true,
+  }
+  depth := sdl.GPUDepthStencilTargetInfo {
+    texture          = pass.targets.depth,
+    clear_depth      = 1,
+    load_op          = .CLEAR,
+    store_op         = .DONT_CARE,
+    stencil_load_op  = .DONT_CARE,
+    stencil_store_op = .DONT_CARE,
+    cycle            = true,
+  }
+  gpu.PushVertexUniformData(commands, 0, frame, size_of(Frame_Data))
+  gpu.PushFragmentUniformData(commands, 0, frame, size_of(Frame_Data))
+  render := gpu.BeginRenderPass(commands, &target, 1, &depth)
+  gpu.BindGraphicsPipeline(render, pipeline)
+  gpu.SetScissor(render, area)
+  gpu.BindFragmentSamplers(render, 0, raw_data(textures), u32(len(textures)))
+  draw_meshes(pass, render, &pass.models[stage.scene], counts, firsts)
+  gpu.EndRenderPass(render)
+}
+
+@(private = "file")
+draw_over :: proc(
+  pass: ^Stage_Pass,
+  commands: ^sdl.GPUCommandBuffer,
+  pipeline: ^sdl.GPUGraphicsPipeline,
+  frame: ^Frame_Data,
+  area: sdl.Rect,
+) {
+  target := sdl.GPUColorTargetInfo {
+    texture  = pass.targets.lit,
+    load_op  = .LOAD,
+    store_op = .STORE,
+  }
+  textures := screen_textures(pass, pass.targets.mirror)
+  gpu.PushFragmentUniformData(commands, 0, frame, size_of(Frame_Data))
+  render := gpu.BeginRenderPass(commands, &target, 1, nil)
+  gpu.BindGraphicsPipeline(render, pipeline)
+  gpu.SetScissor(render, area)
+  gpu.BindFragmentSamplers(render, 0, raw_data(textures[:]), len(textures))
+  gpu.DrawPrimitives(render, 3, 1, 0, 0)
+  gpu.EndRenderPass(render)
+}
+
+@(private = "file")
 draw_blended :: proc(
   pass: ^Stage_Pass,
   commands: ^sdl.GPUCommandBuffer,
@@ -702,6 +889,7 @@ upload_instances :: proc(
   pass.shelters = {}
   pass.blended = {}
   pass.glowing = {}
+  pass.outlined = {}
   if len(stage.instances) == 0 {
     return true
   }
@@ -717,6 +905,10 @@ upload_instances :: proc(
     }
     if .Glowing in instance.flags {
       pass.glowing[instance.mesh] += 1
+      continue
+    }
+    if .Outlined in instance.flags {
+      pass.outlined[instance.mesh] += 1
       continue
     }
     if .Only_Shadow in instance.flags {
@@ -746,6 +938,9 @@ upload_instances :: proc(
     pass.glowing_firsts[index] = next
     places[.Glowing][index] = next
     next += pass.glowing[index]
+    pass.outlined_firsts[index] = next
+    places[.Outlined][index] = next
+    next += pass.outlined[index]
     pass.shelters[index] += pass.casters[index]
   }
   bytes := renderer.stream_map(base, &pass.instances) or_return
@@ -758,6 +953,8 @@ upload_instances :: proc(
       order = .Blended
     } else if .Glowing in instance.flags {
       order = .Glowing
+    } else if .Outlined in instance.flags {
+      order = .Outlined
     } else if .Only_Shadow in instance.flags {
       order = .Hidden
     } else if .No_Shadow in instance.flags {
@@ -789,10 +986,12 @@ Order :: enum {
   Rain,
   Blended,
   Glowing,
+  Outlined,
 }
 
 @(private = "file")
 Blend :: enum {
+  None,
   Lit,
   Cover,
   Add,
@@ -921,6 +1120,29 @@ surface_pipeline :: proc(
   pipeline: ^sdl.GPUGraphicsPipeline,
   ok: bool,
 ) {
+  return solid_pipeline(
+    base,
+    vertex,
+    {
+      code = fragment,
+      samplers = SCENE_TEXTURES,
+      uniform_buffers = 1,
+      slots = {arrays = {0}, linear = {0, 1}},
+    },
+    formats,
+  )
+}
+
+@(private = "file")
+solid_pipeline :: proc(
+  base: ^renderer.Renderer,
+  vertex: []u8,
+  fragment: renderer.Shader,
+  formats: []sdl.GPUTextureFormat,
+) -> (
+  pipeline: ^sdl.GPUGraphicsPipeline,
+  ok: bool,
+) {
   targets: [4]sdl.GPUColorTargetDescription
   for format, index in formats {
     targets[index].format = format
@@ -928,12 +1150,7 @@ surface_pipeline :: proc(
   return renderer.pipeline_create(
     base,
     {code = vertex, uniform_buffers = 1},
-    {
-      code = fragment,
-      samplers = SCENE_TEXTURES,
-      uniform_buffers = 1,
-      slots = {arrays = {0}, linear = {0, 1}},
-    },
+    fragment,
     {
       vertex_input_state = surface_input(),
       primitive_type = .TRIANGLELIST,
@@ -959,13 +1176,12 @@ screen_pipeline :: proc(
   fragment: []u8,
   format: sdl.GPUTextureFormat,
   once := false,
+  blend := Blend.None,
 ) -> (
   pipeline: ^sdl.GPUGraphicsPipeline,
   ok: bool,
 ) {
-  target := sdl.GPUColorTargetDescription {
-    format = format,
-  }
+  target := color_target(format, blend)
   return renderer.pipeline_create(
     base,
     {code = SCREEN_VERTEX},
@@ -993,17 +1209,12 @@ screen_pipeline :: proc(
 }
 
 @(private = "file")
-particle_pipeline :: proc(
-  base: ^renderer.Renderer,
-  vertex, fragment: []u8,
-  input := sdl.GPUVertexInputState{},
-  blend := Blend.Lit,
-) -> (
-  pipeline: ^sdl.GPUGraphicsPipeline,
-  ok: bool,
-) {
-  target := sdl.GPUColorTargetDescription {
-    format = LIT_FORMAT,
+color_target :: proc(format: sdl.GPUTextureFormat, blend: Blend) -> sdl.GPUColorTargetDescription {
+  if blend == .None {
+    return {format = format}
+  }
+  return {
+    format = format,
     blend_state = {
       enable_blend = true,
       src_color_blendfactor = .ONE if blend == .Add else .SRC_ALPHA,
@@ -1014,6 +1225,19 @@ particle_pipeline :: proc(
       alpha_blend_op = .ADD,
     },
   }
+}
+
+@(private = "file")
+particle_pipeline :: proc(
+  base: ^renderer.Renderer,
+  vertex, fragment: []u8,
+  input := sdl.GPUVertexInputState{},
+  blend := Blend.Lit,
+) -> (
+  pipeline: ^sdl.GPUGraphicsPipeline,
+  ok: bool,
+) {
+  target := color_target(LIT_FORMAT, blend)
   return renderer.pipeline_create(
     base,
     {code = vertex, uniform_buffers = 1},
