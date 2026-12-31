@@ -30,7 +30,7 @@ namespace :assets do
     mkdir_p LOOK_DIR, verbose: false
     bell = look_shot("#{LOOK_DIR}/icon.png", place: 2)
     round = "roundrectangle 0,0 1023,1023 200,200"
-    sh "magick", bell, "-crop", "256x256+590+24", "+repage", "-filter", "point", "-resize", "1024x1024",
+    sh "magick", bell, "-crop", "192x192+603+108", "+repage", "-filter", "point", "-resize", "1024x1024",
        "(", "-size", "1024x1024", "xc:none", "-fill", "white", "-draw", round, ")", "-compose", "DstIn", "-composite",
        "-strip", "assets/icon.png", verbose: false
   end

@@ -2,6 +2,7 @@
 #+build !freestanding
 package shared
 
+import "core:math"
 import "core:math/linalg"
 import "core:testing"
 
@@ -36,7 +37,35 @@ a_pixel_comes_back_from_the_ground :: proc(t: ^testing.T) {
 the_size_of_a_figure_is_the_same_at_each_resolution :: proc(t: ^testing.T) {
   for resolution in Resolution {
     grid := stage_grid({1280, 720}, resolution)
-    testing.expect_value(t, f32(grid.step) / grid.unit, 2 * PIXELS_PER_UNIT)
+    testing.expect_value(t, f32(grid.step) / grid.unit, f32(720) / VIEW_UNITS)
+  }
+}
+
+@(test)
+each_window_shows_the_same_part_of_the_world :: proc(t: ^testing.T) {
+  for lines := 360; lines <= 2880; lines += 1 {
+    for resolution in ([?]Resolution{.Normal, .Fine}) {
+      grid := stage_grid({lines * 16 / 9, lines}, resolution)
+      units := f32(grid.visible.y) * grid.unit
+      testing.expectf(
+        t,
+        abs(units / VIEW_UNITS - 1) < 0.12,
+        "%v lines show %v units",
+        lines,
+        units,
+      )
+    }
+  }
+}
+
+@(test)
+a_frame_of_the_walk_moves_whole_pixels :: proc(t: ^testing.T) {
+  for lines in ([?]int{641, 720, 900, 1080, 1440, 2160}) {
+    for resolution in Resolution {
+      grid := stage_grid({lines * 16 / 9, lines}, resolution)
+      pixels := 1 / grid.unit / UNIT_STEP
+      testing.expect(t, abs(pixels - math.round(pixels)) < 0.001)
+    }
   }
 }
 
