@@ -1,0 +1,151 @@
+namespace platform
+
+@derive(Copy, Eq, Show)
+pub struct WindowScale {
+  pub size: shared.I2 = shared.I2 {}
+  pub pixels: shared.I2 = shared.I2 {}
+  pub density: f32 = 0.0
+  pub display: f32 = 0.0
+  pub full_screen: bool = false
+}
+
+@derive(Copy, Eq, Show)
+pub struct Area {
+  pub position: shared.I2 = shared.I2 {}
+  pub size: shared.I2 = shared.I2 {}
+}
+
+@derive(Copy, Eq, Show)
+pub struct Placement {
+  pub minimum: shared.I2 = shared.I2 {}
+  pub size: shared.I2 = shared.I2 {}
+  pub moves: bool = false
+  pub target: shared.I2 = shared.I2 {}
+}
+
+fn low(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
+
+fn high(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
+
+fn low_part(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+
+pub fn window_scale(window: Window) -> WindowScale needs { sdl.Sdl } {
+  let .Some(handle) = window.handle else { return WindowScale {} }
+  WindowScale {
+    size: window_units(window)
+    pixels: window_size(window)
+    density: sdl.Sdl.get_window_pixel_density(handle)
+    display: sdl.Sdl.get_window_display_scale(handle)
+    full_screen: sdl.Sdl.get_window_flags(handle) & sdl.WINDOW_FULLSCREEN != 0
+  }
+}
+
+pub fn window_log_displays(window: Window) needs { sdl.Sdl, sdl.SdlSystem, shared.Log } {
+  let .Some(handle) = window.handle else { return }
+  shared.log_info("Video driver: ${sdl.text_of(sdl.Sdl.get_current_video_driver())}")
+  let x: i32 = 0
+  let y: i32 = 0
+  let _ = sdl.Sdl.get_window_position(handle, mut x, mut y)
+  shared.log_info("Window position: ${x}, ${y} on display ${sdl.Sdl.get_display_for_window(handle)}")
+  for display in sdl.displays() {
+    let bounds = sdl.SdlRect {}
+    let usable = sdl.SdlRect {}
+    let _ = sdl.Sdl.get_display_bounds(display, mut bounds)
+    let _ = sdl.Sdl.get_display_usable_bounds(display, mut usable)
+    let scale = sdl.Sdl.get_display_content_scale(display)
+    shared.log_info("Display ${display}: ${bounds.w}x${bounds.h} at ${bounds.x}, ${bounds.y}, usable ${usable.w}x${usable.h} at ${usable.x}, ${usable.y}, content scale ${scale}")
+  }
+}
+
+pub fn first_size(wanted: shared.I2, scale: WindowScale, available: shared.I2) -> shared.I2 {
+  let x = wanted.x.to_f32() * scale.display / scale.density
+  let y = wanted.y.to_f32() * scale.display / scale.density
+  let share = low_part(1.0, low_part(available.x.to_f32() / x, available.y.to_f32() / y))
+  shared.i2(std.f32.floor(x * share + 0.5).to_i64(), std.f32.floor(y * share + 0.5).to_i64())
+}
+
+pub fn smallest_size(minimum: shared.I2, scale: WindowScale, available: shared.I2) -> shared.I2 {
+  let steps = std.f32.ceil(scale.display)
+  let x = std.f32.ceil(minimum.x.to_f32() * steps / scale.density).to_i64()
+  let y = std.f32.ceil(minimum.y.to_f32() * steps / scale.density).to_i64()
+  shared.i2(low(x, available.x), low(y, available.y))
+}
+
+fn keep_inside(position: shared.I2, size: shared.I2, area: Area) -> shared.I2 {
+  let last_x = area.position.x + area.size.x - size.x
+  let last_y = area.position.y + area.size.y - size.y
+  shared.i2(high(low(position.x, last_x), area.position.x), high(low(position.y, last_y), area.position.y))
+}
+
+pub fn follow_display(minimum: shared.I2, scale: WindowScale, window: Area, usable: Area, same_display: bool, content_changed: bool) -> Placement {
+  let smallest = smallest_size(minimum, scale, usable.size)
+  let size = shared.i2(high(low(window.size.x, usable.size.x), smallest.x), high(low(window.size.y, usable.size.y), smallest.y))
+  let target = keep_inside(window.position, size, usable)
+  Placement { minimum: smallest, size, target, moves: same_display && content_changed && target != window.position }
+}
+
+fn display_start(mut window: Window, wanted: shared.I2, minimum: shared.I2) -> bool needs { sdl.Sdl, shared.Log } {
+  let .Some(handle) = window.handle else { return false }
+  let .Some(usable) = usable_area(window) else { return false }
+  let scale = window_scale(window)
+  let size = first_size(wanted, scale, usable.size)
+  let smallest = smallest_size(minimum, scale, usable.size)
+  window.minimum = minimum
+  window.display = sdl.Sdl.get_display_for_window(handle)
+  window.content_scale = scale.display / scale.density
+  if !sdl.Sdl.set_window_minimum_size(handle, smallest.x.to_i32(), smallest.y.to_i32()) || !sdl.Sdl.set_window_size(handle, size.x.to_i32(), size.y.to_i32()) {
+    shared.log_error("Cannot set the size of the window: ${sdl.error()}")
+    return false
+  }
+  let center = sdl.WINDOWPOS_CENTERED | window.display.to_i32()
+  if !sdl.Sdl.set_window_position(handle, center, center) { shared.log_info("The system places the window: ${sdl.error()}") }
+  true
+}
+
+fn display_follow(mut window: Window) needs { sdl.Sdl, shared.Log } {
+  let .Some(handle) = window.handle else { return }
+  let .Some(usable) = usable_area(window) else { return }
+  let scale = window_scale(window)
+  if scale.density <= 0.0 { return }
+  if sdl.Sdl.get_window_flags(handle) & (sdl.WINDOW_FULLSCREEN | sdl.WINDOW_MAXIMIZED | sdl.WINDOW_MINIMIZED) != 0 { return }
+  let x: i32 = 0
+  let y: i32 = 0
+  let _ = sdl.Sdl.get_window_position(handle, mut x, mut y)
+  let area = Area { position: shared.i2(x.to_i64(), y.to_i64()), size: scale.size }
+  let display = sdl.Sdl.get_display_for_window(handle)
+  let content = scale.display / scale.density
+  let placement = follow_display(window.minimum, scale, area, usable, display == window.display, content != window.content_scale)
+  window.display = display
+  window.content_scale = content
+  let done = sdl.Sdl.set_window_minimum_size(handle, placement.minimum.x.to_i32(), placement.minimum.y.to_i32())
+  if placement.size != area.size { done = sdl.Sdl.set_window_size(handle, placement.size.x.to_i32(), placement.size.y.to_i32()) && done }
+  if placement.moves { done = sdl.Sdl.set_window_position(handle, placement.target.x.to_i32(), placement.target.y.to_i32()) && done }
+  if !done { shared.log_warning("Cannot fit the window to the display: ${sdl.error()}") }
+}
+
+fn usable_area(window: Window) -> Option<Area> needs { sdl.Sdl, shared.Log } {
+  let .Some(handle) = window.handle else { return .None }
+  let usable = sdl.SdlRect {}
+  if !sdl.Sdl.get_display_usable_bounds(sdl.Sdl.get_display_for_window(handle), mut usable) {
+    shared.log_error("Cannot read the size of the display: ${sdl.error()}")
+    return .None
+  }
+  let top: i32 = 0
+  let left: i32 = 0
+  let bottom: i32 = 0
+  let right: i32 = 0
+  let _ = sdl.Sdl.get_window_borders_size(handle, mut top, mut left, mut bottom, mut right)
+  let area = Area {
+    position: shared.i2((usable.x + left).to_i64(), (usable.y + top).to_i64())
+    size: shared.i2((usable.w - left - right).to_i64(), (usable.h - top - bottom).to_i64())
+  }
+  if area.size.x > 0 && area.size.y > 0 { .Some(area) } else { .None }
+}
+
+fn window_units(window: Window) -> shared.I2 needs { sdl.Sdl } {
+  let .Some(handle) = window.handle else { return shared.I2 {} }
+  let width: i32 = 0
+  let height: i32 = 0
+  if !sdl.Sdl.get_window_size(handle, mut width, mut height) { return shared.I2 {} }
+  shared.i2(width.to_i64(), height.to_i64())
+}

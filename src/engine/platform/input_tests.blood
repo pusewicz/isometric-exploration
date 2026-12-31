@@ -1,0 +1,268 @@
+namespace platform
+
+fn window_fake() -> Window {
+  let window = Window {}
+  window_set_bindings(mut window, shared.Settings {})
+  window
+}
+
+fn send(mut window: Window, event: sdl.SdlEvent) needs { sdl.Sdl, sdl.SdlSystem } {
+  input_handle_event(mut window, event, "")
+}
+
+fn send_key(mut window: Window, code: u32, down: bool, mods: u32) needs { sdl.Sdl, sdl.SdlSystem } {
+  send(mut window, sdl.SdlEvent { kind: if down { sdl.EVENT_KEY_DOWN } else { sdl.EVENT_KEY_UP }, code: code.to_i32(), down, mods })
+}
+
+fn send_button(mut window: Window, button: u32) needs { sdl.Sdl, sdl.SdlSystem } {
+  send(mut window, sdl.SdlEvent { kind: sdl.EVENT_GAMEPAD_BUTTON_DOWN, code: button.to_i32(), down: true })
+}
+
+fn send_mouse_button(mut window: Window, button: i32, down: bool) needs { sdl.Sdl, sdl.SdlSystem } {
+  send(mut window, sdl.SdlEvent { kind: if down { sdl.EVENT_MOUSE_BUTTON_DOWN } else { sdl.EVENT_MOUSE_BUTTON_UP }, code: button, down })
+}
+
+fn send_motion(mut window: Window, x: f32, y: f32) needs { sdl.Sdl, sdl.SdlSystem } {
+  send(mut window, sdl.SdlEvent { kind: sdl.EVENT_MOUSE_MOTION, x, y })
+}
+
+fn send_kind(mut window: Window, kind: u32) needs { sdl.Sdl, sdl.SdlSystem } {
+  send(mut window, sdl.SdlEvent { kind })
+}
+
+fn only(action: shared.Action) -> std.Flags32<shared.Action> { std.Flags32.of(action) }
+
+fn pressed(mut window: Window) -> std.Flags32<shared.Action> { window_take_input(mut window).input.pressed }
+
+test "a short press between two frames is not lost" {
+  provide { sdl.Sdl, sdl.SdlSystem } {
+    let window = window_fake()
+    send_key(mut window, sdl.SCANCODE_SPACE, true, 0)
+    send_key(mut window, sdl.SCANCODE_SPACE, false, 0)
+    let input = window_take_input(mut window)
+    assert input.input.pressed == only(.Primary)
+    assert input.input.held.is_empty()
+    assert pressed(mut window).is_empty()
+  }
+}
+
+test "only the middle mouse button turns the camera" {
+  provide { sdl.Sdl, sdl.SdlSystem } {
+    let window = window_fake()
+    send_mouse_button(mut window, sdl.BUTTON_RIGHT, true)
+    let pointer = window_take_input(mut window).pointer
+    assert !pointer.turning && !pointer.down && !pointer.pressed
+    send_mouse_button(mut window, sdl.BUTTON_MIDDLE, true)
+    assert window_take_input(mut window).pointer.turning
+    send_mouse_button(mut window, sdl.BUTTON_RIGHT, false)
+    assert window_take_input(mut window).pointer.turning
+    send_mouse_button(mut window, sdl.BUTTON_MIDDLE, false)
+    assert !window_take_input(mut window).pointer.turning
+  }
+}
+
+test "a click with shift has shift until the next click" {
+  provide { sdl.Sdl, sdl.SdlSystem } {
+    let before = sdl.Sdl.get_mod_state()
+    let window = window_fake()
+    sdl.Sdl.set_mod_state(sdl.KMOD_LSHIFT.to_u16())
+    send_mouse_button(mut window, sdl.BUTTON_LEFT, true)
+    assert window_take_input(mut window).pointer.shift
+    sdl.Sdl.set_mod_state(0)
+    send_mouse_button(mut window, sdl.BUTTON_LEFT, false)
+    let first = window_take_input(mut window).pointer
+    assert first.released && first.shift
+    send_mouse_button(mut window, sdl.BUTTON_LEFT, true)
+    send_mouse_button(mut window, sdl.BUTTON_LEFT, false)
+    let second = window_take_input(mut window).pointer
+    assert second.released && !second.shift
+    sdl.Sdl.set_mod_state(before)
+  }
+}
+
+test "the pointer is inside only while the window has it" {
+  provide { sdl.Sdl, sdl.SdlSystem } {
+    let window = window_fake()
+    assert !window_take_input(mut window).pointer.inside
+    send_motion(mut window, 1.0, 100.0)
+    assert window_take_input(mut window).pointer.inside
+    assert window_take_input(mut window).pointer.inside
+    send_kind(mut window, sdl.EVENT_WINDOW_MOUSE_LEAVE)
+    assert !window_take_input(mut window).pointer.inside
+    send_motion(mut window, 1.0, 100.0)
+    send_kind(mut window, sdl.EVENT_WINDOW_FOCUS_LOST)
+    send_motion(mut window, 1.0, 101.0)
+    assert !window_take_input(mut window).pointer.inside
+    send_kind(mut window, sdl.EVENT_WINDOW_FOCUS_GAINED)
+    send_motion(mut window, 1.0, 102.0)
+    assert window_take_input(mut window).pointer.inside
+  }
+}
+
+test "keys and stick move with full speed at most" {
+  provide { sdl.Sdl, sdl.SdlSystem } {
+    let window = window_fake()
+    send_key(mut window, sdl.SCANCODE_D, true, 0)
+    assert window_take_input(mut window).input.move_by == shared.v2(1.0, 0.0)
+    window.devices.stick = shared.v2(1.0, 0.0)
+    assert window_take_input(mut window).input.move_by == shared.v2(1.0, 0.0)
+  }
+}
+
+test "system shortcuts do not play" {
+  provide { sdl.Sdl, sdl.SdlSystem } {
+    let window = window_fake()
+    send_key(mut window, sdl.SCANCODE_W, true, sdl.KMOD_LGUI)
+    assert window_take_input(mut window).input.held.is_empty()
+  }
+}
+
+test "lost focus and a minimized window interrupt the game" {
+  provide { sdl.Sdl, sdl.SdlSystem } {
+    let window = window_fake()
+    send_key(mut window, sdl.SCANCODE_W, true, 0)
+    send_kind(mut window, sdl.EVENT_WINDOW_FOCUS_LOST)
+    let input = window_take_input(mut window)
+    assert input.interrupted
+    assert input.input.held.is_empty()
+    assert window_is_away(window)
+    assert !window_take_input(mut window).interrupted
+    send_kind(mut window, sdl.EVENT_WINDOW_FOCUS_GAINED)
+    assert !window_is_away(window)
+    send_kind(mut window, sdl.EVENT_WINDOW_MINIMIZED)
+    assert window_take_input(mut window).interrupted
+    assert window_is_away(window)
+    send_kind(mut window, sdl.EVENT_WINDOW_RESTORED)
+    assert !window_is_away(window)
+  }
+}
+
+test "the stick has a dead zone and presses one time" {
+  assert stick_position(shared.v2(0.1, 0.1)) == shared.V2 {}
+  assert stick_position(shared.v2(0.0, -1.0)) == shared.v2(0.0, -1.0)
+  let window = window_fake()
+  input_move_stick(mut window, shared.v2(0.0, 1.0))
+  assert pressed(mut window) == only(.Down)
+  input_move_stick(mut window, shared.v2(0.0, 0.9))
+  assert pressed(mut window).is_empty()
+}
+
+test "a captured key swaps with the action that had it" {
+  provide { sdl.Sdl, sdl.SdlSystem } {
+    let window = window_fake()
+    let settings = shared.Settings {}
+    window.capture = .Some(.Primary)
+    send_key(mut window, sdl.SCANCODE_W, true, 0)
+    let input = window_take_input(mut window)
+    assert input.input.pressed.is_empty()
+    let .Some(captured) = input.captured else {
+      assert false
+      return
+    }
+    bindings_assign(mut settings, captured)
+    window_set_bindings(mut window, settings)
+    assert !bindings_have_conflict(settings, .Keyboard)
+    send_key(mut window, sdl.SCANCODE_W, true, 0)
+    assert pressed(mut window) == only(.Primary)
+    send_key(mut window, sdl.SCANCODE_SPACE, true, 0)
+    assert pressed(mut window) == only(.Up)
+    settings.keys = [0; 12]
+    window_set_bindings(mut window, settings)
+    send_key(mut window, sdl.SCANCODE_SPACE, true, 0)
+    assert pressed(mut window) == only(.Primary)
+  }
+}
+
+test "an extra key works until an action takes it" {
+  provide { sdl.Sdl, sdl.SdlSystem } {
+    let window = window_fake()
+    let settings = shared.Settings {}
+    send_key(mut window, sdl.SCANCODE_RETURN, true, 0)
+    assert pressed(mut window) == only(.Primary)
+    bindings_assign(mut settings, Captured { device: .Keyboard, action: .Menu, code: sdl.SCANCODE_RETURN.to_i64() })
+    window_set_bindings(mut window, settings)
+    send_key(mut window, sdl.SCANCODE_RETURN, true, 0)
+    assert pressed(mut window) == only(.Menu)
+  }
+}
+
+test "enter opens the chat until an action takes it" {
+  provide { sdl.Sdl, sdl.SdlSystem } {
+    let window = window_fake()
+    let settings = shared.Settings {}
+    window.enter_says = true
+    send_key(mut window, sdl.SCANCODE_RETURN, true, 0)
+    assert pressed(mut window) == only(.Say)
+    send_key(mut window, sdl.SCANCODE_SPACE, true, 0)
+    assert pressed(mut window) == only(.Primary)
+    bindings_assign(mut settings, Captured { device: .Keyboard, action: .Center, code: sdl.SCANCODE_RETURN.to_i64() })
+    window_set_bindings(mut window, settings)
+    send_key(mut window, sdl.SCANCODE_RETURN, true, 0)
+    assert pressed(mut window) == only(.Center)
+  }
+}
+
+test "prompts follow the device and the gamepad type" {
+  provide { sdl.Sdl, sdl.SdlSystem } {
+    let window = window_fake()
+    let primary = shared.Action.Primary.index()
+    send_key(mut window, sdl.SCANCODE_H, true, 0)
+    assert window_prompts(window)[primary].name == "Space"
+    send_button(mut window, sdl.GAMEPAD_BUTTON_SOUTH)
+    assert pressed(mut window) == only(.Primary)
+    assert window.input.device == .Gamepad
+    assert window_prompts(window)[primary].name != "Space"
+    assert button_name(sdl.GAMEPAD_TYPE_XBOXONE, sdl.GAMEPAD_BUTTON_SOUTH) == "A"
+    assert button_name(sdl.GAMEPAD_TYPE_PS5, sdl.GAMEPAD_BUTTON_SOUTH) == "×"
+    assert button_name(sdl.GAMEPAD_TYPE_NINTENDO_SWITCH_PRO, sdl.GAMEPAD_BUTTON_SOUTH) == "B"
+    assert button_name(sdl.GAMEPAD_TYPE_PS5, sdl.GAMEPAD_BUTTON_START) == "Options"
+  }
+}
+
+test "events in the SDL queue pause and continue, and a removed gamepad interrupts" {
+  provide { sdl.Sdl, sdl.SdlSystem, shared.Log.Quiet } {
+    let window = window_fake()
+    assert sdl.Sdl.init_sub_system(sdl.INIT_EVENTS)
+    assert sdl.event_push(sdl.EVENT_WINDOW_FOCUS_LOST)
+    window_poll(mut window)
+    assert window_take_input(mut window).interrupted
+    assert window_is_away(window)
+    assert sdl.event_push(sdl.EVENT_WINDOW_FOCUS_GAINED)
+    assert sdl.event_push(sdl.EVENT_QUIT)
+    window_poll(mut window)
+    assert !window_is_away(window)
+    assert window.quit_requested
+    sdl.Sdl.quit_sub_system(sdl.INIT_EVENTS)
+
+    let other = window_fake()
+    assert sdl.Sdl.init_sub_system(sdl.INIT_GAMEPAD)
+    let id = sdl.gamepad_attach()
+    assert id != 0
+    send(mut other, sdl.SdlEvent { kind: sdl.EVENT_GAMEPAD_ADDED, id })
+    assert !(other.gamepad is .None)
+    send_button(mut other, sdl.GAMEPAD_BUTTON_SOUTH)
+    assert !window_take_input(mut other).interrupted
+    assert sdl.Sdl.detach_virtual_joystick(id)
+    send(mut other, sdl.SdlEvent { kind: sdl.EVENT_GAMEPAD_REMOVED, id })
+    assert window_take_input(mut other).interrupted
+    sdl.Sdl.quit_sub_system(sdl.INIT_GAMEPAD)
+  }
+}
+
+test "the default keys and buttons have no conflict" {
+  assert !bindings_have_conflict(shared.Settings {}, .Keyboard)
+  assert !bindings_have_conflict(shared.Settings {}, .Gamepad)
+}
+
+test "each key and button name fits in a prompt" {
+  provide { sdl.Sdl } {
+    for code in 0u32..sdl.SCANCODE_COUNT {
+      assert sdl.text_of(sdl.Sdl.get_scancode_name(code)).len() <= shared.PROMPT_LIMIT
+    }
+    for kind in 0u32..sdl.GAMEPAD_TYPE_COUNT {
+      for button in 0u32..sdl.GAMEPAD_BUTTON_COUNT {
+        assert button_name(kind, button).len() <= shared.PROMPT_LIMIT
+      }
+    }
+  }
+}

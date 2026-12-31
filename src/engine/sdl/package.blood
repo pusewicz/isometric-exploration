@@ -1,0 +1,17 @@
+Package {
+  name: "sdl"
+  ffi: Ffi {
+    symbols: ["SDL_*", "sdl_*"]
+    linux: Link { c_sources: ["native.c"], include_dirs: ["vendor/include"], lib_dirs: ["vendor/lib"], libs: ["SDL3", "m"], ld_flags: ["-pthread"] }
+    macos: Link {
+      c_sources: ["native.c"]
+      include_dirs: ["vendor/include"]
+      lib_dirs: ["vendor/lib"]
+      libs: ["SDL3"]
+      frameworks: [
+        "CoreMedia", "CoreVideo", "Cocoa", "IOKit", "ForceFeedback", "Carbon", "CoreAudio", "AudioToolbox", "AVFoundation"
+        "Foundation", "GameController", "Metal", "QuartzCore", "CoreHaptics", "UniformTypeIdentifiers"
+      ]
+    }
+  }
+}

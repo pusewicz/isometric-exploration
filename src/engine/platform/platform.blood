@@ -1,0 +1,115 @@
+namespace platform
+
+pub struct WindowDesc {
+  pub title: str
+  pub id: str
+  pub version: str
+  pub size: shared.I2
+  pub minimum: shared.I2
+  pub on_top: bool = false
+}
+
+pub fn window_open(mut window: Window, desc: WindowDesc) -> bool needs { sdl.Sdl, sdl.SdlSystem, shared.Log } {
+  if !sdl.metadata_set(desc.title, desc.version, desc.id) || !sdl.Sdl.init(sdl.INIT_VIDEO | sdl.INIT_GAMEPAD) {
+    shared.log_error("Cannot start SDL: ${sdl.error()}")
+    return false
+  }
+  let flags = sdl.WINDOW_HIDDEN | sdl.WINDOW_RESIZABLE | sdl.WINDOW_HIGH_PIXEL_DENSITY
+  if desc.on_top { flags = flags | sdl.WINDOW_ALWAYS_ON_TOP }
+  window.handle = sdl.window_create(desc.title, desc.size.x, desc.size.y, flags)
+  let .Some(handle) = window.handle else {
+    shared.log_error("Cannot create the window: ${sdl.error()}")
+    return false
+  }
+  if !display_start(mut window, desc.size, desc.minimum) { return false }
+  window.surface = sdl.surface_find(handle)
+  true
+}
+
+pub fn window_show(window: Window) -> bool needs { sdl.Sdl, shared.Log } {
+  let .Some(handle) = window.handle else { return false }
+  if sdl.Sdl.show_window(handle) { return true }
+  shared.log_error("Cannot show the window: ${sdl.error()}")
+  false
+}
+
+pub fn window_close(mut window: Window) needs { sdl.Sdl, sdl.SdlSystem } {
+  if window.gamepad is .Some(gamepad) { sdl.Sdl.close_gamepad(gamepad) }
+  sdl.surface_drop(window.surface)
+  if window.handle is .Some(handle) { sdl.Sdl.destroy_window(handle) }
+  sdl.Sdl.quit()
+  window.gamepad = .None
+  window.handle = .None
+  window.surface = sdl.SurfaceSource {}
+}
+
+pub fn window_set_full_screen(window: Window, full_screen: bool) needs { sdl.Sdl, shared.Log } {
+  let .Some(handle) = window.handle else { return }
+  if !sdl.Sdl.set_window_fullscreen(handle, full_screen) { shared.log_warning("Cannot change the full screen mode: ${sdl.error()}") }
+}
+
+pub fn window_hide_pointer(mut window: Window, hidden: bool) needs { sdl.Sdl, shared.Log } {
+  if window.pointer_hidden == hidden { return }
+  let changed = if hidden { sdl.Sdl.hide_cursor() } else { sdl.Sdl.show_cursor() }
+  if !changed { shared.log_warning("Cannot change the pointer: ${sdl.error()}") }
+  window.pointer_hidden = hidden
+}
+
+pub fn window_set_typing(mut window: Window, typing: bool) needs { sdl.Sdl, shared.Log } {
+  let .Some(handle) = window.handle else { return }
+  if window.typing == typing { return }
+  let changed = if typing { sdl.Sdl.start_text_input(handle) } else { sdl.Sdl.stop_text_input(handle) }
+  if !changed { shared.log_warning("Cannot change the text input: ${sdl.error()}") }
+  window.typing = typing
+  window.devices = Devices {}
+}
+
+pub fn window_is_visible(window: Window) -> bool needs { sdl.Sdl } {
+  let .Some(handle) = window.handle else { return false }
+  sdl.Sdl.get_window_flags(handle) & (sdl.WINDOW_HIDDEN | sdl.WINDOW_MINIMIZED | sdl.WINDOW_OCCLUDED) == 0
+}
+
+pub fn window_size(window: Window) -> shared.I2 needs { sdl.Sdl } {
+  let .Some(handle) = window.handle else { return shared.I2 {} }
+  let width: i32 = 0
+  let height: i32 = 0
+  if !sdl.Sdl.get_window_size_in_pixels(handle, mut width, mut height) { return shared.I2 {} }
+  shared.i2(width.to_i64(), height.to_i64())
+}
+
+pub fn window_poll(mut window: Window) needs { sdl.Sdl, sdl.SdlSystem, shared.Log } {
+  let event = sdl.SdlEvent {}
+  let text: str = ""
+  let display_changed = false
+  while sdl.event_next(mut event, mut text) {
+    let kind = event.kind
+    if kind == sdl.EVENT_WINDOW_DISPLAY_CHANGED || kind == sdl.EVENT_WINDOW_DISPLAY_SCALE_CHANGED {
+      display_changed = true
+    } else if kind == sdl.EVENT_QUIT || kind == sdl.EVENT_WINDOW_CLOSE_REQUESTED {
+      window_quit(mut window, false)
+    } else {
+      display_changed = display_changed || kind == sdl.EVENT_WINDOW_RESTORED || kind == sdl.EVENT_WINDOW_LEAVE_FULLSCREEN
+      input_handle_event(mut window, event, text)
+    }
+  }
+  if display_changed { display_follow(mut window) }
+  input_poll_gamepad(mut window)
+}
+
+pub fn user_directory(id: str) -> Option<str> needs { sdl.Sdl, sdl.SdlSystem, shared.Log } {
+  let folder = sdl.user_folder(id)
+  if folder.len() > 0 { return .Some(folder) }
+  shared.log_error("Cannot find the folder for user data: ${sdl.error()}")
+  .None
+}
+
+pub fn show_failure(title: str, message: str) needs { sdl.SdlSystem } {
+  sdl.message_show(title, message)
+}
+
+pub fn preferred_language() -> shared.Language needs { sdl.SdlSystem } {
+  for locale in sdl.locales() {
+    if shared.language_from_locale(locale) is .Some(language) { return language }
+  }
+  .English
+}

@@ -1,0 +1,4 @@
+Package {
+  name: "platform"
+  deps: [Dep { name: "shared" }, Dep { name: "sdl", allow_ffi: true }]
+}

@@ -1,0 +1,166 @@
+namespace sdl
+
+pub const INIT_AUDIO: u32 = 0x10
+pub const INIT_VIDEO: u32 = 0x20
+pub const INIT_GAMEPAD: u32 = 0x2000
+pub const INIT_EVENTS: u32 = 0x4000
+
+pub const WINDOW_FULLSCREEN: u64 = 0x1
+pub const WINDOW_OCCLUDED: u64 = 0x4
+pub const WINDOW_HIDDEN: u64 = 0x8
+pub const WINDOW_RESIZABLE: u64 = 0x20
+pub const WINDOW_MINIMIZED: u64 = 0x40
+pub const WINDOW_MAXIMIZED: u64 = 0x80
+pub const WINDOW_HIGH_PIXEL_DENSITY: u64 = 0x2000
+pub const WINDOW_ALWAYS_ON_TOP: u64 = 0x10000
+pub const WINDOWPOS_CENTERED: i32 = 0x2fff0000
+
+pub const KMOD_LSHIFT: u32 = 0x1
+pub const KMOD_SHIFT: u32 = 0x3
+pub const KMOD_CTRL: u32 = 0xc0
+pub const KMOD_LGUI: u32 = 0x400
+pub const KMOD_GUI: u32 = 0xc00
+
+pub const BUTTON_LEFT: i32 = 1
+pub const BUTTON_MIDDLE: i32 = 2
+pub const BUTTON_RIGHT: i32 = 3
+
+priv const TEXT_LIMIT: u64 = 4096
+priv const ID_LIMIT: u64 = 32
+priv const LOCALE_LIMIT: u32 = 16
+
+@repr(C)
+@derive(Copy)
+pub struct SdlEvent {
+  pub kind: u32 = 0
+  pub code: i32 = 0
+  pub id: u32 = 0
+  pub mods: u32 = 0
+  pub x: f32 = 0.0
+  pub y: f32 = 0.0
+  pub dx: f32 = 0.0
+  pub dy: f32 = 0.0
+  pub down: bool = false
+  pub repeats: bool = false
+}
+
+pub struct SurfaceSource {
+  pub kind: u32 = 0
+  pub first: u64 = 0
+  pub second: u64 = 0
+}
+
+pub extern service SdlSystem {
+  priv fn event_next(mut event: SdlEvent, mut text: [u8], mut length: u64) -> bool = "sdl_event_next"
+  priv fn event_push(kind: u32) -> bool = "sdl_event_push"
+  priv fn displays(mut ids: [u32]) -> u64 = "sdl_displays"
+  priv fn gamepads(mut ids: [u32]) -> u64 = "sdl_gamepads"
+  priv fn gamepad_attach() -> u32 = "sdl_gamepad_attach"
+  priv fn locale(index: u32, mut text: [u8]) -> u64 = "sdl_locale"
+  priv fn clipboard(mut text: [u8]) -> u64 = "sdl_clipboard"
+  priv fn user_folder(id: std.ffi.CStr, mut text: [u8]) -> u64 = "sdl_user_folder"
+  priv fn message_show(title: std.ffi.CStr, message: std.ffi.CStr) = "sdl_message_show"
+  priv fn surface_find(window: SdlWindow, mut first: u64, mut second: u64) -> u32 = "sdl_surface_find"
+  priv fn surface_drop(kind: u32, second: u64) = "sdl_surface_drop"
+}
+
+pub fn text_of(text: Option<std.ffi.CStr>) -> str {
+  let .Some(found) = text else { return "" }
+  try { found.to_str()?.clone() } catch { _ => "" }
+}
+
+fn text_c(text: str) -> std.ffi.CStr needs { std.mem.Arena } {
+  try { std.ffi.CStr.from_str(text)? } catch { _ => c"" }
+}
+
+pub fn error() -> str needs { Sdl } {
+  text_of(Sdl.get_error())
+}
+
+pub fn event_next(mut event: SdlEvent, mut text: str) -> bool needs { SdlSystem } {
+  let bytes: Vec<u8> = Vec.filled(TEXT_LIMIT, 0u8)
+  let length: u64 = 0
+  let found = SdlSystem.event_next(mut event, mut bytes[..], mut length)
+  text = std.text.from_utf8_lossy(bytes[0..length])
+  found
+}
+
+pub fn event_push(kind: u32) -> bool needs { SdlSystem } {
+  SdlSystem.event_push(kind)
+}
+
+pub fn displays() -> Vec<u32> needs { SdlSystem } {
+  let ids: Vec<u32> = Vec.filled(ID_LIMIT, 0u32)
+  let count = SdlSystem.displays(mut ids[..])
+  ids.truncate(count)
+  ids
+}
+
+pub fn gamepads() -> Vec<u32> needs { SdlSystem } {
+  let ids: Vec<u32> = Vec.filled(ID_LIMIT, 0u32)
+  let count = SdlSystem.gamepads(mut ids[..])
+  ids.truncate(count)
+  ids
+}
+
+pub fn gamepad_attach() -> u32 needs { SdlSystem } {
+  SdlSystem.gamepad_attach()
+}
+
+pub fn locales() -> Vec<str> needs { SdlSystem } {
+  let found: Vec<str> = []
+  for index in 0u32..LOCALE_LIMIT {
+    let bytes: Vec<u8> = Vec.filled(ID_LIMIT, 0u8)
+    let length = SdlSystem.locale(index, mut bytes[..])
+    if length == 0 { break }
+    found.push(std.text.from_utf8_lossy(bytes[0..length]))
+  }
+  found
+}
+
+pub fn clipboard() -> str needs { SdlSystem } {
+  let bytes: Vec<u8> = Vec.filled(TEXT_LIMIT, 0u8)
+  let length = SdlSystem.clipboard(mut bytes[..])
+  std.text.from_utf8_lossy(bytes[0..length])
+}
+
+pub fn user_folder(id: str) -> str needs { SdlSystem } {
+  let bytes: Vec<u8> = Vec.filled(TEXT_LIMIT, 0u8)
+  let length: u64 = 0
+  provide { std.mem.Arena } {
+    length = SdlSystem.user_folder(text_c(id), mut bytes[..])
+  }
+  std.text.from_utf8_lossy(bytes[0..length])
+}
+
+pub fn message_show(title: str, message: str) needs { SdlSystem } {
+  provide { std.mem.Arena } { SdlSystem.message_show(text_c(title), text_c(message)) }
+}
+
+pub fn hint_set(name: str, value: str) -> bool needs { Sdl } {
+  let done = false
+  provide { std.mem.Arena } { done = Sdl.set_hint(text_c(name), text_c(value)) }
+  done
+}
+
+pub fn metadata_set(title: str, version: str, id: str) -> bool needs { Sdl } {
+  let done = false
+  provide { std.mem.Arena } { done = Sdl.set_app_metadata(text_c(title), text_c(version), text_c(id)) }
+  done
+}
+
+pub fn window_create(title: str, width: i64, height: i64, flags: u64) -> Option<SdlWindow> needs { Sdl } {
+  let window: Option<SdlWindow> = .None
+  provide { std.mem.Arena } { window = Sdl.create_window(text_c(title), width.to_i32(), height.to_i32(), flags) }
+  window
+}
+
+pub fn surface_find(window: SdlWindow) -> SurfaceSource needs { SdlSystem } {
+  let source = SurfaceSource {}
+  source.kind = SdlSystem.surface_find(window, mut source.first, mut source.second)
+  source
+}
+
+pub fn surface_drop(source: SurfaceSource) needs { SdlSystem } {
+  SdlSystem.surface_drop(source.kind, source.second)
+}

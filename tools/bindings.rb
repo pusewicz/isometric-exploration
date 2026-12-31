@@ -108,7 +108,8 @@ class BindingsWriter
         return [:handle, name]
       end
       inner = bare(target)
-      return [:record, @records.key?(name) ? name : inner] if inner == name || @records.key?(inner)
+      return [:unknown, name] if inner == name && !@records.key?(inner)
+      return [:record, @records.key?(name) ? name : inner] if @records.key?(inner)
 
       name = inner
     end

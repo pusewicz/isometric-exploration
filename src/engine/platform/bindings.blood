@@ -1,0 +1,102 @@
+namespace platform
+
+pub const BUTTON_OFFSET: i64 = 1
+pub const KEY_LIMIT: i64 = 512
+pub const BUTTON_LIMIT: i64 = 26
+
+@derive(Copy, Eq, Show)
+pub struct Captured {
+  pub device: shared.Device
+  pub action: shared.Action
+  pub code: i64
+}
+
+fn default_key(action: shared.Action) -> u32 {
+  match action {
+    .Up => sdl.SCANCODE_W
+    .Down => sdl.SCANCODE_S
+    .Left => sdl.SCANCODE_A
+    .Right => sdl.SCANCODE_D
+    .Primary => sdl.SCANCODE_SPACE
+    .Menu => sdl.SCANCODE_ESCAPE
+    .Center => sdl.SCANCODE_C
+    .Time => sdl.SCANCODE_F3
+    .Turn => sdl.SCANCODE_V
+    .Reload => sdl.SCANCODE_E
+    .EndTurn => sdl.SCANCODE_T
+    .Say => sdl.SCANCODE_Y
+  }
+}
+
+fn default_button(action: shared.Action) -> u32 {
+  match action {
+    .Up => sdl.GAMEPAD_BUTTON_DPAD_UP
+    .Down => sdl.GAMEPAD_BUTTON_DPAD_DOWN
+    .Left => sdl.GAMEPAD_BUTTON_DPAD_LEFT
+    .Right => sdl.GAMEPAD_BUTTON_DPAD_RIGHT
+    .Primary => sdl.GAMEPAD_BUTTON_SOUTH
+    .Menu => sdl.GAMEPAD_BUTTON_START
+    .Center => sdl.GAMEPAD_BUTTON_EAST
+    .Time => sdl.GAMEPAD_BUTTON_RIGHT_STICK
+    .Turn => sdl.GAMEPAD_BUTTON_NORTH
+    .Reload => sdl.GAMEPAD_BUTTON_LEFT_SHOULDER
+    .EndTurn => sdl.GAMEPAD_BUTTON_RIGHT_SHOULDER
+    .Say => sdl.GAMEPAD_BUTTON_LEFT_STICK
+  }
+}
+
+fn extra_key(code: u32) -> Option<shared.Action> {
+  if code == sdl.SCANCODE_UP { return .Some(.Up) }
+  if code == sdl.SCANCODE_DOWN { return .Some(.Down) }
+  if code == sdl.SCANCODE_LEFT { return .Some(.Left) }
+  if code == sdl.SCANCODE_RIGHT { return .Some(.Right) }
+  if code == sdl.SCANCODE_RETURN { return .Some(.Primary) }
+  .None
+}
+
+pub fn bindings_codes(settings: shared.Settings, device: shared.Device) -> [i64; 12] {
+  let codes: [i64; 12] = [0; 12]
+  for i in 0..shared.ACTIONS {
+    let action = shared.Listed.at<shared.Action>(i)
+    let chosen = if device == .Keyboard { settings.keys[i] } else { settings.buttons[i] }
+    let given = if device == .Keyboard { default_key(action).to_i64() } else { default_button(action).to_i64() + BUTTON_OFFSET }
+    codes[i] = if chosen != 0 { chosen } else { given }
+  }
+  codes
+}
+
+fn code_choose(mut settings: shared.Settings, device: shared.Device, i: u64, code: i64) {
+  if device == .Keyboard { settings.keys[i] = code } else { settings.buttons[i] = code }
+}
+
+pub fn bindings_assign(mut settings: shared.Settings, captured: Captured) {
+  let codes = bindings_codes(settings, captured.device)
+  let wanted = captured.action.index()
+  for i in 0..shared.ACTIONS {
+    if codes[i] == captured.code && i != wanted { code_choose(mut settings, captured.device, i, codes[wanted]) }
+  }
+  code_choose(mut settings, captured.device, wanted, captured.code)
+}
+
+pub fn bindings_have_conflict(settings: shared.Settings, device: shared.Device) -> bool {
+  let codes = bindings_codes(settings, device)
+  for first in 0..shared.ACTIONS {
+    for second in first + 1..shared.ACTIONS {
+      if codes[first] == codes[second] { return true }
+    }
+  }
+  false
+}
+
+fn find_action(codes: [i64; 12], code: i64) -> Option<shared.Action> {
+  for i in 0..shared.ACTIONS {
+    if codes[i] == code { return .Some(shared.Listed.at<shared.Action>(i)) }
+  }
+  .None
+}
+
+fn find_key_action(codes: [i64; 12], code: u32, enter_says: bool) -> Option<shared.Action> {
+  if find_action(codes, code.to_i64()) is .Some(action) { return .Some(action) }
+  if enter_says && code == sdl.SCANCODE_RETURN { return .Some(.Say) }
+  extra_key(code)
+}

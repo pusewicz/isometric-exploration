@@ -15,6 +15,21 @@ BLOOD_ASSETS_DIR = "#{BUILD_DIR}/assets".freeze
 
 def blood_bindings
   {
+    "src/engine/sdl/sdl3.blood" => ["sdl", Bindings.new(
+      header: "SDL3/SDL.h", includes: ["#{sdl_directory(HOST_PLATFORM)}/include"], prefix: "SDL_", short: "Sdl", service: "Sdl",
+      functions: %w[
+        SDL_CloseGamepad SDL_CreateWindow SDL_DestroyWindow SDL_DetachVirtualJoystick SDL_GetCurrentVideoDriver
+        SDL_GetDisplayBounds SDL_GetDisplayContentScale SDL_GetDisplayForWindow SDL_GetDisplayUsableBounds SDL_GetError
+        SDL_GetGamepadAxis SDL_GetGamepadButtonLabelForType SDL_GetGamepadID SDL_GetGamepadStringForButton
+        SDL_GetGamepadType SDL_GetKeyFromScancode SDL_GetKeyName SDL_GetModState SDL_GetScancodeName
+        SDL_GetWindowBordersSize SDL_GetWindowDisplayScale SDL_GetWindowFlags SDL_GetWindowPixelDensity
+        SDL_GetWindowPosition SDL_GetWindowSize SDL_GetWindowSizeInPixels SDL_HideCursor SDL_Init SDL_InitSubSystem
+        SDL_OpenGamepad SDL_Quit SDL_QuitSubSystem SDL_SetAppMetadata SDL_SetHint SDL_SetModState SDL_SetWindowFullscreen
+        SDL_SetWindowMinimumSize SDL_SetWindowPosition SDL_SetWindowSize SDL_ShowCursor SDL_ShowWindow SDL_StartTextInput
+        SDL_StopTextInput
+      ],
+      constants: %w[SDL_SCANCODE_* SDL_GAMEPAD_* SDL_EVENT_*]
+    )],
     "src/engine/physics/box3d.blood" => ["physics", Bindings.new(
       header: "box3d/box3d.h", includes: ["#{odin_root}/vendor/box3d/src/include"], prefix: "b3", short: "B3", service: "Box3d",
       functions: %w[
@@ -101,6 +116,8 @@ namespace :blood do
   end
 
   task libraries: ["box3d:install", "wgpu:install"] do
+    blood_library "sdl", sdl_library(HOST_PLATFORM)
+    cp_r "#{sdl_directory(HOST_PLATFORM)}/include", "src/engine/sdl/vendor", verbose: false
     blood_library "physics", "#{box3d_directory(HOST_PLATFORM)}/box3d/#{BOX3D_LIBRARIES.fetch(HOST_PLATFORM)}"
     blood_library "gpu", wgpu_library(HOST_PLATFORM)
     cp_r "#{wgpu_directory(HOST_PLATFORM)}/include", "src/engine/gpu/vendor", verbose: false

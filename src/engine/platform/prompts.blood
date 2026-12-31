@@ -1,0 +1,55 @@
+namespace platform
+
+@derive(Copy, Eq)
+enum Family { Xbox, PlayStation, Nintendo }
+
+pub fn window_prompts(window: Window) -> Vec<shared.Prompt> needs { sdl.Sdl } {
+  let kind = sdl.GAMEPAD_TYPE_STANDARD
+  if window.gamepad is .Some(gamepad) { kind = sdl.Sdl.get_gamepad_type(gamepad) }
+  let prompts: Vec<shared.Prompt> = []
+  for i in 0..shared.ACTIONS {
+    if window.input.device == .Gamepad {
+      let name = button_name(kind, (window.buttons[i] - BUTTON_OFFSET).to_u32())
+      prompts.push(shared.Prompt { name: name.clone(), position_name: name })
+    } else {
+      let code = window.keys[i].to_u32()
+      prompts.push(shared.Prompt {
+        name: sdl.text_of(sdl.Sdl.get_key_name(sdl.Sdl.get_key_from_scancode(code, 0, false)))
+        position_name: sdl.text_of(sdl.Sdl.get_scancode_name(code))
+      })
+    }
+  }
+  prompts
+}
+
+pub fn button_name(kind: u32, button: u32) -> str needs { sdl.Sdl } {
+  let label = sdl.Sdl.get_gamepad_button_label_for_type(kind, button)
+  if label == sdl.GAMEPAD_BUTTON_LABEL_A { return "A" }
+  if label == sdl.GAMEPAD_BUTTON_LABEL_B { return "B" }
+  if label == sdl.GAMEPAD_BUTTON_LABEL_X { return "X" }
+  if label == sdl.GAMEPAD_BUTTON_LABEL_Y { return "Y" }
+  if label == sdl.GAMEPAD_BUTTON_LABEL_CROSS { return "×" }
+  if label == sdl.GAMEPAD_BUTTON_LABEL_CIRCLE { return "○" }
+  if label == sdl.GAMEPAD_BUTTON_LABEL_SQUARE { return "□" }
+  if label == sdl.GAMEPAD_BUTTON_LABEL_TRIANGLE { return "△" }
+  let family = gamepad_family(kind)
+  if button == sdl.GAMEPAD_BUTTON_BACK { return family_name(family, "View", "Create", "-") }
+  if button == sdl.GAMEPAD_BUTTON_START { return family_name(family, "Menu", "Options", "+") }
+  if button == sdl.GAMEPAD_BUTTON_LEFT_SHOULDER { return family_name(family, "LB", "L1", "L") }
+  if button == sdl.GAMEPAD_BUTTON_RIGHT_SHOULDER { return family_name(family, "RB", "R1", "R") }
+  sdl.text_of(sdl.Sdl.get_gamepad_string_for_button(button))
+}
+
+fn family_name(family: Family, xbox: str, playstation: str, nintendo: str) -> str {
+  match family {
+    .Xbox => xbox.clone()
+    .PlayStation => playstation.clone()
+    .Nintendo => nintendo.clone()
+  }
+}
+
+fn gamepad_family(kind: u32) -> Family {
+  if kind == sdl.GAMEPAD_TYPE_PS3 || kind == sdl.GAMEPAD_TYPE_PS4 || kind == sdl.GAMEPAD_TYPE_PS5 { return .PlayStation }
+  if kind >= sdl.GAMEPAD_TYPE_NINTENDO_SWITCH_PRO && kind <= sdl.GAMEPAD_TYPE_GAMECUBE { return .Nintendo }
+  .Xbox
+}

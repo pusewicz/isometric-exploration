@@ -1,0 +1,61 @@
+namespace platform
+
+struct ScaleCase {
+  density: f32
+  display: f32
+  available: shared.I2
+  size: shared.I2
+  minimum: shared.I2
+}
+
+fn wanted() -> shared.I2 { shared.i2(1280, 720) }
+
+fn minimum() -> shared.I2 { shared.i2(640, 360) }
+
+fn case(density: f32, display: f32, ax: i64, ay: i64, sx: i64, sy: i64, mx: i64, my: i64) -> ScaleCase {
+  ScaleCase { density, display, available: shared.i2(ax, ay), size: shared.i2(sx, sy), minimum: shared.i2(mx, my) }
+}
+
+test "the first window fits the scale and the display" {
+  let cases = [
+    case(1.0, 1.0, 2560, 1360, 1280, 720, 640, 360)
+    case(1.0, 1.25, 1920, 1000, 1600, 900, 1280, 720)
+    case(1.0, 1.5, 2560, 1360, 1920, 1080, 1280, 720)
+    case(1.0, 2.0, 3840, 2064, 2560, 1440, 1280, 720)
+    case(1.0, 2.0, 1920, 990, 1760, 990, 1280, 720)
+    case(2.0, 2.0, 1728, 1000, 1280, 720, 640, 360)
+    case(1.0, 1.0, 1920, 1000, 1280, 720, 640, 360)
+    case(1.5, 1.5, 1707, 900, 1280, 720, 854, 480)
+    case(2.0, 2.0, 1920, 1040, 1280, 720, 640, 360)
+    case(1.0, 2.0, 3840, 2100, 2560, 1440, 1280, 720)
+    case(1.0, 1.0, 600, 1000, 600, 338, 600, 360)
+  ]
+  for c in cases {
+    let scale = WindowScale { density: c.density, display: c.display }
+    assert first_size(wanted(), scale, c.available) == c.size
+    let smallest = smallest_size(minimum(), scale, c.available)
+    assert smallest == c.minimum
+    let pixels = shared.i2((smallest.x.to_f32() * c.density).to_i64(), (smallest.y.to_f32() * c.density).to_i64())
+    for i in 0..shared.Listed.count<shared.PictureKind>() {
+      let layout = shared.picture_layout(pixels, shared.Listed.at<shared.PictureKind>(i), 0.0)
+      assert shared.canvas_scale(layout, pixels).to_f32() >= c.display
+    }
+  }
+}
+
+fn area(x: i64, y: i64, w: i64, h: i64) -> Area { Area { position: shared.i2(x, y), size: shared.i2(w, h) } }
+
+fn placed(mx: i64, my: i64, sx: i64, sy: i64, moves: bool, tx: i64, ty: i64) -> Placement {
+  Placement { minimum: shared.i2(mx, my), size: shared.i2(sx, sy), moves, target: shared.i2(tx, ty) }
+}
+
+test "the window stays in the display when its scale changes" {
+  let usable = area(0, 0, 2560, 1360)
+  let double = WindowScale { density: 1.0, display: 2.0 }
+  assert follow_display(minimum(), double, area(1200, 600, 2560, 1440), usable, true, true) == placed(1280, 720, 2560, 1360, true, 0, 0)
+  let window = area(1500, 500, 1280, 720)
+  assert follow_display(minimum(), double, window, usable, true, true) == placed(1280, 720, 1280, 720, true, 1280, 500)
+  assert !follow_display(minimum(), double, window, usable, false, true).moves
+  assert !follow_display(minimum(), double, window, usable, true, false).moves
+  assert follow_display(minimum(), double, area(-1900, 40, 400, 200), area(-1920, 30, 1920, 1050), true, true) == placed(1280, 720, 1280, 720, false, -1900, 40)
+}
