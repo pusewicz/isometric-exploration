@@ -460,6 +460,7 @@ pub extern service Sdl {
   fn create_window(title: std.ffi.CStr, w: i32, h: i32, flags: u64) -> Option<SdlWindow> = "SDL_CreateWindow"
   fn destroy_window(window: SdlWindow) = "SDL_DestroyWindow"
   fn detach_virtual_joystick(instance_id: u32) -> bool = "SDL_DetachVirtualJoystick"
+  fn get_base_path() -> Option<std.ffi.CStr> = "SDL_GetBasePath"
   fn get_current_video_driver() -> Option<std.ffi.CStr> = "SDL_GetCurrentVideoDriver"
   fn get_display_bounds(display_id: u32, mut rect: SdlRect) -> bool = "SDL_GetDisplayBounds"
   fn get_display_content_scale(display_id: u32) -> f32 = "SDL_GetDisplayContentScale"

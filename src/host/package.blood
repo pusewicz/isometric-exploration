@@ -1,0 +1,26 @@
+Package {
+  name: "host"
+  entry: "host.main"
+  caps: [.Net, .Clock, .Random, .Fs, .Stdio, .Env, .Process, .Scheduler]
+  ffi: Ffi {}
+  deps: [
+    Dep { name: "shared" }
+    Dep { name: "protocol" }
+    Dep { name: "game" }
+    Dep { name: "view" }
+    Dep { name: "passes", allow_ffi: true }
+    Dep { name: "assets" }
+    Dep { name: "game_info" }
+    Dep { name: "audio", allow_ffi: true, caps: [.Clock, .Fs] }
+    Dep { name: "diagnostics", allow_ffi: true, caps: [.Fs, .Clock, .Stdio, .Env] }
+    Dep { name: "gpu", allow_ffi: true }
+    Dep { name: "physics", allow_ffi: true }
+    Dep { name: "platform", allow_ffi: true }
+    Dep { name: "recorder", caps: [.Fs, .Process] }
+    Dep { name: "renderer", allow_ffi: true }
+    Dep { name: "sdl", allow_ffi: true }
+    Dep { name: "storage", caps: [.Env, .Fs] }
+    Dep { name: "websocket", caps: [.Net, .Clock, .Random, .Fs] }
+    Dep { name: "image", source: .Blood }
+  ]
+}

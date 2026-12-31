@@ -1,0 +1,157 @@
+namespace host
+
+@derive(Copy, Eq, Show)
+pub enum ReplayEnd { None, Complete, Cut, Reloaded, Different }
+
+pub struct Replay {
+  version: str = ""
+  commit: str = ""
+  layout: u64 = 0
+  seed: u64 = 0
+  save: LoadedSave = LoadedSave {}
+  entries: Vec<SessionEntry> = []
+  index: u64 = 0
+  tick: u64 = 0
+  input: shared.Input = shared.Input {}
+  equal: u64 = 0
+  checks: u64 = 0
+  end: ReplayEnd = .None
+  reported: bool = false
+}
+
+pub fn replay_load(path: str) -> Option<Replay> needs { std.sys.Fs, shared.Log } {
+  let bytes = std.sys.Fs.read(path) catch {
+    _ => {
+      shared.log_error("Cannot read the replay file")
+      return .None
+    }
+  }
+  let replay = replay_parse(bytes)
+  if replay is .None { shared.log_error("The file is not a replay of this format, or its start is damaged") }
+  replay
+}
+
+pub fn replay_describe(replay: Replay) needs { shared.Log } {
+  if replay.version != game_info.VERSION || replay.commit != game_info.COMMIT {
+    shared.log_warning("The replay is from version ${replay.version}, commit ${replay.commit}. This game is version ${game_info.VERSION}, commit ${game_info.COMMIT}. The result can be different")
+  } else if replay.layout != SESSION_LAYOUT {
+    shared.log_warning("The replay is from another build of the rules. The result can be different")
+  } else if replay.commit == "none" || replay.commit.ends_with("-dirty") {
+    shared.log_warning("The commit ${replay.commit} does not identify the rules. The result can be different")
+  }
+}
+
+pub fn replay_input(mut replay: Replay) -> Option<shared.Input> {
+  if replay.end != .None { return .None }
+  while replay.index < replay.entries.len() {
+    let entry = replay.entries[replay.index]
+    if entry.tick.to_u64() != replay.tick { break }
+    match entry.kind {
+      .Input => { replay.input = entry.input }
+      .Hash => {}
+      .Reload => {
+        replay.end = .Reloaded
+        return .None
+      }
+      .End => {
+        replay.end = .Complete
+        return .None
+      }
+    }
+    replay.index += 1
+  }
+  if replay.index == replay.entries.len() && replay.tick >= cut_tick(replay.entries) {
+    replay.end = .Cut
+    return .None
+  }
+  replay.tick += 1
+  .Some(replay.input)
+}
+
+pub fn replay_hash(mut replay: Replay, hash: u64) {
+  if replay.index >= replay.entries.len() { return }
+  let entry = replay.entries[replay.index]
+  if entry.kind != .Hash || entry.tick.to_u64() != replay.tick { return }
+  replay.index += 1
+  if entry.hash != hash {
+    replay.end = .Different
+    return
+  }
+  replay.checks += 1
+  replay.equal = replay.tick
+}
+
+pub fn replay_report(mut replay: Replay) -> bool needs { shared.Log } {
+  if !replay.reported {
+    replay.reported = true
+    match replay.end {
+      .None => shared.log_info("The replay stopped before its end, at tick ${replay.tick}")
+      .Complete => shared.log_info("The replay is complete, at tick ${replay.tick}")
+      .Cut => shared.log_warning("The replay file has no end. The last ticks are a guess, up to tick ${replay.tick}")
+      .Reloaded => shared.log_warning("The code was reloaded at tick ${replay.tick}. The replay is not valid after it")
+      .Different => shared.log_error("The replay is different at tick ${replay.tick}. It was equal at tick ${replay.equal}")
+    }
+    shared.log_info("${replay.checks} state hashes are equal")
+  }
+  replay.end != .Different
+}
+
+fn field_text(bytes: [u8], at: u64, size: u64) -> str {
+  let end = at
+  while end < at + size && bytes[end] != 0 { end += 1 }
+  std.text.from_utf8_lossy(bytes[at..end])
+}
+
+fn f32_at(bytes: [u8], at: u64) -> f32 { std.f32.from_bits(std.bytes.load_u32_le(bytes, at)) }
+
+fn v2_at(bytes: [u8], at: u64) -> shared.V2 { shared.v2(f32_at(bytes, at), f32_at(bytes, at + 4)) }
+
+fn actions_at(bytes: [u8], at: u64) -> std.Flags32<shared.Action> { std.Flags32.from_bits_truncate(std.bytes.load_u32_le(bytes, at)) }
+
+pub fn replay_parse(bytes: [u8]) -> Option<Replay> {
+  if bytes.len() < SESSION_HEADER_BYTES { return .None }
+  if std.bytes.load_u32_le(bytes, 0) != SESSION_MAGIC || std.bytes.load_u32_le(bytes, 4) != SESSION_FORMAT { return .None }
+  let size = std.bytes.load_u32_le(bytes, 108).to_u64()
+  let start = SESSION_HEADER_BYTES + size + 4
+  if bytes.len() < start { return .None }
+  if std.bytes.load_u32_le(bytes, start - 4) != shared.crc32(bytes[0..start - 4], 0) { return .None }
+  let save: Vec<u8> = []
+  for byte in bytes[SESSION_HEADER_BYTES..start - 4] { save.push(byte) }
+  let entries: Vec<SessionEntry> = []
+  let at = start
+  let tick: u32 = 0
+  while at + SESSION_ENTRY_BYTES <= bytes.len() {
+    let kind = std.bytes.load_u32_le(bytes, at + 4)
+    let entry_tick = std.bytes.load_u32_le(bytes, at)
+    if kind < 1 || kind > 4 || entry_tick < tick { break }
+    tick = entry_tick
+    entries.push(SessionEntry {
+      tick
+      kind: match kind { 1 => .Input, 2 => .Hash, 3 => .Reload, _ => .End }
+      input: shared.Input {
+        move_by: v2_at(bytes, at + 8)
+        pan: v2_at(bytes, at + 16)
+        turn: v2_at(bytes, at + 24)
+        zoom: f32_at(bytes, at + 32)
+        held: actions_at(bytes, at + 36)
+        pressed: actions_at(bytes, at + 40)
+        order: shared.Order { raw: std.bytes.load_u32_le(bytes, at + 44) }
+      }
+      hash: std.bytes.load_u64_le(bytes, at + 48)
+    })
+    at += SESSION_ENTRY_BYTES
+  }
+  .Some(Replay {
+    version: field_text(bytes, 8, VERSION_BYTES)
+    commit: field_text(bytes, 40, COMMIT_BYTES)
+    layout: std.bytes.load_u64_le(bytes, 88)
+    seed: std.bytes.load_u64_le(bytes, 96)
+    save: LoadedSave { version: std.bytes.load_u32_le(bytes, 104), bytes: save }
+    entries
+  })
+}
+
+fn cut_tick(entries: [SessionEntry]) -> u64 {
+  if entries.len() == 0 { return 0 }
+  (entries[entries.len() - 1].tick.to_u64() / SESSION_HASH_TICKS + 1) * SESSION_HASH_TICKS
+}

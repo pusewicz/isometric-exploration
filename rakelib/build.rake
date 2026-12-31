@@ -141,6 +141,16 @@ task :game_info do
   File.write(GAME_INFO, text)
 end
 
+task :blood_game_info do
+  folder = File.dirname(GAME_INFO)
+  constants = GAME.merge(commit: game_commit).map { |key, value| "pub const #{key.upcase}: str = #{value.dump}" }
+  mkdir_p folder, verbose: false
+  { "package.blood" => "Package { name: \"game_info\" }\n", "game_info.blood" => "namespace game_info\n\n#{constants.join("\n")}\n" }.each do |name, text|
+    path = "#{folder}/#{name}"
+    File.write(path, text) unless File.exist?(path) && File.read(path) == text
+  end
+end
+
 task generated: %i[game_info shaders atlas]
 
 desc "Build the debug binary and the hot-reload library"

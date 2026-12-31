@@ -1,0 +1,145 @@
+namespace host
+
+const RECORD_RATE: u64 = 60
+const RECORD_SAMPLES: u64 = 2 * audio.SAMPLE_RATE / RECORD_RATE
+const MEASURE_ROUNDS: u64 = 24
+const MEASURE_DRAWS: u64 = 12
+
+pub fn record(mut app: App, folder: str) -> bool needs { shared.Physics, gpu.Gpu, audio.Mix, shared.Assets, sdl.Sdl, std.sys.Process, std.sys.Fs, std.sys.Clock, shared.Log } {
+  if !folder_make(folder) {
+    shared.log_error("Cannot create $folder")
+    return false
+  }
+  let size = shared.i2(if app.options.width > 0 { app.options.width } else { 1280 }, if app.options.height > 0 { app.options.height } else { 720 })
+  if !app_load(mut app) { return false }
+  app.settings = user_data_load_settings(app.folder, .English)
+  app.folder = ""
+  app_set_volumes(app)
+  let window = platform.Window {}
+  platform.window_set_bindings(mut window, app.settings)
+  if !app_start_replay(mut app) { return false }
+  let from = app.options.from
+  let length = app.options.seconds
+  let replaying = app.replaying
+  let whole = replaying && from == 0.0 && length == 0.0
+  let layout = shared.picture_layout(size, .Window, 0.0)
+  let first = (from * RECORD_RATE.to_f64() + 0.5).to_i64().to_u64()
+  let samples: Vec<f32> = []
+  let saved = false
+  if length > 0.0 {
+    for _ in 0..first { record_step(mut app, window, layout, mut samples, false) }
+    saved = record_video(mut app, window, folder, size, (length * RECORD_RATE.to_f64() + 0.5).to_i64().to_u64())
+  } else {
+    let step: u64 = 0
+    while (whole || step <= first) && !replay_has_ended(app) {
+      record_step(mut app, window, layout, mut samples, true)
+      step += 1
+    }
+    saved = record_picture(mut app, folder, size) && recorder.file_save("$folder/sound.wav", recorder.wave_bytes(samples, audio.SAMPLE_RATE.to_u32()))
+    if app.options.measure { record_measure(mut app, size) }
+  }
+  shared.log_info("Seed ${app.rules.seed}, tick ${app.rules.tick}, bot finished: ${game.bot_finished(app.rules)}, hash ${hash_text(game.state_hash(app.rules))}")
+  if app.replaying && !replay_report(mut app.replay) { return false }
+  let faults = gpu.Gpu.faults()
+  if faults > 0 {
+    shared.log_error("The graphics card reported $faults faults")
+    return false
+  }
+  saved
+}
+
+fn hash_text(hash: u64) -> str {
+  let digits = std.bytes.Bytes.new()
+  digits.push_hex(hash, 16, .Lower)
+  std.text.from_utf8_lossy(digits.view_of())
+}
+
+fn record_step(mut app: App, window: platform.Window, layout: shared.PictureLayout, mut samples: Vec<f32>, kept: bool) needs { shared.Physics, gpu.Gpu, audio.Mix, sdl.Sdl, std.sys.Fs, std.sys.Clock, shared.Log } {
+  let input = platform.WindowInput { interrupted: options_open_menu(mut app) }
+  app_update(mut app, input, move platform.window_prompts(window), 1.0 / RECORD_RATE.to_f64(), layout)
+  let block: Vec<f32> = Vec.filled(RECORD_SAMPLES, 0.0)
+  audio.audio_render(app.mixer, mut block)
+  if kept { samples.append_copy(block) }
+}
+
+fn capture(mut app: App, size: shared.I2) -> Option<image.Image> needs { gpu.Gpu } {
+  let target = renderer.capture_begin(size)
+  passes.passes_draw(mut app.passes, app.base, target, app.frame.picture)
+  renderer.capture_end(target)
+}
+
+fn record_picture(mut app: App, folder: str, size: shared.I2) -> bool needs { gpu.Gpu, std.sys.Fs, shared.Log } {
+  let .Some(picture) = capture(mut app, size) else {
+    shared.log_error("Cannot read the picture")
+    return false
+  }
+  let bytes = image.png_encode(picture) catch {
+    _ => {
+      shared.log_error("Cannot write the picture")
+      return false
+    }
+  }
+  recorder.file_save("$folder/picture.png", bytes)
+}
+
+fn record_video(mut app: App, window: platform.Window, folder: str, size: shared.I2, count: u64) -> bool needs { shared.Physics, gpu.Gpu, audio.Mix, sdl.Sdl, std.sys.Process, std.sys.Fs, std.sys.Clock, shared.Log } {
+  let layout = shared.picture_layout(size, .Window, 0.0)
+  let samples: Vec<f32> = []
+  let drawn = false
+  match move recorder.video_start("$folder/picture.mp4", size, RECORD_RATE) {
+    .Some(started) => {
+      let video = move started
+      drawn = true
+      for _ in 0..count {
+        if replay_has_ended(app) { break }
+        record_step(mut app, window, layout, mut samples, true)
+        if drawn {
+          let picture = capture(mut app, size)
+          drawn = if picture is .Some(found) { recorder.video_write(mut video, found.pixels) } else { false }
+        }
+      }
+      drawn = recorder.video_finish(move video) && drawn
+    }
+    .None => {
+      for _ in 0..count {
+        if replay_has_ended(app) { break }
+        record_step(mut app, window, layout, mut samples, true)
+      }
+    }
+  }
+  let heard = recorder.file_save("$folder/sound.wav", recorder.wave_bytes(samples, audio.SAMPLE_RATE.to_u32()))
+  if heard && !drawn { shared.log_error("There is no complete video. The sound file is complete") }
+  heard && drawn
+}
+
+fn measure_draws(mut app: App, size: shared.I2) needs { gpu.Gpu } {
+  for _ in 0..MEASURE_DRAWS {
+    let target = renderer.capture_begin(size)
+    passes.passes_draw(mut app.passes, app.base, target, app.frame.picture)
+    renderer.capture_discard(target)
+  }
+  gpu.Gpu.wait()
+}
+
+fn record_measure(mut app: App, size: shared.I2) needs { gpu.Gpu, std.sys.Clock, shared.Log } {
+  gpu.Gpu.timings_enable(false)
+  let row = TimingRow { group: .Graphics, name: "Frame" }
+  let fastest: f64 = 0.0
+  for i in 0..MEASURE_ROUNDS {
+    let start = std.sys.Clock.now()
+    measure_draws(mut app, size)
+    let spent = (std.sys.Clock.now() - start).to_f64() / 1000000.0 / MEASURE_DRAWS.to_f64()
+    row.values.push(spent)
+    fastest = if i == 0 { spent } else { least(fastest, spent) }
+  }
+  shared.log_info("Frame time: median ${thousandths(timing_summary(row).middle)} ms, fastest ${thousandths(fastest)} ms")
+  let table = TimingTable { open: true }
+  timing_take_graphics(mut table)
+  table.rows.clear()
+  for _ in 0..MEASURE_ROUNDS {
+    measure_draws(mut app, size)
+    timing_take_graphics(mut table)
+  }
+  gpu.Gpu.timings_enable(false)
+  timing_log(table)
+}

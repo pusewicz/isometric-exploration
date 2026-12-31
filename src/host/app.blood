@@ -1,0 +1,340 @@
+namespace host
+
+const HIDDEN_WAIT_MS: i64 = 10
+const FRAME_LIMIT_TIMEOUT: u64 = 30 * SECOND
+const DISPLAY_LOG_DELAY: u64 = SECOND / 2
+const DISPLAY_OPTION_TIME: u64 = SECOND
+
+pub struct App {
+  options: Options
+  seed: u64 = 0
+  folder: str = ""
+  save_locked: bool = false
+  facts: diagnostics.Facts = diagnostics.Facts {}
+  base: renderer.Renderer = renderer.Renderer {}
+  passes: passes.Passes = passes.Passes {}
+  sounding: bool = false
+  mixer: audio.Audio = audio.Audio {}
+  rules: game.State
+  view_: view.State
+  context: view.Context = view.Context {}
+  clock: Clock = Clock {}
+  frame: shared.Frame = shared.Frame {}
+  settings: shared.Settings = shared.Settings {}
+  session: Session = Session {}
+  replaying: bool = false
+  replay: Replay = Replay {}
+  save_revision: u64 = 0
+  menu_opened: bool = false
+  starting: bool = false
+  started: u64 = 0
+  last_frame: u64 = 0
+  presented_frames: u64 = 0
+  panel: Panel = Panel {}
+  drag: Drag = Drag {}
+  online: Online = Online {}
+  display: DisplayLog = DisplayLog {}
+}
+
+struct DisplayLog {
+  scale: platform.WindowScale = platform.WindowScale {}
+  changed: u64 = 0
+  written: bool = false
+}
+
+pub fn app_new(move options: Options, seed: u64, folder: str) -> App {
+  let rules = game.state_new(seed)
+  let state = view.state_new(rules)
+  App {
+    panel: Panel { open: options.tweaks, timing: TimingTable { open: options.timings } }
+    options
+    seed
+    folder: folder.clone()
+    rules
+    view_: state
+  }
+}
+
+pub fn fact_add(mut app: App, name: str, value: str) needs { diagnostics.Crash, shared.Log } {
+  shared.log_info("$name: $value")
+  diagnostics.crash_set_fact(mut app.facts, name, value)
+}
+
+pub fn app_load(mut app: App) -> bool needs { gpu.Gpu, audio.Mix, shared.Assets, shared.Log } {
+  if !(gpu.Gpu.state() is .Ready) {
+    shared.log_error("Cannot start the graphics card: ${gpu.Gpu.failure()}")
+    return false
+  }
+  app.base = renderer.renderer_create()
+  app.passes = passes.passes_create()
+  if !passes.passes_load(mut app.passes) { return false }
+  let scene = shared.SceneAssets { models: shared.Assets.asset("scenes/camp/models.pack"), textures: shared.Assets.asset("scenes/camp/textures.png") }
+  if !passes.passes_load_scene(mut app.passes, app.base, .Camp, scene) { return false }
+  let .Some(pack) = shared.pack_open(scene.models) else {
+    shared.log_error("Cannot read the models")
+    return false
+  }
+  app.context.pack = pack
+  let .Some(mixer) = audio.audio_create() else {
+    shared.log_error("Cannot start the sound")
+    return false
+  }
+  app.mixer = mixer
+  app.sounding = true
+  let files: Vec<Vec<u8>> = []
+  for i in 0..shared.Listed.count<view.Sound>() { files.push(shared.Assets.asset("sounds/${view.sound_file(shared.Listed.at<view.Sound>(i))}")) }
+  audio.audio_set_sounds(mut app.mixer, files)
+}
+
+pub fn app_unload(mut app: App) needs { gpu.Gpu, audio.Mix, sdl.Sdl, std.sys.Fs, shared.Log } {
+  session_close(mut app.session)
+  if app.sounding { audio.audio_destroy(app.mixer) }
+  app.sounding = false
+  if gpu.Gpu.state() is .Ready {
+    gpu.Gpu.wait()
+    passes.passes_destroy(mut app.passes)
+    renderer.renderer_destroy(mut app.base)
+  }
+}
+
+pub fn app_start_game(mut app: App) -> bool needs { std.sys.Fs, std.sys.Clock, diagnostics.Crash, shared.Log } {
+  if app.replaying {
+    app.save_locked = true
+    return app_start_replay(mut app)
+  }
+  let save = user_data_load_game(mut app)
+  if app.folder.len() > 0 {
+    let opened = session_open(mut app.session, app.folder, app.seed, save)
+    if opened is .Some(name) { fact_add(mut app, "Replay", name) }
+  }
+  true
+}
+
+pub fn app_start_replay(mut app: App) -> bool needs { shared.Log } {
+  if !app.replaying { return true }
+  let replay = app.replay
+  replay_describe(replay)
+  if replay.save.version == 0 || game.save_read(mut app.rules, replay.save.version, replay.save.bytes) { return true }
+  shared.log_error("The game cannot use the save of version ${replay.save.version} in the replay")
+  false
+}
+
+pub fn app_set_volumes(app: App) needs { audio.Mix } {
+  if !app.sounding { return }
+  let volumes: [f32; 4] = [0.0; 4]
+  for i in 0..volumes.len() {
+    let level = app.settings.volumes[i].to_f32() / shared.VOLUME_STEPS.to_f32()
+    volumes[i] = level * level
+  }
+  audio.audio_set_volume(app.mixer, if app.options.mute { 0.0 } else { volumes[0] }, volumes[1], volumes[2], volumes[3])
+}
+
+pub fn options_show_start(options: Options) -> bool {
+  !options.alone && !options.bot && !options.paused && options.join is .None && options.replay is .None && options.frames == 0
+}
+
+pub fn options_open_menu(mut app: App) -> bool {
+  let open = app.options.paused && !app.menu_opened
+  app.menu_opened = app.menu_opened || open
+  open
+}
+
+fn app_step(mut app: App, input: shared.Input) -> bool needs { std.sys.Fs, shared.Log } {
+  let tick_input = input
+  clock_take(mut app.clock, mut tick_input)
+  if app.replaying {
+    let .Some(found) = replay_input(mut app.replay) else { return false }
+    tick_input = found
+  } else if app.options.bot {
+    tick_input = game.bot_input(app.rules)
+  }
+  session_input(mut app.session, tick_input)
+  game.state_step(mut app.rules, tick_input)
+  if session_is_open(app.session) { session_hash(mut app.session, game.state_hash(app.rules)) }
+  if app.replaying { replay_hash(mut app.replay, game.state_hash(app.rules)) }
+  true
+}
+
+pub fn replay_has_ended(app: App) -> bool {
+  app.replaying && app.replay.end != .None
+}
+
+pub fn app_update(mut app: App, input: platform.WindowInput, move prompts: Vec<shared.Prompt>, seconds: f64, layout: shared.PictureLayout) needs { shared.Physics, gpu.Gpu, audio.Mix, std.sys.Fs, std.sys.Clock, shared.Log } {
+  let given = input.input
+  given.pan = edge_pan(input, app.panel.hovered, layout)
+  let playing = online_is_playing(app)
+  if !app.frame.paused && (playing || !input.interrupted) {
+    if !app.panel.hovered && !is_on_console(app.frame.picture.layout, input.pointer) { app.clock.zoom += input.pointer.wheel }
+    let start = std.sys.Clock.now()
+    let pressed: std.Flags32<shared.Action> = if app.frame.blocked { std.Flags32.empty() } else { given.pressed }
+    let ticks = clock_advance(mut app.clock, seconds, pressed)
+    for _ in 0..ticks {
+      if !app_step(mut app, if app.frame.blocked { shared.Input {} } else { given }) { break }
+    }
+    timing_add_since(mut app.panel.timing, "Rules", start)
+  }
+  let seen = shared.ViewInput {
+    seconds: least(seconds, MAX_FRAME_SECONDS).to_f32()
+    tick_fraction: clock_tick_fraction(app.clock)
+    pressed: given.pressed
+    device: input.device
+    prompts
+    captured: input.captured is .Some(_)
+    interrupted: input.interrupted && !playing
+    online: app.online.status
+    starting: app.starting
+    typed: input.typed.clone()
+    erased: input.erased
+    pasted: input.pasted
+    touch: input.touch
+    screen_fixed: input.screen_fixed
+    pointer: view_pointer(app.drag, app.panel.hovered, input.pointer, layout)
+    pan: given.pan
+  }
+  shared.frame_clear(mut app.frame, layout)
+  let start = std.sys.Clock.now()
+  view.state_update(mut app.view_, mut app.context, app.rules, mut seen, mut app.settings, mut app.frame)
+  app.starting = false
+  timing_add_since(mut app.panel.timing, "View", start)
+  timing_add(mut app.panel.timing, .Processor, FRAME_ROW, seconds * 1000.0)
+  timing_take_graphics(mut app.panel.timing)
+  if app.frame.order != shared.NO_ORDER { app.clock.order = app.frame.order }
+  app.clock.pressed = app.clock.pressed.union(app.frame.pressed)
+  panel_update(mut app.panel, mut app.context.tweaks, mut app.frame, input.pointer)
+  if app.sounding {
+    let paused: std.Flags32<shared.SoundGroup> = std.Flags32.empty()
+    if app.frame.paused {
+      let _ = paused.insert(.Effects)
+      let _ = paused.insert(.Music)
+    }
+    audio.audio_set_paused(mut app.mixer, paused)
+    audio.audio_update(mut app.mixer, app.frame.sounds, app.frame.loops)
+  }
+}
+
+pub fn app_start(mut app: App, mut window: platform.Window) -> bool needs { Link, gpu.Gpu, audio.Mix, shared.Assets, diagnostics.Crash, sdl.Sdl, sdl.SdlSystem, std.sys.Fs, std.sys.Clock, shared.Log } {
+  app.started = std.sys.Clock.now()
+  app.last_frame = app.started
+  if !app_load(mut app) { return false }
+  let card = gpu.Gpu.describe()
+  fact_add(mut app, "GPU", card.gpu)
+  fact_add(mut app, "Driver", card.driver)
+  if app.sounding {
+    if !audio.audio_open_output(mut app.mixer) { shared.log_warning("The game runs without sound") }
+  }
+  app.settings = user_data_load_settings(app.folder, platform.preferred_language())
+  if !app_start_game(mut app) { return false }
+  app_set_volumes(app)
+  platform.window_set_bindings(mut window, app.settings)
+  if app.settings.full_screen { platform.window_set_full_screen(window, true) }
+  let server = app.options.join.clone()
+  if server is .Some(address) {
+    shared.text_set(mut app.settings.server, address)
+    shared.text_set(mut app.settings.name, app.options.name)
+    app.settings.character = character_of(app.options.person)
+    online_join(mut app)
+  }
+  app.starting = options_show_start(app.options)
+  display_update(mut app, mut window)
+  diagnostics.crash_test(crash_of(app.options.crash))
+  true
+}
+
+pub fn app_frame(mut app: App, mut window: platform.Window) needs { Link, shared.Physics, gpu.Gpu, audio.Mix, diagnostics.Crash, sdl.Sdl, sdl.SdlSystem, std.sys.Fs, std.sys.Clock, shared.Log } {
+  let now = std.sys.Clock.now()
+  let seconds = (now - app.last_frame).to_f64() / SECOND.to_f64()
+  app.last_frame = now
+  let input = platform.window_take_input(mut window)
+  if clock_slept(mut app.clock, wall_nanoseconds()) || options_open_menu(mut app) { input.interrupted = true }
+  let before = app.settings.clone()
+  if input.captured is .Some(captured) {
+    platform.bindings_assign(mut app.settings, captured)
+    platform.window_set_bindings(mut window, app.settings)
+  }
+  if input.full_screen is .Some(full_screen) { app.settings.full_screen = full_screen }
+  if app.settings != before { user_data_store_settings(app) }
+  if input.tweak { app.panel.open = !app.panel.open }
+  if input.timing { app.panel.timing.open = !app.panel.timing.open }
+  drag_update(mut app.drag, app.panel.hovered, is_on_console(app.frame.picture.layout, input.pointer), mut input)
+  let previous = app.settings.clone()
+  let layout = shared.picture_layout(platform.window_size(window), .Window, 0.0)
+  online_update(mut app)
+  app_update(mut app, input, move platform.window_prompts(window), seconds, layout)
+  if app.settings != previous {
+    app_set_volumes(app)
+    platform.window_set_bindings(mut window, app.settings)
+    if app.settings.full_screen != previous.full_screen { platform.window_set_full_screen(window, app.settings.full_screen) }
+    user_data_store_settings(app)
+  }
+  online_request(mut app)
+  window.capture = app.frame.capture
+  window.enter_says = app.frame.enter_says
+  platform.window_hide_pointer(mut window, app.frame.hides_pointer)
+  platform.window_set_typing(mut window, app.frame.typing)
+  if app.frame.quit { platform.window_quit(mut window, false) }
+  if app.sounding { audio.audio_set_output_active(app.mixer, !platform.window_is_away(window)) }
+  if app.rules.save_revision != app.save_revision {
+    app.save_revision = app.rules.save_revision
+    user_data_store_game(app)
+  }
+  app_present(mut app, mut window)
+  display_update(mut app, mut window)
+  check_frame_limit(app, mut window)
+  if replay_has_ended(app) { platform.window_quit(mut window, !replay_report(mut app.replay)) }
+}
+
+fn wall_nanoseconds() -> u64 needs { std.sys.Clock } { std.time.wall_ns().to_u64() }
+
+fn app_present(mut app: App, mut window: platform.Window) needs { gpu.Gpu, sdl.Sdl, std.sys.Clock } {
+  if !platform.window_is_visible(window) {
+    std.sys.Clock.sleep(std.time.millis(HIDDEN_WAIT_MS))
+    return
+  }
+  match renderer.window_begin(platform.window_size(window)) {
+    .Ok(target) => {
+      let start = std.sys.Clock.now()
+      passes.passes_draw(mut app.passes, app.base, target, app.frame.picture)
+      timing_add_since(mut app.panel.timing, "Drawing commands", start)
+      if renderer.window_end() { app.presented_frames += 1 } else { platform.window_quit(mut window, true) }
+    }
+    .Err(result) => {
+      if result is .Failed { platform.window_quit(mut window, true) } else { std.sys.Clock.sleep(std.time.millis(HIDDEN_WAIT_MS)) }
+    }
+  }
+}
+
+fn check_frame_limit(app: App, mut window: platform.Window) needs { gpu.Gpu, std.sys.Clock, shared.Log } {
+  if app.options.frames == 0 || window.quit_requested { return }
+  if app.presented_frames >= app.options.frames {
+    shared.log_info("Presented ${app.presented_frames} frames")
+    platform.window_quit(mut window, gpu.Gpu.faults() > 0)
+  } else if std.sys.Clock.now() - app.started > FRAME_LIMIT_TIMEOUT {
+    shared.log_error("Presented only ${app.presented_frames} of ${app.options.frames} frames. A locked or sleeping display presents none")
+    platform.window_quit(mut window, true)
+  }
+}
+
+pub fn display_text(scale: platform.WindowScale, layout: shared.PictureLayout) -> str {
+  "window ${scale.size.x}x${scale.size.y}, pixels ${scale.pixels.x}x${scale.pixels.y}, density ${scale.density}, display scale ${scale.display}, canvas ${layout.canvas.x}x${layout.canvas.y}, picture scale ${shared.canvas_scale(layout, scale.pixels)}, full screen ${scale.full_screen}"
+}
+
+fn display_update(mut app: App, mut window: platform.Window) needs { diagnostics.Crash, sdl.Sdl, sdl.SdlSystem, std.sys.Clock, shared.Log } {
+  let now = std.sys.Clock.now()
+  if app.options.display && now - app.started > DISPLAY_OPTION_TIME {
+    platform.window_log_displays(window)
+    platform.window_quit(mut window, false)
+    app.display.written = false
+  }
+  let scale = platform.window_scale(window)
+  let changed = scale != app.display.scale
+  if !changed && app.display.written { return }
+  let text = display_text(scale, shared.picture_layout(scale.pixels, .Window, 0.0))
+  if changed {
+    app.display = DisplayLog { scale, changed: now }
+    diagnostics.crash_set_fact(mut app.facts, "Display", text)
+  }
+  if window.quit_requested || now - app.display.changed > DISPLAY_LOG_DELAY {
+    shared.log_info("Display: $text")
+    app.display.written = true
+  }
+}

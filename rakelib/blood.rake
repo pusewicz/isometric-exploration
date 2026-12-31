@@ -18,7 +18,7 @@ def blood_bindings
     "src/engine/sdl/sdl3.blood" => ["sdl", Bindings.new(
       header: "SDL3/SDL.h", includes: ["#{sdl_directory(HOST_PLATFORM)}/include"], prefix: "SDL_", short: "Sdl", service: "Sdl",
       functions: %w[
-        SDL_CloseGamepad SDL_CreateWindow SDL_DestroyWindow SDL_DetachVirtualJoystick SDL_GetCurrentVideoDriver
+        SDL_CloseGamepad SDL_CreateWindow SDL_DestroyWindow SDL_DetachVirtualJoystick SDL_GetBasePath SDL_GetCurrentVideoDriver
         SDL_GetDisplayBounds SDL_GetDisplayContentScale SDL_GetDisplayForWindow SDL_GetDisplayUsableBounds SDL_GetError
         SDL_GetGamepadAxis SDL_GetGamepadButtonLabelForType SDL_GetGamepadID SDL_GetGamepadStringForButton
         SDL_GetGamepadType SDL_GetKeyFromScancode SDL_GetKeyName SDL_GetModState SDL_GetScancodeName

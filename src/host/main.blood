@@ -1,0 +1,129 @@
+namespace host
+
+const START_FAILURE: str = "The game cannot start. Install the newest system and graphics updates, and try again."
+
+@derive(cli.Command)
+pub struct Options {
+  @cli.Command(default: "0", value_name: "N", help: "Start with this seed. 0 selects a random one") seed: u64
+  @cli.Command(help: "Let the bot play") bot: bool
+  @cli.Command(help: "Start without sound") mute: bool
+  @cli.Command(default: "0", value_name: "N", help: "Exit after this number of presented frames. 0 runs until quit") frames: u64
+  @cli.Command(value_name: "FOLDER", help: "Play without a window and write a picture or a video to this folder") record: Option<str>
+  @cli.Command(default: "0", value_name: "SECONDS", help: "Start --record at this second of the game") from: f64
+  @cli.Command(default: "0", value_name: "SECONDS", help: "The length of the video. 0 saves one picture") seconds: f64
+  @cli.Command(help: "Print the milliseconds that the graphics card needs for the picture of --record") measure: bool
+  @cli.Command(default: "0", value_name: "PIXELS", help: "The width of the picture. 0 is 1280") width: i64
+  @cli.Command(default: "0", value_name: "PIXELS", help: "The height of the picture. 0 is 720") height: i64
+  @cli.Command(help: "Start with the open menu") paused: bool
+  @cli.Command(help: "Start with the open look panel. F1 opens and closes it") tweaks: bool
+  @cli.Command(help: "Start with the open timing window. F2 opens and closes it") timings: bool
+  @cli.Command(value_name: "FILE", help: "Play this replay file. It replaces --seed, --bot and the save") replay: Option<str>
+  @cli.Command(help: "Write the sizes and scales of the window and the displays to the log, and exit") display: bool
+  @cli.Command(help: "Start the game of one player, without the start page") alone: bool
+  @cli.Command(value_name: "SERVER", help: "Join this multiplayer server at the start, for example localhost:8020") join: Option<str>
+  @cli.Command(default: "", value_name: "NAME", help: "The name for --join") name: str
+  @cli.Command(default: "Drifter", value_name: "CHARACTER", help: "The character for --join") person: str
+  @cli.Command(default: "", value_name: "FOLDER", help: "Keep settings, save and logs in this folder") data: str
+  @cli.Command(default: "", value_name: "FOLDER", help: "Read the pictures, sounds and shaders from this folder") assets: str
+  @cli.Command(default: "Nothing", value_name: "KIND", help: "Crash after the start and write the report: Assertion, Bounds, Memory or Stack") crash: str
+}
+
+fn character_of(name: str) -> u64 {
+  for i in 0..shared.Listed.count<shared.Character>() {
+    if name == "${shared.Listed.at<shared.Character>(i)}" { return i }
+  }
+  0
+}
+
+fn crash_of(name: str) -> diagnostics.TestCrash {
+  for i in 0..shared.Listed.count<diagnostics.TestCrash>() {
+    let kind = shared.Listed.at<diagnostics.TestCrash>(i)
+    if name == "$kind" { return kind }
+  }
+  .Nothing
+}
+
+fn assets_folder(chosen: str) -> str needs { sdl.Sdl, std.sys.Fs } {
+  if chosen.len() > 0 { return chosen.clone() }
+  let beside = "${sdl.text_of(sdl.Sdl.get_base_path())}assets"
+  if storage.exists(beside) { beside } else { "build/assets" }
+}
+
+fn surface_of(source: sdl.SurfaceSource) -> gpu.Surface {
+  match source.kind {
+    1 => .Metal(source.first)
+    2 => .Wayland(source.first, source.second)
+    3 => .Xlib(source.first, source.second)
+    4 => .Windows(source.first, source.second)
+    _ => .None
+  }
+}
+
+pub fn main() -> u8 needs { std.sys.Net, std.sys.Dns, std.sys.TlsRoots, std.sys.Threads, std.sys.Process, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+  let options = cli.parse<Options>(std.os.args()) catch { u => return cli.report(u) }
+  let seed = options.seed
+  if seed == 0 {
+    let bytes = std.sys.Random.bytes(8) catch { _ => Vec.filled(8, 7) }
+    seed = 1 + std.bytes.load_u64_le(bytes, 0) % 99999
+  }
+  let replay = Replay {}
+  let replaying = false
+  provide { std.os.Libc, diagnostics.ConsoleLog, diagnostics.Crash, sdl.Sdl, sdl.SdlSystem, audio.Mix, gpu.Wgpu, gpu.Glue, physics.Box3d } {
+    if options.replay is .Some(path) {
+      let .Some(loaded) = replay_load(path) else { return 1 }
+      replay = loaded
+      replaying = true
+      seed = replay.seed
+    }
+    let assets_path = assets_folder(options.assets)
+    if options.record.clone() is .Some(folder) {
+      provide { gpu.Native(.None), physics.Solver(), assets.Folder(assets_path) } {
+        let app = app_new(options.clone(), seed, options.data)
+        app.replay = replay
+        app.replaying = replaying
+        let saved = record(mut app, folder)
+        app_unload(mut app)
+        return if saved { 0 } else { 1 }
+      }
+    }
+    let data = user_data_folder(options.data)
+    if data.len() == 0 { shared.log_warning("The game does not keep settings, saves and logs") }
+    provide { diagnostics.FileLog(data) } {
+      if data.len() > 0 { diagnostics.crash_start(data) }
+      let app = app_new(options.clone(), seed, data)
+      app.replay = replay
+        app.replaying = replaying
+      if play(mut app, assets_path) { 0 } else { 1 }
+    }
+  }
+}
+
+fn play(mut app: App, assets_path: str) -> bool needs { std.sys.Net, std.sys.Dns, std.sys.TlsRoots, std.sys.Threads, std.sys.Clock, std.sys.Random, std.sys.Fs, diagnostics.Crash, sdl.Sdl, sdl.SdlSystem, audio.Mix, gpu.Wgpu, gpu.Glue, physics.Box3d, shared.Log } {
+  fact_add(mut app, "Game", "${game_info.NAME} ${game_info.VERSION}")
+  fact_add(mut app, "Commit", game_info.COMMIT)
+  fact_add(mut app, "System", "${std.os.target()}")
+  let window = platform.Window {}
+  let desc = platform.WindowDesc {
+    title: game_info.WINDOW_TITLE
+    id: game_info.BUNDLE_ID
+    version: game_info.VERSION
+    size: shared.CANVAS_SMALLEST.scale(2)
+    minimum: shared.CANVAS_SMALLEST
+    on_top: app.options.frames > 0
+  }
+  let started = platform.window_open(mut window, desc)
+  if started {
+    provide { gpu.Native(surface_of(window.surface)), physics.Solver(), assets.Folder(assets_path), Link.Threaded } {
+      started = app_start(mut app, mut window) && platform.window_show(window)
+      while started && !window.quit_requested {
+        platform.window_poll(mut window)
+        app_frame(mut app, mut window)
+      }
+      Link.close()
+      app_unload(mut app)
+    }
+  }
+  platform.window_close(mut window)
+  if !started && app.options.frames == 0 { platform.show_failure(game_info.NAME, START_FAILURE) }
+  started && !window.failed
+}

@@ -12,7 +12,7 @@ priv const GROUPS: u64 = 3
 
 @repr(transparent)
 @derive(Copy, Eq)
-pub struct MixerHandle { priv raw: u64 }
+pub struct MixerHandle { priv raw: u64 = 0 }
 
 pub shareable extern service Mix {
   priv fn create(rate: u32, slots: u32, smooth_frames: u64) -> Option<MixerHandle> = "mixer_create"
@@ -53,7 +53,7 @@ struct Voice {
 }
 
 pub struct Audio {
-  mixer: MixerHandle
+  mixer: MixerHandle = MixerHandle {}
   system: bool = false
   paused: std.Flags32<shared.SoundGroup> = std.Flags32.empty()
   voices: Vec<Voice> = []

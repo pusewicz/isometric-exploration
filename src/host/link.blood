@@ -1,0 +1,141 @@
+namespace host
+
+const LINK_IDLE_MS: i64 = 25
+const LINK_PAUSE_MS: i64 = 2
+const LINK_QUEUE_LIMIT: u64 = 1024
+
+@derive(Copy, Eq, Show)
+pub enum LinkState { Closed, Opening, Open }
+
+pub service Link {
+  fn open(server: str) -> bool
+  fn state() -> LinkState
+  fn fault() -> str
+  fn next() -> Option<Vec<u8>>
+  fn send(message: [u8])
+  fn close()
+}
+
+struct Wire {
+  server: str = ""
+  number: u64 = 0
+  state: LinkState = .Closed
+  fault: str = ""
+  inbox: Vec<Vec<u8>> = []
+  taken: u64 = 0
+  outbox: Vec<Vec<u8>> = []
+  ended: bool = false
+}
+
+pub layer Link.None: Link {
+  fn open(server: str) -> bool { false }
+  fn state() -> LinkState { .Closed }
+  fn fault() -> str { "" }
+  fn next() -> Option<Vec<u8>> { .None }
+  fn send(message: [u8]) {}
+  fn close() {}
+}
+
+pub layer Link.Threaded: Link needs { std.sys.Threads, std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.Dns, std.sys.TlsRoots } {
+  let wire: Shared<Mutex<Wire>> = Shared.new_mutex(Wire {})
+  let worker: Option<std.sys.Thread<()>> = worker_start(wire)
+  defer worker_stop(wire, move worker)
+
+  fn open(server: str) -> bool {
+    if websocket.address_parse(server) is .None { return false }
+    wire.with_mutex { mut w => w = Wire { server: server.clone(), number: w.number + 1, state: .Opening } }
+    true
+  }
+  fn state() -> LinkState { wire.with_mutex { mut w => w.state } }
+  fn fault() -> str { wire.with_mutex { mut w => std.mem.replace(mut w.fault, "") } }
+  fn next() -> Option<Vec<u8>> { wire.with_mutex { mut w => wire_next(mut w) } }
+  fn send(message: [u8]) { wire.with_mutex { mut w => wire_send(mut w, message) } }
+  fn close() { wire.with_mutex { mut w => w = Wire { number: w.number + 1 } } }
+}
+
+fn wire_next(mut wire: Wire) -> Option<Vec<u8>> {
+  if wire.taken >= wire.inbox.len() {
+    wire.inbox.clear()
+    wire.taken = 0
+    return .None
+  }
+  let message = std.mem.replace(mut wire.inbox[wire.taken], [])
+  wire.taken += 1
+  .Some(message)
+}
+
+fn wire_send(mut wire: Wire, message: [u8]) {
+  if !(wire.state is .Open) || wire.outbox.len() >= LINK_QUEUE_LIMIT { return }
+  let copied: Vec<u8> = Vec.with_capacity(message.len())
+  for byte in message { copied.push(byte) }
+  wire.outbox.push(copied)
+}
+
+fn worker_start(wire: Shared<Mutex<Wire>>) -> Option<std.sys.Thread<()>> needs { std.sys.Threads, std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.Dns, std.sys.TlsRoots } {
+  match move std.sys.Thread.spawn(wire.share(), std.sys.Thread.Options { name: .Some("link") }, { move w => worker_run(move w) }) {
+    .Ok(thread) => .Some(move thread)
+    .Err(error) => {
+      Shared.release_mutex(move error.arg)
+      .None
+    }
+  }
+}
+
+fn worker_stop(wire: Shared<Mutex<Wire>>, move worker: Option<std.sys.Thread<()>>) {
+  wire.with_mutex { mut w => w = Wire { number: w.number + 1, ended: true } }
+  match move worker {
+    .Some(thread) => std.sys.Thread.join(move thread)
+    .None => {}
+  }
+}
+
+@derive(Copy)
+struct Wish {
+  number: u64
+  opening: bool
+  ended: bool
+}
+
+fn worker_run(move wire: Shared<Mutex<Wire>>) needs { std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.Dns, std.sys.TlsRoots } {
+  loop {
+    let wish = wire.with_mutex { mut w => Wish { number: w.number, opening: w.state is .Opening, ended: w.ended } }
+    if wish.ended { break }
+    if wish.opening { worker_connect(wire, wish.number) } else { std.sys.Clock.sleep(std.time.millis(LINK_IDLE_MS)) }
+  }
+  Shared.release_mutex(move wire)
+}
+
+fn worker_connect(wire: Shared<Mutex<Wire>>, number: u64) needs { std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.Dns, std.sys.TlsRoots } {
+  let server = wire.with_mutex { mut w => w.server.clone() }
+  let .Some(address) = websocket.address_parse(server) else { return }
+  match move try websocket.dial(address) {
+    .Ok(connection) => {
+      while worker_exchange(wire, number, mut connection) { std.sys.Clock.sleep(std.time.millis(LINK_PAUSE_MS)) }
+      websocket.dispose(move connection)
+    }
+    .Err(error) => wire.with_mutex { mut w =>
+      if w.number == number {
+        w.state = .Closed
+        w.fault = error.reason.clone()
+      }
+    }
+  }
+}
+
+fn worker_exchange(wire: Shared<Mutex<Wire>>, number: u64, mut connection: websocket.Connection) -> bool needs { std.sys.Net, std.sys.Clock, std.sys.Random } {
+  websocket.update(mut connection, true)
+  let messages: Vec<Vec<u8>> = []
+  while websocket.next_message(mut connection) is .Some(message) { messages.push(message) }
+  let status = connection.status
+  let outbox: Vec<Vec<u8>> = []
+  let wanted = wire.with_mutex { mut w =>
+    if w.number != number { false } else {
+      for message in messages { w.inbox.push(message.clone()) }
+      w.state = match status { .Closed => .Closed, .Greeting => .Opening, .Open => .Open }
+      std.mem.swap(mut w.outbox, mut outbox)
+      true
+    }
+  }
+  for message in outbox { websocket.send_message(mut connection, message) }
+  wanted && !(status is .Closed)
+}

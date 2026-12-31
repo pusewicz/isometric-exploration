@@ -1,0 +1,155 @@
+namespace host
+
+const SESSION_MAGIC: u32 = 0x594c5052
+const SESSION_FORMAT: u32 = 5
+const SESSION_SIZE_LIMIT: u64 = 16 * 1024 * 1024
+pub const SESSION_HASH_TICKS: u64 = shared.TICKS_PER_SECOND
+const SESSIONS_KEPT: u64 = 5
+const SESSION_PREFIX: str = "replay-"
+const SESSION_HEADER_BYTES: u64 = 112
+const SESSION_ENTRY_BYTES: u64 = 56
+const VERSION_BYTES: u64 = 32
+const COMMIT_BYTES: u64 = 48
+const SESSION_LAYOUT: u64 = 0x626c6f6f64000001
+
+@derive(Copy, Eq, Show)
+enum EntryKind { Input, Hash, Reload, End }
+
+@derive(Eq, Show)
+pub struct LoadedSave {
+  version: u32 = 0
+  bytes: Vec<u8> = []
+}
+
+pub struct Session {
+  path: str = ""
+  tick: u64 = 0
+  size: u64 = 0
+  input: shared.Input = shared.Input {}
+  waiting: std.bytes.Bytes = std.bytes.Bytes.new()
+}
+
+@derive(Copy)
+struct SessionEntry {
+  tick: u32 = 0
+  kind: EntryKind = .Input
+  input: shared.Input = shared.Input {}
+  hash: u64 = 0
+}
+
+fn same_input(a: shared.Input, b: shared.Input) -> bool {
+  a.move_by == b.move_by && a.pan == b.pan && a.turn == b.turn && a.zoom == b.zoom && a.held == b.held && a.pressed == b.pressed && a.order == b.order
+}
+
+fn padded(mut bytes: std.bytes.Bytes, text: str, size: u64) {
+  for i in 0..size { bytes.push_byte(if i < text.len() { text.byte(i) } else { 0u8 }) }
+}
+
+pub fn session_is_open(session: Session) -> bool { session.path.len() > 0 }
+
+pub fn session_open(mut session: Session, folder: str, seed: u64, save: LoadedSave) -> Option<str> needs { std.sys.Fs, std.sys.Clock, shared.Log } {
+  remove_old_sessions(folder)
+  let name = session_name(folder)
+  let bytes = std.bytes.Bytes.new()
+  bytes.push_u32_le(SESSION_MAGIC)
+  bytes.push_u32_le(SESSION_FORMAT)
+  padded(mut bytes, game_info.VERSION, VERSION_BYTES)
+  padded(mut bytes, game_info.COMMIT, COMMIT_BYTES)
+  bytes.push_u64_le(SESSION_LAYOUT)
+  bytes.push_u64_le(seed)
+  bytes.push_u32_le(save.version)
+  bytes.push_u32_le(save.bytes.len().to_u32())
+  bytes.push_bytes(save.bytes)
+  bytes.push_u32_le(shared.crc32(bytes.view_of(), 0))
+  session = Session { path: "$folder/$name", waiting: bytes }
+  session_flush(mut session)
+  if session_is_open(session) { .Some(name) } else { .None }
+}
+
+pub fn session_input(mut session: Session, input: shared.Input) needs { std.sys.Fs, shared.Log } {
+  if !session_is_open(session) { return }
+  if session.tick == 0 || !same_input(session.input, input) {
+    entry_add(mut session, SessionEntry { kind: .Input, input })
+    session.input = input
+  }
+  session.tick += 1
+}
+
+pub fn session_hash(mut session: Session, hash: u64) needs { std.sys.Fs, shared.Log } {
+  if !session_is_open(session) || session.tick % SESSION_HASH_TICKS != 0 { return }
+  entry_add(mut session, SessionEntry { kind: .Hash, hash })
+  session_flush(mut session)
+}
+
+pub fn session_close(mut session: Session) needs { std.sys.Fs, shared.Log } {
+  if !session_is_open(session) { return }
+  entry_write(mut session, SessionEntry { tick: session.tick.to_u32(), kind: .End })
+  session_flush(mut session)
+  session = Session {}
+}
+
+fn session_flush(mut session: Session) needs { std.sys.Fs, shared.Log } {
+  if session.waiting.len() == 0 { return }
+  let written = try {
+    let file = std.sys.Fs.open(session.path, .Append)?
+    let result = try std.sys.Fs.write_all(file, session.waiting.view_of())
+    std.sys.Fs.close(move file)?
+    result is .Ok(_)
+  } catch { _ => false }
+  session.size += session.waiting.len()
+  session.waiting.clear()
+  if !written {
+    shared.log_warning("Cannot write the replay file")
+    session = Session {}
+  }
+}
+
+fn entry_add(mut session: Session, entry: SessionEntry) needs { std.sys.Fs, shared.Log } {
+  if session.size + session.waiting.len() + 2 * SESSION_ENTRY_BYTES > SESSION_SIZE_LIMIT {
+    shared.log_warning("The replay file is full. The rest of this session is not in it")
+    session_close(mut session)
+    return
+  }
+  entry_write(mut session, SessionEntry { tick: session.tick.to_u32(), ..entry })
+}
+
+fn entry_write(mut session: Session, entry: SessionEntry) {
+  let input = entry.input
+  session.waiting.push_u32_le(entry.tick)
+  session.waiting.push_u32_le(entry_code(entry.kind))
+  for value in [input.move_by.x, input.move_by.y, input.pan.x, input.pan.y, input.turn.x, input.turn.y, input.zoom] {
+    session.waiting.push_u32_le(value.to_bits())
+  }
+  session.waiting.push_u32_le(input.held.bits())
+  session.waiting.push_u32_le(input.pressed.bits())
+  session.waiting.push_u32_le(input.order.raw)
+  session.waiting.push_u64_le(entry.hash)
+}
+
+fn entry_code(kind: EntryKind) -> u32 { match kind { .Input => 1, .Hash => 2, .Reload => 3, .End => 4 } }
+
+fn session_name(folder: str) -> str needs { std.sys.Fs, std.sys.Clock } {
+  let time = std.time.format_civil(std.time.utc(std.sys.Clock.wall()), "%Y%m%d-%H%M%S")
+  let number: u64 = 0
+  while storage.exists("$folder/$SESSION_PREFIX$time-$number.dat") { number += 1 }
+  "$SESSION_PREFIX$time-$number.dat"
+}
+
+fn remove_old_sessions(folder: str) needs { std.sys.Fs, shared.Log } {
+  let files = std.sys.Fs.list(folder) catch {
+    _ => {
+      shared.log_warning("Cannot read the folder of the replay files")
+      return
+    }
+  }
+  let names: Vec<str> = []
+  for file in files {
+    if file.name.starts_with(SESSION_PREFIX) && file.name.ends_with(".dat") { names.push(file.name.clone()) }
+  }
+  names.sort()
+  let kept = SESSIONS_KEPT - 1
+  if names.len() <= kept { return }
+  for i in 0..names.len() - kept {
+    let _ = try std.sys.Fs.remove("$folder/${names[i]}")
+  }
+}

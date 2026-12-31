@@ -1,0 +1,68 @@
+namespace host
+
+const SETTINGS_NAME: str = "settings.txt"
+const SAVE_NAME: str = "save.dat"
+
+pub fn folder_make(path: str) -> bool needs { std.sys.Fs } {
+  if storage.exists(path) { return true }
+  try {
+    std.sys.Fs.make_dir_all(path)?
+    true
+  } catch { _ => false }
+}
+
+fn folder_plain(path: str) -> str {
+  let size = path.len()
+  while size > 1 && (path.byte(size - 1) == '/' || path.byte(size - 1) == '\\') { size -= 1 }
+  path[0..size].clone()
+}
+
+pub fn user_data_folder(chosen: str) -> str needs { std.sys.Fs, sdl.Sdl, sdl.SdlSystem, shared.Log } {
+  if chosen.len() > 0 {
+    if folder_make(chosen) { return folder_plain(chosen) }
+    shared.log_error("Cannot create the folder for user data")
+    return ""
+  }
+  folder_plain(platform.user_directory(game_info.ID) ?? "")
+}
+
+pub fn user_data_load_settings(folder: str, language: shared.Language) -> shared.Settings needs { std.sys.Fs, shared.Log } {
+  let path = "$folder/$SETTINGS_NAME"
+  if folder.len() == 0 || !storage.exists(path) { return settings_new(language) }
+  let text = std.sys.Fs.read_text(path) catch {
+    _ => {
+      shared.log_warning("Cannot read the settings")
+      return settings_new(language)
+    }
+  }
+  settings_parse(text, language)
+}
+
+pub fn user_data_store_settings(app: App) needs { std.sys.Fs, shared.Log } {
+  if app.folder.len() == 0 { return }
+  let _ = storage.file_replace("${app.folder}/$SETTINGS_NAME", std.bytes.of_str(settings_format(app.settings)), false)
+}
+
+pub fn user_data_load_game(mut app: App) -> LoadedSave needs { std.sys.Fs, shared.Log } {
+  if app.folder.len() == 0 { return LoadedSave {} }
+  let stored = storage.save_load("${app.folder}/$SAVE_NAME", game.SAVE_VERSION)
+  match stored.status {
+    .Missing => {}
+    .Loaded | .LoadedBackup => {
+      if game.save_read(mut app.rules, stored.version, stored.data) { return LoadedSave { version: stored.version, bytes: stored.data } }
+      shared.log_error("The game cannot use its save of version ${stored.version}. It stays as it is")
+      app.save_locked = true
+    }
+    .Damaged => shared.log_error("The save and its backup are damaged. The game starts without them")
+    .Newer => {
+      shared.log_warning("The save has the newer version ${stored.version}. The game does not save")
+      app.save_locked = true
+    }
+  }
+  LoadedSave {}
+}
+
+pub fn user_data_store_game(app: App) needs { std.sys.Fs, shared.Log } {
+  if app.folder.len() == 0 || app.save_locked { return }
+  let _ = storage.save_store("${app.folder}/$SAVE_NAME", game.SAVE_VERSION, game.save_write(app.rules))
+}

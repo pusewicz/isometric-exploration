@@ -1,0 +1,82 @@
+namespace host
+
+@derive(Copy)
+pub struct Online {
+  status: shared.OnlineStatus = shared.OnlineStatus {}
+  asked: bool = false
+  joined: bool = false
+}
+
+pub fn online_is_playing(app: App) -> bool { app.online.status.state is .Playing }
+
+pub fn online_join(mut app: App) needs { Link, std.sys.Fs, shared.Log } {
+  online_leave(mut app, shared.OnlineStatus {})
+  app.online.asked = true
+  app.online.status = shared.OnlineStatus { state: .Joining }
+  if !protocol.name_is_valid(app.settings.name) {
+    online_leave(mut app, shared.OnlineStatus { state: .Refused, refusal: .Name })
+    return
+  }
+  if !Link.open(app.settings.server) { online_leave(mut app, shared.OnlineStatus { state: .Lost }) }
+}
+
+pub fn online_leave(mut app: App, status: shared.OnlineStatus) needs { Link, std.sys.Fs, shared.Log } {
+  Link.close()
+  if app.online.joined {
+    app.rules = game.state_new(app.seed)
+    let _ = user_data_load_game(mut app)
+    app.save_revision = app.rules.save_revision
+    app.clock = Clock {}
+  }
+  app.online = Online { status }
+}
+
+pub fn online_update(mut app: App) needs { Link, std.sys.Fs, shared.Log } {
+  if !app.online.asked { return }
+  let state = Link.state()
+  if !app.online.joined {
+    if state is .Opening { return }
+    if state is .Closed {
+      shared.log_error("Cannot reach the server: ${Link.fault()}")
+      online_leave(mut app, shared.OnlineStatus { state: .Lost })
+      return
+    }
+    session_close(mut app.session)
+    game.online_join(mut app.rules, app.settings.name, app.settings.character.to_u32())
+    app.online.joined = true
+  }
+  while Link.next() is .Some(message) {
+    if !game.online_receive(mut app.rules, message) {
+      shared.log_error("The server sent a message that the game cannot read")
+      Link.close()
+      break
+    }
+  }
+  let status = app.rules.online.status
+  if !(status.state is .Joining) && !(status.state is .Playing) {
+    online_leave(mut app, if status.state is .Refused { status } else { shared.OnlineStatus { state: .Lost } })
+    return
+  }
+  app.online.status = status
+  if !(Link.state() is .Open) {
+    online_leave(mut app, shared.OnlineStatus { state: .Lost })
+    return
+  }
+  loop {
+    let message = game.online_send(mut app.rules)
+    if message.len() == 0 { return }
+    Link.send(message)
+  }
+}
+
+pub fn online_request(mut app: App) needs { Link, std.sys.Fs, shared.Log } {
+  match app.frame.online {
+    .None => {}
+    .Join => online_join(mut app)
+    .Leave => online_leave(mut app, shared.OnlineStatus {})
+    .Say => {}
+  }
+  if app.frame.said.len() > 0 {
+    let _ = game.online_say(mut app.rules, app.frame.said)
+  }
+}

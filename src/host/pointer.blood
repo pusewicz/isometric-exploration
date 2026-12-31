@@ -1,0 +1,70 @@
+namespace host
+
+const DRAG_SPEED: f32 = 0.35
+const DRAG_LIMIT: f32 = 6.0
+const CLICK_ROOM: f32 = 5.0
+const EDGE_WIDTH: i64 = 4
+
+@derive(Copy)
+pub struct Drag {
+  down: bool = false
+  fixed: bool = false
+  way: f32 = 0.0
+  clicked: bool = false
+}
+
+fn drag_limited(way: shared.V2) -> shared.V2 {
+  shared.v2(way.x.clamp(-DRAG_LIMIT, DRAG_LIMIT), way.y.clamp(-DRAG_LIMIT, DRAG_LIMIT))
+}
+
+pub fn is_on_console(layout: shared.PictureLayout, pointer: platform.Pointer) -> bool {
+  layout.world.x > 0 && pointer.position.x >= layout.world.x.to_f32()
+}
+
+pub fn drag_update(mut drag: Drag, hovered: bool, on_console: bool, mut input: platform.WindowInput) {
+  let pointer = input.pointer
+  drag.clicked = false
+  if pointer.turning && !hovered && !on_console { input.input.turn = drag_limited(pointer.motion.scale(-DRAG_SPEED)) }
+  if pointer.pressed && !hovered {
+    drag.down = true
+    drag.fixed = on_console
+    drag.way = 0.0
+  } else if drag.down {
+    drag.way += pointer.motion.length()
+  }
+  if !drag.down { return }
+  if drag.way > CLICK_ROOM && pointer.down && !drag.fixed {
+    input.input.move_by = drag_limited(input.input.move_by.add(pointer.motion.scale(-DRAG_SPEED)))
+  }
+  if pointer.released {
+    drag.clicked = drag.way <= CLICK_ROOM
+    drag.down = false
+    drag.way = 0.0
+  }
+}
+
+fn edge_side(place: f32, size: f32, edge: f32) -> f32 {
+  let after: f32 = if place >= size - edge { 1.0 } else { 0.0 }
+  let before: f32 = if place < edge { 1.0 } else { 0.0 }
+  after - before
+}
+
+pub fn edge_pan(input: platform.WindowInput, hovered: bool, layout: shared.PictureLayout) -> shared.V2 {
+  let pointer = input.pointer
+  let place = pointer.position
+  let size = layout.pixels.to_v2()
+  if !pointer.inside || pointer.down || pointer.turning || hovered || input.touch { return shared.V2 {} }
+  if place.x < 0.0 || place.y < 0.0 || place.x > size.x || place.y > size.y { return shared.V2 {} }
+  let edge = (EDGE_WIDTH * layout.scale).to_f32()
+  let pan = shared.v2(edge_side(place.x, size.x, edge), edge_side(place.y, size.y, edge))
+  let length = pan.length()
+  if length > 0.0 { pan.over(length) } else { pan }
+}
+
+pub fn view_pointer(drag: Drag, hovered: bool, pointer: platform.Pointer, layout: shared.PictureLayout) -> shared.ViewPointer {
+  let place = pointer.position
+  let size = layout.pixels.to_v2()
+  let seen = place.x > 0.0 && place.y > 0.0 && place.x < size.x && place.y < size.y
+  let inside = seen && !hovered && drag.way <= CLICK_ROOM
+  shared.ViewPointer { position: place, inside, down: inside && drag.down, clicked: inside && drag.clicked, runs: pointer.shift }
+}

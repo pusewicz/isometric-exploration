@@ -1,0 +1,92 @@
+namespace host
+
+fn action_name(index: u64) -> str {
+  let action = shared.Listed.at<shared.Action>(index)
+  if action is .EndTurn { "End_Turn" } else { "$action" }
+}
+
+pub fn settings_format(settings: shared.Settings) -> str {
+  let text = ""
+  for i in 0..settings.volumes.len() { text.push("volume.${shared.Listed.at<shared.Volume>(i)} = ${settings.volumes[i]}\n") }
+  text.push("full_screen = ${settings.full_screen}\n")
+  text.push("language = ${settings.language}\n")
+  for i in 0..shared.ACTIONS {
+    if settings.keys[i] != 0 { text.push("key.${action_name(i)} = ${settings.keys[i]}\n") }
+  }
+  for i in 0..shared.ACTIONS {
+    if settings.buttons[i] != 0 { text.push("button.${action_name(i)} = ${settings.buttons[i]}\n") }
+  }
+  text.push("name = ${settings.name}\n")
+  text.push("character = ${settings.character}\n")
+  text.push("server = ${settings.server}\n")
+  text
+}
+
+pub fn settings_new(language: shared.Language) -> shared.Settings { shared.Settings { language } }
+
+pub fn settings_parse(text: str, language: shared.Language) -> shared.Settings needs { shared.Log } {
+  let settings = settings_new(language)
+  for line in text.split("\n") {
+    if line.trim().len() == 0 { continue }
+    let at = line.find("=") ?? line.len()
+    let value = if at < line.len() { line[at + 1..].trim() } else { "" }
+    if !settings_read(mut settings, line[0..at].trim(), value) {
+      shared.log_warning("A setting is unknown or wrong, and the default is used: ${line[0..at].trim()}")
+    }
+  }
+  if platform.bindings_have_conflict(settings, .Keyboard) {
+    shared.log_warning("Two actions have the same key. All keys have their defaults again")
+    settings.keys = [0; 12]
+  }
+  if platform.bindings_have_conflict(settings, .Gamepad) {
+    shared.log_warning("Two actions have the same button. All buttons have their defaults again")
+    settings.buttons = [0; 12]
+  }
+  settings
+}
+
+fn number_read(mut value: i64, text: str, limit: i64) -> bool {
+  let number = std.num.parse_i64(text) ?? -1
+  if number < 0 || number > limit { return false }
+  value = number
+  true
+}
+
+fn settings_read(mut settings: shared.Settings, name: str, text: str) -> bool {
+  for i in 0..settings.volumes.len() {
+    if name == "volume.${shared.Listed.at<shared.Volume>(i)}" { return number_read(mut settings.volumes[i], text, shared.VOLUME_STEPS) }
+  }
+  for i in 0..shared.ACTIONS {
+    if name == "key.${action_name(i)}" { return number_read(mut settings.keys[i], text, platform.KEY_LIMIT) }
+    if name == "button.${action_name(i)}" { return number_read(mut settings.buttons[i], text, platform.BUTTON_LIMIT) }
+  }
+  if name == "full_screen" {
+    settings.full_screen = text == "true"
+    return text == "true" || text == "false"
+  }
+  if name == "language" {
+    for i in 0..shared.Listed.count<shared.Language>() {
+      let language = shared.Listed.at<shared.Language>(i)
+      if text == "$language" {
+        settings.language = language
+        return true
+      }
+    }
+    return false
+  }
+  if name == "character" {
+    let number: i64 = 0
+    if !number_read(mut number, text, shared.Listed.count<shared.Character>().to_i64() - 1) { return false }
+    settings.character = number.to_u64()
+    return true
+  }
+  if name == "name" {
+    shared.text_set(mut settings.name, text)
+    return true
+  }
+  if name == "server" {
+    shared.text_set(mut settings.server, text)
+    return true
+  }
+  false
+}

@@ -45,3 +45,14 @@ pub fn file_save(path: str, bytes: Vec<u8>) -> bool needs { std.sys.Fs, shared.L
     }
   }
 }
+
+pub fn video_write(mut video: std.sys.PipeChild, pixels: [u8]) -> bool needs { std.sys.Process } {
+  try {
+    video.write_all(pixels)?
+    true
+  } catch { _ => false }
+}
+
+pub fn video_finish(move video: std.sys.PipeChild) -> bool needs { std.sys.Process } {
+  try { std.sys.PipeChild.close_exit(move video)? is .Code { code: 0 } } catch { _ => false }
+}
