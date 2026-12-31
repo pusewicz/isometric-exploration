@@ -35,7 +35,7 @@ Puff_Input vertex_main(Vertex_Input input) {
   output.clip = mul(frame.view_projection, float4(world, 1.0));
   output.world = world;
   output.uv = input.uv;
-  output.life = float2(input.params.z - PUFF_CUSTOM, input.params.y);
+  output.life = float3(input.params.z - PUFF_CUSTOM, input.params.y, input.row_y.y);
   output.tint = input.tint.rgb;
   output.sun = frame.sun_color.rgb * cloud * visible;
   output.above = frame.ambient_up.rgb * shade;

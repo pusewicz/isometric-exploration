@@ -55,6 +55,7 @@ messages_have_the_bytes_of_protoc :: proc(t: ^testing.T) {
     station     = 2,
     flare_ticks = 90,
     pets        = 4,
+    alarm_ticks = 600,
   }
   append(&camp.uses, 0, 1, 300)
   snapshot := Snapshot {
@@ -75,6 +76,7 @@ the_largest_message_fits :: proc(t: ^testing.T) {
     station     = most,
     flare_ticks = most,
     pets        = most,
+    alarm_ticks = most,
   }
   for _ in 0 ..< MAX_USES {
     append(&camp.uses, most)

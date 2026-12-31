@@ -1,7 +1,7 @@
 package shared
 
 MAX_SOUNDS :: 32
-MAX_LOOPS :: 10
+MAX_LOOPS :: 12
 
 Sound_Group :: enum u8 {
   Effects,
@@ -36,7 +36,9 @@ Frame :: struct {
   knobs:         [dynamic; MAX_KNOBS]Knob,
   paused:        bool,
   blocked:       bool,
+  turning:       bool,
   quit:          bool,
+  overlays:      Overlays,
   capture:       Maybe(Action),
   order:         Order,
   pressed:       Actions,
@@ -54,7 +56,9 @@ frame_clear :: proc(frame: ^Frame, layout: Picture_Layout) {
   clear(&frame.knobs)
   frame.paused = false
   frame.blocked = false
+  frame.turning = false
   frame.quit = false
+  frame.overlays = {}
   frame.capture = nil
   frame.order = NO_ORDER
   frame.pressed = {}

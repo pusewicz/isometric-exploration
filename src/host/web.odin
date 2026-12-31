@@ -167,6 +167,7 @@ app_frame :: proc(seconds: f64) {
   platform.window_poll_gamepad(window)
   input := platform.window_take_input(window)
   input.touch = page.page_touch()
+  input.touch_density = platform.window_touch_density()
   input.screen_fixed = page.page_screen_fixed()
   if captured, ok := input.captured.?; ok {
     platform.bindings_assign(&app.settings, captured)
@@ -176,13 +177,9 @@ app_frame :: proc(seconds: f64) {
   if full_screen, ok := input.full_screen.?; ok {
     app.settings.full_screen = full_screen
   }
-  if input.tweak {
-    app.tweak.open = !app.tweak.open
-  }
-  if input.timing {
-    app.tweak.timing.open = !app.tweak.timing.open
-  }
-  drag_update(&app.drag, app.tweak.hovered, is_on_console(app, input.pointer), &input)
+  tweak_toggle(&app.tweak, input.overlays)
+  tweak_aim(&app.tweak, input.pointer)
+  drag_update(app, &input)
   upright := page.page_upright()
   if upright {
     input.pressed = {}
@@ -200,7 +197,7 @@ app_frame :: proc(seconds: f64) {
     input,
     platform.window_prompts(window),
     0 if app.waiting || upright else seconds,
-    shared.picture_layout(size, touch_density = platform.window_touch_density()),
+    shared.picture_layout(size, touch_density = input.touch_density),
   )
   if app.settings != previous {
     app_apply_settings(app, window)
@@ -292,7 +289,9 @@ step_game :: proc(app: ^App, input: shared.Input) -> bool {
   tick_input := input
   tick_input.pressed, tick_input.order = clock_take(&app.clock)
   tick_input.zoom = app.clock.zoom
+  tick_input.drag = app.clock.drag
   app.clock.zoom = 0
+  app.clock.drag = {}
   if app.options.bot {
     tick_input = m.api.game_bot(m.game)
   }

@@ -17,6 +17,11 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - Each fact has one owner. If two numbers must fit, calculate one from the other, or test it.
 - Saved enum values have fixed numbers, and saved fields have fixed sizes.
 - When the owner asks for commits, make one for each working step.
+- Use the owner's Mac or PC in one visit for a pull request, after the change is complete and has passed the checks that run elsewhere. In this visit, do all that needs that computer:
+  tests, times, reference pictures, screenshots and the playtest build. Write the full list before it. Go earlier only if the result decides how the work continues, if the owner wants to try
+  the change, or if the work is not possible elsewhere.
+- Make new reference pictures once for a pull request: in this visit, after the merge of the newest `main` into the branch. Tell in the pull request which ones changed.
+  Before that, keep the pull request a draft: `reference:results` can fail there because of the change. Make them again only if `main` or a review changes the results.
 
 ## Commands
 
@@ -27,8 +32,10 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `rake record SEED=7 SECONDS=10`: save a video with sound. Without ffmpeg it fails, but `sound.wav` is complete. A shot also saves `sound.wav`, and needs no ffmpeg.
 - `rake playtest SEEDS=500`: the bot must finish each seed, and `state_is_valid` must accept each state. It prints a hash of the last states.
 - `rake reference:check`: compare pictures, sound and states with `references`. Only a person decides about `reference:update`.
-  It builds the game in many parts at once, which is faster, and runs the scenes at the same time. `SHIPPED=1` checks the build that players get: use it before a release.
+  It uses `build:fast` and runs the scenes at the same time. `SHIPPED=1` checks the build that players get: use it before a release.
   `reference:results` leaves out the pictures and always checks the build that players get. GitHub runs it, because its virtual Macs draw most models wrong.
+- `rake build:fast`: the release binary, built in many parts at once. `shot`, `record`, `look` and `flicker` use it. `build:release` is for players and for `speed:gpu`: do not measure speed with the fast one.
+  A build of the game writes a hash of its flags, sources, assets and libraries next to the binary, and the next build stops there if nothing changed. A new input of the build outside of `BUILD_SOURCES` in `rakelib/build.rake` must go into it.
 - `rake speed`: measure the rules and the building of the frame. It warns above the limits in `game.rb`.
 - On Windows, the tasks to build, run, test and pack the game work without Docker, see `rakelib/windows.rake`. The platform is `windows-x86_64-msvc`, so its files stay apart from the Docker build.
   `src/server` waits for its sockets with `poll`, and on Windows with `WSAPoll`: see `connections_*.odin`. Ruby on Windows starts at most 256 processes, so `server:load` uses 255 bots there. `rake crash` on Windows reads the names from the `.map` file of the linker next to the release binary. `reference:check` gives equal states and sounds, but different pixels, because the references come from Metal.
@@ -122,6 +129,18 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   `src/view/speech.odin` draws the balloons and the line for writing. The browser writes in the form `say` of `web/index.html`. While a player is online, the button "Reload" is "Chat", and Enter opens the chat, not the panel (`Frame.enter_says`).
 - `assets:portraits` draws the pictures of the dialog. In `rake look`, `CHARACTER` selects the character. A new character needs a value in `Character`,
   a dress in `people.py`, its texts, and a row in `web/index.html`.
+
+## Strangers
+
+- The peddler, the beggar, the sounder and the doorman are the `STRANGERS` of `src/game/strangers.odin`. They have their own `Random`, and walk between their `POSTS`. A pinned seed has none of them.
+- The cart is an actor of its own, `Cart`, always on the hexagon that the peddler left. It never walks by itself: `cart_follow` moves it. The peddler leaves by the east road at night, but only while no player can see it.
+- They meet each other by the tick, see `meeting_at`, so all players hear the same lines without a message. A new meeting needs a value in `Meeting`, a pair in `MEETINGS` and three lines in `MEETING_TEXTS`.
+- `src/game/dialog.odin` has the talk with a player: a `Topic` is what a stranger says, and a `Reply` leads to the next topic. `Topic_Rule.gives` and `takes` change the `Facts` of the save, and `needs` and `lacks` hide a reply.
+  Each topic needs a reply without `needs` that leads to the end: a test follows all of them. `Fact` has fixed places in the save, so add new ones at the end.
+- The dialog and the facts belong to each client. The server knows only who talks with whom, from the walk to that person, and holds the stranger for at most two minutes. A client that says goodbye sends a walk to its own hexagon.
+- `src/view/dialog.odin` draws the words over the head and the replies in the glass of the console. `src/view/strangers_text.odin` has all words in all languages. A speech has at most 7 lines of 25 letters.
+- When the door opens, only the player who opened it sees the sea: `door_is_open` replaces the clip `doorman_talk` by `doorman_open`, and turns it to the camera.
+- `tools/blender/camp/strangers.py` makes the models, with `build` of `people.py`. The wheels have 4 spokes and a radius of `WHEEL`, so a step ends with the same picture as standing.
 
 ## Cat and radio
 
@@ -224,6 +243,12 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `edge_pan` in `src/host/update.odin` moves the view while the pointer is at an edge of the window, not at the left edge of the console. It fills `Input.pan`, because
   `Input.move` also turns the free camera and selects rows of the look panel. A held button, touch, a menu and a pointer outside the window stop it.
   `arrow_draw` in `src/view/cursor.odin` then draws an arrow in place of the pointer of the system, dark where the camera is at its limit. `assets/draw.rb` draws the eight arrows.
+- The page "Debug" of the menu has one row for each overlay: "Sliders" and "Frame times" open and close the windows of F1 and F2, also on a touch screen, which has no such keys. "FPS counter" shows the frames of the last half second and has no key. A new overlay needs a value in `Overlay`. The view asks with `Frame.overlays`, and `View_Input.overlays` tells it the state.
+  A finger gives no motion before its press, so `tweak_update` moves the pointer there first, and `tweak_aim` finds the window under it before the game gets the press.
+  On a touch screen `tweak_scale` makes both windows larger, as far as they fit next to the console.
+- A drag keeps the ground under the finger or the pointer. `Input.drag` is a distance in units, not a speed: `drag_update` calculates it from the positions of the pointer,
+  `step_camera` moves both `value` and `previous` by it, and `Clock.drag` holds what no tick took yet. `View_Input.drag` shows that part at once. So the number of ticks in a frame does not change the way.
+  In the browser, `on_pointer` ignores the second finger and never reads `mouse.movement`: `odin.js` stores a movement between -1 and 0 as -4294967296.
 - `src/view/events.odin` keeps the last events for the glass. They are in the view, not in the rules or the save.
 
 ## Look
@@ -351,14 +376,23 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 ## East
 
 - `tools/blender/camp/east.py` makes the mountains, the bunker, the road and what stands at it. `BUNKER`, `EAST_WAY` and the foot of the mountains are in `world.py`, because the ground uses them.
-  The bunker stands at the east edge and has the angle of the shop, but its door faces the camp: `BUNKER_TURN`. Use `put`, `close_box` and `bunker_place` there. They multiply by `BUNKER_SCALE`. Its door stays closed until there is a place behind it. `LEVEL_BUNKER` is the hexagon in front of the door.
+  The bunker stands at the east edge and has the angle of the shop, but its door faces the camp: `BUNKER_TURN`. Use `put`, `close_box` and `bunker_place` there. They multiply by `BUNKER_SCALE`. `LEVEL_BUNKER` is the hexagon in front of the door.
 - `range_depth` tells how far a place is inside the mountains. `LEDGES` cuts this into steps, and `buttress` turns the cliffs to the camera, also at the angle of the shop.
   Without it, the long west side shows only its flat tops.
   In the south the mountains get lower, so that the picture never shows their end. Around `SPUR` they are also lower: this part stands between the camera and the road to the cemetery.
 - The nodes are `yonder_*`: the name comes after `yard`, so it does not change the sway of older things. `yonder_draw` in `src/view/yonder.odin` leaves out the nodes that are not in the view and cast no shadow into it.
 - The sun rises behind the mountains. Their shadows to the west have at most `LONGEST_SHADOW_ON_CAMP` units: a lower copy casts them, so the camp keeps its morning light, and no shadow appears in one frame.
 - The letters on the door are a mesh of thin strips, see `make_sign`. The door is seen from the side, so `BRUSH_SHAPE` makes the lines thinner across than up. The lamp over it is lit when the lanterns are.
-- `yonder_beacon_0` and `yonder_beacon_1` are the two rotating emergency lights. They are off. They must turn on when a person tries to open the door, but this is not built yet.
+- A click on the bunker door or its panel sends the player to the panel on the right pillar, the spot `Door`, see `is_on_door` in `src/view/eye.odin`. Its use starts the alarm.
+  `src/game/door.odin` owns the only state: `alarm_until`, the tick when the alarm ends. A second use during the alarm changes nothing. The door always closes again, because there is no place behind it yet.
+  Online the server starts it, and `Camp.alarm_ticks` in a snapshot gives the time that is left, so a player who joins late sees the rest.
+- `src/view/bunker.odin` calculates all of the sequence from the age of the alarm: the red lights, the wheel, the three jerks of the door, the jam, the fall, the dust, the stones and the sounds.
+  The constants at its start are the timeline in seconds, and all must fit in `ALARM_SECONDS`: a test checks this. `bunker_pose` moves the nodes, and `bunker_draw` adds the lights and the dust.
+- `bunker_quake` shakes the view when the door lands. `eye_take` adds it to the middle of the view, so the picture, the labels and the pointer move together. The rules do not know it.
+  It gets weaker with the distance to the door. The siren gets quiet for a moment at the slam, and the slam can be heard as far as the siren.
+- The slam must have enough between 600 and 4000 Hz, because phone speakers play nothing below. `SOUND_EARLY` in `web/sound.js` has the sounds of the door that play once: without this, the browser is silent the first time.
+- Each lamp turns once in `BEACON_TURN_SECONDS` and flashes `BEACON_FLASHES` times in this time. The two lamps together must stay at three flashes in a second or less, because more can cause seizures. A test counts them.
+- The nodes `yonder_beacon_<n>` are the glass, `yonder_beam_<n>` the bright strip that turns in it, `yonder_cage_<n>` the cage, and `yonder_wheel` the wheel of the door.
 
 ## South
 
@@ -398,6 +432,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - If a pass samples with a linear sampler or reads a texture array, put the slot in `slots` of `renderer.Shader`.
 - Give each texture in a shader `TEXTURE_SLOT(n)`. In WGSL a texture and its sampler need two numbers.
 - Give a shader function the values of a `Light`, not the `Light`. Slang makes a pointer of it, and wgpu-native refuses that. Rake checks it.
+- The tests of `src/view` are built with `-o:speed`, because they play whole games. Asserts and bounds checks stay on. Give each language its own test for such a game, so they run at the same time.
 - Test files need `#+build !js`: `core:testing` of this Odin release does not compile for the browser.
 
 ## HiDPI

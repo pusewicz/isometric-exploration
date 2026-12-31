@@ -267,13 +267,18 @@ on_key :: proc(e: js.Event) {
 on_pointer :: proc(e: js.Event) {
   window := (^Window)(e.user_data)
   mouse := e.data.mouse
+  if !mouse.pointer.is_primary {
+    return
+  }
+  place := [2]f32{f32(i32(mouse.client.x)), f32(i32(mouse.client.y))}
   event: sdl.Event
   if e.kind == .Pointer_Move {
+    before := window.input.pointer.position / pointer_density(window)
     event.type = .MOUSE_MOTION
-    event.motion.x = f32(mouse.client.x)
-    event.motion.y = f32(mouse.client.y)
-    event.motion.xrel = f32(mouse.movement.x)
-    event.motion.yrel = f32(mouse.movement.y)
+    event.motion.x = place.x
+    event.motion.y = place.y
+    event.motion.xrel = place.x - before.x
+    event.motion.yrel = place.y - before.y
   } else {
     event.type = .MOUSE_BUTTON_DOWN if e.kind == .Pointer_Down else .MOUSE_BUTTON_UP
     event.button.button = u8(mouse.button) + sdl.BUTTON_LEFT
@@ -281,8 +286,8 @@ on_pointer :: proc(e: js.Event) {
       event.button.button = sdl.BUTTON_LEFT
     }
     event.button.down = e.kind == .Pointer_Down
-    event.button.x = f32(mouse.client.x)
-    event.button.y = f32(mouse.client.y)
+    event.button.x = place.x
+    event.button.y = place.y
   }
   window.shift = mouse.shift
   input_handle_event(window, event)

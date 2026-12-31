@@ -44,7 +44,7 @@ foot_landed :: proc(
   ok: bool,
 ) {
   half = stride_half(actor)
-  return half, id != .Cat && half >= 0 && half != state.strides[int(id)]
+  return half, id != .Cat && id != .Cart && half >= 0 && half != state.strides[int(id)]
 }
 
 @(private)

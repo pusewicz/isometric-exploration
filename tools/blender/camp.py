@@ -12,6 +12,7 @@ import parts
 import people
 import pixel
 import south
+import strangers
 import tiles
 import world
 
@@ -24,6 +25,7 @@ north.make()
 cemetery.make()
 ghost.make()
 east.make()
+strangers.make()
 south.make()
 pixel.export("camp")
 world.write_level(pixel.ROOT)

@@ -57,7 +57,7 @@ MODEL_SCRIPTS = FileList["tools/blender/*.py"].exclude("tools/blender/pixel.py")
 
 namespace :assets do
   desc "Make the icon from the diving bell of the camp"
-  task icon: "build:release" do
+  task icon: "build:fast" do
     mkdir_p LOOK_DIR, verbose: false
     bell = look_shot("#{LOOK_DIR}/icon.png", place: 2)
     round = "roundrectangle 0,0 1023,1023 200,200"

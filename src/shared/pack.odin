@@ -26,6 +26,10 @@ Model_Part :: enum u8 {
   Diver,
   Lamplighter,
   Courier,
+  Peddler,
+  Beggar,
+  Sounder,
+  Doorman,
 }
 
 Model_Parts :: bit_set[Model_Part]
