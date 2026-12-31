@@ -6,8 +6,8 @@ SETTINGS_SOURCE = "src/shared/settings.odin"
 LOOK_DIR = "#{BUILD_DIR}/look".freeze
 SHEET_CLIPS = { "walk" => 8, "use" => 14, "fidget" => 12, "stalk" => 8, "shoot" => 12, "reload" => 16, "hurt" => 6, "fall" => 12 }.freeze
 SHEET_COLUMN = 72
-SHEET_HEIGHT = 530
-PORTRAIT_CROP = "60x86+150+178"
+SHEET_HEIGHT = 480
+PORTRAIT_CROP = "60x86+150+157"
 PINNED_SEEDS = File.read(RULES_SOURCE)[/^PINNED_SEEDS :: ([\d_]+)/, 1].delete("_").to_i
 CAMERA_PLACES = File.read(RULES_SOURCE)[/^CAMERA_PLACES :: (\d+)/, 1].to_i
 TURN_POSES = File.read(RULES_SOURCE)[/^TURN_POSES :: (\d+)/, 1].to_i
