@@ -347,3 +347,29 @@ a_run_ends_with_the_use_of_a_place :: proc(t: ^testing.T) {
   }
   testing.expectf(t, ticks[1] < ticks[0] * 7 / 10, "%v ticks", ticks)
 }
+
+@(test)
+an_order_selects_the_time_of_day :: proc(t: ^testing.T) {
+  state := new(State)
+  defer free(state)
+  state_init(state, 1)
+  for minute in ([?]int{0, 7 * HOUR_MINUTES + 30, DAY_MINUTES - 1}) {
+    order := order_of_time(minute)
+    _, is_hex := order_hex(order)
+    _, is_row := order_row(order)
+    testing.expect(t, !is_hex && !is_row)
+    state_step(state, {order = order})
+    testing.expect_value(t, time_of_day(state), minute * HOUR_TICKS / HOUR_MINUTES)
+  }
+  revision := state.save_revision
+  state_step(state, {order = order_of_time(DAY_MINUTES - 2)})
+  testing.expect_value(t, state.save_revision, revision)
+  for _ in 0 ..< 3 {
+    state_step(state, {order = order_of_time(12 * HOUR_MINUTES)})
+  }
+  testing.expect_value(t, state.save_revision, revision + 1)
+  for row in Row {
+    _, is_time := order_time(order_of_row(row))
+    testing.expect(t, !is_time)
+  }
+}

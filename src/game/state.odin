@@ -180,7 +180,11 @@ state_step :: proc(state: ^State, input: shared.Input) {
     weather_step(state)
   }
   if state.online.role == .Alone {
-    time_step(state)
+    if minute, chosen := order_time(input.order); chosen {
+      time_choose(state, minute)
+    } else {
+      time_step(state)
+    }
   }
   step_turn(state, input)
   step_camera(state, input)

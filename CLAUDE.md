@@ -163,7 +163,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   `time_of_day` adds the ticks. A client has the tick of the server, so the same `day_start` gives the same time.
 - A pinned seed stops the clock. `MOOD_HOURS` gives the hour that shows each `Mood` without a mixture, and `HOUR` in `rake look` selects another one.
 - `src/view/daylight.odin` mixes the light of two moods. Between night and day the sun goes to zero in the middle, and there its direction changes. A test permits only small steps.
-- F3 moves the time by one hour. It is for tests, and does nothing while a player is online. `rake server HOUR=18` starts a server at another hour.
+- F3 moves the time by one hour, and the slider "Hour of the day" of F1 selects any time. Both are for tests. F3 does nothing while a player is online, and the slider is not there.
+  The slider sends an `Order`, see `order_of_time`, so the clock, the save and a replay follow it. `rake server HOUR=18` starts a server at another hour.
 - The save has the time, and each new hour writes it.
 - The clock of the console is in the place of a button, but takes no click.
 

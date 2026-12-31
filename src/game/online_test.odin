@@ -400,6 +400,7 @@ a_client_cannot_change_the_shared_sky :: proc(t: ^testing.T) {
   client.row = .Weather
   state_step(client, {pressed = {.Right}})
   state_step(client, {pressed = {.Time}})
+  state_step(client, {order = order_of_time(3 * HOUR_MINUTES)})
   testing.expect_value(t, client.save_revision, revision)
   testing.expect_value(t, client.day_start, start)
   testing.expect_value(t, client.sky.choice, choice)
