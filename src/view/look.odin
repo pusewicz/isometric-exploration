@@ -19,7 +19,7 @@ resolution_seen :: proc(rules: ^game.State, potato: bool) -> shared.Resolution {
 }
 
 @(private)
-look_prepare :: proc(c: ^Context, rules: ^game.State) -> (lamps: f32) {
+look_prepare :: proc(c: ^Context, rules: ^game.State, blood: ^Blood) -> (lamps: f32) {
   stage := c.stage
   day := &c.day
   look := "Look"
@@ -72,6 +72,12 @@ look_prepare :: proc(c: ^Context, rules: ^game.State) -> (lamps: f32) {
   }
   stage.features = rules.features
   fireflies := fireflies_amount(day, &rules.sky) > 0
-  palette_fill(c, rules.palette, fireflies, ghost_is_near(stage, rules))
+  palette_fill(
+    c,
+    rules.palette,
+    fireflies,
+    ghost_is_near(stage, rules),
+    blood_is_near(stage, blood, rules),
+  )
   return day.lamps * knob(c, look, "Lamps", 1, 0, 3)
 }

@@ -3,6 +3,7 @@ package physics
 
 import "core:math"
 import "core:math/linalg"
+import "core:slice"
 import "core:testing"
 
 import "../../shared"
@@ -62,6 +63,53 @@ the_wind_moves_the_lamps_and_the_cloths :: proc(t: ^testing.T) {
     }
   }
   testing.expect_value(t, run(&world, {4, 16, 0}), windy)
+}
+
+@(private = "file")
+spill_one :: proc(
+  world: ^World,
+  velocity: [3]f32,
+  bounces: int,
+) -> (
+  landings: [dynamic; 8]shared.Landing,
+) {
+  physics := physics_of(world)
+  physics.empty(physics.world, 12.3)
+  physics.block(physics.world, {{1, 0, -1}, {2, 3, 1}})
+  physics.spill(physics.world, {{0, 1.3, 0}, velocity, 0.05, bounces})
+  spill: shared.Spill
+  for _ in 0 ..< STEPS {
+    physics.fly(physics.world, shared.TICK_SECONDS, &spill)
+    append(&landings, ..spill.landings[:])
+  }
+  assert(len(spill.flying) == 0)
+  return landings
+}
+
+@(test)
+a_drop_lands_on_the_ground_or_on_a_wall :: proc(t: ^testing.T) {
+  world: World
+  defer physics_destroy(&world)
+  ground := spill_one(&world, {-2, 1, 0}, 0)
+  testing.expect_value(t, len(ground), 1)
+  testing.expect(t, ground[0].normal.y > 0.99 && abs(ground[0].at.y) < 0.1)
+  testing.expect(t, ground[0].at.x < -0.5)
+  wall := spill_one(&world, {5, 1, 0}, 0)
+  testing.expect_value(t, len(wall), 1)
+  testing.expect(t, wall[0].normal.x < -0.99 && abs(wall[0].at.x - 1) < 0.1)
+  clot := spill_one(&world, {-2, 1, 0}, 2)
+  testing.expect_value(t, len(clot), 3)
+  again := spill_one(&world, {-2, 1, 0}, 2)
+  testing.expect(t, slice.equal(again[:], clot[:]))
+}
+
+@(test)
+blood_does_not_move_the_lamps :: proc(t: ^testing.T) {
+  quiet, bloody: World
+  defer physics_destroy(&quiet)
+  defer physics_destroy(&bloody)
+  spill_one(&bloody, {5, 1, 0}, 0)
+  testing.expect_value(t, run(&bloody, {4, 16, 0}), run(&quiet, {4, 16, 0}))
 }
 
 @(private = "file")

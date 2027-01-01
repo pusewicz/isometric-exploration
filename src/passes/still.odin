@@ -90,7 +90,7 @@ still_view :: proc(
   view.parts = parts
   view.features = stage.features
   for instance in stage.instances {
-    if instance.flags & {.Blended, .Glowing, .Outlined} == {} {
+    if instance.flags & {.Blended, .Glowing, .Outlined, .Spilled} == {} {
       view.solid += 1
     }
   }

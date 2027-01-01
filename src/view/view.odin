@@ -46,6 +46,7 @@ State :: struct {
   footsteps: Footsteps,
   tracks:    Tracks,
   sway:      Sway,
+  blood:     Blood,
   score:     Score,
 }
 
@@ -66,6 +67,7 @@ state_update :: proc(
   input := input
   if state.world != world_of(rules) {
     state.tracks = {}
+    state.blood = {}
     remember(state, rules)
   }
   sounds_update(state, rules, frame)
@@ -74,6 +76,7 @@ state_update :: proc(
   talk_update(state, rules)
   footsteps_update(state, rules)
   tracks_update(state, rules)
+  blood_update(state, rules, &input.physics)
   remember(state, rules)
   state.online = input.online
   frame.background = {0, 0, 0, 1}
@@ -219,7 +222,7 @@ build_stage :: proc(
   stage.time = c.time
   stage.beat = f32(tick * rate / shared.TICKS_PER_SECOND) / f32(rate)
   time_control(&c, rules)
-  lamps := look_prepare(&c, rules)
+  lamps := look_prepare(&c, rules, &state.blood)
   materials_prepare(&c, input.scenes[stage.scene].materials)
   if rules.exhibit != .None {
     exhibit_draw(&c, rules.exhibit, rules.actors[game.PLAYER].character)
@@ -235,6 +238,7 @@ build_stage :: proc(
   scene_draw(&c, rules, lamps, &sway)
   footsteps_draw(&c, &state.footsteps, rules)
   tracks_draw(&c, &state.tracks)
+  blood_draw(&c, &state.blood, rules)
   mist_draw(&c, &state.mist, rules)
   gas_draw(&c, &state.gas, rules)
   if hex, ok := hover.?; ok && input.pointer.clicked {

@@ -73,6 +73,7 @@ a_shot_throws_debris_that_goes_away :: proc(t: ^testing.T) {
   defer free(fixture)
   fixture_fight(fixture)
   shoot_at_raider(fixture)
+  fixture.rules.fight.shot.hit = false
   fixture_update(fixture)
   testing.expect(t, debris(&fixture.frame) > 0)
   fixture.rules.tick += 3 * shared.TICKS_PER_SECOND

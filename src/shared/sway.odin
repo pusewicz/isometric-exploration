@@ -41,4 +41,8 @@ Physics :: struct {
   start: proc(world: rawptr, scene: ^Physics_Scene),
   step:  proc(world: rawptr, wind: ^Physics_Wind, seconds: f32),
   poses: proc(world: rawptr, poses: ^Physics_Poses),
+  empty: proc(world: rawptr, gravity: f32),
+  block: proc(world: rawptr, wall: Spill_Wall),
+  spill: proc(world: rawptr, drop: Drop),
+  fly:   proc(world: rawptr, seconds: f32, spill: ^Spill),
 }

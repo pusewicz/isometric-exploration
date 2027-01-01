@@ -72,7 +72,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - `ODIN_MATH_PURE` is on in all builds. Without it, `sin` and `pow` come from the system, and the states can be different.
   Use `f32` for `sin`, `cos` and `tan` in the rules: the `f64` versions differ between ARM and x86 also with this define.
 - Only `src/engine/audio` knows miniaudio. Game and view send requests with the types of `src/shared`.
-- Only `src/engine/physics` knows Box3D. The host owns the world, and the view uses it through `View_Input.physics`, with the types of `src/shared/sway.odin`.
+- Only `src/engine/physics` knows Box3D. The host owns the world, and the view uses it through `View_Input.physics`, with the types of `src/shared/sway.odin` and `src/shared/spill.odin`.
 
 ## Fight
 
@@ -93,9 +93,21 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   `custom` selects flash (1) or smoke (2), and its fraction is the age. The flash uses the fire colors, because it is fire.
 - `src/view/score.odin` mixes the camp music and the fight music from the phase of the fight. The fight music comes in half a second and goes in four, and the radio is silent while it plays.
   A new fight in these four seconds continues it. The browser loads a sound at its first use, so `SOUND_EARLY` in `web/sound.js` loads the sounds that must not be late in the first fight.
-- `src/view/impact.odin` calculates from the shot where it lands, and draws the dust and the debris. A miss goes past the target, and stops at a wall or at cover.
+- `src/view/impact.odin` calculates from the shot where it lands, and draws the dust and the debris. A miss goes past the target, and stops at a wall or at cover. A hit gives blood instead, see "Blood".
 - `src/view/talk.odin` has who says which lines and when. It is in the view, so it does not change the states. A pinned seed has no talk.
 - `shared.BOT_LIMIT_SECONDS` is long, because the bot can lose a fight many times.
+
+## Blood
+
+- `src/view/blood.odin` has all of it. It is only in the view: the rules, the states and the replays do not know it. Each hit gives a cloud, drops and clots, and some spurts after it.
+  More damage gives more drops, and the last hit gives the most. A person who falls gets a pool.
+- Box3D moves the drops in a world of its own, `src/engine/physics/spill.odin`, so they never change the lamps and the cloths. Its walls are the closed hexagons near a hit, as boxes: `#` is higher than a person, and `x` is low.
+  A drop goes away when it lands, and the view makes a splat from the place, the direction and the speed. A clot lands three times.
+- A splat is an instance with `Spilled`, only in the pass "Blood". It comes after the light and multiplies the lit picture, so the shadows and the lamps stay correct. `FRESH_RED` and `DRY_RED` are the least red of a splat, whatever the surface: without them, blood on a dark wall is black. The pass finds the surface under each pixel, so a splat follows
+  the ground and the walls. People, water and fire get none, and a splat of a wall (`Run`) skips flat surfaces such as the awning in front of it. With "Potato mode" it is a kept pass.
+- The drops use the mesh `rock_0` with `LIQUID_CUSTOM`, which replaces its material by a smooth liquid.
+- While blood is near, `palette_fill` puts `BLOOD_COLORS` in the place of every second dark gray, because the palette has no dark red. A test counts them, also after `look:palette`.
+- Blood dries in some seconds and stays for minutes. Rain washes it away, but not indoors. The group "Blood" of F1 changes the amount.
 
 ## Multiplayer
 

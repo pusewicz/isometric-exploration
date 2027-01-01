@@ -910,6 +910,8 @@ blend_factor :: proc(factor: sdl.GPUBlendFactor) -> wgpu.BlendFactor {
     return .One
   case .SRC_ALPHA:
     return .SrcAlpha
+  case .DST_COLOR:
+    return .Dst
   case .ONE_MINUS_SRC_ALPHA:
     return .OneMinusSrcAlpha
   }
