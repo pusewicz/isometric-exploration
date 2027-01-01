@@ -10,6 +10,9 @@ NO_LAYER :: 255
 TONE_LIMIT :: 2
 TONE_BITS :: 10
 POSE_STEPS :: 1 << 14 - 1
+FIGURE_BONES :: 20
+BONE_ROWS :: 3
+FIGURE_POSES :: "figure_poses"
 
 Model_Part :: enum u8 {
   Camp,
@@ -30,6 +33,7 @@ Model_Part :: enum u8 {
   Beggar,
   Sounder,
   Doorman,
+  Wardrobe,
 }
 
 Model_Parts :: bit_set[Model_Part]
@@ -309,6 +313,27 @@ pack_tone :: proc(vertex: ^Pack_Vertex) -> (tone: [3]f32) {
     part = f32(u32(vertex.tone) >> uint(axis * TONE_BITS) & STEPS) * TONE_LIMIT / STEPS
   }
   return tone
+}
+
+pack_poses :: proc(
+  pack: ^Pack,
+  vertices: []Pack_Vertex,
+  rows: [][4]f32,
+) -> (
+  size: [2]int,
+  ok: bool,
+) {
+  WIDTH :: FIGURE_BONES * BONE_ROWS
+  if len(vertices) == 0 || len(vertices) % WIDTH != 0 || len(rows) != len(vertices) {
+    return {}, false
+  }
+  for &vertex, index in vertices {
+    for axis in 0 ..< 3 {
+      rows[index][axis] = f32(vertex.position[axis])
+    }
+    rows[index].w = f32(vertex.uv.x)
+  }
+  return {WIDTH, len(vertices) / WIDTH}, true
 }
 
 pack_mesh :: proc(pack: ^Pack, name: string) -> (index: int, ok: bool) {

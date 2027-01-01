@@ -100,6 +100,8 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 | `tools/blender/camp/world.py` | the camp, and which hexagons are closed. It writes `src/game/level_data.odin` |
 | `tools/blender/camp/parts.py` | the shapes (turned, woven, riveted) and the props that occur more than once |
 | `tools/blender/camp/people.py` | the three people and their walk, use and idle clips |
+| `tools/wardrobe/people.rb` | clothes and gear as separate pieces. `rake assets:wardrobe SCRAPWRIGHT=<folder of the gem>` makes them again |
+| `src/view/wardrobe.odin` | which pieces each outfit has |
 | `tools/blender/camp/tiles.py` | the textures |
 | `assets/scenes/camp/materials.txt` | color, texture and shine of each material |
 | `tools/sounds.rb` | the sounds |
@@ -137,6 +139,7 @@ After a change of the world or the light, run `rake assets:models look:palette`.
 ## Pictures
 
 - `rake look MOOD=dusk PLACE=2`, `rake look:places`, `rake look:video SECONDS=60`.
+- `rake look OUTFIT=guard`: the own character in other clothes. The names are in `Outfit` in `src/game/state.odin`.
 - `rake look:sheet PERSON=drifter CLIP=walk`: the frames in columns, the six directions in rows.
 - `rake gpu`: all moods with GPU validation. `rake speed:gpu`: the time of a picture.
 

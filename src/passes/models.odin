@@ -17,6 +17,7 @@ Model_Set :: struct {
   vertices: ^sdl.GPUBuffer,
   indices:  ^sdl.GPUBuffer,
   tiles:    ^sdl.GPUTexture,
+  poses:    ^sdl.GPUTexture,
   plan:     Plan,
   rays:     Ray_Models,
   meshes:   [dynamic; MAX_MESHES]Mesh_Range,
@@ -64,6 +65,7 @@ model_set_destroy :: proc(set: ^Model_Set, base: ^renderer.Renderer) {
   gpu.ReleaseBuffer(base.device, set.vertices)
   gpu.ReleaseBuffer(base.device, set.indices)
   gpu.ReleaseTexture(base.device, set.tiles)
+  gpu.ReleaseTexture(base.device, set.poses)
   plan_destroy(&set.plan, base)
   ray_models_destroy(&set.rays)
   set^ = {}
@@ -148,6 +150,9 @@ part_load :: proc(
     vertices := slice.reinterpret([]shared.Pack_Vertex, mapped[:vertex_size])
     indices := slice.reinterpret([]u32le, mapped[vertex_size:size])
     opened := shared.part_open(pack, part, assets.parts[part], vertices, indices)
+    if opened && part == .Wardrobe {
+      opened = poses_load(set, base, pack, range, vertices)
+    }
     if opened {
       plan_fill(&set.plan, pack, part, vertices, indices, assets.materials)
       ray_models_fill(&set.rays, pack, part, vertices, assets.materials)
@@ -191,6 +196,32 @@ part_load :: proc(
     }
   }
   set.parts += {part}
+  return true
+}
+
+@(private = "file")
+poses_load :: proc(
+  set: ^Model_Set,
+  base: ^renderer.Renderer,
+  pack: ^shared.Pack,
+  range: shared.Pack_Range,
+  vertices: []shared.Pack_Vertex,
+) -> bool {
+  index := shared.pack_mesh(pack, shared.FIGURE_POSES) or_return
+  mesh := &pack.meshes[index]
+  first := int(mesh.first_vertex)
+  source := vertices[first - range.first_vertex:][:mesh.vertex_count]
+  rows := make([][4]f32, len(source), context.temp_allocator)
+  size := shared.pack_poses(pack, source, rows) or_return
+  format := sdl.GPUTextureFormat.R32G32B32A32_FLOAT
+  poses := renderer.texture_create(base, size, {.SAMPLER}, format) or_return
+  if !renderer.texture_fill(base, poses, size, slice.to_bytes(rows)) {
+    gpu.ReleaseTexture(base.device, poses)
+    return false
+  }
+  gpu.ReleaseTexture(base.device, set.poses)
+  set.poses = poses
+  set.rays.poses = first
   return true
 }
 

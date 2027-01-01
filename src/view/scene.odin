@@ -117,6 +117,7 @@ when ODIN_OS == .JS {
         .Beggar = #load("../../assets/scenes/camp/models/beggar.pack"),
         .Sounder = #load("../../assets/scenes/camp/models/sounder.pack"),
         .Doorman = #load("../../assets/scenes/camp/models/doorman.pack"),
+        .Wardrobe = #load("../../assets/scenes/camp/models/wardrobe.pack"),
       },
       loaded = ~shared.Model_Parts{},
       textures = #load("../../assets/scenes/camp/textures.png"),
@@ -147,6 +148,7 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32, sway: ^Sway_Pose
   }
   draw_nodes(c, "roof", roof, id = ROOF_ID)
   meshes: [game.Character][game.Activity]int
+  outfit := outfit_worn(c, rules)
   for index in 0 ..< game.actor_count(rules) {
     id := game.Actor_Id(index)
     actor := game.actor_at(rules, id)
@@ -178,6 +180,12 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32, sway: ^Sway_Pose
     pose := game.pose_index(actor)
     if id == .Cat {
       pose = cat_pose(actor, mesh_frames(c, mesh))
+    }
+    if id == game.PLAYER && outfit != .None {
+      clip := clip_name(actor.activity, armed)
+      figure_draw(c, id, outfit, clip, facing, pose, place)
+      figure_draw(c, id, outfit, clip, facing, pose, place, {.Outlined})
+      continue
     }
     draw_actor(c, id, mesh, facing, pose, place)
     if id == game.PLAYER {
@@ -380,13 +388,20 @@ draw_whispers :: proc(c: ^Context, rules: ^game.State, lamps: f32) {
 }
 
 @(private)
-exhibit_draw :: proc(c: ^Context, exhibit: game.Exhibit, character: game.Character) {
+exhibit_draw :: proc(
+  c: ^Context,
+  exhibit: game.Exhibit,
+  character: game.Character,
+  outfit: game.Outfit,
+) {
   sheet := EXHIBIT_SHEETS[exhibit]
   buffer: [shared.PACK_NAME]u8
   drifter := CHARACTER_NAMES[.Drifter]
+  dressed := outfit != .None && strings.has_prefix(sheet.mesh, drifter)
+  clip := sheet.mesh[len(drifter) + 1:] if dressed else ""
   if character != .Drifter && strings.has_prefix(sheet.mesh, drifter) {
-    clip := sheet.mesh[len(drifter):]
-    sheet.mesh = fmt.bprintf(buffer[:], "%s%s", CHARACTER_NAMES[character], clip)
+    end := sheet.mesh[len(drifter):]
+    sheet.mesh = fmt.bprintf(buffer[:], "%s%s", CHARACTER_NAMES[character], end)
   }
   draw(c, "sheet_floor", {id = GROUND_ID, flags = {.No_Shadow}})
   for direction in game.Direction {
@@ -395,14 +410,12 @@ exhibit_draw :: proc(c: ^Context, exhibit: game.Exhibit, character: game.Charact
         (f32(column) - f32(sheet.columns - 1) / 2) * CELL.x - 0.4,
         (f32(direction) - 2.5) * CELL.y + 2.4,
       }
-      draw_actor(
-        c,
-        game.PLAYER,
-        mesh_index(c, sheet.mesh),
-        direction,
-        column * sheet.stride,
-        place,
-      )
+      pose := column * sheet.stride
+      if dressed {
+        figure_draw(c, game.PLAYER, outfit, clip, direction, pose, place)
+        continue
+      }
+      draw_actor(c, game.PLAYER, mesh_index(c, sheet.mesh), direction, pose, place)
     }
   }
 }

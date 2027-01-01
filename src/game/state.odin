@@ -67,6 +67,15 @@ Exhibit :: enum u8 {
   Raider_Fall,
 }
 
+Outfit :: enum u8 {
+  None,
+  Scavenger,
+  Guard,
+  Traveller,
+  Lookout,
+  Worker,
+}
+
 Camera :: struct {
   target:   [2]f32,
   value:    [2]f32,
@@ -80,6 +89,7 @@ State :: struct {
   random:          Random,
   pinned:          bool,
   exhibit:         Exhibit,
+  outfit:          Outfit,
   day_start:       int,
   date_start:      int,
   palette:         shared.Palette_Choice,
@@ -566,6 +576,7 @@ pin :: proc(state: ^State, code: u64) {
   hour := digit(&code, DAY_HOURS + 1)
   day := digit(&code, PINNED_DAYS)
   state.day_start = day * DAY_TICKS + (hour - 1 if hour > 0 else MOOD_HOURS[mood]) * HOUR_TICKS
+  state.outfit = Outfit(digit(&code, len(Outfit)))
 }
 
 state_is_valid :: proc(state: ^State) -> bool {

@@ -327,6 +327,19 @@ When a PR intentionally changes visuals, regenerate the reference pictures, insp
 - The view must never read vertices: it has only the index. The host frees a part after the upload. A new area needs its own part, and a line in `SCENE_ASSETS` and in `_part`.
 - `Plan` in `src/passes/plan.odin` keeps its cells, so a part that comes later adds its walls to the map of the swept light.
 
+## Wardrobe
+
+- The part `wardrobe` has clothes as separate pieces: one mesh for each piece, and `figure_poses` with all poses. `figure_draw` in `src/view/wardrobe.odin` draws one instance with the flag `Posed` for each piece that shows.
+  Only the own character can wear them: `Outfit` in `src/game/state.odin` with `rake look OUTFIT=guard`, or "Wardrobe" > "Outfit" in F1. `None` is the normal figure, which also stands in until the part is there.
+- `tools/wardrobe/people.rb` has the shapes, for the gem Scrapwright. It makes `people.wardrobe`, and `tools/blender/camp/wardrobe.py` writes that into the model files and `src/view/wardrobe_data.odin`.
+  `rake assets:wardrobe` does only the second step and leaves all other parts as they are. With `SCRAPWRIGHT=<folder of the gem>` it does both. `rake assets:models` includes the second step.
+- The poses come from `people.py`, so the pieces move as the drifter does. After a change of his clips, run `rake assets:wardrobe` with `SCRAPWRIGHT`. A test compares only the lengths of the clips.
+- A vertex follows at most two bones. `spare` and the fourth value of the normal have both numbers and the share of the second bone, see `figure.slang`. At most 32 bones fit.
+- `figure_poses` has no triangles. Each vertex is one row of a matrix: 3 rows for each bone, `FIGURE_BONES` bones for each pose. The pipelines read them from a texture, and `rays_bend.ray.slang` reads them from the vertices.
+  A change of this layout needs both shaders, `pack_poses` and `wardrobe.py`.
+- Both shaders keep the pieces above the ground of the figure, because the hem of a coat and the soles go below it in some poses.
+- `PIECE_HIDES` tells which slots a piece covers, as a coat covers the arms. A new outfit is a value of `Outfit` and a line in `OUTFITS`.
+
 ## Swept light
 
 - `src/passes/sweep.odin` calculates the light that comes from the side: lamps, fire, sunlit ground, light from walls, and sky light under a roof. The method is radiance sweeping,
@@ -355,7 +368,7 @@ When a PR intentionally changes visuals, regenerate the reference pictures, insp
 - WebGPU has no rays, so `src/engine/gpu/rays_darwin.odin` calls Metal. wgpu-native 29 does not give its queue, and work on another queue has no order with it.
   `rays_queue_watch` therefore replaces the method of the Metal device that makes a queue, only while wgpu creates its device. The rays read the models from the buffers of wgpu: `ray_buffer_create` finds them in the same way.
   After an update of wgpu, check the log for "The rays are off".
-- A mesh gets its structure when it is first drawn. People, cloths and flags get a new one in each frame, from vertices that `rays_bend.ray.slang` bends. Grass stands still for the rays.
+- A mesh gets its structure when it is first drawn. People, their clothes, cloths and flags get a new one in each frame, from vertices that `rays_bend.ray.slang` bends. Grass stands still for the rays.
 - `slangc` writes the Metal code of `*.ray.slang`, but forgets that a shadow ray can stop at its first hit. `rakelib/shaders.rake` adds that line, and stops if it does not find the place.
 - One ray in each pixel costs about 1 ms on an M3 Max at 2560 x 1440. Rays for the sun, the occlusion and reflections were tried: they cost 2 to 5 ms and changed little.
 - Rays need about 780 MB more memory on an M3 Max, and 560 MB of it belong to the driver: it takes them when a shader with a ray query runs for the first time. The size of the picture does not change this.

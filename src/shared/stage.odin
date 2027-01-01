@@ -27,6 +27,7 @@ Instance_Flag :: enum u32 {
   Outlined,
   Ghostly,
   Spilled,
+  Posed,
 }
 
 Instance_Flags :: bit_set[Instance_Flag;u32]

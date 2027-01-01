@@ -15,17 +15,19 @@ LOOK = np.dtype([("uv", "<f4", 2), ("tone", "<u4"), ("material", "u1"), ("glow",
 assert VERTEX.itemsize == 32 and LOOK.itemsize == 16
 
 PARTS = ("camp", "tinker", "keeper", "fight", "cat", "north", "east", "south", "cemetery", "ghost", "drifter", "diver", "lamplighter", "courier",
-         "peddler", "beggar", "sounder", "doorman")
+         "peddler", "beggar", "sounder", "doorman", "wardrobe")
 FIGHT_CLIPS = {"ready", "stalk", "shoot", "reload", "hurt", "fall", "charge"}
 NORTH_END = -18.0
 
 
 class Model:
-    def __init__(self, name, poses, triangles):
-        self.name, self.poses, self.triangles = name, poses, triangles
+    def __init__(self, name, poses, triangles, part=None):
+        self.name, self.poses, self.triangles, self.part = name, poses, triangles, part
 
 
 def _part(model, places):
+    if model.part:
+        return model.part
     person, _, clip = model.name.partition("_")
     if person == "raider" or person == "drifter" and clip in FIGHT_CLIPS:
         return "fight"
@@ -117,6 +119,43 @@ def write(folder, looks, models, nodes):
         _write(folder, part, chunks)
     sizes = {part: sum(map(len, chunks)) // 1024 for part, chunks in zip(PARTS, files)}
     print(f"PACK {folder}: {len(models)} models, {len(nodes)} nodes, {vertices} vertices, {sum(sizes.values())} KB: {sizes}")
+
+
+def replace_last_part(folder, models):
+    last = len(PARTS) - 1
+    with open(os.path.join(folder, "index.pack"), "rb") as file:
+        data = file.read()
+    magic, materials, parts, meshes, nodes, vertices, triangles = struct.unpack_from("<4s6I", data)
+    assert magic == b"PIX4" and parts in (last, last + 1), "The index is damaged or old"
+    names = data[28:28 + materials * NAME_SIZE]
+    start = 28 + (materials + parts) * NAME_SIZE
+    size = struct.calcsize("<32s6I6f")
+    entries = [data[start + i * size:start + (i + 1) * size] for i in range(meshes)]
+    rows = data[start + meshes * size:]
+    homes = [struct.unpack_from("<I", entry, 52)[0] for entry in entries]
+    kept = [entry for entry, home in zip(entries, homes) if home != last]
+    assert entries[:len(kept)] == kept, "The last part must also be last in the index"
+    if len(kept) < meshes:
+        triangles, _, vertices = struct.unpack_from("<3I", entries[len(kept)], NAME_SIZE)
+    chunks = [b"PRT4"]
+    for model in models:
+        pose = model.poses[0]
+        low, high = pose["position"].min(axis=0), pose["position"].max(axis=0)
+        kept.append(struct.pack("<32s6I6f", encode_name(model.name), triangles, len(model.triangles), vertices, len(pose), 1, last, *low, *high))
+        chunks += [model.triangles.astype("<u2").tobytes(), _columns(pose)]
+        vertices += len(pose)
+        triangles += len(model.triangles)
+    head = struct.pack("<4s6I", magic, materials, len(PARTS), len(kept), nodes, vertices, triangles)
+    _write(folder, "index", [head, names, *map(encode_name, PARTS), *kept, rows])
+    _write(folder, PARTS[last], chunks)
+    print(f"PACK {folder}: {len(models)} models in {PARTS[last]}, {sum(map(len, chunks)) // 1024} KB")
+
+
+def material_names(folder):
+    with open(os.path.join(folder, "index.pack"), "rb") as file:
+        _, count = struct.unpack("<4sI", file.read(8))
+        file.seek(28)
+        return [file.read(NAME_SIZE).rstrip(b"\0").decode() for _ in range(count)]
 
 
 def _write(folder, name, chunks):

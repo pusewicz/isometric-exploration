@@ -26,7 +26,7 @@ def look_digit(values, name)
   [index, values.size]
 end
 
-def pinned_seed(mood: "day", palette: "full", rate: "rate_10", resolution: "fine", off: [], exhibit: "none", place: 0, turn: 0, weather: "clear", character: "drifter", hour: nil, day: 0)
+def pinned_seed(mood: "day", palette: "full", rate: "rate_10", resolution: "fine", off: [], exhibit: "none", place: 0, turn: 0, weather: "clear", character: "drifter", hour: nil, day: 0, outfit: "none")
   features = look_values("Feature")
   hidden = off.sum { |name| 1 << look_digit(features, name).first }
   digits = [look_digit(look_values("Mood"), mood), look_digit(look_values("Palette_Choice"), palette),
@@ -34,12 +34,12 @@ def pinned_seed(mood: "day", palette: "full", rate: "rate_10", resolution: "fine
             [hidden, 1 << features.size], look_digit(look_values("Exhibit", RULES_SOURCE), exhibit), [Integer(place), CAMERA_PLACES],
             [Integer(turn), TURN_POSES], look_digit(look_values("Weather"), weather),
             look_digit(look_values("Character", SETTINGS_SOURCE), character), [hour ? Integer(hour) + 1 : 0, DAY_HOURS + 1],
-            [Integer(day), YEAR_DAYS + 1]]
+            [Integer(day), YEAR_DAYS + 1], look_digit(look_values("Outfit", RULES_SOURCE), outfit)]
   PINNED_SEEDS + digits.reverse.reduce(0) { |code, (value, count)| code * count + value }
 end
 
 def look_choice
-  choice = %w[mood palette rate resolution exhibit place turn weather character hour day].select { |name| ENV[name.upcase] }.to_h { |name| [name.to_sym, ENV[name.upcase]] }
+  choice = %w[mood palette rate resolution exhibit place turn weather character hour day outfit].select { |name| ENV[name.upcase] }.to_h { |name| [name.to_sym, ENV[name.upcase]] }
   choice[:off] = ENV["OFF"].downcase.split(",") if ENV["OFF"]
   choice
 end
@@ -66,7 +66,7 @@ def look_size
   %w[WIDTH HEIGHT AT].filter_map { |name| [name.downcase.to_sym, ENV[name]] if ENV[name] }.to_h
 end
 
-desc "Save one picture (MOOD, PALETTE, RATE, RESOLUTION, OFF, PLACE 0-11, TURN 0-18, WEATHER, CHARACTER, HOUR 0-23, DAY 0-365, AT, WIDTH, HEIGHT, OUT, POTATO=1)"
+desc "Save one picture (MOOD, PALETTE, RATE, RESOLUTION, OFF, PLACE 0-11, TURN 0-18, WEATHER, CHARACTER, HOUR 0-23, DAY 0-365, OUTFIT, AT, WIDTH, HEIGHT, OUT, POTATO=1)"
 task look: "build:fast" do
   mkdir_p LOOK_DIR, verbose: false
   puts look_shot(ENV.fetch("OUT", "#{LOOK_DIR}/look.png"), **look_size, **look_choice)
@@ -97,7 +97,7 @@ namespace :look do
     puts "#{LOOK_DIR}/turns.png"
   end
 
-  desc "Save the contact sheets: frames in columns, the six directions in rows (PERSON, CLIP, CHARACTER)"
+  desc "Save the contact sheets: frames in columns, the six directions in rows (PERSON, CLIP, CHARACTER, OUTFIT)"
   task sheet: "build:fast" do
     mkdir_p LOOK_DIR, verbose: false
     exhibits = (look_values("Exhibit", RULES_SOURCE) - ["none"]).map { |name| name.split("_") }

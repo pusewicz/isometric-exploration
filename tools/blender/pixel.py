@@ -18,6 +18,7 @@ TILE_SCALE = 4.0
 BASIS = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))
 
 _baked = []
+_added = []
 
 
 def color(value):
@@ -45,6 +46,7 @@ LOOKS = read_looks("camp")
 def reset(seed=1):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     _baked.clear()
+    _added.clear()
     random.seed(seed)
     np.random.seed(seed)
 
@@ -301,10 +303,17 @@ def _vertices(made, graph, matrix):
 def _tones(base, tones):
     base = np.round(np.array(base) * 255)
     shades = np.round(np.clip(base.astype(np.float32) / 255 * tones, 0, 1) * 255)
-    parts = shades / np.maximum(base, 1)
+    return tone_bits(shades / np.maximum(base, 1))
+
+
+def tone_bits(parts):
     assert parts.max(initial=0) <= TONE_LIMIT, "A tone is too bright for its material"
     steps = np.round(parts / TONE_LIMIT * TONE_STEPS).astype(np.uint32)
     return steps[:, 0] | steps[:, 1] << 10 | steps[:, 2] << 20
+
+
+def add_models(models):
+    _added.extend(models)
 
 
 def export(scene):
@@ -341,6 +350,7 @@ def export(scene):
             nodes.append((made.name, known[key], flat))
     for name, poses in _baked:
         add(name, poses)
+    models.extend(_added)
 
     pack.write(os.path.join(SCENES, scene, "models"), LOOKS, models, nodes)
 

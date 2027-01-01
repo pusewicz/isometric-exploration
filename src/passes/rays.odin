@@ -24,6 +24,7 @@ Ray_Models :: struct {
   meshes:   [dynamic; MAX_MESHES]gpu.Ray_Mesh,
   vertices: [dynamic; MAX_MESHES]int,
   bends:    [dynamic; MAX_MESHES]bool,
+  poses:    int,
 }
 
 @(private)
@@ -187,7 +188,12 @@ rays_build :: proc(
         &data,
         Ray_Data {
           rows = thing.rows,
-          params = {instance.id, instance.phase, instance.custom, 0},
+          params = {
+            instance.id,
+            instance.phase,
+            instance.custom,
+            f32(set.poses) if .Posed in instance.flags else 0,
+          },
           shape = {mesh.first_index, mesh.first_vertex, u32(thing.place), u32(thing.bent)},
         },
       )
@@ -212,7 +218,11 @@ rays_build :: proc(
 
 @(private = "file")
 ray_is_bent :: proc(set: ^Ray_Models, instance: ^shared.Instance) -> bool {
-  return set.bends[instance.mesh] || instance.custom >= shared.CLOTH_CUSTOM
+  return(
+    set.bends[instance.mesh] ||
+    instance.custom >= shared.CLOTH_CUSTOM ||
+    .Posed in instance.flags \
+  )
 }
 
 @(private = "file")

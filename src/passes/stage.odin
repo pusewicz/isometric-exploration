@@ -794,6 +794,7 @@ draw_surfaces :: proc(
   }
   textures := scene_textures(pass, stage.scene)
   gpu.BindFragmentSamplers(render, 0, raw_data(textures[:]), len(textures))
+  bind_poses(pass, render, models)
   draw_meshes(pass, render, models, counts, firsts)
   gpu.EndRenderPass(render)
 }
@@ -808,6 +809,15 @@ scene_textures :: proc(
     {texture = pass.fire, sampler = pass.smooth},
     {texture = pass.tracks.texture, sampler = pass.nearest},
   }
+}
+
+@(private = "file")
+bind_poses :: proc(pass: ^Stage_Pass, render: ^sdl.GPURenderPass, models: ^Model_Set) {
+  binding := sdl.GPUTextureSamplerBinding {
+    texture = models.poses if models.poses != nil else pass.empty,
+    sampler = pass.nearest,
+  }
+  gpu.BindVertexSamplers(render, 0, &binding, 1)
 }
 
 @(private = "file")
@@ -1082,6 +1092,7 @@ draw_layer :: proc(
   gpu.BindGraphicsPipeline(render, pipeline)
   gpu.SetScissor(render, area)
   gpu.BindFragmentSamplers(render, 0, raw_data(textures), u32(len(textures)))
+  bind_poses(pass, render, &pass.models[stage.scene])
   draw_meshes(pass, render, &pass.models[stage.scene], counts, firsts)
   gpu.EndRenderPass(render)
 }
@@ -1551,7 +1562,7 @@ solid_pipeline :: proc(
   }
   return renderer.pipeline_create(
     base,
-    {code = vertex, uniform_buffers = 1},
+    {code = vertex, samplers = 1, uniform_buffers = 1},
     fragment,
     {
       vertex_input_state = surface_input(),

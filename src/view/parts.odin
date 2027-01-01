@@ -46,6 +46,9 @@ parts_select :: proc(stage: ^shared.Stage, rules: ^game.State, scene: ^shared.Sc
   if rules.fight.phase != .Quiet || rules.actors[.Raider].activity != .Away {
     stage.needed += {.Fight}
   }
+  if rules.outfit != .None {
+    stage.needed += {.Wardrobe}
+  }
   for index in 0 ..< game.actor_count(rules) {
     id := game.Actor_Id(index)
     actor := game.actor_at(rules, id)

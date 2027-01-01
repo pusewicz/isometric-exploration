@@ -53,6 +53,16 @@ if File.exist?(ASSET_SCRIPT)
   end
 end
 
+WARDROBE_SOURCE = "tools/wardrobe/people.rb"
+WARDROBE_BUILD = "#{BUILD_DIR}/wardrobe".freeze
+WARDROBE_SCRIPT = "tools/blender/camp/wardrobe.py"
+
+def run_blender(script, *arguments)
+  output, status = Open3.capture2e({ "PYTHONDONTWRITEBYTECODE" => "1" }, "blender", "-b", "--factory-startup", "--python-exit-code", "1", "-P", script, "--", *arguments)
+  abort output unless status.success?
+  puts output.lines.grep(/^(PACK|TILES|NOTE|CLIPS) /)
+end
+
 MODEL_SCRIPTS = FileList["tools/blender/*.py"].exclude("tools/blender/pixel.py")
 
 namespace :assets do
@@ -98,14 +108,23 @@ namespace :assets do
     names.each { |name| ruby "--yjit", "tools/#{name}.rb" }
   end
 
+  desc "Put the clothes of tools/wardrobe into the models; SCRAPWRIGHT=<folder of the gem> first builds them again from people.rb"
+  task :wardrobe do
+    if ENV["SCRAPWRIGHT"]
+      mkdir_p WARDROBE_BUILD, verbose: false
+      run_blender "#{ENV["SCRAPWRIGHT"]}/adapters/dry_fathom_clips.py", Dir.pwd, "#{WARDROBE_BUILD}/clips.json"
+      ruby "#{ENV["SCRAPWRIGHT"]}/exe/scrapwright", WARDROBE_SOURCE, "-o", WARDROBE_BUILD, verbose: false
+      cp "#{WARDROBE_BUILD}/people.wardrobe", "tools/wardrobe/people.wardrobe", verbose: false
+    end
+    run_blender WARDROBE_SCRIPT
+    sh "odinfmt", "-w", "src/view/wardrobe_data.odin", verbose: false
+  end
+
   desc "Build the models, the textures and the level with Blender"
   task :models do
     scripts = ENV["NAME"] ? ["tools/blender/#{ENV["NAME"]}.py"] : MODEL_SCRIPTS
-    scripts.each do |script|
-      output, status = Open3.capture2e({ "PYTHONDONTWRITEBYTECODE" => "1" }, "blender", "-b", "--factory-startup", "--python-exit-code", "1", "-P", script)
-      abort output unless status.success?
-      puts output.lines.grep(/^(PACK|TILES|NOTE) /)
-    end
+    scripts.each { |script| run_blender script }
     sh "odinfmt", "-w", "src/game/level_data.odin", verbose: false
+    sh "odinfmt", "-w", "src/view/wardrobe_data.odin", verbose: false
   end
 end

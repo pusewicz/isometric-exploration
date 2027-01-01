@@ -217,6 +217,7 @@ build_stage :: proc(
     time   = f32(tick) * shared.TICK_SECONDS,
     tick   = tick,
     day    = daylight_at(rules),
+    loaded = scene.loaded,
   }
   rate := shared.RATES[rules.rate]
   stage.time = c.time
@@ -225,7 +226,7 @@ build_stage :: proc(
   lamps := look_prepare(&c, rules, &state.blood)
   materials_prepare(&c, input.scenes[stage.scene].materials)
   if rules.exhibit != .None {
-    exhibit_draw(&c, rules.exhibit, rules.actors[game.PLAYER].character)
+    exhibit_draw(&c, rules.exhibit, rules.actors[game.PLAYER].character, outfit_worn(&c, rules))
     return
   }
   stage.center = eye.center

@@ -14,6 +14,7 @@ import pixel
 import south
 import strangers
 import tiles
+import wardrobe
 import world
 
 pixel.reset(7)
@@ -27,6 +28,7 @@ ghost.make()
 east.make()
 strangers.make()
 south.make()
+wardrobe.make()
 pixel.export("camp")
 world.write_level(pixel.ROOT)
 pixel.tiles("camp", tiles.make())

@@ -31,6 +31,7 @@ Context :: struct {
   time:   f32,
   tick:   int,
   day:    Daylight,
+  loaded: shared.Model_Parts,
 }
 
 Draw :: struct {
