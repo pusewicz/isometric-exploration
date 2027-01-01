@@ -113,6 +113,14 @@ Decision :: struct {
 }
 
 @(private)
+FIGHT_ROOM :: [2]f32{0.5, 0.6}
+
+@(private)
+fight_lean :: proc(state: ^State) -> [2]f32 {
+  return (actor_place(&state.actors[.Raider]) - actor_place(&state.actors[PLAYER])) / 2
+}
+
+@(private)
 fight_init :: proc(state: ^State) {
   fight := &state.fight
   fight.on = !state.pinned

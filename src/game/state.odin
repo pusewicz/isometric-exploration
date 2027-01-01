@@ -373,7 +373,12 @@ step_camera :: proc(state: ^State, input: shared.Input) {
     camera.target += move * {1, 1 / shared.PITCH_SINE} * SCROLL_SPEED * shared.TICK_SECONDS
   } else if camera.follows {
     offset := actor_place(&state.actors[PLAYER]) - camera.target
-    outside := linalg.max(linalg.abs(offset) - FOLLOW_ROOM, 0) * linalg.sign(offset)
+    room := FOLLOW_ROOM
+    if state.fight.phase != .Quiet {
+      offset += fight_lean(state)
+      room = FIGHT_ROOM
+    }
+    outside := linalg.max(linalg.abs(offset) - room, 0) * linalg.sign(offset)
     camera.target += outside * FOLLOW_SPEED * shared.TICK_SECONDS
   }
   camera.target = limit_camera(camera.target)
