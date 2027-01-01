@@ -10,5 +10,3 @@ Verify PR $ARGUMENTS:
 5. If reference pictures must change, show the differences and ask before pushing.
 6. Update the PR description and read it back.
 7. Report passes, failures, untested platforms and anything unpushed.
-EOF
-
