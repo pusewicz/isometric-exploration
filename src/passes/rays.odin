@@ -77,10 +77,14 @@ rays_pass_destroy :: proc(pass: ^Rays_Pass) {
 }
 
 @(private)
-ray_models_create :: proc(set: ^Ray_Models, pack: ^shared.Pack) {
+ray_models_create :: proc(
+  set: ^Ray_Models,
+  pack: ^shared.Pack,
+  vertices, indices: ^sdl.GPUBuffer,
+) {
   set.models = gpu.ray_models_create(
-    pack.vertices * size_of(shared.Pack_Vertex),
-    pack.indices * size_of(u32le),
+    vertices,
+    indices,
     size_of(shared.Pack_Vertex),
     len(pack.meshes),
   )
@@ -95,7 +99,6 @@ ray_models_fill :: proc(
   pack: ^shared.Pack,
   part: shared.Model_Part,
   vertices: []shared.Pack_Vertex,
-  indices: []u32le,
   materials: []shared.Material,
 ) {
   if set.models == nil {
@@ -108,13 +111,6 @@ ray_models_fill :: proc(
     }
   }
   range := shared.pack_range(pack, part)
-  gpu.ray_models_fill(
-    set.models,
-    range.first_vertex * size_of(shared.Pack_Vertex),
-    slice.to_bytes(vertices),
-    range.first_index * size_of(u32le),
-    slice.to_bytes(indices),
-  )
   for &mesh, index in pack.meshes {
     if int(mesh.part) != int(part) {
       continue

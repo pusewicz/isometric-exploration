@@ -25,6 +25,8 @@ POSITION_BYTES :: size_of([3]f32)
 NOT_BOUND :: -1
 @(private = "file")
 QUEUE_SELECTOR :: "newCommandQueueWithMaxCommandBufferCount:"
+@(private = "file")
+BUFFER_SELECTOR :: "newBufferWithLength:options:"
 
 @(private = "file")
 Queue_Create :: #type proc "c" (
@@ -32,6 +34,20 @@ Queue_Create :: #type proc "c" (
   selector: ObjC.SEL,
   count: NS.UInteger,
 ) -> ^MTL.CommandQueue
+
+@(private = "file")
+Buffer_Create :: #type proc "c" (
+  device: ObjC.id,
+  selector: ObjC.SEL,
+  length: NS.UInteger,
+  options: MTL.ResourceOptions,
+) -> ^MTL.Buffer
+
+@(private = "file")
+Watch :: struct {
+  method: ObjC.Method,
+  create: ObjC.IMP,
+}
 
 @(private = "file")
 Bound :: struct {
@@ -97,8 +113,8 @@ Rays :: struct {
   samplers: [Ray_Filter]^MTL.SamplerState,
   works:    [dynamic; MAX_WORKS]Ray_Work,
   queue:    ^MTL.CommandQueue,
-  method:   ObjC.Method,
-  create:   Queue_Create,
+  created:  ^MTL.Buffer,
+  watch:    Watch,
 }
 
 @(private = "file")
@@ -131,29 +147,36 @@ rays_supported :: proc() -> bool {
   return rays.queue != nil
 }
 
+@(private = "file")
+watch_start :: proc(device: ^MTL.Device, selector: cstring, seen: ObjC.IMP) {
+  class := ObjC.object_getClass(ObjC.id(device))
+  method := ObjC.class_getInstanceMethod(class, ObjC.sel_registerName(selector))
+  if method != nil {
+    rays.watch = {method, ObjC.method_getImplementation(method)}
+    ObjC.method_setImplementation(method, seen)
+  }
+}
+
+@(private = "file")
+watch_end :: proc() {
+  if rays.watch.method != nil {
+    ObjC.method_setImplementation(rays.watch.method, rays.watch.create)
+    rays.watch = {}
+  }
+}
+
 @(private)
 rays_queue_watch :: proc() {
   device := MTL.CreateSystemDefaultDevice()
-  if device == nil {
-    return
+  if device != nil {
+    watch_start(device, QUEUE_SELECTOR, ObjC.IMP(queue_create))
+    device->release()
   }
-  defer device->release()
-  class := ObjC.object_getClass(ObjC.id(device))
-  rays.method = ObjC.class_getInstanceMethod(class, ObjC.sel_registerName(QUEUE_SELECTOR))
-  if rays.method == nil {
-    return
-  }
-  rays.create = Queue_Create(ObjC.method_getImplementation(rays.method))
-  ObjC.method_setImplementation(rays.method, ObjC.IMP(queue_create))
 }
 
 @(private)
 rays_queue_found :: proc() {
-  if rays.method == nil {
-    return
-  }
-  ObjC.method_setImplementation(rays.method, ObjC.IMP(rays.create))
-  rays.method = nil
+  watch_end()
 }
 
 @(private)
@@ -170,33 +193,52 @@ queue_create :: proc "c" (
   selector: ObjC.SEL,
   count: NS.UInteger,
 ) -> ^MTL.CommandQueue {
-  queue := rays.create(device, selector, count)
+  queue := Queue_Create(rays.watch.create)(device, selector, count)
   if queue != nil && rays.queue == nil {
     rays.queue = queue->retain()
   }
   return queue
 }
 
-ray_models_create :: proc(vertex_bytes, index_bytes, stride, meshes: int) -> ^Ray_Models {
-  device := metal_device()
+@(private = "file")
+buffer_create :: proc "c" (
+  device: ObjC.id,
+  selector: ObjC.SEL,
+  length: NS.UInteger,
+  options: MTL.ResourceOptions,
+) -> ^MTL.Buffer {
+  rays.created = Buffer_Create(rays.watch.create)(device, selector, length, options)
+  return rays.created
+}
+
+ray_buffer_create :: proc(
+  device: ^sdl.GPUDevice,
+  info: sdl.GPUBufferCreateInfo,
+) -> ^sdl.GPUBuffer {
+  rays.created = nil
+  watch_start(metal_device(), BUFFER_SELECTOR, ObjC.IMP(buffer_create))
+  handle := CreateBuffer(device, info)
+  watch_end()
+  if handle != nil {
+    (^Buffer)(handle).metal = rays.created
+  }
+  return handle
+}
+
+ray_models_create :: proc(vertices, indices: ^sdl.GPUBuffer, stride, meshes: int) -> ^Ray_Models {
+  vertex_buffer := (^MTL.Buffer)((^Buffer)(vertices).metal)
+  index_buffer := (^MTL.Buffer)((^Buffer)(indices).metal)
+  if vertex_buffer == nil || index_buffer == nil {
+    log.warn("The rays are off, because the memory of the models is unknown")
+    return nil
+  }
   models := new(Ray_Models)
   models.stride = stride
-  models.vertices = device->newBufferWithLength(NS.UInteger(max(vertex_bytes, 16)), {})
-  models.indices = device->newBufferWithLength(NS.UInteger(max(index_bytes, 16)), {})
+  models.vertices = vertex_buffer->retain()
+  models.indices = index_buffer->retain()
   models.meshes = make([]Ray_Mesh, meshes)
   models.structures = make([]^MTL.AccelerationStructure, meshes)
   return models
-}
-
-ray_models_fill :: proc(
-  models: ^Ray_Models,
-  vertex_at: int,
-  vertices: []u8,
-  index_at: int,
-  indices: []u8,
-) {
-  copy(([^]u8)(models.vertices->contents())[vertex_at:][:len(vertices)], vertices)
-  copy(([^]u8)(models.indices->contents())[index_at:][:len(indices)], indices)
 }
 
 ray_models_set_mesh :: proc(models: ^Ray_Models, index: int, mesh: Ray_Mesh) {
