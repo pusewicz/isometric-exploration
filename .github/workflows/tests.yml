@@ -33,7 +33,6 @@ jobs:
             .tools/*
             !.tools/*-source
           key: tools-xcode-27-${{ hashFiles('packaging/linux/Dockerfile', 'src/engine/audio/miniaudio.c', 'rakelib/box3d.rake', 'rakelib/build.rake', 'rakelib/downloads.rake', 'rakelib/miniaudio.rake', 'rakelib/mold.rake', 'rakelib/sdl.rake', 'rakelib/shaders.rake', 'rakelib/odin.rake', 'rakelib/wgpu.rake') }}
-      - run: touch -t 202001010000 src/engine/audio/miniaudio.c
       - if: steps.tools.outputs.cache-hit != 'true'
         run: rake odin:install mold:install
       - run: printf '%s\n' "$PWD/.tools/odin" "$PWD/.tools/mold/bin" >> "$GITHUB_PATH"
@@ -55,8 +54,6 @@ jobs:
             .tools/*
             !.tools/*-source
           key: tools-windows-2025-${{ hashFiles('Rakefile', 'packaging/linux/Dockerfile', 'src/engine/audio/miniaudio.c', 'rakelib/box3d.rake', 'rakelib/build.rake', 'rakelib/downloads.rake', 'rakelib/miniaudio.rake', 'rakelib/odin.rake', 'rakelib/sdl.rake', 'rakelib/shaders.rake', 'rakelib/wgpu.rake', 'rakelib/windows.rake') }}
-      - run: touch -t 202001010000 src/engine/audio/miniaudio.c
-        shell: bash
       - if: steps.tools.outputs.cache-hit != 'true'
         run: rake setup
       - run: rake

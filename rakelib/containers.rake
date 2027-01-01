@@ -57,9 +57,11 @@ end
 def install_in_container(system, platform)
   install_wgpu platform
   commands = File.directory?(sdl_directory(platform)) ? [] : sdl_build_commands(platform)
-  commands += miniaudio_build_commands(platform) unless miniaudio_current?(platform)
+  stamp = miniaudio_stamp unless miniaudio_current?(platform)
+  commands += miniaudio_build_commands(platform) if stamp
   commands += box3d_windows_build_commands if platform == WINDOWS_PLATFORM && !File.exist?(box3d_windows_library)
   commands.each { |command| run_in_container system, *command }
+  File.write(miniaudio_stamp_file(platform), stamp) if stamp
 end
 
 def check_windows_manifest(binary)

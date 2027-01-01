@@ -7,6 +7,9 @@ require "rake/clean"
 require "rbconfig"
 require_relative "game"
 
+Encoding.default_external = Encoding::UTF_8
+ENV["RUBYOPT"] = [ENV["RUBYOPT"], "-EUTF-8"].compact.join(" ") unless ENV["RUBYOPT"].to_s.split.include?("-EUTF-8")
+
 HOST_OS = case RbConfig::CONFIG["host_os"]
           when /darwin/ then :macos
           when /linux/ then :linux

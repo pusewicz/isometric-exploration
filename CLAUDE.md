@@ -25,6 +25,14 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - Make new reference pictures once for a pull request: in this visit, after the merge of the newest `main` into the branch. Tell in the pull request which ones changed.
   Before that, keep the pull request a draft: `reference:results` can fail there because of the change. Make them again only if `main` or a review changes the results.
 
+## Reporting
+
+End every final report with: (1) the answer to the user's original request, (2) what was verified and on which commit, (3) what was not tested (e.g. Safari, real iPhone/iPad, public multiplayer), and (4) what is uncommitted, unpushed or waiting on approval. Report playtest cleanup separately and never in place of the original answer.
+
+## Reference pictures
+
+When a PR intentionally changes visuals, regenerate the reference pictures, inspect the differences, and run `rake reference:check`. Then ask once for approval to commit and push them to the PR branch. Never end with reference pictures only in a local commit without stating the commit hash, branch and exact push command still needed.
+
 ## Commands
 
 - `rake setup`: install the pinned SDL, miniaudio, wgpu, Box3D and `slangc`. Do this first.
