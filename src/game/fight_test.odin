@@ -286,6 +286,46 @@ people_hide_from_a_fight :: proc(t: ^testing.T) {
 }
 
 @(test)
+a_fight_does_not_bring_back_who_has_left :: proc(t: ^testing.T) {
+  state := new(State, context.temp_allocator)
+  state_init(state, 1)
+  state.fight.on = false
+  time_set(state, 22 * HOUR_TICKS)
+  gone := bit_set[Actor_Id;u16]{.Peddler, .Cart}
+  for _ in 0 ..< 3 * HOUR_TICKS {
+    if state.actors[.Peddler].activity == .Away {
+      break
+    }
+    state_step(state, {})
+  }
+  for id in gone {
+    testing.expect_value(t, state.actors[id].activity, Activity.Away)
+  }
+  state.actors[PLAYER].hex = OPEN_HEX
+  state.actors[PLAYER].health = 1
+  state.actors[.Raider].hex = {OPEN_HEX.column - 2, OPEN_HEX.row}
+  set_activity(&state.actors[.Raider], .Stand)
+  for _ in 0 ..< 120 * shared.TICKS_PER_SECOND {
+    input: shared.Input
+    if fight_may_act(state, PLAYER) {
+      input.pressed = {.End_Turn}
+    }
+    state_step(state, input)
+    for id in gone {
+      if !testing.expect_value(t, state.actors[id].activity, Activity.Away) {
+        return
+      }
+    }
+    if state.fight.losses > 0 && state.fight.phase == .Fighting {
+      break
+    }
+  }
+  testing.expect_value(t, state.fight.losses, 1)
+  testing.expect_value(t, state.fight.phase, Fight_Phase.Fighting)
+  testing.expect(t, state_is_valid(state))
+}
+
+@(test)
 each_entry_is_open_and_leads_to_the_camp :: proc(t: ^testing.T) {
   state := new(State, context.temp_allocator)
   state_init(state, 1)

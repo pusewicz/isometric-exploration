@@ -457,6 +457,9 @@ fight_start :: proc(state: ^State) {
 @(private = "file")
 fight_again :: proc(state: ^State) {
   for &actor, id in state.actors {
+    if actor.activity == .Away {
+      continue
+    }
     actor.hex = state.fight.starts[id].hex
     actor.facing = state.fight.starts[id].facing
     actor_halt(&actor, .Stand)
@@ -553,7 +556,10 @@ reload :: proc(state: ^State, id: Actor_Id) {
 @(private = "file")
 others_hide :: proc(state: ^State) {
   for &actor, id in state.actors {
-    if id in FIGHTERS || id == .Cart || id in state.fight.hidden || actor.activity not_in RESTING {
+    if id in FIGHTERS || id == .Cart || actor.activity in OUT_OF_PLAY {
+      continue
+    }
+    if id in state.fight.hidden || actor.activity not_in RESTING {
       continue
     }
     state.fight.hidden += {id}
