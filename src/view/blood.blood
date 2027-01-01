@@ -1,0 +1,316 @@
+namespace view
+
+pub const MAX_SPLATS: u64 = 224
+const BLOOD_LONGEST_GAP: u64 = 10 * shared.TICKS_PER_SECOND
+const BLOOD_GRAVITY: f32 = 12.3
+const BLOOD_SALT: u64 = 3301
+const WOUND_HEIGHT: f32 = 1.3
+const LOWEST_WOUND: f32 = 0.3
+const WOUND_SINK_SECONDS: f32 = 0.7
+pub const BURST_DROPS: i64 = 34
+pub const DROPS_PER_DAMAGE: i64 = 4
+pub const DEATH_DROPS: i64 = 44
+const SPURT_SHARE: f32 = 0.25
+const SPURT_FIRST: f32 = 5.0
+const SPURT_LAST: f32 = 45.0
+const LAST_SPURT: u64 = 45
+const BACK_SHARE: f32 = 0.2
+const CLOT_SHARE: f32 = 0.12
+const WALL_REACH: i64 = 8
+const SPILL_TALL_HEIGHT: f32 = 3.0
+const SPILL_LOW_HEIGHT: f32 = 0.75
+const HALF_ROOT_THREE: f32 = 0.4330127
+const DRY_SECONDS: f32 = 22.0
+const LIFE_SECONDS: f32 = 420.0
+const BLOOD_WASH_SECONDS: f32 = 35.0
+const SPLAT_GONE: f32 = 0.02
+const SPREAD_SECONDS: f32 = 0.12
+const RUN_SECONDS: f32 = 2.5
+const POOL_SECONDS: f32 = 7.0
+const POOL_SIZE: f32 = 1.1
+const POOL_AHEAD: f32 = 0.35
+const FLOOR_DEPTH: f32 = 0.3
+const WALL_DEPTH: f32 = 0.75
+const STEEP: f32 = 0.5
+const ROCK_RADIUS: f32 = 0.31
+const STREAK: f32 = 0.16
+const DROP_TINT: shared.V3 = shared.V3 { x: 0.58, y: 0.035, z: 0.03 }
+const CLOT_TINT: shared.V3 = shared.V3 { x: 0.42, y: 0.025, z: 0.025 }
+const CLOT_RADIUS: f32 = 0.065
+const CLOUD_TINT: shared.V3 = shared.V3 { x: 0.74, y: 0.07, z: 0.065 }
+const CLOUD_PUFFS: u64 = 18
+const CLOUD_SECONDS: f32 = 0.6
+const CLOUD_TICKS: u64 = 4
+
+@derive(Copy, Eq, Show, shared.Listed)
+pub enum SplatKind { Drop, Run, Pool }
+
+@derive(Copy)
+pub struct Splat {
+  pub kind: SplatKind = .Drop
+  pub tick: u64 = 0
+  pub at: shared.V3 = shared.V3 {}
+  pub normal: shared.V3 = shared.V3 {}
+  pub along: shared.V3 = shared.V3 {}
+  pub size: shared.V2 = shared.V2 {}
+  pub left: f32 = 0.0
+  pub seed: f32 = 0.0
+}
+
+@derive(Copy)
+pub struct Burst {
+  pub tick: u64 = 0
+  pub number: u64 = 0
+  pub at: shared.V2 = shared.V2 {}
+  pub ahead: shared.V2 = shared.V2 {}
+  pub drops: u64 = 0
+  pub deadly: bool = false
+}
+
+pub struct Blood {
+  pub ready: bool = false
+  pub tick: u64 = 0
+  pub burst: Burst = Burst {}
+  pub walls: game.Board = game.Board {}
+  pub spill: shared.Spill = shared.Spill {}
+  pub count: u64 = 0
+  pub splats: Vec<Splat> = []
+}
+
+pub fn blood_update(mut state: State, rules: game.State) needs { shared.Physics } {
+  if !state.blood.ready || rules.tick < state.blood.tick || rules.tick - state.blood.tick > BLOOD_LONGEST_GAP {
+    state.blood = Blood { ready: true, tick: rules.tick, splats: Vec.filled(MAX_SPLATS, Splat {}) }
+    shared.Physics.empty(BLOOD_GRAVITY)
+  }
+  let shot = rules.fight.shot
+  let waits = rules.fight.shots != state.shots && shot.hit && shot.tick <= rules.tick
+  while state.blood.tick < rules.tick {
+    state.blood.tick += 1
+    if waits && state.blood.tick >= shot.tick {
+      waits = false
+      burst_start(mut state.blood, rules)
+    }
+    burst_step(mut state.blood)
+    for i in 0..MAX_SPLATS { splat_wear(mut state.blood.splats[i], rules) }
+  }
+  let down = fallen(rules)
+  for id in game.FIGHTERS {
+    if down[id] && !state.fallen[id] { pool_add(mut state.blood, rules.actors[id]) }
+  }
+}
+
+priv fn burst_start(mut blood: Blood, rules: game.State) needs { shared.Physics } {
+  let shot = rules.fight.shot
+  let number = rules.fight.shots.to_u64()
+  let impact = impact_of(shot, number)
+  let deadly = rules.actors[game.fight_enemy(shot.shooter)].health <= 0
+  let drops = BURST_DROPS + DROPS_PER_DAMAGE * shot.damage + (if deadly { DEATH_DROPS } else { 0 })
+  blood.burst = Burst { tick: blood.tick, number, at: impact.at.xz(), ahead: impact.ahead, drops: drops.to_u64(), deadly }
+  for row in shot.target.row - WALL_REACH..=shot.target.row + WALL_REACH {
+    for column in shot.target.column - WALL_REACH..=shot.target.column + WALL_REACH {
+      let hex = game.hex(column, row)
+      if !game.hex_is_inside(hex) || game.board_has(blood.walls, hex) { continue }
+      let tall = game.level_is_tall(hex)
+      if !tall && !game.level_is_low(hex) { continue }
+      game.board_add(mut blood.walls, hex)
+      let place = game.hex_place(hex)
+      let height = if tall { SPILL_TALL_HEIGHT } else { SPILL_LOW_HEIGHT }
+      shared.Physics.block(shared.SpillWall {
+        low: shared.v3(place.x - 0.5, 0.0, place.y - HALF_ROOT_THREE)
+        high: shared.v3(place.x + 0.5, height, place.y + HALF_ROOT_THREE)
+      })
+    }
+  }
+}
+
+priv fn burst_step(mut blood: Blood) needs { shared.Physics } {
+  let burst = blood.burst
+  if burst.drops == 0 { return }
+  let since = blood.tick - burst.tick
+  if since <= LAST_SPURT {
+    for index in 0..burst.drops {
+      let (drop, tick) = burst_drop(burst, index)
+      if tick == since { shared.Physics.spill(drop) }
+    }
+  }
+  shared.Physics.fly(shared.TICK_SECONDS, mut blood.spill)
+  for i in 0..blood.spill.landings.len() {
+    let landing = blood.spill.landings[i]
+    if !game.level_is_water(game.hex_from_place(landing.at.xz())) { splat_land(mut blood, landing) }
+  }
+}
+
+pub fn burst_drop(burst: Burst, index: u64) -> (shared.Drop, u64) {
+  let values = [0.0f32; 8]
+  for salt in 0..values.len() { values[salt] = random(index + burst.number * shared.MAX_DROPS, BLOOD_SALT + salt) }
+  let angle = shared.TAU * values[1]
+  let wide = values[2].sqrt()
+  let across = shared.v2(-burst.ahead.y, burst.ahead.x)
+  let spurts = values[0] < SPURT_SHARE
+  let push = 1.2 + 5.2 * values[3] * values[3]
+  let rise = 0.4 + 3.6 * values[4]
+  let cone: f32 = 1.9
+  let tick: u64 = 0
+  if spurts {
+    tick = shared.lerp(SPURT_FIRST, SPURT_LAST, values[5]).to_u64()
+    push = 0.3 + 1.2 * values[3]
+    rise = 0.6 + 1.6 * values[4]
+    cone = 0.6
+  } else if values[5] < BACK_SHARE {
+    push *= -0.45
+  }
+  if burst.deadly && !spurts {
+    push *= 1.15
+    rise *= 1.25
+  }
+  let side = across.scale(shared.cos(angle) * wide * cone)
+  let sunk: f32 = if burst.deadly { tick.to_f32() * shared.TICK_SECONDS / WOUND_SINK_SECONDS } else { 0.0 }
+  let height = shared.lerp(WOUND_HEIGHT, LOWEST_WOUND, shared.least(sunk, 1.0))
+  let drop = shared.Drop {
+    at: shared.v3(burst.at.x, height + 0.15 * shared.sin(angle), burst.at.y)
+    velocity: shared.v3(burst.ahead.x * push + side.x, rise + shared.sin(angle) * wide * 0.8, burst.ahead.y * push + side.y)
+    radius: 0.018 + 0.034 * values[6] * values[6]
+  }
+  if !spurts && values[7] < CLOT_SHARE {
+    drop.radius = CLOT_RADIUS + 0.03 * values[6]
+    drop.bounces = 2
+    drop.velocity = drop.velocity.scale(0.8)
+  }
+  (drop, tick)
+}
+
+priv fn splat_add(mut blood: Blood, splat: Splat) {
+  let added = splat
+  added.tick = blood.tick
+  added.left = 1.0
+  added.seed = random(blood.count, BLOOD_SALT + 20)
+  blood.splats[blood.count % MAX_SPLATS] = added
+  blood.count += 1
+}
+
+priv fn splat_land(mut blood: Blood, landing: shared.Landing) {
+  let normal = landing.normal
+  let speed = landing.velocity.length()
+  let along = landing.velocity.sub(normal.scale(landing.velocity.dot(normal)))
+  let slide = along.length()
+  let size = landing.radius * (2.6 + 0.32 * speed)
+  let splat = Splat { at: landing.at, normal, size: shared.v2(size * (1.0 + shared.least(slide * 0.2, 0.9)), size) }
+  if normal.y < STEEP {
+    splat.kind = .Run
+    along = shared.v3(0.0, -1.0, 0.0).add(normal.scale(normal.y))
+    splat.size = shared.v2(size * 3.0, size * 1.3)
+  } else if slide < 0.1 {
+    along = shared.v3(normal.y, -normal.x, 0.0)
+  }
+  splat.along = along.normalize()
+  splat_add(mut blood, splat)
+}
+
+priv fn pool_add(mut blood: Blood, actor: game.Actor) {
+  let ahead = game.direction_step(actor.facing).normalize()
+  let place = game.actor_place(actor).sub(ahead.scale(POOL_AHEAD))
+  splat_add(mut blood, Splat {
+    kind: .Pool
+    at: shared.v3(place.x, 0.0, place.y)
+    normal: shared.v3(0.0, 1.0, 0.0)
+    along: shared.v3(ahead.x, 0.0, ahead.y)
+    size: shared.v2(POOL_SIZE * 1.25, POOL_SIZE)
+  })
+}
+
+priv fn splat_wear(mut splat: Splat, rules: game.State) {
+  if splat.left <= 0.0 { return }
+  let worn = 1.0 / LIFE_SECONDS
+  if !game.level_is_indoor(game.hex_from_place(splat.at.xz())) { worn += rules.sky.rain / BLOOD_WASH_SECONDS }
+  splat.left -= worn * shared.TICK_SECONDS
+  if splat.left < SPLAT_GONE { splat.left = 0.0 }
+}
+
+pub fn blood_is_near(stage: shared.Stage, blood: Blood, rules: game.State) -> bool {
+  if blood.spill.flying.len() > 0 { return true }
+  let reach = game.VIEW_REACH.add(keep_reach(stage)).add(shared.V2.all(POOL_SIZE))
+  for i in 0..blood.splats.len() {
+    let splat = blood.splats[i]
+    if splat.left <= 0.0 { continue }
+    let offset = splat.at.xz().sub(rules.camera.value).abs()
+    if rules.turning || (offset.x < reach.x && offset.y < reach.y) { return true }
+  }
+  false
+}
+
+pub fn blood_draw(c: Context, mut frame: shared.Frame, blood: Blood, rules: game.State) {
+  let power = knob(c, mut frame, "Blood", "Amount", 1.0, 0.0, 2.0)
+  let fresh = knob(c, mut frame, "Blood", "Wet", 1.0, 0.0, 2.0)
+  if power <= 0.0 { return }
+  let card = mesh_index(c, "flame")
+  for i in 0..blood.splats.len() {
+    let splat = blood.splats[i]
+    if splat.left > 0.0 && splat.tick <= rules.tick { splat_draw(mut frame, card, splat, rules.tick, power, fresh) }
+  }
+  let rock = mesh_index(c, "rock_0")
+  for i in 0..blood.spill.flying.len() { drop_draw(mut frame, rock, blood.spill.flying[i], power) }
+  cloud_draw(c, mut frame, blood.burst, rules, power)
+}
+
+priv fn splat_draw(mut frame: shared.Frame, mesh: u64, splat: Splat, tick: u64, power: f32, wet: f32) {
+  let age = (tick - splat.tick).to_f32() * shared.TICK_SECONDS
+  let seconds = if splat.kind is .Pool { POOL_SECONDS } else { SPREAD_SECONDS }
+  let grown = shared.lerp(0.35, 1.0, 1.0 - shared.exp(-3.0 * age / seconds)) * power.sqrt()
+  let ran = 1.0 - shared.exp(-3.0 * age / RUN_SECONDS)
+  let across = splat.normal.cross(splat.along)
+  let depth = if splat.kind is .Run || splat.at.y > FLOOR_DEPTH { WALL_DEPTH } else { FLOOR_DEPTH }
+  push(mut frame, shared.Instance {
+    rows: rows_from(splat.along.scale(splat.size.x).scale(grown), splat.normal.scale(depth), across.scale(splat.size.y).scale(grown), splat.at)
+    tint: shared.v4(shared.smoothstep(0.0, 0.5, splat.left), wet * shared.exp(-age / DRY_SECONDS), ran, 1.0)
+    phase: splat.seed
+    custom: shared.Listed.index(splat.kind).to_f32()
+    mesh: mesh.to_u32()
+    flags: flag(.Spilled)
+  })
+}
+
+priv fn drop_draw(mut frame: shared.Frame, mesh: u64, drop: shared.Drop, power: f32) {
+  let speed = drop.velocity.length()
+  let along = if speed > 0.01 { drop.velocity.over(speed) } else { shared.v3(0.0, 1.0, 0.0) }
+  let across = along.cross(shared.v3(0.31, 0.17, 0.93)).normalize()
+  let other = along.cross(across)
+  let is_clot = drop.radius >= CLOT_RADIUS
+  let size = drop.radius / ROCK_RADIUS * power.sqrt()
+  let long = size * (1.0 + speed * STREAK * (if is_clot { 0.4 } else { 1.0 }))
+  let tint = if is_clot { CLOT_TINT } else { DROP_TINT }
+  push(mut frame, shared.Instance {
+    rows: rows_from(across.scale(size), along.scale(long), other.scale(size), drop.at)
+    tint: shared.v4(tint.x, tint.y, tint.z, 1.0)
+    id: DEBRIS_ID.to_f32()
+    custom: shared.LIQUID_CUSTOM
+    mesh: mesh.to_u32()
+    flags: flag(.NoShadow)
+  })
+}
+
+priv fn rows_from(x: shared.V3, y: shared.V3, z: shared.V3, at: shared.V3) -> [shared.V4; 3] {
+  [shared.v4(x.x, y.x, z.x, at.x), shared.v4(x.y, y.y, z.y, at.y), shared.v4(x.z, y.z, z.z, at.z)]
+}
+
+priv fn cloud_draw(c: Context, mut frame: shared.Frame, burst: Burst, rules: game.State, power: f32) {
+  if burst.drops == 0 { return }
+  let shown = (rules.tick - burst.tick) / CLOUD_TICKS * CLOUD_TICKS
+  let time = shown.to_f32() * shared.TICK_SECONDS
+  if time >= CLOUD_SECONDS { return }
+  let drift = puff_drift(rules, burst.tick, burst.at)
+  for index in 0..CLOUD_PUFFS {
+    let values = [0.0f32; 6]
+    for salt in 0..values.len() { values[salt] = random(index + burst.number * CLOUD_PUFFS, BLOOD_SALT + 30 + salt) }
+    let age = time / (CLOUD_SECONDS * (0.5 + 0.5 * values[0]))
+    if age >= PUFF_OLDEST { continue }
+    let angle = shared.TAU * values[1]
+    let spread = 1.0 - shared.exp(-9.0 * time)
+    let way = burst.ahead.scale(1.5 * values[2] - 0.25)
+    way = way.add(shared.v2(shared.cos(angle), shared.sin(angle)).scale(0.45).scale(values[3]))
+    let place = burst.at.add(way.scale(spread)).add(drift.scale(time))
+    let size = (0.1 + 0.12 * values[4] + 0.34 * spread) * power.sqrt()
+    if burst.deadly { size *= 1.25 }
+    let height = WOUND_HEIGHT + (values[5] - 0.4) * 0.8 * spread - 0.9 * time * time
+    puff_draw(c, mut frame, shared.v3(place.x, height, place.y), size, SMOKE_KIND + age, values[0], CLOUD_TINT)
+  }
+}

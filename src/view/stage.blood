@@ -171,7 +171,7 @@ pub fn rows_of(at: shared.V3, turn: shared.V3, scale: shared.V3) -> [shared.V4; 
   ]
 }
 
-priv fn push(mut frame: shared.Frame, instance: shared.Instance) {
+fn push(mut frame: shared.Frame, instance: shared.Instance) {
   assert frame.picture.stage.instances.len() < shared.MAX_INSTANCES
   frame.picture.stage.instances.push(instance)
 }

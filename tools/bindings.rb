@@ -15,7 +15,7 @@ BLOOD_NUMBERS = {
 }.freeze
 BLOOD_WORDS = %w[type from move mut let fn in if else match loop for while return priv pub view layer service test fail fails needs provide defer where impl trait enum struct const async use as try catch break continue is keep].freeze
 
-Bindings = Struct.new(:header, :includes, :prefix, :short, :service, :functions, :structs, :constants, :nullable, :shareable, keyword_init: true)
+Bindings = Struct.new(:header, :includes, :prefix, :short, :service, :functions, :structs, :constants, :nullable, :shareable, :extra, keyword_init: true)
 
 class BindingsWriter
   def initialize(bindings)
@@ -47,11 +47,15 @@ class BindingsWriter
     text << structs.sort.join("\n")
     text << "\n" unless structs.empty?
     text << constants
-    text << "pub #{"shareable " if @bindings.shareable}extern service #{@bindings.service} {\n#{operations.join}}\n"
+    text << "pub #{"shareable " if @bindings.shareable}extern service #{@bindings.service} {\n#{operations.join}#{extra}}\n"
     text
   end
 
   private
+
+  def extra
+    (@bindings.extra || []).map { |line| "  #{line}\n" }.join
+  end
 
   def syntax_tree
     Tempfile.create(["bindings", ".c"]) do |file|

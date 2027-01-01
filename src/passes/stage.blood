@@ -86,6 +86,7 @@ struct Crowds {
   glowing: Crowd = Crowd {}
   outlined: Crowd = Crowd {}
   ghostly: Crowd = Crowd {}
+  spilled: Crowd = Crowd {}
 }
 
 @derive(Copy)
@@ -98,10 +99,11 @@ struct Places {
   glowing: u32 = 0
   outlined: u32 = 0
   ghostly: u32 = 0
+  spilled: u32 = 0
 }
 
 @derive(Copy)
-enum BlendKind { None, Lit, Cover, Mark, Add }
+enum BlendKind { None, Lit, Cover, Mark, Add, Stain }
 
 pub struct StagePass {
   camp: ScenePipelines = ScenePipelines {}
@@ -116,6 +118,7 @@ pub struct StagePass {
   rain: gpu.Pipeline = gpu.Pipeline {}
   dust: gpu.Pipeline = gpu.Pipeline {}
   puffs: gpu.Pipeline = gpu.Pipeline {}
+  blood: gpu.Pipeline = gpu.Pipeline {}
   fireflies: gpu.Pipeline = gpu.Pipeline {}
   palette: gpu.Pipeline = gpu.Pipeline {}
   finish: gpu.Pipeline = gpu.Pipeline {}
@@ -176,6 +179,7 @@ fn stage_pass_create(rays: bool) -> StagePass needs { gpu.Gpu, shared.Assets } {
     rain: particle_pipeline("rain", [], .Lit)
     dust: particle_pipeline("dust", [], .Lit)
     puffs: particle_pipeline("puff", surface_input(), .Cover)
+    blood: particle_pipeline("blood", surface_input(), .Stain)
     fireflies: particle_pipeline("firefly", surface_input(), .Add)
     palette: screen_pipeline("palette", .Rgba8, false, .None)
     finish: screen_pipeline("finish", .Rgba8, false, .None)
@@ -231,7 +235,7 @@ fn stage_pipelines(pass: StagePass) -> Vec<gpu.Pipeline> {
   [
     pass.camp.scene, pass.camp.shadow, pass.camp.opening, pass.camp.hidden, pass.camp.ghost, pass.cover, pass.haunt,
     pass.outline, pass.occlusion,
-    pass.light, pass.light_whole, pass.light_spread, pass.light_edges, pass.rain, pass.dust, pass.puffs, pass.fireflies,
+    pass.light, pass.light_whole, pass.light_spread, pass.light_edges, pass.rain, pass.dust, pass.puffs, pass.blood, pass.fireflies,
     pass.palette, pass.finish, pass.present, pass.copied,
   ]
 }
@@ -344,6 +348,7 @@ fn draw_still(mut pass: StagePass, stage: shared.Stage, plan: StillPlan) needs {
   if plan.steps.contains(.Edges) {
     gpu.Gpu.time_pass("Light edges")
     draw_edges(pass, textures, words)
+    draw_blood(pass, stage.scene, words)
     draw_opening(pass, stage, frame, words)
     draw_ghost(pass, stage, frame, words)
     if stage.potato && !stage.turned { draw_outline(pass, stage, frame, words) }
@@ -637,6 +642,11 @@ fn draw_blended(
   draw_cards(pass, scene, output, textures, words, area, "Fireflies", pass.fireflies, pass.crowds.glowing)
 }
 
+fn draw_blood(pass: StagePass, scene: shared.SceneId, words: [u32]) needs { gpu.Gpu } {
+  let output = pass.targets.layers[pass.layer].lit
+  draw_cards(pass, scene, output, screen_textures(pass, pass.empty), words, .None, "Blood", pass.blood, pass.crowds.spilled)
+}
+
 fn draw_cards(
   pass: StagePass,
   scene: shared.SceneId,
@@ -689,6 +699,7 @@ fn upload_instances(mut pass: StagePass, stage: shared.Stage) needs { gpu.Gpu } 
     glowing: crowd_create()
     outlined: crowd_create()
     ghostly: crowd_create()
+    spilled: crowd_create()
   }
   let hidden = Vec.filled(MAX_MESHES, 0u32)
   for i in 0..stage.instances.len() {
@@ -704,6 +715,8 @@ fn upload_instances(mut pass: StagePass, stage: shared.Stage) needs { gpu.Gpu } 
       crowds.outlined.counts[mesh] += 1
     } else if flags.contains(.Ghostly) {
       crowds.ghostly.counts[mesh] += 1
+    } else if flags.contains(.Spilled) {
+      crowds.spilled.counts[mesh] += 1
     } else {
       if flags.contains(.OnlyShadow) { hidden[mesh] += 1 } else { crowds.shown.counts[mesh] += 1 }
       if !flags.contains(.NoShadow) { crowds.casters.counts[mesh] += 1 }
@@ -731,6 +744,9 @@ fn upload_instances(mut pass: StagePass, stage: shared.Stage) needs { gpu.Gpu } 
     crowds.ghostly.firsts[i] = next
     place.ghostly = next
     next += crowds.ghostly.counts[i]
+    crowds.spilled.firsts[i] = next
+    place.spilled = next
+    next += crowds.spilled.counts[i]
     crowds.shelters.counts[i] += crowds.casters.counts[i]
     places[i] = place
   }
@@ -744,6 +760,7 @@ fn place_take(mut places: Places, flags: std.Flags32<shared.InstanceFlag>) -> u3
   if flags.contains(.Glowing) { return next_of(mut places.glowing) }
   if flags.contains(.Outlined) { return next_of(mut places.outlined) }
   if flags.contains(.Ghostly) { return next_of(mut places.ghostly) }
+  if flags.contains(.Spilled) { return next_of(mut places.spilled) }
   if flags.contains(.OnlyShadow) { return next_of(mut places.hidden) }
   if flags.contains(.NoShadow) { return next_of(mut places.blocked) }
   next_of(mut places.both)
@@ -901,6 +918,7 @@ fn blend_of(kind: BlendKind) -> Option<gpu.Blend> {
     .Lit => .Some(gpu.Blend { color_source: .SourceAlpha, color_target: .OneMinusSourceAlpha, alpha_source: .Zero, alpha_target: .One })
     .Cover => .Some(gpu.Blend { color_source: .SourceAlpha, color_target: .OneMinusSourceAlpha, alpha_source: .One, alpha_target: .OneMinusSourceAlpha })
     .Mark => .Some(gpu.Blend { color_source: .SourceAlpha, color_target: .OneMinusSourceAlpha, alpha_source: .One, alpha_target: .One })
+    .Stain => .Some(gpu.Blend { color_source: .TargetColor, color_target: .Zero, alpha_source: .Zero, alpha_target: .One })
     .Add => .Some(gpu.Blend { color_source: .One, color_target: .One, alpha_source: .Zero, alpha_target: .One })
   }
 }

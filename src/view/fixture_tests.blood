@@ -56,12 +56,14 @@ fn fixture_staged() -> Fixture needs { std.sys.Fs } fails { std.sys.IoError } {
 }
 
 fn fixture_input(mut fixture: Fixture, move input: shared.ViewInput, layout: shared.PictureLayout) {
+  provide { shared.Physics.Still } { fixture_moved(mut fixture, input, layout) }
+}
+
+fn fixture_moved(mut fixture: Fixture, move input: shared.ViewInput, layout: shared.PictureLayout) needs { shared.Physics } {
   let given = input
   while given.prompts.len() < shared.ACTIONS { given.prompts.push(shared.Prompt {}) }
   shared.frame_clear(mut fixture.frame, layout)
-  provide { shared.Physics.Still } {
-    state_update(mut fixture.view, mut fixture.context, fixture.rules, mut given, mut fixture.settings, mut fixture.frame)
-  }
+  state_update(mut fixture.view, mut fixture.context, fixture.rules, mut given, mut fixture.settings, mut fixture.frame)
 }
 
 fn fixture_update(mut fixture: Fixture) {

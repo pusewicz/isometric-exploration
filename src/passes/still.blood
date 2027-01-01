@@ -66,7 +66,7 @@ fn still_view(stage: shared.Stage, place: shared.V2, margin: i64, parts: std.Fla
   }
   for i in 0..stage.instances.len() {
     let flags = stage.instances[i].flags
-    if !flags.contains(.Blended) && !flags.contains(.Glowing) && !flags.contains(.Outlined) { view.solid += 1 }
+    if !flags.contains(.Blended) && !flags.contains(.Glowing) && !flags.contains(.Outlined) && !flags.contains(.Spilled) { view.solid += 1 }
   }
   let sun = stage.sun.normalize()
   let colors = [sun, stage.sun_color, stage.ambient_up, stage.ambient_down]

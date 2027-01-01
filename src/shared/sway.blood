@@ -44,10 +44,18 @@ pub service Physics {
   fn start(scene: PhysicsScene)
   fn step(wind: PhysicsWind, seconds: f32)
   fn poses(mut poses: PhysicsPoses)
+  fn empty(gravity: f32)
+  fn block(wall: SpillWall)
+  fn spill(drop: Drop)
+  fn fly(seconds: f32, mut spill: Spill)
 }
 
 pub layer Physics.Still: Physics {
   fn start(scene: PhysicsScene) {}
   fn step(wind: PhysicsWind, seconds: f32) {}
   fn poses(mut poses: PhysicsPoses) { poses = PhysicsPoses { hangers: [V3 { y: -1.0 }; 8] } }
+  fn empty(gravity: f32) {}
+  fn block(wall: SpillWall) {}
+  fn spill(drop: Drop) {}
+  fn fly(seconds: f32, mut spill: Spill) {}
 }

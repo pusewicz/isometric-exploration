@@ -44,7 +44,7 @@ fn format_code(format: gpu.Format) -> u32 {
 fn use_code(kind: gpu.Use) -> u32 { match kind { .Sampled => 0, .Target => 1, .Depth => 2, .Copied => 3, .Stored | .Traced => 4 } }
 
 fn factor_code(factor: gpu.Factor) -> u32 {
-  match factor { .Zero => 0, .One => 1, .SourceAlpha => 2, .OneMinusSourceAlpha => 3 }
+  match factor { .Zero => 0, .One => 1, .SourceAlpha => 2, .OneMinusSourceAlpha => 3, .TargetColor => 4 }
 }
 
 fn vertex_code(format: gpu.VertexFormat) -> u32 {

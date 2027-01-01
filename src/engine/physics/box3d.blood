@@ -2,6 +2,13 @@ namespace physics
 
 @repr(C)
 @derive(Copy)
+pub struct B3AABB {
+  pub lower_bound: B3Vec3 = B3Vec3 {}
+  pub upper_bound: B3Vec3 = B3Vec3 {}
+}
+
+@repr(C)
+@derive(Copy)
 pub struct B3BodyDef {
   pub type_: u32 = 0
   pub position: B3Vec3 = B3Vec3 {}
@@ -34,12 +41,63 @@ pub struct B3BodyId {
 
 @repr(C)
 @derive(Copy)
+pub struct B3BoxHull {
+  pub base: B3HullData = B3HullData {}
+  pub box_vertices: [B3HullVertex; 8] = [B3HullVertex {}; 8]
+  pub box_points: [B3Vec3; 8] = [B3Vec3 {}; 8]
+  pub box_edges: [B3HullHalfEdge; 24] = [B3HullHalfEdge {}; 24]
+  pub box_planes: [B3Plane; 6] = [B3Plane {}; 6]
+  pub box_faces: [B3HullFace; 6] = [B3HullFace {}; 6]
+  pub padding: [u8; 10] = [0; 10]
+  pub vx: [f32; 8] = [0.0; 8]
+  pub vy: [f32; 8] = [0.0; 8]
+  pub vz: [f32; 8] = [0.0; 8]
+  pub nx: [f32; 8] = [0.0; 8]
+  pub ny: [f32; 8] = [0.0; 8]
+  pub nz: [f32; 8] = [0.0; 8]
+}
+
+@repr(C)
+@derive(Copy)
 pub struct B3Capacity {
   pub static_shape_count: i32 = 0
   pub dynamic_shape_count: i32 = 0
   pub static_body_count: i32 = 0
   pub dynamic_body_count: i32 = 0
   pub contact_count: i32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3ContactEvents {
+  pub begin_events: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub end_events: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub hit_events: std.ffi.Ptr<u8> = std.ffi.Ptr.null()
+  pub begin_count: i32 = 0
+  pub end_count: i32 = 0
+  pub hit_count: i32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3ContactHitEvent {
+  pub shape_id_a: B3ShapeId = B3ShapeId {}
+  pub shape_id_b: B3ShapeId = B3ShapeId {}
+  pub contact_id: B3ContactId = B3ContactId {}
+  pub point: B3Vec3 = B3Vec3 {}
+  pub normal: B3Vec3 = B3Vec3 {}
+  pub approach_speed: f32 = 0.0
+  pub user_material_id_a: u64 = 0
+  pub user_material_id_b: u64 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3ContactId {
+  pub index1: i32 = 0
+  pub world0: u16 = 0
+  pub padding: i16 = 0
+  pub generation: u32 = 0
 }
 
 @repr(C)
@@ -66,6 +124,52 @@ pub struct B3Filter {
   pub category_bits: u64 = 0
   pub mask_bits: u64 = 0
   pub group_index: i32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3HullData {
+  pub version: u64 = 0
+  pub byte_count: i32 = 0
+  pub hash: u32 = 0
+  pub aabb: B3AABB = B3AABB {}
+  pub surface_area: f32 = 0.0
+  pub volume: f32 = 0.0
+  pub inner_radius: f32 = 0.0
+  pub center: B3Vec3 = B3Vec3 {}
+  pub central_inertia: B3Matrix3 = B3Matrix3 {}
+  pub vertex_count: i32 = 0
+  pub vertex_offset: i32 = 0
+  pub point_offset: i32 = 0
+  pub edge_count: i32 = 0
+  pub edge_offset: i32 = 0
+  pub face_count: i32 = 0
+  pub plane_offset: i32 = 0
+  pub face_offset: i32 = 0
+  pub soa_vertex_offset: i32 = 0
+  pub soa_normal_offset: i32 = 0
+  pub padding: i32 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3HullFace {
+  pub edge: u8 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3HullHalfEdge {
+  pub next: u8 = 0
+  pub twin: u8 = 0
+  pub origin: u8 = 0
+  pub face: u8 = 0
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3HullVertex {
+  pub edge: u8 = 0
 }
 
 @repr(C)
@@ -118,6 +222,13 @@ pub struct B3MotionLocks {
   pub angular_x: bool = false
   pub angular_y: bool = false
   pub angular_z: bool = false
+}
+
+@repr(C)
+@derive(Copy)
+pub struct B3Plane {
+  pub normal: B3Vec3 = B3Vec3 {}
+  pub offset: f32 = 0.0
 }
 
 @repr(C)
@@ -245,6 +356,7 @@ pub struct B3WorldId {
 
 pub extern service Box3d {
   fn body_apply_force_to_center(move body_id: B3BodyId, move force: B3Vec3, wake: bool) = "b3Body_ApplyForceToCenter"
+  fn body_get_linear_velocity(move body_id: B3BodyId) -> B3Vec3 = "b3Body_GetLinearVelocity"
   fn body_get_position(move body_id: B3BodyId) -> B3Vec3 = "b3Body_GetPosition"
   fn body_set_linear_damping(move body_id: B3BodyId, linear_damping: f32) = "b3Body_SetLinearDamping"
   fn body_set_mass_data(move body_id: B3BodyId, move mass_data: B3MassData) = "b3Body_SetMassData"
@@ -258,7 +370,13 @@ pub extern service Box3d {
   fn default_shape_def() -> B3ShapeDef = "b3DefaultShapeDef"
   fn default_spherical_joint_def() -> B3SphericalJointDef = "b3DefaultSphericalJointDef"
   fn default_world_def() -> B3WorldDef = "b3DefaultWorldDef"
+  fn destroy_body(move body_id: B3BodyId) = "b3DestroyBody"
   fn destroy_world(move world_id: B3WorldId) = "b3DestroyWorld"
+  fn make_box_hull(hx: f32, hy: f32, hz: f32) -> B3BoxHull = "b3MakeBoxHull"
   fn shape_apply_wind(move shape_id: B3ShapeId, move wind: B3Vec3, drag: f32, lift: f32, max_speed: f32, wake: bool) = "b3Shape_ApplyWind"
+  fn shape_get_body(move shape_id: B3ShapeId) -> B3BodyId = "b3Shape_GetBody"
+  fn world_get_contact_events(move world_id: B3WorldId) -> B3ContactEvents = "b3World_GetContactEvents"
   fn world_step(move world_id: B3WorldId, time_step: f32, sub_step_count: i32) = "b3World_Step"
+  priv fn create_box_shape(move body_id: B3BodyId, def: B3ShapeDef, hull: B3BoxHull) -> B3ShapeId = "b3CreateHullShape"
+  priv fn copy_hits(@ptr mut hits: [B3ContactHitEvent], events: Option<std.ffi.Ptr<u8>>, size: std.ffi.CSize) -> Option<std.ffi.Ptr<u8>> = "memcpy"
 }

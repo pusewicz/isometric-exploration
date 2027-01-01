@@ -110,6 +110,14 @@ fn module_physics(handle: u64) {
         shared.Physics.poses(mut found)
         ask.call = .Poses(found)
       }
+      .Empty(gravity) => shared.Physics.empty(gravity)
+      .Block(wall) => shared.Physics.block(wall)
+      .Spill(drop) => shared.Physics.spill(drop)
+      .Fly(seconds, _) => {
+        let spill = shared.Spill {}
+        shared.Physics.fly(seconds, mut spill)
+        ask.call = .Fly(seconds, move spill)
+      }
     }
   }
   kept = world.with_mutex { mut w => std.mem.replace(mut w, physics.World {}) }

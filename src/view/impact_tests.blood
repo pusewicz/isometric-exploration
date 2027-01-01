@@ -43,6 +43,7 @@ test "a shot throws debris that goes away" {
   let fixture = provide { std.sys.Host } { fixture_staged()? }
   fixture_fight(mut fixture)
   fixture_shoot(mut fixture)
+  fixture.rules.fight.shot.hit = false
   fixture_update(mut fixture)
   assert count_id(fixture.frame, DEBRIS_ID) > 0
   fixture.rules.tick += 3 * shared.TICKS_PER_SECOND

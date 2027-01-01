@@ -1,0 +1,130 @@
+namespace view
+
+priv struct Tray {
+  walls: i64 = 0
+  drops: i64 = 0
+  drop: Option<shared.Drop> = .None
+}
+
+priv layer TrayPhysics(tray: Shared<Mutex<Tray>>): shared.Physics {
+  fn start(scene: shared.PhysicsScene) {}
+  fn step(wind: shared.PhysicsWind, seconds: f32) {}
+  fn poses(mut poses: shared.PhysicsPoses) { poses = shared.PhysicsPoses { hangers: [shared.V3 { y: -1.0 }; 8] } }
+  fn empty(gravity: f32) { tray.with_mutex { mut t => t = Tray {} } }
+  fn block(wall: shared.SpillWall) { tray.with_mutex { mut t => t.walls += 1 } }
+  fn spill(drop: shared.Drop) {
+    tray.with_mutex { mut t =>
+      t.drops += 1
+      t.drop = .Some(drop)
+    }
+  }
+  fn fly(seconds: f32, mut spill: shared.Spill) {
+    spill.flying.clear()
+    spill.landings.clear()
+    tray.with_mutex { mut t =>
+      if t.drop is .Some(drop) {
+        spill.landings.push(shared.Landing {
+          at: shared.v3(drop.at.x, 0.0, drop.at.z)
+          normal: shared.v3(0.0, 1.0, 0.0)
+          velocity: shared.v3(1.0, -1.0, 0.0)
+          radius: 0.05
+        })
+      }
+      t.drop = .None
+    }
+  }
+}
+
+priv fn tray_update(mut fixture: Fixture) needs { shared.Physics } {
+  fixture_moved(mut fixture, shared.ViewInput { seconds: 1.0 / 60.0 }, small_layout())
+}
+
+priv fn stains(fixture: Fixture) -> i64 {
+  let count: i64 = 0
+  for instance in fixture.frame.picture.stage.instances { count += shared.bit_number(instance.flags.contains(.Spilled)) }
+  count
+}
+
+priv fn reds(fixture: Fixture) -> u64 {
+  let count: u64 = 0
+  for code in BLOOD_COLORS {
+    for color in fixture.frame.picture.stage.palette {
+      if color == bytes_of(code) { count += 1 }
+    }
+  }
+  count
+}
+
+priv fn tray_shoot(mut fixture: Fixture, hits: bool) needs { shared.Physics } {
+  fixture_fight(mut fixture)
+  tray_update(mut fixture)
+  fixture_shoot(mut fixture)
+  fixture.rules.fight.shot.hit = hits
+  fixture.rules.sky.rain = 0.0
+  for _ in 0..shared.TICKS_PER_SECOND {
+    tray_update(mut fixture)
+    fixture.rules.tick += 1
+  }
+}
+
+test "a burst never has more drops than the physics takes" {
+  assert BURST_DROPS + DROPS_PER_DAMAGE * game.MOST_CLOSE_DAMAGE + DEATH_DROPS <= shared.MAX_DROPS.to_i64()
+}
+
+@timeout(ms: 120000)
+test "a hit spills blood and a miss does not" {
+  for hits in [true, false] {
+    let fixture = provide { std.sys.Host } { fixture_staged()? }
+    let tray: Shared<Mutex<Tray>> = Shared.new_mutex(Tray {})
+    provide { TrayPhysics(tray) } { tray_shoot(mut fixture, hits) }
+    let drops = tray.with_mutex { mut t => t.drops }
+    let walls = tray.with_mutex { mut t => t.walls }
+    Shared.release_mutex(move tray)
+    assert (drops > 30) == hits
+    assert (walls > 0) == hits
+    assert (stains(fixture) > 0) == hits
+    assert reds(fixture) == if hits { BLOOD_COLORS.len() } else { 0 }
+    assert fixture.frame.picture.stage.palette.len() == shared.MAX_PALETTE
+  }
+}
+
+@timeout(ms: 120000)
+test "rain washes the blood away and time does it slowly" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  let tray: Shared<Mutex<Tray>> = Shared.new_mutex(Tray {})
+  provide { TrayPhysics(tray) } {
+    tray_shoot(mut fixture, true)
+    let spilled = stains(fixture)
+    for _ in 0..6 {
+      fixture.rules.tick += 5 * shared.TICKS_PER_SECOND
+      tray_update(mut fixture)
+    }
+    assert stains(fixture) == spilled
+    for _ in 0..8 {
+      fixture.rules.sky.rain = 1.0
+      fixture.rules.tick += 5 * shared.TICKS_PER_SECOND
+      tray_update(mut fixture)
+    }
+  }
+  Shared.release_mutex(move tray)
+  assert stains(fixture) == 0
+  assert reds(fixture) == 0
+}
+
+test "a dead fighter lies in a pool" {
+  let fixture = provide { std.sys.Host } { fixture_staged()? }
+  let tray: Shared<Mutex<Tray>> = Shared.new_mutex(Tray {})
+  provide { TrayPhysics(tray) } {
+    fixture_fight(mut fixture)
+    tray_update(mut fixture)
+    fixture.rules.actors[game.RAIDER].activity = .Down
+    fixture.rules.tick += 1
+    tray_update(mut fixture)
+    assert stains(fixture) == 1
+    assert fixture.view.blood.splats[0].kind is .Pool
+    fixture.rules = game.state_new(1)
+    tray_update(mut fixture)
+  }
+  Shared.release_mutex(move tray)
+  assert stains(fixture) == 0
+}

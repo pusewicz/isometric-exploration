@@ -155,6 +155,7 @@ fn factor_code(factor: Factor) -> u32 {
     .One => BLEND_FACTOR_ONE
     .SourceAlpha => BLEND_FACTOR_SRC_ALPHA
     .OneMinusSourceAlpha => BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
+    .TargetColor => BLEND_FACTOR_DST
   }
 }
 

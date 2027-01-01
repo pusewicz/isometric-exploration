@@ -2,7 +2,7 @@ Package {
   name: "physics"
   deps: [Dep { name: "shared" }]
   ffi: Ffi {
-    symbols: ["b3*"]
+    symbols: ["b3*", "memcpy"]
     linux: Link { lib_dirs: ["vendor/lib"], libs: ["box3d", "m"] }
     macos: Link { lib_dirs: ["vendor/lib"], libs: ["box3d"] }
     windows: Link { lib_dirs: ["vendor/lib"], libs: ["box3d"] }

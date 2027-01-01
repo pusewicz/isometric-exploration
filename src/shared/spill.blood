@@ -1,0 +1,32 @@
+namespace shared
+
+pub const MAX_DROPS: u64 = 128
+pub const MAX_LANDINGS: u64 = 64
+pub const LIQUID_CUSTOM: f32 = 50.0
+
+@derive(Copy)
+pub struct Drop {
+  pub at: V3 = V3 {}
+  pub velocity: V3 = V3 {}
+  pub radius: f32 = 0.0
+  pub bounces: i64 = 0
+}
+
+@derive(Copy)
+pub struct Landing {
+  pub at: V3 = V3 {}
+  pub normal: V3 = V3 {}
+  pub velocity: V3 = V3 {}
+  pub radius: f32 = 0.0
+}
+
+@derive(Copy)
+pub struct SpillWall {
+  pub low: V3 = V3 {}
+  pub high: V3 = V3 {}
+}
+
+pub struct Spill {
+  pub flying: Vec<Drop> = []
+  pub landings: Vec<Landing> = []
+}

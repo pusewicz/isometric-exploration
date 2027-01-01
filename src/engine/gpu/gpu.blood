@@ -28,7 +28,7 @@ pub enum Filter { Nearest, Linear }
 pub enum Address { Clamp, Repeat }
 
 @derive(Copy, Eq, Show)
-pub enum Factor { Zero, One, SourceAlpha, OneMinusSourceAlpha }
+pub enum Factor { Zero, One, SourceAlpha, OneMinusSourceAlpha, TargetColor }
 
 @derive(Copy, Eq, Show)
 pub enum VertexFormat { Float2, Float3, Float4, Byte4Norm, Ubyte4Norm, Uint }

@@ -20,6 +20,7 @@ pub struct World {
   shapes: Vec<B3ShapeId> = []
   cloths: [[B3BodyId; 35]; 2] = [[B3BodyId {}; 35]; 2]
   settled: [[shared.V3; 35]; 2] = [[shared.V3 {}; 35]; 2]
+  pool: Pool = Pool {}
 }
 
 pub layer Solver(): shared.Physics needs { Box3d } {
@@ -29,16 +30,27 @@ pub layer Solver(): shared.Physics needs { Box3d } {
   fn start(scene: shared.PhysicsScene) { world.with_mutex { mut w => world_start(mut w, scene) } }
   fn step(wind: shared.PhysicsWind, seconds: f32) { world.with_mutex { mut w => world_step(w, wind, seconds) } }
   fn poses(mut poses: shared.PhysicsPoses) { world.with_mutex { mut w => world_poses(w, mut poses) } }
+  fn empty(gravity: f32) { world.with_mutex { mut w => pool_empty(mut w.pool, gravity) } }
+  fn block(wall: shared.SpillWall) { world.with_mutex { mut w => pool_block(w.pool, wall) } }
+  fn spill(drop: shared.Drop) { world.with_mutex { mut w => pool_drop(mut w.pool, drop) } }
+  fn fly(seconds: f32, mut spill: shared.Spill) { world.with_mutex { mut w => pool_fly(mut w.pool, seconds, mut spill) } }
 }
 
 pub layer Kept(world: Shared<Mutex<World>>): shared.Physics needs { Box3d } {
   fn start(scene: shared.PhysicsScene) { world.with_mutex { mut w => world_start(mut w, scene) } }
   fn step(wind: shared.PhysicsWind, seconds: f32) { world.with_mutex { mut w => world_step(w, wind, seconds) } }
   fn poses(mut poses: shared.PhysicsPoses) { world.with_mutex { mut w => world_poses(w, mut poses) } }
+  fn empty(gravity: f32) { world.with_mutex { mut w => pool_empty(mut w.pool, gravity) } }
+  fn block(wall: shared.SpillWall) { world.with_mutex { mut w => pool_block(w.pool, wall) } }
+  fn spill(drop: shared.Drop) { world.with_mutex { mut w => pool_drop(mut w.pool, drop) } }
+  fn fly(seconds: f32, mut spill: shared.Spill) { world.with_mutex { mut w => pool_fly(mut w.pool, seconds, mut spill) } }
 }
 
 priv fn world_close(world: Shared<Mutex<World>>) needs { Box3d } {
-  world.with_mutex { mut w => world_destroy(mut w) }
+  world.with_mutex { mut w =>
+    world_destroy(mut w)
+    pool_destroy(mut w.pool)
+  }
 }
 
 priv fn world_destroy(mut world: World) needs { Box3d } {

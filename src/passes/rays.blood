@@ -140,7 +140,7 @@ fn ray_is_bent(shapes: RayShapes, instance: shared.Instance) -> bool {
 }
 
 fn ray_is_stopped(instance: shared.Instance) -> bool {
-  let open = std.Flags32.of(shared.InstanceFlag.NoShadow).with(.Billboard).with(.OnlyRain).with(.Blended).with(.Glowing).with(.Outlined).with(.Ghostly)
+  let open = std.Flags32.of(shared.InstanceFlag.NoShadow).with(.Billboard).with(.OnlyRain).with(.Blended).with(.Glowing).with(.Outlined).with(.Ghostly).with(.Spilled)
   instance.flags.intersection(open).is_empty()
 }
 

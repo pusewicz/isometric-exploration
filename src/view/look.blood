@@ -9,7 +9,7 @@ fn resolution_seen(rules: game.State, potato: bool) -> shared.Resolution {
   if potato && rules.resolution is .Fine { .Normal } else { rules.resolution }
 }
 
-pub fn look_prepare(c: Context, mut frame: shared.Frame, rules: game.State) -> f32 {
+pub fn look_prepare(c: Context, mut frame: shared.Frame, rules: game.State, blood: Blood) -> f32 {
   let day = c.day
   let look = "Look"
   let sun = knob(c, mut frame, look, "Sun", 1.0, 0.0, 2.0)
@@ -62,6 +62,8 @@ pub fn look_prepare(c: Context, mut frame: shared.Frame, rules: game.State) -> f
     softness: knob(c, mut frame, rays, "Soft shadows", 1.0, 0.0, 3.0)
   }
   frame.picture.stage.features = rules.features
-  palette_fill(c, mut frame, rules.palette, fireflies_amount(day, rules.sky) > 0.0, ghost_is_near(frame.picture.stage, rules))
+  let fireflies = fireflies_amount(day, rules.sky) > 0.0
+  let ghost = ghost_is_near(frame.picture.stage, rules)
+  palette_fill(c, mut frame, rules.palette, fireflies, ghost, blood_is_near(frame.picture.stage, blood, rules))
   day.lamps * knob(c, mut frame, look, "Lamps", 1.0, 0.0, 3.0)
 }

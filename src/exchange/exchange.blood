@@ -28,4 +28,8 @@ pub enum PhysicsCall {
   Start(shared.PhysicsScene)
   Step(shared.PhysicsWind, f32)
   Poses(shared.PhysicsPoses)
+  Empty(f32)
+  Block(shared.SpillWall)
+  Spill(shared.Drop)
+  Fly(f32, shared.Spill)
 }

@@ -34,7 +34,21 @@ priv fn farthest(poses: shared.PhysicsPoses) -> f32 {
   length
 }
 
-test "the wind moves the lamps and the cloths" {
+priv fn spill_one(velocity: shared.V3, bounces: i64) -> Vec<shared.Landing> needs { shared.Physics, std.test.Asserts } {
+  shared.Physics.empty(12.3)
+  shared.Physics.block(shared.SpillWall { low: shared.v3(1.0, 0.0, -1.0), high: shared.v3(2.0, 3.0, 1.0) })
+  shared.Physics.spill(shared.Drop { at: shared.v3(0.0, 1.3, 0.0), velocity, radius: 0.05, bounces })
+  let landings: Vec<shared.Landing> = []
+  let spill = shared.Spill {}
+  for _ in 0..STEPS {
+    shared.Physics.fly(shared.TICK_SECONDS, mut spill)
+    for landing in spill.landings { landings.push(landing) }
+  }
+  assert spill.flying.len() == 0
+  landings
+}
+
+test "the wind moves the lamps and the cloths, and blood does not" {
   provide { Box3d, Solver() } {
     let calm = run(shared.V3 {})
     assert calm.hangers[0].sub(shared.V3 { y: -1.0 }).length() < 0.01
@@ -50,5 +64,22 @@ test "the wind moves the lamps and the cloths" {
     }
     let again = run(shared.V3 { x: 4.0, y: 16.0 })
     assert again.hangers[0].sub(windy.hangers[0]).length() == 0.0
+    let ground = spill_one(shared.v3(-2.0, 1.0, 0.0), 0)
+    assert ground.len() == 1
+    assert ground[0].normal.y > 0.99 && ground[0].at.y.abs() < 0.1
+    assert ground[0].at.x < -0.5
+    let wall = spill_one(shared.v3(5.0, 1.0, 0.0), 0)
+    assert wall.len() == 1
+    assert wall[0].normal.x < -0.99 && (wall[0].at.x - 1.0).abs() < 0.1
+    let clot = spill_one(shared.v3(-2.0, 1.0, 0.0), 2)
+    assert clot.len() == 3
+    let repeated = spill_one(shared.v3(-2.0, 1.0, 0.0), 2)
+    assert repeated.len() == 3
+    for i in 0..clot.len() { assert repeated[i].at == clot[i].at && repeated[i].velocity == clot[i].velocity }
+    let bloody = run(shared.V3 { x: 4.0, y: 16.0 })
+    assert bloody.hangers[0] == windy.hangers[0]
+    for cloth in 0..shared.CLOTHS {
+      for point in 0..shared.CLOTH_POINTS { assert bloody.cloths[cloth][point] == windy.cloths[cloth][point] }
+    }
   }
 }

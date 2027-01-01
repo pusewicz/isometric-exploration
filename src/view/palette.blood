@@ -28,6 +28,14 @@ pub const GHOST_COLORS: [u32; 16] = [
   0xa2aec4, 0x5a7cba, 0x6e86b4, 0x86a4d4,
 ]
 
+pub const BLOOD_COLORS: [u32; 8] = [
+  0x1c0505, 0x2c0706, 0x3c0908, 0x4c0b0a,
+  0x5e0d0c, 0x720f0e, 0x8a1512, 0xa62019,
+]
+
+const GRAY_DARKEST: i64 = 0x36
+const GRAY_LIGHTEST: i64 = 0x80
+const GRAY_SPREAD: i64 = 0x0b
 const WARMEST_FROM: i64 = 0x60
 const PALEST_FROM: i64 = 0xac
 const PALEST_SPREAD: i64 = 0x30
@@ -40,7 +48,7 @@ pub fn palette_size(choice: shared.PaletteChoice) -> u64 {
   }
 }
 
-pub fn palette_fill(c: Context, mut frame: shared.Frame, choice: shared.PaletteChoice, fireflies: bool, ghost: bool) {
+pub fn palette_fill(c: Context, mut frame: shared.Frame, choice: shared.PaletteChoice, fireflies: bool, ghost: bool, blood: bool) {
   let slow = c.tick * SLOW_STEPS_PER_SECOND / shared.TICKS_PER_SECOND
   let fast = c.tick * FAST_STEPS_PER_SECOND / shared.TICKS_PER_SECOND
   for index in 0..FIXED_COLORS {
@@ -58,6 +66,8 @@ pub fn palette_fill(c: Context, mut frame: shared.Frame, choice: shared.PaletteC
     .Full => {
       let greens: u64 = 0
       let blues: u64 = 0
+      let reds: u64 = 0
+      let grays: u64 = 0
       for index in 0..PALETTE_COLORS.len() {
         let color = bytes_of(PALETTE_COLORS[index])
         if fireflies && greens < FIREFLY_COLORS.len() && color_is_palest(color) {
@@ -66,6 +76,12 @@ pub fn palette_fill(c: Context, mut frame: shared.Frame, choice: shared.PaletteC
         } else if ghost && blues < GHOST_COLORS.len() && color_is_warmest(color) {
           blues += 1
           continue
+        } else if blood && reds < BLOOD_COLORS.len() && color_is_gray(color) {
+          grays += 1
+          if grays % 2 == 0 {
+            color = bytes_of(BLOOD_COLORS[reds])
+            reds += 1
+          }
         }
         frame.picture.stage.palette.push(color)
       }
@@ -86,6 +102,15 @@ priv fn color_is_palest(color: [u8; 3]) -> bool {
   let low = shared.least_int(red, shared.least_int(green, blue))
   let high = shared.most_int(red, shared.most_int(green, blue))
   low >= PALEST_FROM && high - low < PALEST_SPREAD && red + blue >= 2 * green
+}
+
+priv fn color_is_gray(color: [u8; 3]) -> bool {
+  let red = color[0].to_i64()
+  let green = color[1].to_i64()
+  let blue = color[2].to_i64()
+  let low = shared.least_int(red, shared.least_int(green, blue))
+  let high = shared.most_int(red, shared.most_int(green, blue))
+  low >= GRAY_DARKEST && high <= GRAY_LIGHTEST && high - low <= GRAY_SPREAD
 }
 
 priv fn color_is_warmest(color: [u8; 3]) -> bool { color[0].to_i64() - color[2].to_i64() >= WARMEST_FROM }

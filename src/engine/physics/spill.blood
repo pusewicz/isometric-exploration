@@ -1,0 +1,128 @@
+namespace physics
+
+priv const SPILL_SUBSTEPS: i32 = 2
+priv const LONGEST_FLIGHT: f32 = 4.0
+priv const DEEPEST: f32 = -2.0
+priv const DROP_DAMPING: f32 = 0.35
+priv const DROP_BOUNCE: f32 = 0.32
+priv const DROP_FRICTION: f32 = 0.5
+priv const SOFTEST_HIT: f32 = 0.01
+priv const FLOOR: shared.V3 = shared.V3 { x: 400.0, y: 1.0, z: 400.0 }
+priv const SOLID: u64 = 1
+priv const LIQUID: u64 = 2
+
+@derive(Copy)
+priv struct Flying {
+  body: B3BodyId = B3BodyId {}
+  drop: shared.Drop = shared.Drop {}
+  age: f32 = 0.0
+}
+
+pub struct Pool {
+  priv id: Option<B3WorldId> = .None
+  priv flying: Vec<Flying> = []
+}
+
+fn pool_destroy(mut pool: Pool) needs { Box3d } {
+  if pool.id is .Some(id) { Box3d.destroy_world(id) }
+  pool.id = .None
+  pool.flying.clear()
+}
+
+fn pool_empty(mut pool: Pool, gravity: f32) needs { Box3d } {
+  pool_destroy(mut pool)
+  let desc = Box3d.default_world_def()
+  desc.gravity = B3Vec3 { x: 0.0, y: -gravity, z: 0.0 }
+  desc.enable_sleep = false
+  desc.enable_continuous = false
+  desc.hit_event_threshold = SOFTEST_HIT
+  pool.id = .Some(Box3d.create_world(desc))
+  box_create(pool, shared.v3(0.0, -FLOOR.y, 0.0), FLOOR)
+}
+
+fn pool_block(pool: Pool, wall: shared.SpillWall) needs { Box3d } {
+  box_create(pool, wall.low.add(wall.high).over(2.0), wall.high.sub(wall.low).over(2.0))
+}
+
+priv fn box_create(pool: Pool, center: shared.V3, half: shared.V3) needs { Box3d } {
+  let .Some(id) = pool.id else { return }
+  let desc = Box3d.default_body_def()
+  desc.position = vector(center)
+  let shape = Box3d.default_shape_def()
+  shape.filter.category_bits = SOLID
+  let hull = Box3d.make_box_hull(half.x, half.y, half.z)
+  let _ = Box3d.create_box_shape(Box3d.create_body(id, desc), shape, hull)
+}
+
+fn pool_drop(mut pool: Pool, drop: shared.Drop) needs { Box3d } {
+  let .Some(id) = pool.id else { return }
+  if pool.flying.len() == shared.MAX_DROPS { return }
+  let desc = Box3d.default_body_def()
+  desc.type_ = DYNAMIC_BODY
+  desc.position = vector(drop.at)
+  desc.linear_velocity = vector(drop.velocity)
+  desc.linear_damping = DROP_DAMPING
+  let shape = Box3d.default_shape_def()
+  shape.filter.category_bits = LIQUID
+  shape.filter.mask_bits = SOLID
+  shape.enable_hit_events = true
+  shape.base_material.friction = DROP_FRICTION
+  shape.base_material.restitution = DROP_BOUNCE
+  let body = Box3d.create_body(id, desc)
+  let _ = Box3d.create_sphere_shape(body, shape, B3Sphere { radius: drop.radius })
+  pool.flying.push(Flying { body, drop })
+}
+
+fn pool_fly(mut pool: Pool, seconds: f32, mut spill: shared.Spill) needs { Box3d } {
+  spill.flying.clear()
+  spill.landings.clear()
+  let .Some(id) = pool.id else { return }
+  if pool.flying.len() == 0 { return }
+  Box3d.world_step(id, seconds, SPILL_SUBSTEPS)
+  for hit in hits_of(id) {
+    let normal = place(hit.normal)
+    drop_land(mut pool, hit.shape_id_a, place(hit.point), normal.neg(), mut spill)
+    drop_land(mut pool, hit.shape_id_b, place(hit.point), normal, mut spill)
+  }
+  let index = pool.flying.len()
+  while index > 0 {
+    index -= 1
+    let body = pool.flying[index].body
+    pool.flying[index].age += seconds
+    pool.flying[index].drop.at = place(Box3d.body_get_position(body))
+    pool.flying[index].drop.velocity = place(Box3d.body_get_linear_velocity(body))
+    let drop = pool.flying[index].drop
+    if drop.bounces < 0 || pool.flying[index].age > LONGEST_FLIGHT || drop.at.y < DEEPEST {
+      Box3d.destroy_body(body)
+      let _ = try pool.flying.swap_remove(index)
+    }
+  }
+  for i in 0..pool.flying.len() { spill.flying.push(pool.flying[i].drop) }
+}
+
+priv fn hits_of(world: B3WorldId) -> Vec<B3ContactHitEvent> needs { Box3d } {
+  let events = Box3d.world_get_contact_events(world)
+  let hits = Vec.filled(events.hit_count.to_u64(), B3ContactHitEvent {})
+  if hits.len() > 0 {
+    let size = hits.len() * std.mem.size_of<B3ContactHitEvent>()
+    let _ = Box3d.copy_hits(mut hits, .Some(events.hit_events), std.ffi.CSize.from_u64(size))
+  }
+  hits
+}
+
+priv fn drop_land(mut pool: Pool, shape: B3ShapeId, at: shared.V3, normal: shared.V3, mut spill: shared.Spill) needs { Box3d } {
+  let body = Box3d.shape_get_body(shape)
+  for i in 0..pool.flying.len() {
+    let flying = pool.flying[i]
+    if !is_same_body(flying.body, body) || flying.drop.bounces < 0 { continue }
+    pool.flying[i].drop.bounces -= 1
+    if spill.landings.len() < shared.MAX_LANDINGS {
+      spill.landings.push(shared.Landing { at, normal: normal.normalize(), velocity: flying.drop.velocity, radius: flying.drop.radius })
+    }
+    return
+  }
+}
+
+priv fn is_same_body(a: B3BodyId, b: B3BodyId) -> bool {
+  a.index1 == b.index1 && a.world0 == b.world0 && a.generation == b.generation
+}

@@ -13,6 +13,12 @@ layer Relay(world: u64): shared.Physics needs { Host } {
   fn poses(mut poses: shared.PhysicsPoses) {
     if physics_ask(world, .Poses(poses)) is .Poses(found) { poses = found }
   }
+  fn empty(gravity: f32) { let _ = physics_ask(world, .Empty(gravity)) }
+  fn block(wall: shared.SpillWall) { let _ = physics_ask(world, .Block(wall)) }
+  fn spill(drop: shared.Drop) { let _ = physics_ask(world, .Spill(drop)) }
+  fn fly(seconds: f32, mut spill: shared.Spill) {
+    if physics_ask(world, .Fly(seconds, shared.Spill {})) is .Fly(_, found) { spill = move found }
+  }
 }
 
 fn physics_ask(world: u64, move call: exchange.PhysicsCall) -> exchange.PhysicsCall needs { Host } {

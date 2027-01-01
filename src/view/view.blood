@@ -39,6 +39,7 @@ pub struct State {
   pub footsteps: Footsteps = Footsteps {}
   pub tracks: Tracks = Tracks {}
   pub sway: Sway = Sway {}
+  pub blood: Blood = Blood {}
   pub score: Score = Score {}
 }
 
@@ -63,6 +64,7 @@ pub fn state_update(
 ) needs { shared.Physics } {
   if state.world != world_of(rules) {
     state.tracks = tracks_new()
+    state.blood = Blood {}
     remember(mut state, rules)
   }
   sounds_update(mut state, rules, mut frame)
@@ -71,6 +73,7 @@ pub fn state_update(
   talk_update(mut state, rules)
   footsteps_update(mut state, rules)
   tracks_update(mut state, rules)
+  blood_update(mut state, rules)
   remember(mut state, rules)
   state.online = input.online
   frame.picture.background = shared.v4(0.0, 0.0, 0.0, 1.0)
@@ -194,7 +197,7 @@ priv fn build_stage(
   frame.picture.stage.time = c.time
   frame.picture.stage.beat = (c.tick * rate / shared.TICKS_PER_SECOND).to_f32() / rate.to_f32()
   time_control(mut c, mut frame, rules)
-  let lamps = look_prepare(c, mut frame, rules)
+  let lamps = look_prepare(c, mut frame, rules, state.blood)
   materials_prepare(c, mut frame)
   if !(rules.exhibit is .None) {
     exhibit_draw(c, mut frame, rules.exhibit, rules.actors[game.PLAYER].character)
@@ -210,6 +213,7 @@ priv fn build_stage(
   scene_draw(c, mut frame, rules, lamps, sway)
   footsteps_draw(c, mut frame, state.footsteps, rules)
   tracks_draw(c, mut frame, state.tracks)
+  blood_draw(c, mut frame, state.blood, rules)
   mist_draw(c, mut frame, mut state.mist, rules)
   gas_draw(c, mut frame, mut state.gas, rules)
   if input.pointer.clicked {
