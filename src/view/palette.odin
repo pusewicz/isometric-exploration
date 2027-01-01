@@ -76,6 +76,22 @@ GHOST_COLORS := [?]u32 {
   0x86a4d4,
 }
 
+@(private, rodata)
+BLOOD_COLORS := [?]u32 {
+  0x1c0505,
+  0x2c0706,
+  0x3c0908,
+  0x4c0b0a,
+  0x5e0d0c,
+  0x720f0e,
+  0x8a1512,
+  0xa62019,
+}
+
+@(private = "file")
+GRAY_LIGHT :: [2]int{0x36, 0x80}
+@(private = "file")
+GRAY_SPREAD :: 0x0b
 @(private = "file")
 WARMEST_FROM :: 0x60
 @(private = "file")
@@ -99,7 +115,7 @@ palette_size :: proc(choice: shared.Palette_Choice) -> int {
 }
 
 @(private)
-palette_fill :: proc(c: ^Context, choice: shared.Palette_Choice, fireflies, ghost: bool) {
+palette_fill :: proc(c: ^Context, choice: shared.Palette_Choice, fireflies, ghost, blood: bool) {
   slow := c.tick * SLOW_STEPS_PER_SECOND / shared.TICKS_PER_SECOND
   fast := c.tick * FAST_STEPS_PER_SECOND / shared.TICKS_PER_SECOND
   for color, index in FIXED {
@@ -114,7 +130,7 @@ palette_fill :: proc(c: ^Context, choice: shared.Palette_Choice, fireflies, ghos
   c.stage.palette_fixed = FIXED_COLORS
   switch choice {
   case .Full:
-    greens, blues := 0, 0
+    greens, blues, reds, grays := 0, 0, 0, 0
     for code in PALETTE_COLORS {
       color := bytes_of(code)
       if fireflies && greens < len(FIREFLY_COLORS) && color_is_palest(color) {
@@ -123,6 +139,12 @@ palette_fill :: proc(c: ^Context, choice: shared.Palette_Choice, fireflies, ghos
       } else if ghost && blues < len(GHOST_COLORS) && color_is_warmest(color) {
         blues += 1
         continue
+      } else if blood && reds < len(BLOOD_COLORS) && color_is_gray(color) {
+        grays += 1
+        if grays % 2 == 0 {
+          color = bytes_of(BLOOD_COLORS[reds])
+          reds += 1
+        }
       }
       append(&c.stage.palette, color)
     }
@@ -143,6 +165,12 @@ color_is_palest :: proc(color: [3]u8) -> bool {
   low, high := linalg.min(color), linalg.max(color)
   is_green := int(color.r) + int(color.b) < 2 * int(color.g)
   return low >= PALEST_FROM && high - low < PALEST_SPREAD && !is_green
+}
+
+@(private = "file")
+color_is_gray :: proc(color: [3]u8) -> bool {
+  low, high := int(linalg.min(color)), int(linalg.max(color))
+  return low >= GRAY_LIGHT[0] && high <= GRAY_LIGHT[1] && high - low <= GRAY_SPREAD
 }
 
 @(private = "file")

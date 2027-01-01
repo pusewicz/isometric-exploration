@@ -225,6 +225,7 @@ ray_is_stopped :: proc(instance: ^shared.Instance) -> bool {
     .Glowing,
     .Outlined,
     .Ghostly,
+    .Spilled,
   }
   return instance.flags & open == {}
 }

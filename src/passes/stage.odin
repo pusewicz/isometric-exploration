@@ -98,6 +98,7 @@ Stage_Pass :: struct {
   rain:             ^sdl.GPUGraphicsPipeline,
   dust:             ^sdl.GPUGraphicsPipeline,
   puffs:            ^sdl.GPUGraphicsPipeline,
+  blood:            ^sdl.GPUGraphicsPipeline,
   fireflies:        ^sdl.GPUGraphicsPipeline,
   palette:          ^sdl.GPUGraphicsPipeline,
   finish:           ^sdl.GPUGraphicsPipeline,
@@ -123,6 +124,8 @@ Stage_Pass :: struct {
   outlined_firsts:  [MAX_MESHES]u32,
   ghostly:          [MAX_MESHES]u32,
   ghostly_firsts:   [MAX_MESHES]u32,
+  spilled:          [MAX_MESHES]u32,
+  spilled_firsts:   [MAX_MESHES]u32,
   models:           [shared.Scene_Id]Model_Set,
   targets:          Targets,
   layer:            int,
@@ -274,6 +277,13 @@ stage_pass_init :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) -> bool {
     surface_input(),
     .Cover,
   ) or_return
+  pass.blood = particle_pipeline(
+    base,
+    BLOOD_VERTEX,
+    BLOOD_FRAGMENT,
+    surface_input(),
+    .Stain,
+  ) or_return
   pass.fireflies = particle_pipeline(
     base,
     FIREFLY_VERTEX,
@@ -378,6 +388,7 @@ stage_pass_ready :: proc(pass: ^Stage_Pass, scene: shared.Scene_Id) -> bool {
     pass.rain,
     pass.dust,
     pass.puffs,
+    pass.blood,
     pass.fireflies,
     pass.palette,
     pass.finish,
@@ -400,7 +411,7 @@ stage_pass_destroy :: proc(pass: ^Stage_Pass, base: ^renderer.Renderer) {
     gpu.ReleaseGraphicsPipeline(base.device, pass.hidden[scene])
     gpu.ReleaseGraphicsPipeline(base.device, pass.ghost[scene])
   }
-  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.cover, pass.haunt, pass.outline, pass.occlusion, pass.light, pass.light_whole, pass.light_spread, pass.light_edges, pass.rain, pass.dust, pass.puffs, pass.fireflies, pass.palette, pass.finish, pass.present, pass.copy}) {
+  for pipeline in ([?]^sdl.GPUGraphicsPipeline{pass.cover, pass.haunt, pass.outline, pass.occlusion, pass.light, pass.light_whole, pass.light_spread, pass.light_edges, pass.rain, pass.dust, pass.puffs, pass.blood, pass.fireflies, pass.palette, pass.finish, pass.present, pass.copy}) {
     gpu.ReleaseGraphicsPipeline(base.device, pipeline)
   }
   for sampler in ([?]^sdl.GPUSampler{pass.nearest, pass.repeat, pass.smooth}) {
@@ -558,6 +569,7 @@ draw_still :: proc(
   if .Edges in plan.steps {
     gpu.TimePass(commands, "Light edges")
     draw_edges(pass, commands, lit[:], &frame)
+    draw_blood(pass, commands, stage, &frame)
     draw_opening(pass, commands, stage, &frame)
     draw_ghost(pass, commands, stage, &frame)
     if stage.potato && !stage.turned {
@@ -1143,6 +1155,29 @@ draw_blended :: proc(
 }
 
 @(private = "file")
+draw_blood :: proc(
+  pass: ^Stage_Pass,
+  commands: ^sdl.GPUCommandBuffer,
+  stage: ^shared.Stage,
+  frame: ^Frame_Data,
+) {
+  textures := screen_textures(pass, pass.empty)
+  draw_cards(
+    pass,
+    commands,
+    stage,
+    pass.targets.layers[pass.layer].lit,
+    textures[:],
+    frame,
+    nil,
+    "Blood",
+    pass.blood,
+    &pass.spilled,
+    &pass.spilled_firsts,
+  )
+}
+
+@(private = "file")
 draw_cards :: proc(
   pass: ^Stage_Pass,
   commands: ^sdl.GPUCommandBuffer,
@@ -1217,6 +1252,7 @@ upload_instances :: proc(
   pass.glowing = {}
   pass.outlined = {}
   pass.ghostly = {}
+  pass.spilled = {}
   if len(stage.instances) == 0 {
     return true
   }
@@ -1240,6 +1276,10 @@ upload_instances :: proc(
     }
     if .Ghostly in instance.flags {
       pass.ghostly[instance.mesh] += 1
+      continue
+    }
+    if .Spilled in instance.flags {
+      pass.spilled[instance.mesh] += 1
       continue
     }
     if .Only_Shadow in instance.flags {
@@ -1275,6 +1315,9 @@ upload_instances :: proc(
     pass.ghostly_firsts[index] = next
     places[.Ghostly][index] = next
     next += pass.ghostly[index]
+    pass.spilled_firsts[index] = next
+    places[.Spilled][index] = next
+    next += pass.spilled[index]
     pass.shelters[index] += pass.casters[index]
   }
   bytes := renderer.stream_map(base, &pass.instances) or_return
@@ -1291,6 +1334,8 @@ upload_instances :: proc(
       order = .Outlined
     } else if .Ghostly in instance.flags {
       order = .Ghostly
+    } else if .Spilled in instance.flags {
+      order = .Spilled
     } else if .Only_Shadow in instance.flags {
       order = .Hidden
     } else if .No_Shadow in instance.flags {
@@ -1324,6 +1369,7 @@ Order :: enum {
   Glowing,
   Outlined,
   Ghostly,
+  Spilled,
 }
 
 @(private = "file")
@@ -1333,6 +1379,7 @@ Blend :: enum {
   Cover,
   Mark,
   Add,
+  Stain,
 }
 
 @(private = "file")
@@ -1568,6 +1615,20 @@ screen_pipeline :: proc(
 color_target :: proc(format: sdl.GPUTextureFormat, blend: Blend) -> sdl.GPUColorTargetDescription {
   if blend == .None {
     return {format = format}
+  }
+  if blend == .Stain {
+    return {
+      format = format,
+      blend_state = {
+        enable_blend = true,
+        src_color_blendfactor = .DST_COLOR,
+        dst_color_blendfactor = .ZERO,
+        color_blend_op = .ADD,
+        src_alpha_blendfactor = .ZERO,
+        dst_alpha_blendfactor = .ONE,
+        alpha_blend_op = .ADD,
+      },
+    }
   }
   return {
     format = format,

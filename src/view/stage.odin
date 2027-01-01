@@ -205,7 +205,7 @@ rows_of :: proc(at, turn, scale: [3]f32) -> (rows: [3][4]f32) {
   return rows
 }
 
-@(private = "file")
+@(private)
 push :: proc(c: ^Context, instance: shared.Instance) {
   added := append(&c.stage.instances, instance)
   assert(added == 1, "MAX_INSTANCES is too small")

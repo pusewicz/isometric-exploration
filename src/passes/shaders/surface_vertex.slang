@@ -3,6 +3,9 @@
 static const uint BILLBOARD = 1u << 0;
 static const uint CUT = 1u << 3;
 static const uint ONLY_RAIN = 1u << 4;
+static const float LIQUID_CUSTOM = 50.0;
+static const float4 LIQUID_PAINT = float4(1.0, 1.0, 1.0, 0.9);
+static const float PLAIN_LAYER = 255.0;
 #include "cloth.slang"
 #include "paint.slang"
 
@@ -49,6 +52,10 @@ Fragment_Input vertex_main(Vertex_Input input) {
   output.color = float4(floor(min(paint.rgb * tone_of(input.tone), 255.0) + 0.5), paint.a) * (1.0 / 255.0);
   output.tint = input.tint;
   output.surface = float4(kind.x, kind.y, max(input.surface.y, kind.z * (1.0 / 255.0)), bend);
+  if (input.params.z == LIQUID_CUSTOM) {
+    output.color = LIQUID_PAINT;
+    output.surface = float4(PLAIN_LAYER, float(SOLID), 0.0, 0.0);
+  }
   float seen = (input.flags & CUT) != 0 ? 1.0 : 0.0;
   output.params = float4(input.params.x, input.params.y, input.params.z, (input.flags & ONLY_RAIN) != 0 ? -1.0 : seen);
   return output;

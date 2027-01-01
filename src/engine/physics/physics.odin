@@ -37,24 +37,33 @@ World :: struct {
   shapes:  [shared.MAX_HANGERS]b3.ShapeId,
   cloths:  [shared.CLOTHS][shared.CLOTH_POINTS]b3.BodyId,
   settled: [shared.CLOTHS][shared.CLOTH_POINTS][3]f32,
+  pool:    Pool,
 }
 
 physics_of :: proc(world: ^World) -> shared.Physics {
-  return {world, physics_start, physics_step, physics_poses}
+  return {
+    world,
+    physics_start,
+    physics_step,
+    physics_poses,
+    spill_empty,
+    spill_block,
+    spill_drop,
+    spill_fly,
+  }
 }
 
 physics_destroy :: proc(world: ^World) {
-  if world.id != {} {
-    sync.guard(&worlds_lock)
-    b3.DestroyWorld(world.id)
-  }
+  world_destroy(world.id)
+  world_destroy(world.pool.id)
   world^ = {}
 }
 
 @(private = "file")
 physics_start :: proc(data: rawptr, scene: ^shared.Physics_Scene) {
   world := (^World)(data)
-  physics_destroy(world)
+  world_destroy(world.id)
+  world.id = {}
   world.scene = scene^
   desc := b3.DefaultWorldDef()
   desc.gravity = {0, -scene.gravity, 0}
@@ -78,10 +87,18 @@ physics_start :: proc(data: rawptr, scene: ^shared.Physics_Scene) {
   }
 }
 
-@(private = "file")
+@(private)
 world_create :: proc(desc: b3.WorldDef) -> b3.WorldId {
   sync.guard(&worlds_lock)
   return b3.CreateWorld(desc)
+}
+
+@(private)
+world_destroy :: proc(id: b3.WorldId) {
+  if id != {} {
+    sync.guard(&worlds_lock)
+    b3.DestroyWorld(id)
+  }
 }
 
 @(private = "file")

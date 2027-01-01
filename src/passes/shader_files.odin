@@ -62,6 +62,11 @@ FIREFLY_VERTEX :: #load(SHADERS + "firefly.vert.wgsl")
 @(private)
 FIREFLY_FRAGMENT :: #load(SHADERS + "firefly.frag.wgsl")
 
+@(private)
+BLOOD_VERTEX :: #load(SHADERS + "blood.vert.wgsl")
+@(private)
+BLOOD_FRAGMENT :: #load(SHADERS + "blood.frag.wgsl")
+
 @(private, rodata)
 SCENE_VERTEX := [shared.Scene_Id][]u8 {
   .Camp = #load(SHADERS + "scene_camp.vert.wgsl"),

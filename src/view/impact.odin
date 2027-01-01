@@ -28,6 +28,8 @@ CHIP_SECONDS :: 1.2
 @(private = "file")
 CHIP_FALL :: 9.0
 @(private = "file")
+CHIP_SPREAD :: 2.6
+@(private = "file")
 SHOWN_LIMIT :: int(max(DUST_SECONDS, CHIP_SECONDS) * 15)
 @(private = "file")
 LINE_STEP :: 0.25
@@ -45,8 +47,6 @@ LOW_HEIGHT :: 0.7
 GROUND_HEIGHT :: 0.05
 @(private)
 DUST_TINT :: [3]f32{0.96, 0.92, 0.86}
-@(private = "file")
-LEATHER :: [3]f32{0.86, 0.68, 0.48}
 
 Impact_Kind :: enum {
   Person,
@@ -99,6 +99,9 @@ impact_draw :: proc(c: ^Context, rules: ^game.State) {
     return
   }
   impact := impact_of(&fight.shot, fight.shots)
+  if impact.kind == .Person {
+    return
+  }
   time := f32(shown) * SHOWN_SECONDS
   drift := puff_drift(rules, fight.shot.tick, impact.at.xz)
   dust_draw(c, &impact, fight.shots, time, drift, rules.sky.wetness)
@@ -114,12 +117,8 @@ dust_draw :: proc(
   drift: [2]f32,
   wetness: f32,
 ) {
-  puffs := DUST_PUFFS / 3
-  power := f32(0.5)
-  if impact.kind != .Person {
-    puffs = int(math.ceil(DUST_PUFFS * (1 - WET_DUST_LOSS * wetness)))
-    power = 1 - WET_POWER_LOSS * wetness
-  }
+  puffs := int(math.ceil(DUST_PUFFS * (1 - WET_DUST_LOSS * wetness)))
+  power := 1 - WET_POWER_LOSS * wetness
   for index in 0 ..< puffs {
     values: [5]f32
     for &value, salt in values {
@@ -151,20 +150,14 @@ chips_draw :: proc(c: ^Context, impact: ^Impact, shot: int, time: f32) {
   if time >= CHIP_SECONDS {
     return
   }
-  is_person := impact.kind == .Person
-  mesh := mesh_index(c, "scrap_plank" if is_person else "rock_0")
-  tint := LEATHER if is_person else [3]f32{1, 1, 1}
-  size, wide := f32(1), f32(2.6)
-  if is_person {
-    size, wide = 1.7, 4.4
-  }
-  way := impact.ahead if is_person || impact.kind == .Ground else -impact.ahead
+  mesh := mesh_index(c, "rock_0")
+  way := impact.ahead if impact.kind == .Ground else -impact.ahead
   for index in 0 ..< CHIPS {
     values: [5]f32
     for &value, salt in values {
       value = random(index + shot * CHIPS, IMPACT_SALT + 20 + salt)
     }
-    across := [2]f32{-way.y, way.x} * (values[0] - 0.5) * wide
+    across := [2]f32{-way.y, way.x} * (values[0] - 0.5) * CHIP_SPREAD
     speed := way * (0.4 + 1.6 * values[1]) + across
     rise := 1.6 + 2.4 * values[2]
     landing := (rise + math.sqrt(rise * rise + 2 * CHIP_FALL * impact.at.y)) / CHIP_FALL
@@ -180,8 +173,7 @@ chips_draw :: proc(c: ^Context, impact: ^Impact, shot: int, time: f32) {
       {
         at = {place.x, max(height, 0.03), place.y},
         turn = {flown * 11 * values[3], math.TAU * values[4], flown * 9 * values[0]},
-        scale = (0.12 + 0.12 * values[3]) * size,
-        tint = tint,
+        scale = 0.12 + 0.12 * values[3],
         id = DEBRIS_ID,
       },
     )
