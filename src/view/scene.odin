@@ -157,7 +157,7 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32, sway: ^Sway_Pose
       cart_draw(c, rules, lamps)
       continue
     }
-    place := game.actor_place(actor)
+    place := person_place(rules, id)
     armed := id == .Raider || (id == game.PLAYER && rules.fight.phase != .Quiet)
     mesh: int
     if game.is_guest(id) {
@@ -184,7 +184,7 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32, sway: ^Sway_Pose
       draw_actor(c, id, mesh, facing, pose, place, {.Outlined})
     }
   }
-  player := game.actor_place(&rules.actors[game.PLAYER])
+  player := person_place(rules, game.PLAYER)
   c.stage.cut = {
     on     = !c.stage.turned,
     at     = {player.x, CHEST_HEIGHT, player.y},

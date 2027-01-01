@@ -106,6 +106,7 @@ impact_draw :: proc(c: ^Context, rules: ^game.State) {
   drift := puff_drift(rules, fight.shot.tick, impact.at.xz)
   dust_draw(c, &impact, fight.shots, time, drift, rules.sky.wetness)
   chips_draw(c, &impact, fight.shots, time)
+  impact_sparks(c, rules, &impact)
 }
 
 @(private = "file")

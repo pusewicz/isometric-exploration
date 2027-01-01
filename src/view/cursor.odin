@@ -102,10 +102,16 @@ arrow_draw :: proc(rules: ^game.State, input: ^shared.View_Input, frame: ^shared
   frame.hides_pointer = true
 }
 
-@(private = "file")
-cursor_place :: proc(eye: ^Eye, cursor: Cursor, frame: ^shared.Frame) {
+@(private)
+cursor_place :: proc(
+  eye: ^Eye,
+  cursor: Cursor,
+  frame: ^shared.Frame,
+  grown: f32 = 1,
+  color := shared.WHITE,
+) {
   place := game.hex_place(cursor.hex)
-  size := eye_hexagon(eye)
+  size := eye_hexagon(eye) * grown
   corner := eye_canvas(eye, {place.x, 0, place.y}) - size / 2
   corner = linalg.floor(corner * eye.scale + 0.5) / eye.scale
   low := linalg.max(corner, [2]f32{})
@@ -121,7 +127,7 @@ cursor_place :: proc(eye: ^Eye, cursor: Cursor, frame: ^shared.Frame) {
       size = high - low,
       source = cursor_source(cursor.kind, cursor.active) + (low - corner) * texels,
       extent = (high - low) * texels,
-      color = shared.WHITE,
+      color = color,
     },
   )
 }

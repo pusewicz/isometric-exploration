@@ -109,6 +109,18 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - While blood is near, `palette_fill` puts `BLOOD_COLORS` in the place of every second dark gray, because the palette has no dark red. A test counts them, also after `look:palette`.
 - Blood dries in some seconds and stays for minutes. Rain washes it away, but not indoors. The group "Blood" of F1 changes the amount.
 
+## Feel
+
+- `src/view/feel.odin` has what makes the game answer: the kick and the shake of the view, the pause at a hit, the slow motion at the last one, the red edge, the banners, the trail of the health and the ring of a click.
+  `src/view/effects.odin` draws the trails of a shot, the shells, the sparks of the bench, the embers of the brazier and the water of the pump. All of it is only in the view: the states and the replays do not know it.
+- The view asks for a slower clock with `Frame.slowness`: 0 is normal, and the host gives fewer ticks. It is never 1, and always goes back to 0. What must go on during a pause uses `View_Input.seconds`, and all other effects the tick.
+  A multiplayer client has no fight, so its clock is never slow.
+- `person_place` gives the place where a fighter is drawn: back from the shot, but never into a closed hexagon. Use it, not `game.actor_place`, for all that is on the body, such as a label or the blood. The rules keep the person on the hexagon.
+- `eye_take` adds the shake to the middle of the view, as `bunker_quake`. The setting "Camera shake" turns both off.
+- The red edge comes once for each hit and fades, and the heart beats about once a second. Do not add a full-screen flash: more than three in a second can cause seizures.
+- During a fight the camera that follows shows both fighters, see `fight_lean` in `src/game/fight.odin`. This is in the rules, because the camera is, so it changes the states but not the fight.
+- `Feel.used` has the tick of the last use of each place, also by the people of the camp. So scale an effect on the whole view by `hear`.
+
 ## Multiplayer
 
 - `src/server` runs the real rules of `src/game` and decides everything. A client sends only its name, its character, and the hexagon of a click with walk or run.

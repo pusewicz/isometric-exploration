@@ -23,6 +23,14 @@ CLOTH_LIFT :: 5.5
 WARM_TICKS :: 480
 @(private = "file")
 CATCH_UP_TICKS :: 30
+@(private = "file")
+BLAST_TICKS :: 5
+@(private = "file")
+BLAST_PUSH :: 95
+@(private = "file")
+BLAST_ROOM :: 3
+@(private = "file")
+BELL_BLAST :: 0.35
 
 @(private = "file")
 Cloth_Shape :: struct {
@@ -62,6 +70,7 @@ Sway_Poses :: struct {
 sway_prepare :: proc(
   c: ^Context,
   state: ^Sway,
+  feel: ^Feel,
   rules: ^game.State,
   physics: ^shared.Physics,
 ) -> (
@@ -72,7 +81,7 @@ sway_prepare :: proc(
   if physics.world == nil {
     return poses
   }
-  moved := physics_follow(c, state, rules, physics)
+  moved := physics_follow(c, state, feel, rules, physics)
   for _, index in state.scene.hangers {
     poses.hangers[index] = linalg.normalize(linalg.lerp(DOWN, moved.hangers[index], power))
   }
@@ -146,6 +155,7 @@ physics_scene :: proc(c: ^Context) -> (scene: shared.Physics_Scene) {
 physics_follow :: proc(
   c: ^Context,
   state: ^Sway,
+  feel: ^Feel,
   rules: ^game.State,
   physics: ^shared.Physics,
 ) -> (
@@ -157,7 +167,7 @@ physics_follow :: proc(
     state.tick = rules.tick
     physics.start(physics.world, &state.scene)
     for back := WARM_TICKS; back > 0; back -= 1 {
-      physics_tick(rules, physics, &state.scene, f32(int(rules.tick % TIME_WRAP) - back))
+      physics_tick(rules, physics, &state.scene, f32(int(rules.tick % TIME_WRAP) - back), {})
     }
   }
   gap := max(rules.tick, state.tick) - min(rules.tick, state.tick)
@@ -165,11 +175,42 @@ physics_follow :: proc(
     state.tick = rules.tick
   }
   for state.tick < rules.tick {
-    physics_tick(rules, physics, &state.scene, f32(state.tick % TIME_WRAP))
+    blast := blast_at(feel, rules, state.tick)
+    physics_tick(rules, physics, &state.scene, f32(state.tick % TIME_WRAP), blast)
     state.tick += 1
   }
   physics.poses(physics.world, &poses)
   return poses
+}
+
+@(private = "file")
+Blast :: struct {
+  at:    [3]f32,
+  power: f32,
+}
+
+@(private = "file")
+blast_at :: proc(feel: ^Feel, rules: ^game.State, tick: u64) -> Blast {
+  shot := &rules.fight.shot
+  if rules.fight.shots > 0 && tick + 1 >= shot.tick && tick < shot.tick + BLAST_TICKS {
+    place := game.hex_place(shot.from)
+    return {{place.x, 1.2, place.y}, 1}
+  }
+  if rung, ok := feel.used[.Bell].?; ok && tick + 1 >= rung && tick < rung + BLAST_TICKS {
+    place := game.hex_place(game.LEVEL_SPOTS[.Bell].at)
+    return {{place.x, 1.2, place.y}, BELL_BLAST}
+  }
+  return {}
+}
+
+@(private = "file")
+blast_push :: proc(blast: Blast, place: [3]f32) -> [3]f32 {
+  if blast.power <= 0 {
+    return {}
+  }
+  away := place - blast.at
+  far := linalg.length(away) / BLAST_ROOM
+  return linalg.normalize0(away) * (BLAST_PUSH * blast.power / (1 + far * far))
 }
 
 @(private = "file")
@@ -178,6 +219,7 @@ physics_tick :: proc(
   physics: ^shared.Physics,
   scene: ^shared.Physics_Scene,
   tick: f32,
+  blast: Blast,
 ) {
   time := tick * shared.TICK_SECONDS
   wind := wind_at(time, rules.sky.wind)
@@ -186,12 +228,14 @@ physics_tick :: proc(
     push := wind_push(&wind, hanger.hook.xz, time)
     size := linalg.length(push)
     forces.hangers[index] = [3]f32{push.x, 0, push.y} * (LAMP_WIND / max(math.sqrt(size), 0.01))
+    forces.hangers[index] += blast_push(blast, hanger.hook)
   }
   for &cloth, index in scene.cloths {
     for place, point in cloth {
       push := wind_push(&wind, place.xz, time)
       along := linalg.dot(push, wind.way)
       forces.cloths[index][point] = {push.x, along, push.y} * {3, CLOTH_LIFT, 3}
+      forces.cloths[index][point] += blast_push(blast, place)
     }
   }
   physics.step(physics.world, &forces, shared.TICK_SECONDS)
