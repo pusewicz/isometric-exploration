@@ -117,6 +117,9 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   A multiplayer client has no fight, so its clock is never slow.
 - `person_place` gives the place where a fighter is drawn: back from the shot, but never into a closed hexagon. Use it, not `game.actor_place`, for all that is on the body, such as a label or the blood. The rules keep the person on the hexagon.
 - `eye_take` adds the shake to the middle of the view, as `bunker_quake`. The setting "Camera shake" turns both off.
+- `src/view/cinema.odin` moves the camera in on the person who falls at the last hit, with `eye.turn` and `eye.center`, as the turned camera does. It is only in the view. It needs "Camera shake" on: without it, the slow motion is short and the view stays.
+  `yaw_choose` picks the side where closed hexagons and the shooter hide the least, and tall `prop` nodes open there as `tall` does. A click or a key ends it. After a loss it stays until the player has health again: the fight goes from `Lost` to `Fighting`, never through `Quiet`.
+- In this slow motion, `Instance.tween` mixes two poses of a clip on the graphics card, because people have only 10 poses a second. It is 0 at all other times, and the ray traced shadows do not know it.
 - The red edge comes once for each hit and fades, and the heart beats about once a second. Do not add a full-screen flash: more than three in a second can cause seizures.
 - During a fight the camera that follows shows both fighters, see `fight_lean` in `src/game/fight.odin`. This is in the rules, because the camera is, so it changes the states but not the fight.
 - `Feel.used` has the tick of the last use of each place, also by the people of the camp. So scale an effect on the whole view by `hear`.
