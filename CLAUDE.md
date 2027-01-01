@@ -103,7 +103,7 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
   More damage gives more drops, and the last hit gives the most. A person who falls gets a pool.
 - Box3D moves the drops in a world of its own, `src/engine/physics/spill.odin`, so they never change the lamps and the cloths. Its walls are the closed hexagons near a hit, as boxes: `#` is higher than a person, and `x` is low.
   A drop goes away when it lands, and the view makes a splat from the place, the direction and the speed. A clot lands three times.
-- A splat is an instance with `Spilled`, only in the pass "Blood". It comes after the light and multiplies the lit picture, so the shadows and the lamps stay correct. The pass finds the surface under each pixel, so a splat follows
+- A splat is an instance with `Spilled`, only in the pass "Blood". It comes after the light and multiplies the lit picture, so the shadows and the lamps stay correct. `FRESH_RED` and `DRY_RED` are the least red of a splat, whatever the surface: without them, blood on a dark wall is black. The pass finds the surface under each pixel, so a splat follows
   the ground and the walls. People, water and fire get none, and a splat of a wall (`Run`) skips flat surfaces such as the awning in front of it. With "Potato mode" it is a kept pass.
 - The drops use the mesh `rock_0` with `LIQUID_CUSTOM`, which replaces its material by a smooth liquid.
 - While blood is near, `palette_fill` puts `BLOOD_COLORS` in the place of every second dark gray, because the palette has no dark red. A test counts them, also after `look:palette`.
