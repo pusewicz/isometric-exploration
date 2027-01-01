@@ -17,6 +17,8 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - Each fact has one owner. If two numbers must fit, calculate one from the other, or test it.
 - Saved enum values have fixed numbers, and saved fields have fixed sizes.
 - When the owner asks for commits, make one for each working step.
+- In a project thread, commit and push to the thread's own pull request branch without asking. This is the owner's explicit instruction. Never push to `main`, never force-push, and never merge.
+- Only the owner approves `reference:update`. After the approval, make, commit and push the pictures without asking again.
 - Use the owner's Mac or PC in one visit for a pull request, after the change is complete and has passed the checks that run elsewhere. In this visit, do all that needs that computer:
   tests, times, reference pictures, screenshots and the playtest build. Write the full list before it. Go earlier only if the result decides how the work continues, if the owner wants to try
   the change, or if the work is not possible elsewhere.
