@@ -37,6 +37,7 @@ Instance :: struct {
   id:     f32,
   phase:  f32,
   custom: f32,
+  tween:  f32,
   flags:  Instance_Flags,
   mesh:   u32,
 }

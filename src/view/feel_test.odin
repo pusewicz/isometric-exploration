@@ -25,7 +25,7 @@ fixture_shot :: proc(fixture: ^Fixture, shooter: game.Actor_Id, damage: int) {
 
 @(private = "file")
 slow_seconds :: proc(fixture: ^Fixture) -> (seconds, deepest: f32) {
-  for _ in 0 ..< 300 {
+  for _ in 0 ..< 400 {
     fixture_update(fixture)
     if fixture.frame.slowness > 0 {
       seconds += 1.0 / 60
@@ -53,7 +53,7 @@ a_hit_slows_the_time_for_a_moment_and_a_miss_does_not :: proc(t: ^testing.T) {
   }
   testing.expect_value(t, lengths[0], 0)
   testing.expect(t, lengths[1] > 0.1 && lengths[1] < 0.3)
-  testing.expect(t, lengths[2] > lengths[1] && lengths[2] < 1.5)
+  testing.expect(t, lengths[2] > 4 && lengths[2] < 6)
 }
 
 @(test)
@@ -156,5 +156,85 @@ shells_fall_after_a_reload_and_land :: proc(t: ^testing.T) {
     casing := &feel.casings[index]
     lands := casing_lands(casing)
     testing.expect(t, lands > casing.tick && lands - casing.tick < 2 * shared.TICKS_PER_SECOND)
+  }
+}
+
+@(private = "file")
+fixture_last_hit :: proc(shooter: game.Actor_Id, shake := true) -> ^Fixture {
+  fixture := fixture_create()
+  fixture.settings.shake = shake
+  fixture_fight(fixture)
+  fixture_update(fixture)
+  fixture_shot(fixture, shooter, 1000)
+  fixture_update(fixture)
+  return fixture
+}
+
+@(test)
+the_camera_moves_in_on_the_last_hit_and_goes_back :: proc(t: ^testing.T) {
+  fixture := fixture_last_hit(game.PLAYER)
+  defer free(fixture)
+  cinema := &fixture.view.feel.cinema
+  testing.expect_value(t, cinema.who, game.Actor_Id.Raider)
+  nearest: f32
+  before := fixture.frame.stage.turn
+  for _ in 0 ..< 600 {
+    fixture_update(fixture)
+    turn := fixture.frame.stage.turn
+    testing.expect(t, abs(turn.zoom - before.zoom) < 0.05 && abs(turn.yaw - before.yaw) < 0.05)
+    nearest = max(nearest, turn.zoom)
+    before = turn
+  }
+  testing.expect(t, nearest > 1.4)
+  testing.expect(t, !cinema.on)
+  testing.expect_value(t, fixture.frame.stage.turn, shared.Turn{})
+  testing.expect(t, !fixture.frame.stage.turned)
+}
+
+@(test)
+a_click_ends_the_slow_motion_and_gives_no_order :: proc(t: ^testing.T) {
+  fixture := fixture_last_hit(game.PLAYER)
+  defer free(fixture)
+  for _ in 0 ..< 60 {
+    fixture_update(fixture)
+  }
+  click := shared.View_Input {
+    seconds = 1.0 / 60,
+    pointer = {position = {200, 200}, inside = true, clicked = true},
+  }
+  fixture_update(fixture, click)
+  testing.expect_value(t, fixture.frame.order, shared.Order{})
+  for _ in 0 ..< 150 {
+    fixture_update(fixture)
+  }
+  testing.expect(t, !fixture.view.feel.cinema.on)
+  testing.expect_value(t, fixture.frame.slowness, 0)
+}
+
+@(test)
+the_camera_stays_with_the_player_until_the_fight_starts_again :: proc(t: ^testing.T) {
+  fixture := fixture_last_hit(.Raider)
+  defer free(fixture)
+  fixture.rules.fight.phase = .Lost
+  for _ in 0 ..< 600 {
+    fixture_update(fixture)
+  }
+  cinema := &fixture.view.feel.cinema
+  testing.expect_value(t, cinema.blend, 1)
+  for _ in 0 ..< game.LOST_TICKS + 1 {
+    game.state_step(&fixture.rules, {})
+  }
+  testing.expect_value(t, fixture.rules.fight.phase, game.Fight_Phase.Fighting)
+  fixture_update(fixture)
+  testing.expect(t, !cinema.on && !fixture.frame.stage.turned)
+}
+
+@(test)
+without_camera_shake_the_last_hit_keeps_the_view :: proc(t: ^testing.T) {
+  fixture := fixture_last_hit(game.PLAYER, shake = false)
+  defer free(fixture)
+  for _ in 0 ..< 120 {
+    fixture_update(fixture)
+    testing.expect(t, !fixture.frame.stage.turned)
   }
 }

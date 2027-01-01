@@ -44,6 +44,7 @@ Draw :: struct {
   id:     int,
   phase:  f32,
   custom: f32,
+  tween:  f32,
   frame:  int,
   flags:  shared.Instance_Flags,
 }
@@ -87,6 +88,7 @@ draw_mesh :: proc(c: ^Context, mesh: int, options: Draw) {
   frames := mesh_frames(c, mesh)
   rows := rows_of(options.at, options.turn, scale)
   rows[0].y += options.lean
+  frame := (options.frame % frames + frames) % frames
   push(
     c,
     {
@@ -95,8 +97,9 @@ draw_mesh :: proc(c: ^Context, mesh: int, options: Draw) {
       id = f32(options.id & 255),
       phase = options.phase,
       custom = options.custom,
+      tween = options.tween if frame + 1 < frames else 0,
       flags = options.flags,
-      mesh = u32(mesh + (options.frame % frames + frames) % frames),
+      mesh = u32(mesh + frame),
     },
   )
 }

@@ -80,7 +80,7 @@ state_update :: proc(
   footsteps_update(state, rules)
   tracks_update(state, rules)
   blood_update(state, rules, &input.physics)
-  feel_update(state, rules, input.seconds, frame)
+  feel_update(state, rules, &input, settings.shake, frame)
   remember(state, rules)
   state.online = input.online
   frame.background = {0, 0, 0, 1}
@@ -119,9 +119,11 @@ state_update :: proc(
     feel_shift(&state.feel),
     settings.shake,
   )
+  cinema := &state.feel.cinema
+  cinema_eye(cinema, rules, input.tick_fraction, &eye)
   hover: Maybe(game.Hex)
   offer: Maybe(game.Offer)
-  if !menu_open {
+  if !menu_open && !cinema.on {
     hover = eye_hover(&eye, rules, &input.pointer)
   }
   if hex, ok := hover.?; ok && game.fight_may_act(rules, game.PLAYER) {
@@ -137,7 +139,9 @@ state_update :: proc(
   }
   frame.stage.potato = settings.potato
   build_stage(state, rules, &input, &eye, hover, frame)
-  cursor_draw(rules, &eye, hover, &input, frame)
+  if !cinema.on {
+    cursor_draw(rules, &eye, hover, &input, frame)
+  }
   ring_draw(&state.feel, &eye, frame)
   if !menu_open {
     areas: Areas
@@ -148,7 +152,7 @@ state_update :: proc(
     fight_draw(&state.feel, rules, &eye, offer, &areas, &input, language, frame)
     balloons_draw(rules, &eye, &areas, frame)
     names_draw(rules, &eye, &areas, frame)
-    if !rules.dialog.open {
+    if !rules.dialog.open && !cinema.on {
       talk_draw(&state.talk, rules, &eye, &areas, language, frame)
       ghost_speak(rules, &eye, &areas, language, frame)
       meeting_speak(rules, &eye, &areas, language, frame)
@@ -261,7 +265,7 @@ build_stage :: proc(
   flight_draw(&c, rules, input.tick_fraction)
   dust_prepare(&c, rules)
   sway := sway_prepare(&c, &state.sway, &state.feel, rules, &input.physics)
-  scene_draw(&c, rules, lamps, &sway)
+  scene_draw(&c, rules, lamps, &sway, &state.feel.cinema)
   effects_draw(&c, &state.feel, rules)
   footsteps_draw(&c, &state.footsteps, rules)
   tracks_draw(&c, &state.tracks)

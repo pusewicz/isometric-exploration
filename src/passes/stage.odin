@@ -110,6 +110,7 @@ Stage_Pass :: struct {
   shadow:           Height_Map,
   rain_map:         Height_Map,
   instances:        renderer.Stream,
+  tweened:          [MAX_MESHES]bool,
   counts:           [MAX_MESHES]u32,
   firsts:           [MAX_MESHES]u32,
   cuts:             [MAX_MESHES]u32,
@@ -817,12 +818,25 @@ draw_meshes :: proc(
   models: ^Model_Set,
   counts, firsts: ^[MAX_MESHES]u32,
 ) {
-  buffers := [?]sdl.GPUBufferBinding{{buffer = models.vertices}, {buffer = pass.instances.buffer}}
+  buffers := [?]sdl.GPUBufferBinding {
+    {buffer = models.vertices},
+    {buffer = pass.instances.buffer},
+    {buffer = models.vertices},
+  }
   gpu.BindVertexBuffers(render, 0, raw_data(buffers[:]), len(buffers))
   gpu.BindIndexBuffer(render, {buffer = models.indices}, ._32BIT)
   for index in models.order {
     mesh := models.meshes[index]
     if counts[index] > 0 && mesh.index_count > 0 {
+      if pass.tweened[index] {
+        next := models.meshes[index + 1].first_vertex - mesh.first_vertex
+        buffers[2].offset = u32(next) * size_of(shared.Pack_Vertex)
+        gpu.BindVertexBuffers(render, 2, &buffers[2], 1)
+      }
+      defer if pass.tweened[index] {
+        buffers[2].offset = 0
+        gpu.BindVertexBuffers(render, 2, &buffers[2], 1)
+      }
       gpu.DrawIndexedPrimitives(
         render,
         mesh.index_count,
@@ -1246,6 +1260,7 @@ upload_instances :: proc(
   stage: ^shared.Stage,
 ) -> bool {
   pass.counts = {}
+  pass.tweened = {}
   pass.casters = {}
   pass.shelters = {}
   pass.blended = {}
@@ -1258,6 +1273,9 @@ upload_instances :: proc(
   }
   hidden: [MAX_MESHES]u32
   for instance in stage.instances {
+    if instance.tween > 0 {
+      pass.tweened[instance.mesh] = true
+    }
     if .Only_Rain in instance.flags {
       pass.shelters[instance.mesh] += 1
       continue
@@ -1345,7 +1363,7 @@ upload_instances :: proc(
     data[place^] = {
       rows   = instance.rows,
       tint   = instance.tint,
-      params = {instance.id, instance.phase, instance.custom, 0},
+      params = {instance.id, instance.phase, instance.custom, instance.tween},
       flags  = transmute(u32)instance.flags,
     }
     place^ += 1
@@ -1486,6 +1504,7 @@ ROW :: u32(size_of([4]f32))
 SURFACE_BUFFERS := [?]sdl.GPUVertexBufferDescription {
   {slot = 0, pitch = size_of(shared.Pack_Vertex), input_rate = .VERTEX},
   {slot = 1, pitch = size_of(Instance_Data), input_rate = .INSTANCE},
+  {slot = 2, pitch = size_of(shared.Pack_Vertex), input_rate = .VERTEX},
 }
 
 @(private = "file", rodata)
@@ -1501,6 +1520,8 @@ SURFACE_ATTRIBUTES := [?]sdl.GPUVertexAttribute {
   {8, 1, .FLOAT4, u32(offset_of(Instance_Data, tint))},
   {9, 1, .FLOAT4, u32(offset_of(Instance_Data, params))},
   {10, 1, .UINT, u32(offset_of(Instance_Data, flags))},
+  {11, 2, .FLOAT3, u32(offset_of(shared.Pack_Vertex, position))},
+  {12, 2, .BYTE4_NORM, u32(offset_of(shared.Pack_Vertex, normal))},
 }
 
 @(private = "file")
