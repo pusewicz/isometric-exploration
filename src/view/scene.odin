@@ -142,7 +142,8 @@ scene_draw :: proc(
   draw_nodes(c, "ground", {.No_Shadow}, id = GROUND_ID)
   draw_water(c)
   fireflies_draw(c, rules)
-  draw_nodes(c, "prop")
+  opened := shared.Instance_Flags{.Cut} if cinema.blend > 0 else {}
+  draw_nodes(c, "prop", opened, solid_below = FIGURE_HEIGHT)
   draw_nodes(c, "tall", {.Cut}, solid_below = FIGURE_HEIGHT)
   draw_nodes(c, "wall", {.Cut}, id = WALL_ID)
   yard_draw(c, rules)
