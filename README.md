@@ -78,7 +78,7 @@ no TLS, so put a proxy with a certificate in front of it. `rake web:serve` sends
 8. Gusts of wind cross the camp. They bend the grass, the flags and the fire, and take dust with them when the ground is dry.
    The hanging lamps swing with their light and shadows, and the cloth of the tent and of the awning moves. Box3D calculates them.
    When a shot hits, Box3D also moves the drops of blood. They leave splats on the ground and the walls, which dry, stay for minutes and go in the rain.
-   A hit also stops the time for a moment, pushes the person back and kicks the view. The last hit of a fight plays in slow motion. The setting "Camera shake" keeps the view still.
+   A hit also stops the time for a moment, pushes the person back and kicks the view. The last hit of a fight plays in slow motion. Turn off the setting "Camera shake" to keep the view still.
 9. Each step leaves a print in the ground, and the cat leaves paws. Each hexagon keeps its last four prints. Time and gusts wear them away in about four minutes, and rain in about half a minute.
 10. In a dry night, a few fireflies glow over the grass and the pond. Each one has a bloom, lights the ground near it, and shows in the reflection of the pond.
    As the games of that time did, the night then exchanges 16 pale colors of the palette for greens.
