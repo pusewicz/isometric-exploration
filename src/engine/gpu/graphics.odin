@@ -113,6 +113,7 @@ Pipeline :: struct {
   released: bool,
   handle:   wgpu.RenderPipeline,
   layout:   wgpu.PipelineLayout,
+  inputs:   wgpu.BindGroupLayout,
   textures: wgpu.BindGroupLayout,
   vertex:   Shader,
   fragment: Shader,
@@ -438,9 +439,12 @@ CreateGraphicsPipeline :: proc(
     }
     assert(append(&pipeline.colors, color) == 1, "MAX_COLORS is too small")
   }
-  pipeline.textures = texture_layout_create(&pipeline.fragment)
+  if pipeline.vertex.samplers > 0 {
+    pipeline.inputs = texture_layout_create(&pipeline.vertex, {.Vertex})
+  }
+  pipeline.textures = texture_layout_create(&pipeline.fragment, {.Fragment})
   layouts := [GROUP_COUNT]wgpu.BindGroupLayout {
-    graphics.empty_layout,
+    pipeline.inputs if pipeline.inputs != nil else graphics.empty_layout,
     graphics.uniform_layout,
     pipeline.textures,
     graphics.uniform_layout,
@@ -558,6 +562,9 @@ ReleaseGraphicsPipeline :: proc(device: ^sdl.GPUDevice, handle: ^sdl.GPUGraphics
   }
   wgpu.PipelineLayoutRelease(pipeline.layout)
   wgpu.BindGroupLayoutRelease(pipeline.textures)
+  if pipeline.inputs != nil {
+    wgpu.BindGroupLayoutRelease(pipeline.inputs)
+  }
   if pipeline.state == .Compiling {
     pipeline.released = true
     return
@@ -569,11 +576,14 @@ ReleaseGraphicsPipeline :: proc(device: ^sdl.GPUDevice, handle: ^sdl.GPUGraphics
 }
 
 @(private = "file")
-texture_layout_create :: proc(shader: ^Shader) -> wgpu.BindGroupLayout {
+texture_layout_create :: proc(
+  shader: ^Shader,
+  stages: wgpu.ShaderStageFlags,
+) -> wgpu.BindGroupLayout {
   entries: [MAX_SLOTS * 2]wgpu.BindGroupLayoutEntry
   for slot in 0 ..< shader.samplers {
     linear := slot in shader.slots.linear
-    visibility := wgpu.ShaderStageFlags{.Fragment}
+    visibility := stages
     if slot in shader.slots.vertex {
       visibility += {.Vertex}
     }
@@ -650,7 +660,8 @@ UploadToTexture :: proc(
 ) {
   texture := (^Texture)(destination.texture)
   row := source.pixels_per_row if source.pixels_per_row > 0 else destination.w
-  bytes_per_row := row * size_of([4]u8)
+  pixel := u32(size_of([4]f32) if texture.format == .RGBA32Float else size_of([4]u8))
+  bytes_per_row := row * pixel
   bytes := (^Transfer)(source.transfer_buffer).bytes[source.offset:][:bytes_per_row *
   destination.h]
   wgpu.QueueWriteTexture(
@@ -824,6 +835,16 @@ BindIndexBuffer :: proc(
   )
 }
 
+BindVertexSamplers :: proc(
+  handle: ^sdl.GPURenderPass,
+  first: u32,
+  bindings: [^]sdl.GPUTextureSamplerBinding,
+  count: u32,
+) {
+  commands := (^Commands)(handle)
+  samplers_bind(commands, 0, commands.pipeline.inputs, first, bindings, count)
+}
+
 BindFragmentSamplers :: proc(
   handle: ^sdl.GPURenderPass,
   first: u32,
@@ -831,6 +852,18 @@ BindFragmentSamplers :: proc(
   count: u32,
 ) {
   commands := (^Commands)(handle)
+  samplers_bind(commands, 2, commands.pipeline.textures, first, bindings, count)
+}
+
+@(private = "file")
+samplers_bind :: proc(
+  commands: ^Commands,
+  group_index: u32,
+  layout: wgpu.BindGroupLayout,
+  first: u32,
+  bindings: [^]sdl.GPUTextureSamplerBinding,
+  count: u32,
+) {
   entries: [MAX_SLOTS * 2]wgpu.BindGroupEntry
   for binding, index in bindings[:count] {
     slot := first + u32(index)
@@ -845,13 +878,9 @@ BindFragmentSamplers :: proc(
   }
   group := wgpu.DeviceCreateBindGroup(
     graphics.device,
-    &{
-      layout = commands.pipeline.textures,
-      entryCount = uint(count * 2),
-      entries = raw_data(entries[:]),
-    },
+    &{layout = layout, entryCount = uint(count * 2), entries = raw_data(entries[:])},
   )
-  wgpu.RenderPassEncoderSetBindGroup(commands.pass, 2, group)
+  wgpu.RenderPassEncoderSetBindGroup(commands.pass, group_index, group)
   wgpu.BindGroupRelease(group)
 }
 
@@ -925,6 +954,8 @@ texture_format :: proc(format: sdl.GPUTextureFormat) -> wgpu.TextureFormat {
     return .RGBA8Unorm
   case .R16G16B16A16_FLOAT:
     return .RGBA16Float
+  case .R32G32B32A32_FLOAT:
+    return .RGBA32Float
   case .R32_FLOAT:
     return .R32Float
   case .R16G16_FLOAT:
