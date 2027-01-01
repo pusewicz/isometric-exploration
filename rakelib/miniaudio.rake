@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "digest"
+
 MINIAUDIO_VERSION = "0.11.26"
 MINIAUDIO_CHECKSUM = "838ba55a21c9142adf7b76bdc4351e5cd8b7ae128f46b25ec25f94ae9969c600"
 MINIAUDIO_URL = "https://github.com/mackron/miniaudio/archive/refs/tags/#{MINIAUDIO_VERSION}.tar.gz".freeze
@@ -25,9 +27,17 @@ def miniaudio_library(platform)
   "#{libraries_directory(platform)}/miniaudio/#{MINIAUDIO_LIBRARIES.fetch(platform_system(platform))}"
 end
 
+def miniaudio_stamp_file(platform)
+  "#{miniaudio_library(platform)}.stamp"
+end
+
+def miniaudio_stamp
+  Digest::SHA256.file(MINIAUDIO_BUILD_FILE).hexdigest
+end
+
 def miniaudio_current?(platform)
-  library = miniaudio_library(platform)
-  File.exist?(library) && File.mtime(library) >= File.mtime(MINIAUDIO_BUILD_FILE)
+  stamp_file = miniaudio_stamp_file(platform)
+  File.exist?(miniaudio_library(platform)) && File.exist?(stamp_file) && File.read(stamp_file) == miniaudio_stamp
 end
 
 def copy_miniaudio_bindings(directory)
@@ -58,6 +68,8 @@ namespace :miniaudio do
   desc "Build the pinned static miniaudio #{MINIAUDIO_VERSION}"
   task :install do
     load_visual_studio
+    stamp = miniaudio_stamp
     miniaudio_build_commands(HOST_PLATFORM).each { |command| sh(*command) }
+    File.write(miniaudio_stamp_file(HOST_PLATFORM), stamp)
   end
 end
