@@ -38,9 +38,9 @@ fn model_set_load(mut set: ModelSet, blit: gpu.Blit, assets: shared.SceneAssets,
   model_set_destroy(mut set)
   set.tiles = tiles
   set.plan = plan_create(strip)
-  if rays { set.rays = ray_shapes_create(pack) }
-  set.vertices = gpu.Gpu.buffer_create(.Vertex, shared.most_size(pack.vertices * shared.PACK_VERTEX_BYTES, 16))
-  set.indices = gpu.Gpu.buffer_create(.Index, shared.most_size(pack.indices * 4, 16))
+  set.vertices = models_buffer(.Vertex, pack.vertices * shared.PACK_VERTEX_BYTES, rays)
+  set.indices = models_buffer(.Index, pack.indices * 4, rays)
+  if rays { set.rays = ray_shapes_create(pack, set.vertices, set.indices) }
   set.meshes = mesh_ranges(pack)
   set.order = order_meshes(pack)
   set.pack = pack
@@ -142,4 +142,9 @@ fn tiles_load(blit: gpu.Blit, strip: image.Image) -> Option<gpu.Texture> needs {
     gpu.Gpu.submit()
   }
   .Some(texture)
+}
+
+fn models_buffer(kind: gpu.BufferKind, bytes: u64, rays: bool) -> gpu.Buffer needs { gpu.Gpu } {
+  let size = shared.most_size(bytes, 16)
+  if rays { gpu.Gpu.ray_buffer_create(kind, size) } else { gpu.Gpu.buffer_create(kind, size) }
 }

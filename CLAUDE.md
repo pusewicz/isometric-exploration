@@ -327,10 +327,13 @@ Real-time 3D in the look of the pre-rendered isometric games of the late 1990s, 
 - Each pixel starts with 3 rays to fixed places on the lamp, and takes 14 where they disagree. Do not turn the places from pixel to pixel: the soft edges then show dots.
 - `room` of `light` in `src/view/stage.blood` is the distance around a lamp in which nothing stops its light. Without it, the table under the shop lamp makes the floor dark.
 - WebGPU has no rays, so `src/engine/gpu/rays_metal.m` calls Metal, and `rays_none.c` has empty versions for the other systems. wgpu-native 29 does not give its queue, and work on another queue has no order with it.
-  `gpu_rays_watch` therefore replaces the method of the Metal device that makes a queue, only while wgpu creates its device. After an update of wgpu, check the log for "The rays are off".
+  `gpu_rays_watch` therefore replaces the method of the Metal device that makes a queue, only while wgpu creates its device. The rays read the models from the buffers of wgpu: `ray_buffer_create` finds them in the same way.
+  After an update of wgpu, check the log for "The rays are off".
 - A mesh gets its structure when it is first drawn. People, cloths and flags get a new one in each frame, from vertices that `rays_bend.ray.slang` bends. Grass stands still for the rays.
 - `slangc` writes the Metal code of `*.ray.slang`, but forgets that a shadow ray can stop at its first hit. `rakelib/shaders.rake` adds that line, and stops if it does not find the place.
 - One ray in each pixel costs about 1 ms on an M3 Max at 2560 x 1440. Rays for the sun, the occlusion and reflections were tried: they cost 2 to 5 ms and changed little.
+- Rays need about 780 MB more memory on an M3 Max, and 560 MB of it belong to the driver: it takes them when a shader with a ray query runs for the first time. The size of the picture does not change this.
+  About 290 MB are for any query, 220 for a scene with instances, and 50 for things that are not opaque. Our own buffers and structures are small.
 
 ## Kept picture
 

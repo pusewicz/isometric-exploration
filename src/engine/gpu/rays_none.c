@@ -17,23 +17,19 @@ void gpu_rays_close(void) {
 void gpu_rays_collect(void) {
 }
 
-uint64_t gpu_ray_models_create(uint64_t vertex_bytes, uint64_t index_bytes, uint64_t stride, uint64_t meshes) {
-  (void)vertex_bytes;
-  (void)index_bytes;
+void gpu_ray_buffer_watch(void) {
+}
+
+void gpu_ray_buffer_found(uint64_t buffer) {
+  (void)buffer;
+}
+
+uint64_t gpu_ray_models_create(uint64_t vertices, uint64_t indices, uint64_t stride, uint64_t meshes) {
+  (void)vertices;
+  (void)indices;
   (void)stride;
   (void)meshes;
   return 0;
-}
-
-void gpu_ray_models_fill(uint64_t models, uint64_t vertex_at, const uint32_t *vertices, size_t vertex_words, uint64_t index_at,
-                         const uint32_t *indices, size_t index_words) {
-  (void)models;
-  (void)vertex_at;
-  (void)vertices;
-  (void)vertex_words;
-  (void)index_at;
-  (void)indices;
-  (void)index_words;
 }
 
 void gpu_ray_models_set_mesh(uint64_t models, uint64_t index, uint32_t first_index, uint32_t index_count, uint32_t first_vertex, bool solid) {

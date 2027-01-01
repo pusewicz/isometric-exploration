@@ -198,8 +198,8 @@ layer Canvas: gpu.Gpu needs { Card } {
   }
 
   fn rays_supported() -> bool { false }
-  fn ray_models_create(vertex_bytes: u64, index_bytes: u64, stride: u64, meshes: u64) -> gpu.RayModels { gpu.RayModels {} }
-  fn ray_models_fill(models: gpu.RayModels, vertex_at: u64, vertices: [u32], index_at: u64, indices: [u32]) {}
+  fn ray_buffer_create(kind: gpu.BufferKind, size: u64) -> gpu.Buffer { gpu.Buffer {} }
+  fn ray_models_create(vertices: gpu.Buffer, indices: gpu.Buffer, stride: u64, meshes: u64) -> gpu.RayModels { gpu.RayModels {} }
   fn ray_models_set_mesh(models: gpu.RayModels, index: u64, mesh: gpu.RayMesh) {}
   fn ray_models_release(models: gpu.RayModels) {}
   fn ray_pipeline_create(code: [u8], names: [gpu.RayName]) -> gpu.RayPipeline { gpu.RayPipeline {} }

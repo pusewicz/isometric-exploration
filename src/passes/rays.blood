@@ -54,9 +54,9 @@ fn rays_pass_destroy(pass: RaysPass) needs { gpu.Gpu } {
   gpu.Gpu.ray_pipeline_release(pass.lamps)
 }
 
-fn ray_shapes_create(pack: shared.Pack) -> RayShapes needs { gpu.Gpu } {
+fn ray_shapes_create(pack: shared.Pack, vertices: gpu.Buffer, indices: gpu.Buffer) -> RayShapes needs { gpu.Gpu } {
   RayShapes {
-    models: gpu.Gpu.ray_models_create(pack.vertices * shared.PACK_VERTEX_BYTES, pack.indices * 4, shared.PACK_VERTEX_BYTES, pack.meshes.len())
+    models: gpu.Gpu.ray_models_create(vertices, indices, shared.PACK_VERTEX_BYTES, pack.meshes.len())
     meshes: Vec.filled(pack.meshes.len(), gpu.RayMesh {})
     vertices: Vec.filled(pack.meshes.len(), 0u64)
     bends: Vec.filled(pack.meshes.len(), false)
@@ -66,7 +66,6 @@ fn ray_shapes_create(pack: shared.Pack) -> RayShapes needs { gpu.Gpu } {
 fn ray_shapes_fill(mut shapes: RayShapes, pack: shared.Pack, part: shared.ModelPart, open: shared.OpenPart, materials: [shared.Material]) needs { gpu.Gpu } {
   if shapes.models.handle == 0 { return }
   let range = shared.pack_range(pack, part)
-  gpu.Gpu.ray_models_fill(shapes.models, range.first_vertex * shared.PACK_VERTEX_BYTES, open.vertices, range.first_index * 4, open.indices)
   let kinds: Vec<shared.MaterialKind> = []
   for i in 0..pack.materials.len() {
     let found = shared.material_named(materials, pack.materials[i], i)

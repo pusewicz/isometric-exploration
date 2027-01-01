@@ -222,6 +222,31 @@ test "people hide from a fight" {
   }
 }
 
+test "a fight does not bring back who has left" {
+  let state = state_new(1)
+  state.fight.on = false
+  time_set(mut state, 22 * HOUR_TICKS)
+  for _ in 0..3 * HOUR_TICKS {
+    if state.actors[PEDDLER].activity is .Away { break }
+    state_step(mut state, shared.Input {})
+  }
+  for id in [PEDDLER, CART] { assert state.actors[id].activity is .Away }
+  state.actors[PLAYER].hex = OPEN_HEX
+  state.actors[PLAYER].health = 1
+  state.actors[RAIDER].hex = west_of(2)
+  set_activity(mut state.actors[RAIDER], .Stand)
+  for _ in 0..120 * shared.TICKS_PER_SECOND {
+    let input = shared.Input {}
+    if fight_may_act(state, PLAYER) { input.pressed = std.Flags32.of(shared.Action.EndTurn) }
+    state_step(mut state, input)
+    for id in [PEDDLER, CART] { assert state.actors[id].activity is .Away }
+    if state.fight.losses > 0 && state.fight.phase is .Fighting { break }
+  }
+  assert state.fight.losses == 1
+  assert state.fight.phase is .Fighting
+  assert state_is_valid(state)
+}
+
 test "each entry is open and leads to the camp" {
   let state = state_new(1)
   for entry in LEVEL_ENTRIES {

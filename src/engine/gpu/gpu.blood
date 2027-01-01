@@ -239,8 +239,8 @@ pub service Gpu {
   fn dispatch(pipeline: ComputePipeline, reads: [Texture], output: Texture, groups: [u32; 3])
 
   fn rays_supported() -> bool
-  fn ray_models_create(vertex_bytes: u64, index_bytes: u64, stride: u64, meshes: u64) -> RayModels
-  fn ray_models_fill(models: RayModels, vertex_at: u64, vertices: [u32], index_at: u64, indices: [u32])
+  fn ray_buffer_create(kind: BufferKind, size: u64) -> Buffer
+  fn ray_models_create(vertices: Buffer, indices: Buffer, stride: u64, meshes: u64) -> RayModels
   fn ray_models_set_mesh(models: RayModels, index: u64, mesh: RayMesh)
   fn ray_models_release(models: RayModels)
   fn ray_pipeline_create(code: [u8], names: [RayName]) -> RayPipeline

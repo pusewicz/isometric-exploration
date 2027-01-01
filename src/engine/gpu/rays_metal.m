@@ -17,6 +17,7 @@
 #define NOT_BOUND (-1)
 #define NO_SET 0xffffffffu
 #define NAME_LIMIT 32
+#define KNOWN_BUFFERS 4
 
 enum { BUFFER_FRAME, BUFFER_SCENE, BUFFER_THINGS, BUFFER_VERTICES, BUFFER_INDICES, BUFFER_OUTPUT, BUFFERS };
 enum { FILTER_NEAREST, FILTER_SMOOTH, FILTER_REPEAT, FILTERS };
@@ -24,6 +25,12 @@ enum { FILTER_NEAREST, FILTER_SMOOTH, FILTER_REPEAT, FILTERS };
 static const char *const buffer_names[BUFFERS] = {"frame", "scene", "things", "vertices", "indices", "output"};
 
 typedef void *(*QueueCreate)(void *device, SEL selector, NSUInteger count);
+typedef void *(*BufferCreate)(void *device, SEL selector, NSUInteger length, MTLResourceOptions options);
+
+typedef struct {
+  uint64_t handle;
+  void *metal;
+} KnownBuffer;
 
 typedef struct {
   uint32_t first_index;
@@ -64,8 +71,11 @@ typedef struct {
 
 static id<MTLDevice> device_metal;
 static id<MTLCommandQueue> queue_metal;
-static Method queue_method;
-static QueueCreate queue_original;
+static Method watch_method;
+static IMP watch_original;
+static void *created_buffer;
+static KnownBuffer known_buffers[KNOWN_BUFFERS];
+static size_t known_next;
 static id<MTLSamplerState> samplers[FILTERS];
 static Work works[MAX_WORKS];
 static size_t work_count;
@@ -86,31 +96,64 @@ static size_t bent_count;
 static size_t bent_longest;
 
 static void *queue_create(void *device, SEL selector, NSUInteger count) {
-  void *queue = queue_original(device, selector, count);
+  void *queue = ((QueueCreate)watch_original)(device, selector, count);
   if (queue != NULL && queue_metal == nil) {
     queue_metal = [(id<MTLCommandQueue>)queue retain];
   }
   return queue;
 }
 
+static void *buffer_create(void *device, SEL selector, NSUInteger length, MTLResourceOptions options) {
+  created_buffer = ((BufferCreate)watch_original)(device, selector, length, options);
+  return created_buffer;
+}
+
+static void watch_start(id<MTLDevice> device, const char *selector, IMP seen) {
+  watch_method = class_getInstanceMethod(object_getClass(device), sel_registerName(selector));
+  if (watch_method != NULL) {
+    watch_original = method_getImplementation(watch_method);
+    method_setImplementation(watch_method, seen);
+  }
+}
+
+static void watch_end(void) {
+  if (watch_method != NULL) {
+    method_setImplementation(watch_method, watch_original);
+    watch_method = NULL;
+  }
+}
+
 void gpu_rays_watch(void) {
   id<MTLDevice> device = MTLCreateSystemDefaultDevice();
-  if (device == nil) {
-    return;
+  if (device != nil) {
+    watch_start(device, "newCommandQueueWithMaxCommandBufferCount:", (IMP)queue_create);
+    [device release];
   }
-  queue_method = class_getInstanceMethod(object_getClass(device), sel_registerName("newCommandQueueWithMaxCommandBufferCount:"));
-  if (queue_method != NULL) {
-    queue_original = (QueueCreate)method_getImplementation(queue_method);
-    method_setImplementation(queue_method, (IMP)queue_create);
-  }
-  [device release];
 }
 
 void gpu_rays_found(void) {
-  if (queue_method != NULL) {
-    method_setImplementation(queue_method, (IMP)queue_original);
-    queue_method = NULL;
+  watch_end();
+}
+
+void gpu_ray_buffer_watch(void) {
+  created_buffer = NULL;
+  watch_start(device_metal, "newBufferWithLength:options:", (IMP)buffer_create);
+}
+
+void gpu_ray_buffer_found(uint64_t buffer) {
+  watch_end();
+  known_buffers[known_next] = (KnownBuffer){buffer, created_buffer};
+  known_next = (known_next + 1) % KNOWN_BUFFERS;
+}
+
+static id<MTLBuffer> buffer_known(uint64_t buffer) {
+  for (size_t age = 1; age <= KNOWN_BUFFERS; age += 1) {
+    KnownBuffer *known = &known_buffers[(known_next + KNOWN_BUFFERS - age) % KNOWN_BUFFERS];
+    if (known->handle == buffer) {
+      return (id<MTLBuffer>)known->metal;
+    }
   }
+  return nil;
 }
 
 uint32_t gpu_rays_support(WGPUDevice device) {
@@ -141,22 +184,20 @@ void gpu_rays_close(void) {
   device_metal = nil;
 }
 
-uint64_t gpu_ray_models_create(uint64_t vertex_bytes, uint64_t index_bytes, uint64_t stride, uint64_t meshes) {
+uint64_t gpu_ray_models_create(uint64_t vertices, uint64_t indices, uint64_t stride, uint64_t meshes) {
+  id<MTLBuffer> vertex_buffer = buffer_known(vertices);
+  id<MTLBuffer> index_buffer = buffer_known(indices);
+  if (vertex_buffer == nil || index_buffer == nil) {
+    return 0;
+  }
   Models *models = calloc(1, sizeof(Models));
   models->stride = stride;
   models->count = meshes;
-  models->vertices = [device_metal newBufferWithLength:MAX(vertex_bytes, 16) options:0];
-  models->indices = [device_metal newBufferWithLength:MAX(index_bytes, 16) options:0];
+  models->vertices = [vertex_buffer retain];
+  models->indices = [index_buffer retain];
   models->meshes = calloc(meshes, sizeof(Mesh));
   models->structures = calloc(meshes, sizeof(id));
   return (uint64_t)(uintptr_t)models;
-}
-
-void gpu_ray_models_fill(uint64_t handle, uint64_t vertex_at, const uint32_t *vertices, size_t vertex_words, uint64_t index_at,
-                         const uint32_t *indices, size_t index_words) {
-  Models *models = (Models *)(uintptr_t)handle;
-  memcpy((uint8_t *)[models->vertices contents] + vertex_at, vertices, vertex_words * 4);
-  memcpy((uint8_t *)[models->indices contents] + index_at, indices, index_words * 4);
 }
 
 void gpu_ray_models_set_mesh(uint64_t handle, uint64_t index, uint32_t first_index, uint32_t index_count, uint32_t first_vertex, bool solid) {

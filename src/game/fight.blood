@@ -353,6 +353,7 @@ priv fn fight_start(mut state: State) {
 
 priv fn fight_again(mut state: State) {
   for id in 0..PEOPLE {
+    if state.actors[id].activity is .Away { continue }
     let start = state.fight.starts[id]
     state.actors[id].hex = start.hex
     state.actors[id].facing = start.facing
@@ -434,7 +435,8 @@ priv fn reload(mut state: State, id: u64) {
 priv fn others_hide(mut state: State) {
   for id in 0..PEOPLE {
     let bit: u64 = 1 << id
-    if is_fighter(id) || id == CART || state.fight.hidden & bit != 0 || !is_resting(state.actors[id].activity) { continue }
+    if is_fighter(id) || id == CART || is_out(state.actors[id].activity) { continue }
+    if state.fight.hidden & bit != 0 || !is_resting(state.actors[id].activity) { continue }
     state.fight.hidden |= bit
     if hiding_place(state, id) is .Some(hex) { let _ = actor_send(mut state, id, hex, Errand {}) }
   }

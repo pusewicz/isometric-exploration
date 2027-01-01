@@ -51,8 +51,9 @@ pub extern service Glue {
   priv fn rays_support(device: WgpuDevice) -> u32 = "gpu_rays_support"
   priv fn rays_close() = "gpu_rays_close"
   priv fn rays_collect() = "gpu_rays_collect"
-  priv fn ray_models_create(vertex_bytes: u64, index_bytes: u64, stride: u64, meshes: u64) -> u64 = "gpu_ray_models_create"
-  priv fn ray_models_fill(models: u64, vertex_at: u64, vertices: [u32], index_at: u64, indices: [u32]) = "gpu_ray_models_fill"
+  priv fn ray_buffer_watch() = "gpu_ray_buffer_watch"
+  priv fn ray_buffer_found(buffer: u64) = "gpu_ray_buffer_found"
+  priv fn ray_models_create(vertices: u64, indices: u64, stride: u64, meshes: u64) -> u64 = "gpu_ray_models_create"
   priv fn ray_models_set_mesh(models: u64, index: u64, first_index: u32, index_count: u32, first_vertex: u32, solid: bool) = "gpu_ray_models_set_mesh"
   priv fn ray_models_release(models: u64) = "gpu_ray_models_release"
   priv fn ray_pipeline_create(code: [u8], names: [u8], filters: [u32]) -> u64 = "gpu_ray_pipeline_create"
@@ -404,6 +405,13 @@ fn native_buffer_create(g: Graphics, kind: BufferKind, bytes: u64) -> Buffer nee
   let rounded = shared.round_up(bytes, 4)
   let usage = if kind is .Vertex { BUFFER_USAGE_VERTEX } else { BUFFER_USAGE_INDEX }
   Buffer { handle: plain_buffer(g, usage | BUFFER_USAGE_COPY_DST, rounded).raw, size: rounded }
+}
+
+fn native_ray_buffer_create(g: Graphics, kind: BufferKind, bytes: u64) -> Buffer needs { Wgpu, Glue } {
+  Glue.ray_buffer_watch()
+  let buffer = native_buffer_create(g, kind, bytes)
+  Glue.ray_buffer_found(buffer.handle)
+  buffer
 }
 
 fn native_sampler_create(g: Graphics, filter: Filter, address: Address) -> Sampler needs { Wgpu } {
@@ -1067,11 +1075,13 @@ pub layer Native(surface: Surface): Gpu needs { Wgpu, Glue, shared.Log } {
   }
 
   fn rays_supported() -> bool { graphics.with_mutex { mut g => native_rays_supported(g) } }
-  fn ray_models_create(vertex_bytes: u64, index_bytes: u64, stride: u64, meshes: u64) -> RayModels {
-    RayModels { handle: Glue.ray_models_create(vertex_bytes, index_bytes, stride, meshes) }
+  fn ray_buffer_create(kind: BufferKind, size: u64) -> Buffer {
+    graphics.with_mutex { mut g => native_ray_buffer_create(g, kind, size) }
   }
-  fn ray_models_fill(models: RayModels, vertex_at: u64, vertices: [u32], index_at: u64, indices: [u32]) {
-    Glue.ray_models_fill(models.handle, vertex_at, vertices, index_at, indices)
+  fn ray_models_create(vertices: Buffer, indices: Buffer, stride: u64, meshes: u64) -> RayModels {
+    let models = RayModels { handle: Glue.ray_models_create(vertices.handle, indices.handle, stride, meshes) }
+    if models.handle == 0 { shared.log_warning("The rays are off, because the memory of the models is unknown") }
+    models
   }
   fn ray_models_set_mesh(models: RayModels, index: u64, mesh: RayMesh) {
     Glue.ray_models_set_mesh(models.handle, index, mesh.first_index, mesh.index_count, mesh.first_vertex, mesh.solid)
