@@ -164,8 +164,8 @@ rays_build :: proc(
   if lamps == 0 {
     return false
   }
-  things := make([dynamic]gpu.Ray_Thing, context.temp_allocator)
-  data := make([dynamic]Ray_Data, context.temp_allocator)
+  things := make([dynamic]gpu.Ray_Thing, 0, len(stage.instances), context.temp_allocator)
+  data := make([dynamic]Ray_Data, 0, len(stage.instances), context.temp_allocator)
   bent, vertices := 0, 0
   for bending in ([?]bool{true, false}) {
     for &instance in stage.instances {
