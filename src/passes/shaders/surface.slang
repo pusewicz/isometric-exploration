@@ -15,6 +15,8 @@ struct Vertex_Input {
   float4 tint : TINT;
   float4 params : PARAMS;
   uint flags : FLAGS;
+  float3 next_position : NEXT_POSITION;
+  float4 next_normal : NEXT_NORMAL;
 }
 
 struct Fragment_Input {

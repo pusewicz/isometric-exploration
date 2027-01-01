@@ -11,6 +11,7 @@ static const float PLAIN_LAYER = 255.0;
 
 [shader("vertex")]
 Fragment_Input vertex_main(Vertex_Input input) {
+  float3 position = lerp(input.position, input.next_position, input.params.w);
   float3 world;
   float3 normal;
   if ((input.flags & BILLBOARD) != 0) {
@@ -19,12 +20,12 @@ Fragment_Input vertex_main(Vertex_Input input) {
     world = origin + right * dot(input.position.xy, input.row_x.xy) + float3(0, input.position.y * input.row_y.y, 0);
     normal = float3(-right.z, 0, right.x);
   } else {
-    float4 local = float4(input.position, 1.0);
+    float4 local = float4(position, 1.0);
     world = float3(dot(input.row_x, local), dot(input.row_y, local), dot(input.row_z, local));
     float3 x = float3(input.row_x.x, input.row_y.x, input.row_z.x);
     float3 y = float3(input.row_x.y, input.row_y.y, input.row_z.y);
     float3 z = float3(input.row_x.z, input.row_y.z, input.row_z.z);
-    float3 n = input.normal.xyz;
+    float3 n = lerp(input.normal.xyz, input.next_normal.xyz, input.params.w);
     normal = normalize(cross(y, z) * n.x + cross(z, x) * n.y + cross(x, y) * n.z);
   }
   float bend = input.surface.z;

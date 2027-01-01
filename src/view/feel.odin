@@ -55,6 +55,8 @@ EDGE_COLOR :: [3]f32{0.40, 0.01, 0.01}
 @(private = "file")
 BAR_PART :: 0.075
 @(private = "file")
+CINEMA_BAR_PART :: 0.11
+@(private = "file")
 BANNER_IN :: 0.16
 @(private = "file")
 BANNER_OUT :: 0.3
@@ -73,7 +75,7 @@ RELOAD_OPENS :: 9 * shared.TICKS_PER_SECOND / game.UNITS_PER_SECOND
 @(private)
 MAX_CASINGS :: 12
 
-@(private = "file")
+@(private)
 Pause :: struct {
   age:   f32,
   still: f32,
@@ -108,6 +110,13 @@ DEADLY_PAUSE := Pause {
   ease  = 0.45,
   depth = 0.72,
 }
+@(private = "file", rodata)
+CINEMA_PAUSE := Pause {
+  still = 0.12,
+  slow  = 4.0,
+  ease  = 1.0,
+  depth = 0.78,
+}
 
 @(private)
 Casing :: struct {
@@ -125,6 +134,7 @@ Feel :: struct {
   shake:       f32,
   time:        f32,
   pause:       Pause,
+  cinema:      Cinema,
   hurt:        f32,
   duck:        f32,
   health:      [game.Actor_Id]f32,
@@ -142,7 +152,13 @@ Feel :: struct {
 }
 
 @(private)
-feel_update :: proc(state: ^State, rules: ^game.State, seconds: f32, frame: ^shared.Frame) {
+feel_update :: proc(
+  state: ^State,
+  rules: ^game.State,
+  input: ^shared.View_Input,
+  moves: bool,
+  frame: ^shared.Frame,
+) {
   feel := &state.feel
   if !feel.ready {
     feel^ = {
@@ -155,8 +171,9 @@ feel_update :: proc(state: ^State, rules: ^game.State, seconds: f32, frame: ^sha
       feel.health[id] = f32(rules.actors[id].health)
     }
   }
-  feel_settle(feel, rules, seconds)
-  feel_events(state, rules)
+  feel_settle(feel, rules, input.seconds)
+  feel_events(state, rules, moves)
+  cinema_update(feel, rules, input)
   frame.slowness = pause_depth(&feel.pause)
 }
 
@@ -173,6 +190,9 @@ feel_settle :: proc(feel: ^Feel, rules: ^game.State, seconds: f32) {
   feel.shake = max(feel.shake - SHAKE_CALMS * seconds, 0)
   feel.hurt = max(feel.hurt - seconds / HURT_SECONDS, 0)
   feel.duck *= math.exp(-seconds / DUCK_SECONDS)
+  if feel.cinema.on {
+    feel.duck = max(feel.duck, 0.6 * feel.cinema.blend)
+  }
   steps := int(math.ceil(seconds / KICK_STEP))
   for _ in 0 ..< steps {
     part := seconds / f32(steps)
@@ -195,11 +215,11 @@ feel_settle :: proc(feel: ^Feel, rules: ^game.State, seconds: f32) {
 }
 
 @(private = "file")
-feel_events :: proc(state: ^State, rules: ^game.State) {
+feel_events :: proc(state: ^State, rules: ^game.State, moves: bool) {
   feel := &state.feel
   fight := &rules.fight
   if fight.shots != state.shots {
-    feel_shot(feel, rules)
+    feel_shot(feel, rules, moves)
   }
   if fight.reloads != state.reloads {
     casings_throw(feel, rules)
@@ -227,7 +247,7 @@ feel_events :: proc(state: ^State, rules: ^game.State) {
 }
 
 @(private = "file")
-feel_shot :: proc(feel: ^Feel, rules: ^game.State) {
+feel_shot :: proc(feel: ^Feel, rules: ^game.State, moves: bool) {
   shot := &rules.fight.shot
   ahead := shot_way(shot)
   feel.duck = 1
@@ -239,7 +259,10 @@ feel_shot :: proc(feel: ^Feel, rules: ^game.State) {
   feel.shake = DEADLY_SHAKE if deadly else HIT_SHAKE
   feel.pause = HIT_PAUSE if shot.shooter == game.PLAYER else HURT_PAUSE
   if deadly {
-    feel.pause = DEADLY_PAUSE
+    feel.pause = CINEMA_PAUSE if moves else DEADLY_PAUSE
+    if moves {
+      cinema_start(&feel.cinema, rules)
+    }
   }
   if shot.shooter != game.PLAYER {
     feel.hurt = 1
@@ -359,7 +382,7 @@ feel_draw :: proc(
     power = max(power, 0.16 + 0.22 * math.exp(-4 * since))
   }
   edge_draw(frame, power)
-  bars_draw(&feel.pause, frame)
+  bars_draw(&feel.pause, CINEMA_BAR_PART if feel.cinema.on else BAR_PART, frame)
   if rules.fight.phase != .Lost {
     banner_draw(&feel.banner, areas, language, frame)
   }
@@ -400,7 +423,7 @@ edge_draw :: proc(frame: ^shared.Frame, power: f32) {
 }
 
 @(private = "file")
-bars_draw :: proc(pause: ^Pause, frame: ^shared.Frame) {
+bars_draw :: proc(pause: ^Pause, part: f32, frame: ^shared.Frame) {
   end := pause.still + pause.slow + pause.ease
   if pause.slow <= 0 || pause.age >= end {
     return
@@ -408,7 +431,7 @@ bars_draw :: proc(pause: ^Pause, frame: ^shared.Frame) {
   shown := math.smoothstep(f32(0), 0.18, pause.age)
   shown *= 1 - math.smoothstep(end - 0.35, end, pause.age)
   canvas := shared.world_canvas(frame)
-  high := math.floor(canvas.y * BAR_PART * shown)
+  high := math.floor(canvas.y * part * shown)
   if high >= 1 {
     draw_box(frame, {}, {canvas.x, high}, {0, 0, 0, 1})
     draw_box(frame, {0, canvas.y - high}, {canvas.x, high}, {0, 0, 0, 1})

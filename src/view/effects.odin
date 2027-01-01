@@ -79,14 +79,14 @@ RECOIL :: 0.16
 @(private = "file")
 RECOIL_UNITS :: 9
 
-person_place :: proc(rules: ^game.State, id: game.Actor_Id) -> [2]f32 {
+person_place :: proc(rules: ^game.State, id: game.Actor_Id, ahead: f32 = 0) -> [2]f32 {
   actor := game.actor_at(rules, id)
   place := game.actor_place(actor)
   if id not_in game.FIGHTERS || rules.fight.shots == 0 {
     return place
   }
   shot := &rules.fight.shot
-  units := f32(actor.units)
+  units := f32(actor.units) + ahead
   #partial switch actor.activity {
   case .Shoot:
     if units >= game.SHOOT_ACTION && shot.shooter == id {

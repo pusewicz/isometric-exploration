@@ -2,6 +2,7 @@ package view
 
 import "core:fmt"
 import "core:math"
+import "core:math/linalg"
 import "core:strings"
 
 import "../../build/materials"
@@ -131,7 +132,13 @@ scene_assets :: proc() -> [shared.Scene_Id]shared.Scene_Assets {
 }
 
 @(private)
-scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32, sway: ^Sway_Poses) {
+scene_draw :: proc(
+  c: ^Context,
+  rules: ^game.State,
+  lamps: f32,
+  sway: ^Sway_Poses,
+  cinema: ^Cinema,
+) {
   draw_nodes(c, "ground", {.No_Shadow}, id = GROUND_ID)
   draw_water(c)
   fireflies_draw(c, rules)
@@ -157,7 +164,8 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32, sway: ^Sway_Pose
       cart_draw(c, rules, lamps)
       continue
     }
-    place := person_place(rules, id)
+    ahead := cinema_ahead(cinema, rules, c.part, id)
+    place := person_place(rules, id, ahead)
     armed := id == .Raider || (id == game.PLAYER && rules.fight.phase != .Quiet)
     mesh: int
     if game.is_guest(id) {
@@ -179,14 +187,23 @@ scene_draw :: proc(c: ^Context, rules: ^game.State, lamps: f32, sway: ^Sway_Pose
     if id == .Cat {
       pose = cat_pose(actor, mesh_frames(c, mesh))
     }
-    draw_actor(c, id, mesh, facing, pose, place)
-    if id == game.PLAYER {
-      draw_actor(c, id, mesh, facing, pose, place, {.Outlined})
+    tween: f32
+    if ahead > 0 {
+      fine := (f32(actor.units) + ahead) / game.POSE_UNITS
+      pose = int(fine)
+      tween = fine - f32(pose)
+    }
+    draw_actor(c, id, mesh, facing, pose, place, tween = tween)
+    if id == game.PLAYER && cinema.blend <= 0 {
+      draw_actor(c, id, mesh, facing, pose, place, {.Outlined}, tween)
     }
   }
   player := person_place(rules, game.PLAYER)
+  if cinema.blend > 0 {
+    player = linalg.lerp(player, cinema.at, cinema.blend)
+  }
   c.stage.cut = {
-    on     = !c.stage.turned,
+    on     = !c.stage.turned || cinema.blend > 0,
     at     = {player.x, CHEST_HEIGHT, player.y},
     radius = SEE_THROUGH_RADIUS,
   }
@@ -277,6 +294,7 @@ draw_actor :: proc(
   pose: int,
   place: [2]f32,
   flags := shared.Instance_Flags{},
+  tween: f32 = 0,
 ) {
   step := game.direction_step(facing)
   draw(
@@ -286,6 +304,7 @@ draw_actor :: proc(
       at = {place.x, 0, place.y},
       turn = {0, math.atan2(step.x, step.y), 0},
       frame = pose,
+      tween = tween,
       id = actor_outline(id),
       flags = flags,
     },

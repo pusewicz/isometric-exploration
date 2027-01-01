@@ -91,10 +91,10 @@ fight_draw :: proc(
   buffer: [48]u8
   result_buffer: [16]u8
   result := result_text(rules, texts, result_buffer[:])
-  defer if result != "" {
-    result_draw(rules, eye, areas, result, frame)
+  defer if result != "" && feel.cinema.blend < 1 {
+    result_draw(rules, eye, areas, result, 1 - feel.cinema.blend, frame)
   }
-  if fight.phase != .Fighting {
+  if fight.phase != .Fighting || feel.cinema.on {
     return
   }
   chosen, chosen_ok := offer.?
@@ -122,6 +122,7 @@ result_draw :: proc(
   eye: ^Eye,
   areas: ^Areas,
   text: string,
+  shown: f32,
   frame: ^shared.Frame,
 ) {
   shot := &rules.fight.shot
@@ -152,7 +153,7 @@ result_draw :: proc(
   if shot.hit {
     color = HURT_COLOR if target == game.PLAYER else ACCENT
   }
-  color.a = 1 - math.smoothstep(f32(0.7), 1, part)
+  color.a = shown * (1 - math.smoothstep(f32(0.7), 1, part))
   append(areas, Box{position, size + scale})
   draw_big(frame, text, position, scale, color)
 }
