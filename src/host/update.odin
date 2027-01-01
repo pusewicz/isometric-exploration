@@ -131,7 +131,7 @@ app_update :: proc(
     start := time.tick_now()
     pressed := input.pressed if !app.frame.blocked else {}
     rules_input := input.input if !app.frame.blocked else {}
-    ticks := clock_advance(&app.clock, seconds, pressed)
+    ticks := clock_advance(&app.clock, seconds * f64(1 - app.frame.slowness), pressed)
     app.clock.drag += rules_input.drag
     for _ in 0 ..< ticks {
       step_game(app, rules_input) or_break

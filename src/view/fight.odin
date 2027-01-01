@@ -22,9 +22,17 @@ LABEL_LINE :: 10
 @(private = "file")
 LABEL_EDGE :: 2
 @(private = "file")
-RESULT_WAIT :: shared.TICKS_PER_SECOND / 5
+RESULT_WAIT :: 2
 @(private = "file")
-RESULT_TICKS :: 3 * shared.TICKS_PER_SECOND / 2
+RESULT_TICKS :: 5 * shared.TICKS_PER_SECOND / 4
+@(private = "file")
+RESULT_POP :: 7
+@(private = "file")
+RESULT_RISE :: 16
+@(private = "file")
+HURT_COLOR :: shared.Color{0.98, 0.36, 0.24, 1}
+@(private = "file")
+TRAIL_COLOR :: shared.Color{0.98, 0.94, 0.82, 1}
 @(private = "file")
 FADE_WAIT :: shared.TICKS_PER_SECOND
 @(private = "file")
@@ -49,7 +57,7 @@ REFUSAL_TEXTS := [game.Refusal]Text {
   .No_Points = .No_Points,
 }
 
-Areas :: [dynamic; 12 + MAX_BALLOONS + MAX_NAMES]Box
+Areas :: [dynamic; 16 + MAX_BALLOONS + MAX_NAMES]Box
 
 Label_Side :: enum {
   Around,
@@ -57,6 +65,7 @@ Label_Side :: enum {
 }
 
 fight_draw :: proc(
+  feel: ^Feel,
   rules: ^game.State,
   eye: ^Eye,
   offer: Maybe(game.Offer),
@@ -70,7 +79,10 @@ fight_draw :: proc(
   fight := &rules.fight
   frame.stage.fade = fade_of(rules)
   if fight.phase == .Lost {
-    draw_centered(frame, texts[.You_Fell], math.floor(canvas.y / 2) - 4, LIGHT)
+    text := texts[.You_Fell]
+    scale := big_scale(text, canvas.x, 3)
+    size := [2]f32{text_width(text), GLYPH_EXTENT.y} * scale
+    draw_big(frame, text, linalg.floor((canvas - size) / 2), scale, HURT_COLOR)
     return
   }
   if eye.bent {
@@ -79,9 +91,8 @@ fight_draw :: proc(
   buffer: [48]u8
   result_buffer: [16]u8
   result := result_text(rules, texts, result_buffer[:])
-  target := game.fight_enemy(fight.shot.shooter)
-  if result != "" && (target == game.PLAYER || fight.phase != .Fighting) {
-    label_draw(frame, areas, head_of(rules, eye, target), result, ACCENT)
+  defer if result != "" {
+    result_draw(rules, eye, areas, result, frame)
   }
   if fight.phase != .Fighting {
     return
@@ -100,13 +111,50 @@ fight_draw :: proc(
     }
   }
   color := LIGHT
-  aimed := chosen_ok && chosen.kind == .Shoot && chosen.refusal == .None
-  if result != "" && target == .Raider && !aimed {
-    text = result
-    color = ACCENT
-  }
   health := f32(rules.actors[.Raider].health) / f32(game.FULL_HEALTH[.Raider])
-  label_draw(frame, areas, head_of(rules, eye, .Raider), text, color, health)
+  trail := feel.health[.Raider] / f32(game.FULL_HEALTH[.Raider])
+  label_draw(frame, areas, head_of(rules, eye, .Raider), text, color, health, trail = trail)
+}
+
+@(private = "file")
+result_draw :: proc(
+  rules: ^game.State,
+  eye: ^Eye,
+  areas: ^Areas,
+  text: string,
+  frame: ^shared.Frame,
+) {
+  shot := &rules.fight.shot
+  target := game.fight_enemy(shot.shooter)
+  canvas := shared.world_canvas(frame)
+  since := f32(rules.tick - shot.tick) - RESULT_WAIT
+  scale: f32 = 1
+  if shot.hit {
+    scale = 3 if since < RESULT_POP || shot_kills(rules) else 2
+  }
+  size := [2]f32{text_width(text), GLYPH_EXTENT.y} * scale
+  part := since / (RESULT_TICKS - RESULT_WAIT)
+  rise := math.floor(RESULT_RISE * (1 - (1 - part) * (1 - part)))
+  position, ok := label_place(areas, canvas, head_of(rules, eye, target), size + scale, .Above)
+  if !ok {
+    return
+  }
+  rising: for step in 0 ..< int(min(rise, position.y - LABEL_EDGE)) {
+    for area in areas {
+      if boxes_overlap(area, {position - {0, f32(step + 1)}, size + scale}) {
+        rise = f32(step)
+        break rising
+      }
+    }
+  }
+  position.y = max(position.y - rise, LABEL_EDGE)
+  color := LIGHT
+  if shot.hit {
+    color = HURT_COLOR if target == game.PLAYER else ACCENT
+  }
+  color.a = 1 - math.smoothstep(f32(0.7), 1, part)
+  append(areas, Box{position, size + scale})
+  draw_big(frame, text, position, scale, color)
 }
 
 @(private = "file")
@@ -137,13 +185,16 @@ fade_of :: proc(rules: ^game.State) -> f32 {
 
 @(private)
 head_of :: proc(rules: ^game.State, eye: ^Eye, id: game.Actor_Id) -> [2]f32 {
-  place := game.actor_place(game.actor_at(rules, id))
+  place := person_place(rules, id)
   return eye_canvas(eye, {place.x, figure_height(id), place.y})
 }
 
 @(private = "file")
-bar_draw :: proc(frame: ^shared.Frame, position, size: [2]f32, part: f32) {
+bar_draw :: proc(frame: ^shared.Frame, position, size: [2]f32, part, trail: f32) {
   draw_box(frame, position, size, SPENT_COLOR)
+  if trail > part {
+    draw_box(frame, position, {math.ceil(size.x * trail), size.y}, TRAIL_COLOR)
+  }
   if part > 0 {
     draw_box(frame, position, {math.ceil(size.x * part), size.y}, HEALTH_COLOR)
   }
@@ -159,6 +210,7 @@ label_draw :: proc(
   health: Maybe(f32) = nil,
   side := Label_Side.Around,
   letters := 0,
+  trail: f32 = 0,
 ) {
   part, barred := health.?
   canvas := shared.world_canvas(frame)
@@ -185,8 +237,8 @@ label_draw :: proc(
     size.y = LABEL_HEIGHT + f32(len(lines) - 1) * LABEL_LINE
   }
   if barred {
-    size.x = max(size.x, 28)
-    size.y += 4
+    size.x = max(size.x, 36)
+    size.y += 5
   }
   position, ok := label_place(areas, canvas, anchor, size, side)
   if !ok {
@@ -199,7 +251,7 @@ label_draw :: proc(
     draw_text(frame, line, position + {left, 2 + f32(index) * LABEL_LINE}, color)
   }
   if barred {
-    bar_draw(frame, position + {2, size.y - 3}, {size.x - 4, 2}, part)
+    bar_draw(frame, position + {2, size.y - 4}, {size.x - 4, 3}, part, trail)
   }
 }
 

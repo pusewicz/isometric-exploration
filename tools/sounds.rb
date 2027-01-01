@@ -142,3 +142,58 @@ save("thunder", thunder.map { |sample| Math.tanh(sample * 1.2) }, 0.95)
 
 far = rumble(7.0, 95, 8, 0.25)
 save("thunder_far", far.map { |sample| Math.tanh(sample * 60) }, 0.9)
+
+boom = silence(1.4)
+add(boom, 0, Array.new(RATE) { |index| t = index.fdiv(RATE); Math.sin(TAU * (34 * t + 3.4 * (1 - Math.exp(-t / 0.045)))) * Math.exp(-t / 0.20) * [index / 90.0, 1].min }, 1.6)
+add(boom, 0, burst(0.30, 0.045, 420, 45), 4.0)
+add(boom, 0.02, burst(1.2, 0.26, 260, 40), 2.2)
+save("boom", boom.map { |sample| Math.tanh(sample * 1.3) }, 0.95)
+
+thud = silence(0.5)
+add(thud, 0, Array.new(RATE / 3) { |index| t = index.fdiv(RATE); Math.sin(TAU * (62 * t + 2.2 * (1 - Math.exp(-t / 0.02)))) * Math.exp(-t / 0.07) }, 1.4)
+add(thud, 0, burst(0.12, 0.016, 1700, 220), 3.0)
+14.times { add(thud, 0.02 + RANDOM.rand(0.0..0.16), burst(0.05, 0.010, 1900, 380), RANDOM.rand(0.3..1.0)) }
+save("thud", thud.map { |sample| Math.tanh(sample * 1.5) }, 0.9)
+
+finish = silence(3.2)
+add(finish, 0, ring(3.2, [[49, 1, 0.9], [73.5, 0.7, 0.8], [98, 0.5, 0.7], [147, 0.35, 0.9], [174.6, 0.25, 0.9], [293.7, 0.12, 0.6]]), 1.0)
+add(finish, 0, burst(0.9, 0.16, 240, 40), 4.0)
+add(finish, 0.02, burst(2.8, 0.7, 5200, 2400), 0.10)
+save("finish", finish.map { |sample| Math.tanh(sample * 1.1) }, 0.9)
+
+whiz = silence(0.45)
+hiss = high_pass(low_pass(noise((0.45 * RATE).round), 5200), 1500)
+whiz = hiss.each_with_index.map { |sample, index| t = index.fdiv(RATE); sample * Math.exp(-((t - 0.09) / 0.055)**2) }
+add(whiz, 0, Array.new(whiz.size) { |index| t = index.fdiv(RATE); Math.sin(TAU * (2100 * t - 2300 * t * t)) * Math.exp(-((t - 0.10) / 0.05)**2) }, 0.18)
+save("whiz", whiz, 0.7)
+
+ricochet = silence(0.9)
+add(ricochet, 0, burst(0.05, 0.005, 9000, 1800), 1.8)
+add(ricochet, 0.01, Array.new((0.8 * RATE).round) { |index| t = index.fdiv(RATE); Math.sin(TAU * (1350 * t + 190 * Math.exp(-t / 0.16)* -1)) * (0.7 + 0.3 * Math.sin(TAU * 31 * t)) * Math.exp(-t / 0.17) }, 0.6)
+add(ricochet, 0, ring(0.5, [[2310, 0.5, 0.05], [3770, 0.3, 0.03]]), 0.6)
+save("ricochet", ricochet, 0.7)
+
+casing = silence(0.6)
+[[0.0, 1.0], [0.13, 0.55], [0.21, 0.35], [0.26, 0.2]].each do |at, gain|
+  add(casing, at, ring(0.14, [[2650, 1, 0.022], [4180, 0.6, 0.016], [910, 0.7, 0.014]]), gain)
+  add(casing, at, burst(0.03, 0.004, 5000, 700), gain * 0.9)
+end
+save("casing", casing, 0.6)
+
+heart = silence(0.75)
+[[0.0, 1.0, 54], [0.24, 0.7, 47]].each do |at, gain, hertz|
+  add(heart, at, Array.new((0.3 * RATE).round) { |index| t = index.fdiv(RATE); Math.sin(TAU * (hertz * t + 1.1 * (1 - Math.exp(-t / 0.02)))) * Math.exp(-t / 0.055) * [index / 200.0, 1].min }, gain)
+  add(heart, at, burst(0.10, 0.020, 420, 90), gain * 1.6)
+end
+save("heart", heart, 0.8)
+
+empty = silence(0.22)
+add(empty, 0, ring(0.08, [[2050, 0.6, 0.010], [830, 1, 0.014]]), 0.9)
+add(empty, 0, burst(0.03, 0.004, 6000, 900), 1.2)
+add(empty, 0.055, ring(0.12, [[410, 1, 0.018]]), 0.5)
+save("empty", empty, 0.6)
+
+turn = silence(0.6)
+add(turn, 0, ring(0.5, [[392, 1, 0.07], [784, 0.4, 0.05]]), 0.7)
+add(turn, 0.09, ring(0.5, [[587.3, 1, 0.11], [1174.7, 0.35, 0.07]]), 0.8)
+save("turn", turn, 0.5)

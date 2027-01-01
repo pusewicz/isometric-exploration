@@ -51,6 +51,7 @@ Item :: enum {
   Interface,
   Full_Screen,
   Potato,
+  Shake,
   Language,
   Up,
   Down,
@@ -112,6 +113,7 @@ ITEM_TEXTS := [Item]Text {
   .Interface      = .Volume_Interface,
   .Full_Screen    = .Full_Screen,
   .Potato         = .Potato,
+  .Shake          = .Shake,
   .Language       = .Language,
   .Up             = .Action_Up,
   .Down           = .Action_Down,
@@ -415,6 +417,8 @@ use_item :: proc(
     }
   case .Potato:
     settings.potato = !settings.potato
+  case .Shake:
+    settings.shake = !settings.shake
   case .Language:
     count := len(shared.Language)
     next := int(settings.language) + (step if step != 0 else 1) + count
@@ -505,6 +509,8 @@ draw_value :: proc(
     draw_right(frame, texts[.On if settings.full_screen else .Off], right, color)
   case .Potato:
     draw_right(frame, texts[.On if settings.potato else .Off], right, color)
+  case .Shake:
+    draw_right(frame, texts[.On if settings.shake else .Off], right, color)
   case .Sliders, .Times, .Fps:
     draw_right(frame, texts[.On if overlay_of(item) in input.overlays else .Off], right, color)
   case .Language:

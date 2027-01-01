@@ -89,13 +89,18 @@ is_glyph :: proc(sprite: shared.Sprite) -> bool {
 }
 
 @(private = "file")
+glyph_scale :: proc(sprite: shared.Sprite) -> f32 {
+  return sprite.size.y / GLYPH_EXTENT.y
+}
+
+@(private = "file")
 is_shadow :: proc(sprites: []shared.Sprite, index, length: int) -> bool {
   next := index + length
   return(
     next < len(sprites) &&
     is_glyph(sprites[next]) &&
     sprites[next].source == sprites[index].source &&
-    is_near(sprites[next].position, sprites[index].position - 1) \
+    is_near(sprites[next].position, sprites[index].position - glyph_scale(sprites[index])) \
   )
 }
 
@@ -123,8 +128,9 @@ text_boxes :: proc(sprites: []shared.Sprite) -> (boxes: []Text_Box, hidden: Mayb
     length := 1
     for index + length < len(sprites) {
       next := sprites[index + length]
-      offset := [2]f32{f32(length) * GLYPH_EXTENT.x, 0}
+      offset := [2]f32{f32(length) * first.size.x, 0}
       if !is_glyph(next) ||
+         next.size != first.size ||
          next.color != first.color ||
          !is_near(next.position, first.position + offset) {
         break
@@ -132,7 +138,7 @@ text_boxes :: proc(sprites: []shared.Sprite) -> (boxes: []Text_Box, hidden: Mayb
       length += 1
     }
     if !is_shadow(sprites, index, length) {
-      size := [2]f32{f32(length) * GLYPH_EXTENT.x, GLYPH_EXTENT.y}
+      size := [2]f32{f32(length) * first.size.x, first.size.y}
       append(&texts, Text_Box{{first.position, size}, first.source, first.color})
     }
     index += length

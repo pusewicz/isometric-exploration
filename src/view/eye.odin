@@ -27,12 +27,15 @@ eye_take :: proc(
   layout: shared.Picture_Layout,
   drag := [2]f32{},
   potato := false,
+  shift := [2]f32{},
+  shake := true,
 ) -> Eye {
+  quake := bunker_quake(rules) + shift if shake else [2]f32{}
   return {
     size = {f32(layout.world.x), f32(layout.world.y)},
     grid = shared.stage_grid(layout.world, resolution_seen(rules, potato)),
     scale = f32(layout.scale),
-    center = game.camera_between(rules, fraction, drag) + bunker_quake(rules),
+    center = game.camera_between(rules, fraction, drag) + quake,
     turn = game.turn_between(rules, fraction),
     bent = max(rules.flight, rules.flight_previous) > 0,
   }
@@ -91,7 +94,7 @@ eye_grid :: proc(eye: ^Eye, world: [3]f32) -> [2]f32 {
 
 @(private = "file")
 is_on_figure :: proc(eye: ^Eye, rules: ^game.State, id: game.Actor_Id, pixel: [2]f32) -> bool {
-  place := game.actor_place(&rules.actors[id])
+  place := person_place(rules, id)
   feet := eye_grid(eye, {place.x, 0, place.y})
   head := eye_grid(eye, {place.x, figure_height(id), place.y})
   side := FIGURE_HALF_WIDTH / shared.turn_unit(eye.grid, eye.turn)

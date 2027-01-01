@@ -30,6 +30,7 @@ Context :: struct {
   pack:   shared.Pack,
   time:   f32,
   tick:   int,
+  part:   f32,
   day:    Daylight,
 }
 

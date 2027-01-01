@@ -58,6 +58,21 @@ text_halves :: proc(text: string) -> (first, second: string) {
   return text[:split], text[split + 1:]
 }
 
+big_scale :: proc(text: string, room: f32, most: f32) -> f32 {
+  return clamp(math.floor((room - 4) / text_width(text)), 1, most)
+}
+
+draw_big :: proc(
+  frame: ^shared.Frame,
+  text: string,
+  position: [2]f32,
+  scale: f32,
+  color: shared.Color,
+) {
+  draw_glyphs(frame, text, position + scale, {SHADE.r, SHADE.g, SHADE.b, color.a}, scale)
+  draw_glyphs(frame, text, position, color, scale)
+}
+
 draw_ink :: proc(frame: ^shared.Frame, text: string, position: [2]f32, color: shared.Color) {
   draw_glyphs(frame, text, position, color)
 }
@@ -106,7 +121,13 @@ draw_right :: proc(frame: ^shared.Frame, text: string, right: [2]f32, color: sha
 }
 
 @(private = "file")
-draw_glyphs :: proc(frame: ^shared.Frame, text: string, position: [2]f32, color: shared.Color) {
+draw_glyphs :: proc(
+  frame: ^shared.Frame,
+  text: string,
+  position: [2]f32,
+  color: shared.Color,
+  scale: f32 = 1,
+) {
   left := position.x
   for letter in text {
     glyph, ok := font_glyph(letter)
@@ -115,7 +136,8 @@ draw_glyphs :: proc(frame: ^shared.Frame, text: string, position: [2]f32, color:
     }
     cell := [2]f32{f32(glyph % GLYPH_COLUMNS), f32(glyph / GLYPH_COLUMNS)}
     source := atlas.FONT.position + cell * GLYPH_EXTENT
-    shared.frame_sprite(frame, {{left, position.y}, GLYPH_EXTENT, source, GLYPH_EXTENT, color})
-    left += GLYPH_EXTENT.x
+    size := GLYPH_EXTENT * scale
+    shared.frame_sprite(frame, {{left, position.y}, size, source, GLYPH_EXTENT, color})
+    left += size.x
   }
 }

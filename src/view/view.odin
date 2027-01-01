@@ -48,6 +48,8 @@ State :: struct {
   sway:      Sway,
   blood:     Blood,
   score:     Score,
+  feel:      Feel,
+  seen:      u64,
 }
 
 state_init :: proc(state: ^State, rules: ^game.State) {
@@ -68,6 +70,7 @@ state_update :: proc(
   if state.world != world_of(rules) {
     state.tracks = {}
     state.blood = {}
+    state.feel = {}
     remember(state, rules)
   }
   sounds_update(state, rules, frame)
@@ -77,6 +80,7 @@ state_update :: proc(
   footsteps_update(state, rules)
   tracks_update(state, rules)
   blood_update(state, rules, &input.physics)
+  feel_update(state, rules, input.seconds, frame)
   remember(state, rules)
   state.online = input.online
   frame.background = {0, 0, 0, 1}
@@ -105,7 +109,16 @@ state_update :: proc(
   defer arrow_draw(rules, &input, frame)
   console_arrange(&console, rules, menu_open)
   console.potato = settings.potato
-  eye := eye_take(rules, input.tick_fraction, frame.layout, input.drag, settings.potato)
+  console.health = state.feel.health[game.PLAYER]
+  eye := eye_take(
+    rules,
+    input.tick_fraction,
+    frame.layout,
+    input.drag,
+    settings.potato,
+    feel_shift(&state.feel),
+    settings.shake,
+  )
   hover: Maybe(game.Hex)
   offer: Maybe(game.Offer)
   if !menu_open {
@@ -114,14 +127,25 @@ state_update :: proc(
   if hex, ok := hover.?; ok && game.fight_may_act(rules, game.PLAYER) {
     offer = game.fight_offer(rules, hex)
   }
+  if hex, ok := hover.?; ok && input.pointer.clicked {
+    place := input.pointer.position / eye.scale
+    if chosen, offered := offer.?; offered && feel_refuse(&state.feel, chosen.refusal, place) {
+      shared.frame_sound(frame, int(Sound.Empty), group = .Interface, gain = 0.5)
+    } else if rules.fight.phase == .Quiet && game.order_is_possible(rules, hex) {
+      feel_ring(&state.feel, hex)
+    }
+  }
   frame.stage.potato = settings.potato
   build_stage(state, rules, &input, &eye, hover, frame)
   cursor_draw(rules, &eye, hover, &input, frame)
+  ring_draw(&state.feel, &eye, frame)
   if !menu_open {
     areas: Areas
+    feel_draw(&state.feel, rules, &areas, language, frame)
     saying_draw(&state.saying, &areas, language, frame)
     dialog_speak(rules, &eye, &areas, language, frame)
-    fight_draw(rules, &eye, offer, &areas, &input, language, frame)
+    reason_draw(&state.feel, rules, &areas, language, frame)
+    fight_draw(&state.feel, rules, &eye, offer, &areas, &input, language, frame)
     balloons_draw(rules, &eye, &areas, frame)
     names_draw(rules, &eye, &areas, frame)
     if !rules.dialog.open {
@@ -160,6 +184,7 @@ world_of :: proc(rules: ^game.State) -> World {
 remember :: proc(state: ^State, rules: ^game.State) {
   state.world = world_of(rules)
   state.guests = guests_of(rules)
+  state.seen = rules.tick
   state.changes = rules.changes
   state.orders = rules.orders
   state.uses = rules.uses
@@ -215,6 +240,7 @@ build_stage :: proc(
     tweaks = input.tweaks,
     pack   = pack,
     time   = f32(tick) * shared.TICK_SECONDS,
+    part   = input.tick_fraction,
     tick   = tick,
     day    = daylight_at(rules),
   }
@@ -234,8 +260,9 @@ build_stage :: proc(
   stage.focus = {stage.center.x, 0, stage.center.y}
   flight_draw(&c, rules, input.tick_fraction)
   dust_prepare(&c, rules)
-  sway := sway_prepare(&c, &state.sway, rules, &input.physics)
+  sway := sway_prepare(&c, &state.sway, &state.feel, rules, &input.physics)
   scene_draw(&c, rules, lamps, &sway)
+  effects_draw(&c, &state.feel, rules)
   footsteps_draw(&c, &state.footsteps, rules)
   tracks_draw(&c, &state.tracks)
   blood_draw(&c, &state.blood, rules)

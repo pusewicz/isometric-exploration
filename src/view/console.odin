@@ -129,6 +129,7 @@ Console :: struct {
   touch:        bool,
   screen_fixed: bool,
   potato:       bool,
+  health:       f32,
   pointer:      Maybe([2]f32),
   down:         bool,
   clicked:      bool,
@@ -485,7 +486,7 @@ dial_draw :: proc(
 ) {
   center := console.box.position + CONSOLE_DIAL
   health := rules.actors[game.PLAYER].health
-  part := f32(health) / f32(game.FULL_HEALTH[game.PLAYER])
+  part := console.health / f32(game.FULL_HEALTH[game.PLAYER])
   turn := math.to_radians(math.lerp(CONSOLE_SWEEP[0], CONSOLE_SWEEP[1], part))
   ahead := [2]f32{math.cos(turn), -math.sin(turn)}
   for step in NEEDLE[0] ..= NEEDLE[1] {

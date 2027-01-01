@@ -135,7 +135,7 @@ potato_mode_lowers_the_picture_and_the_eye_follows :: proc(t: ^testing.T) {
   fixture := fixture_create()
   defer free(fixture)
   fixture_press(fixture, .Menu)
-  fixture_press(fixture, .Down, .Primary, .Up, .Up, .Up, .Primary)
+  fixture_press(fixture, .Down, .Primary, .Up, .Up, .Up, .Up, .Primary)
   testing.expect(t, fixture.settings.potato)
   fixture_press(fixture, .Menu, .Menu)
   fixture_update(fixture)

@@ -49,6 +49,15 @@ Sound :: enum {
   Slam,
   Knock,
   Door_Sea,
+  Boom,
+  Thud,
+  Finish,
+  Whiz,
+  Ricochet,
+  Casing,
+  Heart,
+  Empty,
+  Turn,
 }
 
 when ODIN_OS == .JS {
@@ -93,6 +102,15 @@ when ODIN_OS == .JS {
     .Slam         = #load("../../assets/sounds/slam.wav"),
     .Knock        = #load("../../assets/sounds/knock.wav"),
     .Door_Sea     = #load("../../assets/sounds/door_sea.wav"),
+    .Boom         = #load("../../assets/sounds/boom.wav"),
+    .Thud         = #load("../../assets/sounds/thud.wav"),
+    .Finish       = #load("../../assets/sounds/finish.wav"),
+    .Whiz         = #load("../../assets/sounds/whiz.wav"),
+    .Ricochet     = #load("../../assets/sounds/ricochet.wav"),
+    .Casing       = #load("../../assets/sounds/casing.wav"),
+    .Heart        = #load("../../assets/sounds/heart.wav"),
+    .Empty        = #load("../../assets/sounds/empty.wav"),
+    .Turn         = #load("../../assets/sounds/turn.wav"),
   }
 }
 
@@ -113,6 +131,8 @@ HEARING :: 15
 WIDTH :: 12
 @(private = "file")
 SHOT_LEAST_GAIN :: 0.35
+@(private = "file")
+SHOT_SALT :: 5501
 @(private = "file", rodata)
 STATION_SOUNDS := [game.Station]Maybe(Sound) {
   .Off    = nil,
@@ -191,9 +211,10 @@ sounds_update :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
 score_sounds :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) -> (battle: f32) {
   score_step(&state.score, rules)
   battle = state.score.battle
-  shared.frame_loop(frame, 5, int(Sound.Music), gain = CALM_GAIN * (1 - battle))
+  duck := feel_duck(&state.feel)
+  shared.frame_loop(frame, 5, int(Sound.Music), gain = CALM_GAIN * (1 - battle) * duck)
   if battle > 0 {
-    shared.frame_loop(frame, BATTLE_LOOP, int(Sound.Battle), gain = BATTLE_GAIN * battle)
+    shared.frame_loop(frame, BATTLE_LOOP, int(Sound.Battle), gain = BATTLE_GAIN * battle * duck)
   }
   if rules.fight.phase == .Fighting && state.phase == .Quiet {
     shared.frame_sound(frame, int(Sound.Alarm), group = .Music, gain = ALARM_GAIN)
@@ -254,12 +275,14 @@ weather_sounds :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) 
 fight_sounds :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
   fight := &rules.fight
   if fight.shots != state.shots {
-    gain, pan := hear(rules, game.hex_place(fight.shot.from))
-    shared.frame_sound(frame, int(Sound.Shot), gain = max(gain, SHOT_LEAST_GAIN), pan = pan)
-    if fight.shot.hit {
-      gain, pan = hear(rules, game.hex_place(fight.shot.target))
-      shared.frame_sound(frame, int(Sound.Hit), gain = gain * 0.7, pan = pan)
-    }
+    shot_sounds(rules, frame)
+  }
+  casing_sounds(state, rules, frame)
+  if heart_beats(rules, state.seen) {
+    shared.frame_sound(frame, int(Sound.Heart), gain = 0.9)
+  }
+  if fight.phase == .Fighting && fight.turn == game.PLAYER && state.feel.turn != game.PLAYER {
+    shared.frame_sound(frame, int(Sound.Turn), group = .Interface, gain = 0.5)
   }
   if fight.reloads != state.reloads {
     gain, pan := hear(rules, game.actor_place(&rules.actors[fight.turn]))
@@ -268,6 +291,46 @@ fight_sounds :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
   for id in fallen(rules) - state.fallen {
     gain, pan := hear(rules, game.actor_place(&rules.actors[id]))
     shared.frame_sound(frame, int(Sound.Fall), gain = gain * 0.8, pan = pan)
+  }
+}
+
+@(private = "file")
+shot_sounds :: proc(rules: ^game.State, frame: ^shared.Frame) {
+  fight := &rules.fight
+  shot := &fight.shot
+  gain, pan := hear(rules, game.hex_place(shot.from))
+  gain = max(gain, SHOT_LEAST_GAIN)
+  pitch := 0.94 + 0.12 * random(fight.shots, SHOT_SALT)
+  shared.frame_sound(frame, int(Sound.Shot), gain = gain, pan = pan, pitch = pitch)
+  shared.frame_sound(frame, int(Sound.Boom), gain = gain, pan = pan * 0.5, pitch = pitch)
+  impact := impact_of(shot, fight.shots)
+  gain, pan = hear(rules, impact.at.xz)
+  gain = max(gain, SHOT_LEAST_GAIN)
+  if shot.hit {
+    shared.frame_sound(frame, int(Sound.Hit), gain = gain * 0.7, pan = pan, pitch = pitch)
+    shared.frame_sound(frame, int(Sound.Thud), gain = gain, pan = pan, pitch = 2 - pitch)
+    if shot_kills(rules) {
+      shared.frame_sound(frame, int(Sound.Finish), group = .Music, gain = 0.8)
+    }
+    return
+  }
+  if shot.shooter != game.PLAYER {
+    shared.frame_sound(frame, int(Sound.Whiz), gain = 0.7, pan = -pan, pitch = pitch)
+  }
+  if impact.kind != .Ground {
+    shared.frame_sound(frame, int(Sound.Ricochet), gain = gain * 0.6, pan = pan, pitch = pitch)
+  }
+}
+
+@(private = "file")
+casing_sounds :: proc(state: ^State, rules: ^game.State, frame: ^shared.Frame) {
+  for &casing in state.feel.casings {
+    lands := casing_lands(&casing)
+    if casing.seed > 0 && state.seen < lands && rules.tick >= lands {
+      gain, pan := hear(rules, casing.at)
+      pitch := 0.9 + 0.25 * random(casing.seed, SHOT_SALT)
+      shared.frame_sound(frame, int(Sound.Casing), gain = gain * 0.5, pan = pan, pitch = pitch)
+    }
   }
 }
 

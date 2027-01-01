@@ -37,6 +37,7 @@ Frame :: struct {
   paused:        bool,
   blocked:       bool,
   turning:       bool,
+  slowness:      f32,
   quit:          bool,
   overlays:      Overlays,
   capture:       Maybe(Action),
@@ -57,6 +58,7 @@ frame_clear :: proc(frame: ^Frame, layout: Picture_Layout) {
   frame.paused = false
   frame.blocked = false
   frame.turning = false
+  frame.slowness = 0
   frame.quit = false
   frame.overlays = {}
   frame.capture = nil

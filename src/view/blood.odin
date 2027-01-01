@@ -149,7 +149,7 @@ blood_update :: proc(state: ^State, rules: ^game.State, physics: ^shared.Physics
     }
   }
   for id in (fallen(rules) - state.fallen) & game.FIGHTERS {
-    pool_add(blood, &rules.actors[id])
+    pool_add(blood, &rules.actors[id], person_place(rules, id))
   }
 }
 
@@ -285,9 +285,9 @@ splat_land :: proc(blood: ^Blood, landing: ^shared.Landing) {
 }
 
 @(private = "file")
-pool_add :: proc(blood: ^Blood, actor: ^game.Actor) {
+pool_add :: proc(blood: ^Blood, actor: ^game.Actor, lies: [2]f32) {
   ahead := linalg.normalize(game.direction_step(actor.facing))
-  place := game.actor_place(actor) - ahead * POOL_AHEAD
+  place := lies - ahead * POOL_AHEAD
   splat_add(
     blood,
     {
@@ -391,6 +391,7 @@ splat_draw :: proc(c: ^Context, mesh: int, splat: ^Splat, tick: u64, power, wet:
 @(private = "file")
 drop_draw :: proc(c: ^Context, mesh: int, drop: ^shared.Drop, power: f32) {
   speed := linalg.length(drop.velocity)
+  at := drop.at + drop.velocity * (c.part * shared.TICK_SECONDS)
   along := drop.velocity / speed if speed > 0.01 else [3]f32{0, 1, 0}
   across := linalg.normalize(linalg.cross(along, [3]f32{0.31, 0.17, 0.93}))
   other := linalg.cross(along, across)
@@ -400,7 +401,7 @@ drop_draw :: proc(c: ^Context, mesh: int, drop: ^shared.Drop, power: f32) {
   tint := CLOT_TINT if is_clot else DROP_TINT
   rows: [3][4]f32
   for row in 0 ..< 3 {
-    rows[row] = {across[row] * size, along[row] * long, other[row] * size, drop.at[row]}
+    rows[row] = {across[row] * size, along[row] * long, other[row] * size, at[row]}
   }
   push(
     c,

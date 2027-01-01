@@ -37,6 +37,7 @@ Settings :: struct {
   volumes:     [Volume]int,
   full_screen: bool,
   potato:      bool,
+  shake:       bool,
   language:    Language,
   keys:        [Action]int,
   buttons:     [Action]int,
@@ -49,6 +50,7 @@ settings_default :: proc(language := Language.English) -> Settings {
   settings := Settings {
     volumes = {.Master = 8, .Effects = 10, .Music = 8, .Interface = 8},
     language = language,
+    shake = true,
   }
   text_set(&settings.server, SERVER_DEFAULT)
   return settings
